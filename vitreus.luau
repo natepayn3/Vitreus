@@ -3386,7 +3386,7 @@ function iris_fx.push_room()
     local r = { 0, 0, 0, 0 }
     if fact.bar_frame == true then r = iris_fx.rooms[(fact.bar_seg == true) and "seg" or fact.bar_anchor] or r
     elseif fact.bar_anchor == "top" then r = { 56, 0, 0, 0 } end
-    local scenes = { "desktopclock", "desktopsysmon", "desktopcards", "desktopedit" }
+    local scenes = { "desktopclock", "desktopsysmon", "desktopsun", "desktopcards", "desktopedit" }
     for _, sk in ipairs(addon_scenes or {}) do scenes[#scenes + 1] = sk end
     for _, scene in ipairs(scenes) do
         run("pleamar", { "--say", scene, "fact room_t " .. r[1], "fact room_r " .. r[2], "fact room_b " .. r[3], "fact room_l " .. r[4] }, function() end)
@@ -4167,6 +4167,7 @@ do
         fact.look_v = v
         run("pleamar", { "--say", "desktopclock", "fact look " .. vw }, function() end)
         run("pleamar", { "--say", "desktopsysmon", "fact look " .. vw }, function() end)
+        run("pleamar", { "--say", "desktopsun", "fact look " .. vw }, function() end)
         run("pleamar", { "--say", "desktopcards", "fact look " .. vw }, function() end)
         run("pleamar", { "--say", "desktopedit", "fact look " .. vw }, function() end)
         run("pleamar", { "--say", "desktopnotes", "fact look " .. v }, function() end)
@@ -5331,6 +5332,7 @@ function glass.push_obs()
     local v = (glass.obsidian or glass.game) and "true" or "false"
     run("pleamar", { "--say", "desktopclock", "fact obs " .. v }, function() end)
     run("pleamar", { "--say", "desktopsysmon", "fact obs " .. v }, function() end)
+    run("pleamar", { "--say", "desktopsun", "fact obs " .. v }, function() end)
     run("pleamar", { "--say", "desktopcards", "fact obs " .. v }, function() end)
     run("pleamar", { "--say", "desktopedit", "fact obs " .. v }, function() end)
     run("pleamar", { "--say", "files", "fact obs " .. v }, function() end)
@@ -7576,6 +7578,18 @@ end
     end)
     on("dclock_toggle", function() toggle_scene("desktopclock", "desktopclock") end)
     on("dsys_toggle", function() toggle_scene("desktopsysmon", "desktopsysmon") end)
+    -- The Sun Clock card (desktopsun/) is not in the autostart file: it is started here at login, only when it was left on (its scene keeps that in its
+    -- desktopsun.json), so that a card nobody turned on costs nothing. Started any other time by Settings > Widgets or the launcher.
+    after(5000, function()
+        with_dirs(function(d)
+            run("grep", { "-qE", '"shown": *true', d.data .. "/../desktopsun/desktopsun.json" }, function(_, code)
+                if code ~= 0 then return end
+                run("pleamar", { "--say", "desktopsun", "get shown" }, function(_, up)
+                    if up ~= 0 then exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopsun/desktopsun.plm"') end
+                end)
+            end)
+        end)
+    end)
 
     -- ── commands ──
     local function open_settings(page)
@@ -7610,7 +7624,7 @@ end
         { "Settings: Style", "open", open_settings("pg_style"), "style pencil sketch boil wobble hand drawn ink clean shading hatching lines look" },
         { "Settings: Theme", "open", open_settings("pg_theme"), "colours colors palette theme glass retro cassette plastic iris accent wallpaper" },
         { "Settings: Keybinds", "open", open_settings("pg_keys"), "keybinds keyboard shortcuts keys hotkeys bindings shortcut super combo remap" },
-        { "Settings: Widgets", "open", open_settings("pg_clock"), "widgets clock system monitor audio visualiser visualizer cava desktop clock glass digits time wallpaper layout inline stacked staggered hero position corner size weight tint 12 24 hour" },
+        { "Settings: Widgets", "open", open_settings("pg_clock"), "widgets clock system monitor sun clock world map sunrise sunset audio visualiser visualizer cava desktop clock glass digits time wallpaper layout inline stacked staggered hero position corner size weight tint 12 24 hour" },
         { "Settings: Network", "open", open_settings("pg_vpn"), "network ethernet wired cable wifi connection ip address router gateway dns name servers static dhcp manual traffic speed vpn wireguard openvpn nordvpn split tunnel skip bypass exclude exempt sites apps" },
         { "Settings: Weather location", "open", open_settings("pg_vpn"), "weather forecast location city zip code place celsius fahrenheit units vpn calendar temperature" },
         { "Desktop clock: toggle", "action", function()
@@ -7631,6 +7645,18 @@ end
                 run("pleamar", { "--say", "desktopsysmon", "fact shown " .. (on and "false" or "true") }, function() end)
             end)
         end, "system monitor desktop widget card cpu memory gpu network show hide on off" },
+        { "Desktop sun clock: toggle", "action", function()
+            -- The Sun Clock card (desktopsun/), its own scene: started if it is not running, as the system monitor is.
+            run("pleamar", { "--say", "desktopsun", "get shown" }, function(out, code)
+                if code ~= 0 then
+                    exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopsun/desktopsun.plm"')
+                    after(2500, function() run("pleamar", { "--say", "desktopsun", "fact shown true" }, function() end) end)
+                    return
+                end
+                local on = (out or ""):match("true") ~= nil
+                run("pleamar", { "--say", "desktopsun", "fact shown " .. (on and "false" or "true") }, function() end)
+            end)
+        end, "sun clock sunclock world map day night sunrise sunset daylight terminator desktop widget card show hide on off" },
         { "Audio visualiser: toggle", "action", function() spawn('pleamar --say vitreus "emit fw_toggle"') end, "audio visualiser visualizer cava spectrum music bars wave equalizer desktop widget show hide on off" },
         { "Settings: Workspaces", "open", open_settings("pg_ws"), "workspace marks indicators dots pips numbers numerals rings capsule apps icons bar" },
         { "Camera (on myPad)", "action", function() spawn('pleamar --say vitreus "emit cam_toggle"') end, "webcam camera self view mirror face round window record screen show hide on off" },
@@ -7726,10 +7752,37 @@ end
     end
 
     -- ── the clipboard (cliphist) ──
+    -- `^clear` (or `^wipe`) puts a row first that empties the clipboard history, as the Desk's Clip tab's Clear does: the Desk's pins stay, pictures too.
+    -- It takes a second Enter within a few seconds (the first one only arms it and says so), so a search for copied text that has "clear" in it never
+    -- wipes anything by itself. The thumbnails of pictures that were in the history go with it (their ids start again after a wipe).
+    -- (kept in `S`: this chunk is near Luau's limit of locals)
+    S.clip_arm = 0
+    S.wipe_row = function()
+        local row
+        row = { title = "Clear clipboard history", sub = "pins in the Desk stay  ·  Enter to clear", glyph = "×",
+            run = function()
+                local now = os.time()
+                if now - S.clip_arm > 4 then
+                    S.clip_arm = now
+                    row.title = "Press Enter again to clear"
+                    row.sub = "every entry in the history goes; pins stay"
+                    render(true)
+                    return true
+                end
+                S.clip_arm = 0
+                run("cliphist", { "wipe" }, function()
+                    with_dirs(function(d) run("find", { d.cache .. "/clip", "-type", "f", "-name", "*.png", "-delete" }, function() end) end)
+                    S.clip = {}
+                end)
+            end }
+        return row
+    end
     local function search_clip(q, done)
         local function go()
             q = q:lower()
             local out = {}
+            local qt = q:gsub("^%s+", ""):gsub("%s+$", "")
+            if (#qt >= 3 and ("clear"):sub(1, #qt) == qt) or qt == "clear history" or qt == "wipe" then out[1] = S.wipe_row() end
             for _, c in ipairs(S.clip) do
                 if q == "" or c.text:lower():find(q, 1, true) then
                     out[#out + 1] = { title = c.text, sub = c.image and "image" or "text", glyph = c.image and "▣" or "T",

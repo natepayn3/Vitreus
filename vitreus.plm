@@ -686,14 +686,14 @@ scene Vitreus {
     prop nt_in = 1 ~calm
     on change nt_hist.count { nt_in: 0 ~1ms; nt_in: 1 ~382ms after 20ms }
     //  The dashboard's power card: the power button slides the state away and the session options (lock, sleep, log out, restart, shut down)
-    //  in; each is held for a second, as in the controls drawer. `dsh_pk` is the one held (-1 none) and `dsh_ps` when it was pressed.
+    //  in; each is held for 0.7 s, as in the controls drawer. `dsh_pk` is the one held (-1 none) and `dsh_ps` when it was pressed.
     fact dsh_pw = false
     prop dsh_pwk = 0 ~calm
     follow dsh_pwk = if(dsh_pw, 1, 0)
     fact dsh_pk = -1
     fact dsh_ps = 0
     prop dsh_pp = 0 ~68ms
-    follow dsh_pp = if(dsh_pk >= 0, clamp((time - dsh_ps) / 0.9, 0, 1), 0)
+    follow dsh_pp = if(dsh_pk >= 0, clamp((time - dsh_ps) / 0.7, 0, 1), 0)
     on change dash_open while not dash_open { dsh_pw = false; dsh_pk = -1 }
     //  Settings > Keybinds (logic/keybinds.luau): the shell's binds as the window manager has them, one in edit at a time. Its modifier chips are
     //  `kb_mod` (1 Super, 2 Shift, 4 Ctrl, 8 Alt), its key is recorded by the rules of pages/keybinds_keys.plm while `kb_cap`.
@@ -1873,31 +1873,31 @@ scene Vitreus {
     fact pw_s0 = 0                   // when the Lock button was pressed (`time`)
     prop pw_hp0 = 0 ~68ms             // how far its hold has got, 0 to 1 in a steady second (this spring only smooths the ends)
     fact pw_d0 = false               // it is being held
-    follow pw_hp0 = if(pw_d0, clamp((time - pw_s0) / 1, 0, 1), 0)
+    follow pw_hp0 = if(pw_d0, clamp((time - pw_s0) / 0.7, 0, 1), 0)
     fact pw_b0 = -100                // when its hold completed and it shattered (`time`); the tile is gone for 0.8 s and then comes back together
     event pw_shatter0
     fact pw_s1 = 0                   // when the Sleep button was pressed (`time`)
     prop pw_hp1 = 0 ~68ms             // how far its hold has got, 0 to 1 in a steady second (this spring only smooths the ends)
     fact pw_d1 = false               // it is being held
-    follow pw_hp1 = if(pw_d1, clamp((time - pw_s1) / 1, 0, 1), 0)
+    follow pw_hp1 = if(pw_d1, clamp((time - pw_s1) / 0.7, 0, 1), 0)
     fact pw_b1 = -100                // when its hold completed and it shattered (`time`); the tile is gone for 0.8 s and then comes back together
     event pw_shatter1
     fact pw_s2 = 0                   // when the Log out button was pressed (`time`)
     prop pw_hp2 = 0 ~68ms             // how far its hold has got, 0 to 1 in a steady second (this spring only smooths the ends)
     fact pw_d2 = false               // it is being held
-    follow pw_hp2 = if(pw_d2, clamp((time - pw_s2) / 1, 0, 1), 0)
+    follow pw_hp2 = if(pw_d2, clamp((time - pw_s2) / 0.7, 0, 1), 0)
     fact pw_b2 = -100                // when its hold completed and it shattered (`time`); the tile is gone for 0.8 s and then comes back together
     event pw_shatter2
     fact pw_s3 = 0                   // when the Restart button was pressed (`time`)
     prop pw_hp3 = 0 ~68ms             // how far its hold has got, 0 to 1 in a steady second (this spring only smooths the ends)
     fact pw_d3 = false               // it is being held
-    follow pw_hp3 = if(pw_d3, clamp((time - pw_s3) / 1, 0, 1), 0)
+    follow pw_hp3 = if(pw_d3, clamp((time - pw_s3) / 0.7, 0, 1), 0)
     fact pw_b3 = -100                // when its hold completed and it shattered (`time`); the tile is gone for 0.8 s and then comes back together
     event pw_shatter3
     fact pw_s4 = 0                   // when the Power off button was pressed (`time`)
     prop pw_hp4 = 0 ~68ms             // how far its hold has got, 0 to 1 in a steady second (this spring only smooths the ends)
     fact pw_d4 = false               // it is being held
-    follow pw_hp4 = if(pw_d4, clamp((time - pw_s4) / 1, 0, 1), 0)
+    follow pw_hp4 = if(pw_d4, clamp((time - pw_s4) / 0.7, 0, 1), 0)
     fact pw_b4 = -100                // when its hold completed and it shattered (`time`); the tile is gone for 0.8 s and then comes back together
     event pw_shatter4
     prop pow_th = 1 ~pop                // where the power-profile thumb is: 0 saver, 1 balanced, 2 performance
@@ -2403,6 +2403,14 @@ scene Vitreus {
     follow sy_pill = if(sy_on, 1, 0)
     event sy_toggle ->
     event sy_cl_set ->                 // 0 to 2
+    //  The Sun Clock on the desktop, at the bottom of the same page: the same way, with its own scene (desktopsun/).
+    fact su_on = false
+    fact su_cl = 1
+    fact su_ok = true
+    prop su_pill = 0 ~pop
+    follow su_pill = if(su_on, 1, 0)
+    event su_toggle ->
+    event su_cl_set ->
     //  The audio visualiser: the bottom edge of the screen rising into the music (pages/bar_shapes.plm), under the system monitor on the same page. Sliders in Settings > Widgets;
     //  their events carry where on the track (0 to 1) and logic/visualizer.luau turns that into these (and keeps them in framewave.json). `fw_on` is the switch (declared with the bass, above).
     fact fw_cols = 24                  // how many columns: 6 to 47
@@ -2438,6 +2446,8 @@ scene Vitreus {
     fact sy_mon = 0
     event ck_mon_set ->
     event sy_mon_set ->
+    fact su_mon = 0
+    event su_mon_set ->
     fact ck_scroll_to = 0              // the page scrolls like Lock screen's
     prop ck_scroll = 0 ~quick
     follow ck_scroll = ck_scroll_to
@@ -5889,6 +5899,7 @@ scene Vitreus {
     text hole_rem = ""
     text hole_sys = ""
     text hole_clk = ""
+    text hole_sun = ""
     fact ax_yoff = 0                                       // how far down the add-on scenes' surfaces start: the bar reserves its 62 at the top of the Island, and the compositor puts them in what is left (see `ax.yoff`)
     fact ax_rh = 0
     event ax_toggle ->
@@ -6414,7 +6425,7 @@ scene Vitreus {
     let vpn.fh = if(vpn_mode == vpm_wg, 180, if(vpn_mode == vpm_ovpn, 144, 276))
     let wm.h = 1040                      // the Pleamar-WM page: to the bottom of its last card
     let ad.h = 36 + max(1, addons.count) * 80 + 51 + if(ad_hidn > 0.5, 22, 0)                 // the Add-ons page: a card each (80 apart), and the line under them
-    let ck.h = 1114.5                    // the Widgets page: the clock's cards, then the system monitor's, to the bottom of the last
+    let ck.h = 1296.5                    // the Widgets page: the clock's cards, the system monitor's, the visualiser's, then the Sun Clock's, to the bottom of the last
     let br.h = 826                     // the Bar page: to the bottom of its last card
     let wsg.h = 742                    // the Workspaces page, the same
     let hy.h = 500.5                     // the Hyprland page: to the bottom of its last card
@@ -8047,6 +8058,12 @@ scene Vitreus {
             box { at: mf.cx + if(fm < 0.5 and mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01, 0, 30000), mf.cy; size: max(0.3, 308 * cu * clamp(mfl, 0, 1) * media_open * mf_s), max(0.3, 168 * cu * clamp(mfl, 0, 1) * media_open * mf_s); corner: 26 * cu * (1 - 0.73 * sq); show: mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01 }
         }
     }
+    //  The decorations below (the add-on panel's and the volume / notification banner's: Retro, UwU, Paper, Proxy, Cyber) are worked out where the drawers are
+    //  before the bar's glass is flipped (bar_glass.plm, in the group above), so they are flipped the same way: with the frame along the bottom or down the right
+    //  they were drawn where the drawer would be unflipped, a torn edge and tape with no paper in it at the other end of the screen (issue #79).
+    group {
+        pivot: screen.width / 2, screen.height / 2
+        scale: 1 - 2 * rt, 1 - 2 * bt
     //  The volume / notification drawer's decorations (Retro: tab and grips; UwU: ears, stars, hearts, paws). They are drawn here, after the glass it has of its own along the top
     //  (above), which would cover them in bar_glass.plm.
     group {
@@ -8257,6 +8274,7 @@ scene Vitreus {
             ellipse { at: px + 6.4, py - 3.2; radius: 2.2; color: #ff8fc8 }
         }
         particles { at: wdo.l + 36 * u, wdo.b - 16; area: 36 * u, 6; count: 16; life: 1.4s .. 2.6s; speed: 18 .. 42; direction: -90deg; spread: 40deg; size: 3.6, 1; colors: #ff6eb4, #b69cff; shape: spark }
+    }
     }
     //  The desk's contents (and its tab and opener): drawn after the island's glass above, so the glass is under them and not over them.
         //  The left tab's three dots (with the strip along the top).

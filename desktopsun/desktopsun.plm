@@ -1,0 +1,417 @@
+language 0.1
+// vitreus-fonts: lean   (it draws only in "Space Grotesk": bin/vitreus-keep starts it without the system's other fonts, see bin/vitreus-fonts)
+import "../palette.plm"
+
+//  The Sun Clock on the desktop: a world map with the night side shaded, the sun where it is overhead and a dot where you are, and under it the time and
+//  the day's sunrise, sunset and length, on a card on the bottom layer (above the wallpaper, under every window). An idea from Mezo0n (issue #79), after
+//  sentriz's wlr-sunclock; it was an add-on first. The land is Natural Earth's (public domain); the night is night.wgsl.
+//  It is placed, dragged and themed as the system monitor is (desktopsysmon/, whose card this follows: the grid, the monitors, Edit mode, the looks).
+//
+//  Turn it on or off with   pleamar --say desktopsun "fact shown true"   (or false), or in Settings > Widgets.
+//  Its settings are kept in desktopsun.json, in ~/.local/share/pleamar/desktopsun (see desktopsun.luau).
+
+scene DesktopSun {
+    spring calm = 208, 27
+    spring quick = 581, 47
+    spring gentle = 263, 28
+    //  1 x 1 and empty, one on each monitor: its copies report the monitors' names (`screen.K.name`) and keep the scene's rules running. The card is drawn
+    //  by the surfaces `sl0` to `sl3` below (see desktopsysmon.plm and widget_place.luau).
+    surface { size: 1, 1; anchor: top_left; margin: 0; level: background; screens: each max 4; reserve: -1; keyboard: none }
+
+    permissions {
+        services: "files", "files.write"
+        run: "sh", "pleamar", "hyprctl", "socat", "printenv", "vitreus-btnwait", "vitreus-watch", "curl"
+    }
+
+    fact where: top_left | top | top_right | left | center | right | bottom_left | bottom | bottom_right = top_right
+    fact gx = -1
+    fact gy = -1
+    fact edit = false
+    fact g0x = 0
+    fact g0y = 0
+    fact dragging = false
+    text mon_name = ""
+    text s0 = ""
+    text s1 = ""
+    text s2 = ""
+    text s3 = ""
+    fact sx0 = 0
+    fact sy0 = 0
+    fact sx1 = 0
+    fact sy1 = 0
+    fact sx2 = 0
+    fact sy2 = 0
+    fact sx3 = 0
+    fact sy3 = 0
+    fact sm0 = false
+    fact sm1 = false
+    fact sm2 = false
+    fact sm3 = false
+    fact hk = 0
+    fact carry = false
+    fact drop = false
+    fact edge = false
+    fact pk = 0
+    fact pgx = 0
+    fact pgy = 0
+    fact pnx = 0
+    fact pny = 0
+    fact kx = 0
+    fact ky = 0
+    fact dfx = 0
+    fact dfy = 0
+    fact jump = false
+    prop jp = 0 ~0ms
+    follow jp = if(jump, 1, 0)
+    fact orphan = false
+    text orph = ""
+    fact shown = false     // the logic sets it from desktopsun.json
+    fact cli = 1           // the glass: 0 clear, 1 soft, 2 full
+
+    //  What the logic (desktopsun.luau) works out once a minute.
+    fact sun_lat = 0       // where the sun is overhead, in degrees
+    fact sun_lon = 0
+    fact me_lat = 0        // where the user is marked: the place the weather is for (Settings > Network > Weather), or a guess by IP
+    fact me_lon = 0
+    fact me_ok = false
+    fact is_day = true
+    text t_now = ""
+    text t_line = ""       // the place and what comes next ("Seattle  ·  Sunset in 3 h 20 min")
+    text t_rise = "–"
+    text t_set = "–"
+    text t_len = "–"
+
+    figure land = file "land.svg"
+    shader night = file "night.wgsl"
+
+    prop sh = 0 ~calm
+    follow sh = if(shown, 1, 0)
+    shader paper = file "../paper.wgsl"
+    fact obs = false
+    prop ob = 0 ~calm
+    follow ob = if(obs or look == 1 or look == 2 or look == 4 or look == 5 or look == 6 or look == 7, 1, 0)
+    fact look = 0
+    prop pl = 0 ~calm
+    follow pl = if(look == 1 or look == 2 or look == 4 or look == 5 or look == 6 or look == 7, 1, 0)
+    prop mk = 0 ~calm
+    follow mk = if(look == 4, 1, 0)
+    prop pxk = 0 ~calm
+    follow pxk = if(look == 5, 1, 0)
+    prop ppk = 0 ~calm
+    follow ppk = if(look == 6, 1, 0)
+    prop dd = 0 ~calm
+    follow dd = if(look == 7, 1, 0)
+    prop cyk = 0 ~calm
+    follow cyk = if(look == 3, 1, 0)       // Cyber is glass, with its HUD marks on top and squarer corners (as the calendar's, desktopcards.plm)
+    prop uk = 0 ~calm
+    follow uk = if(look == 2, 1, 0)
+    let tx = mix(wink, ink, pl)
+    let clr = if(cli == 0, 55%, if(cli == 1, 80%, 100%))
+
+    //  The card: CW x CH, its top left corner at the place worked out below.
+    let CW = 420
+    let CH = 290
+    fact room_t = 0
+    fact room_r = 0
+    fact room_b = 0
+    fact room_l = 0
+    let gnx = 28
+    let gny = 16
+    let gm = 16
+    let gl = gm + room_l
+    let gt = gm + room_t
+    let gr = gm + room_r
+    let gb = gm + room_b
+    let scw = max(pick(hk, sl0.width, sl1.width, sl2.width, sl3.width), 1)
+    let sch = max(pick(hk, sl0.height, sl1.height, sl2.height, sl3.height), 1)
+    let hox = pick(hk, sx0, sx1, sx2, sx3)
+    let hoy = pick(hk, sy0, sy1, sy2, sy3)
+    let gw = (scw - gl - gr) / gnx
+    let gh = (sch - gt - gb) / gny
+    let fw = clamp(ceil(CW / gw), 1, gnx)
+    let fh = clamp(ceil(CH / gh), 1, gny)
+    let isl = if(where == top_left or where == left or where == bottom_left, 1, 0)
+    let isr = if(where == top_right or where == right or where == bottom_right, 1, 0)
+    let ist = if(where == top_left or where == top or where == top_right, 1, 0)
+    let isb = if(where == bottom_left or where == bottom or where == bottom_right, 1, 0)
+    let ex0 = clamp(if(gx < 0, if(isl > 0.5, 0, if(isr > 0.5, gnx - fw, (gnx - fw) / 2)), gx), 0, gnx - fw)
+    let ey0 = clamp(if(gy < 0, if(ist > 0.5, 0, if(isb > 0.5, gny - fh, (gny - fh) / 2)), gy), 0, gny - fh)
+    prop erx = 0 ~quick
+    prop ery = 0 ~quick
+    follow erx = if(gx < 0, ex0, gx)
+    follow ery = if(gy < 0, ey0, gy)
+    fact glide = false
+    prop glp = 0 ~0ms
+    follow glp = if(glide, 1, 0)
+    prop gsx = 0 ~gentle
+    prop gsy = 0 ~gentle
+    follow gsx = if(gx < 0, ex0, gx)
+    follow gsy = if(gy < 0, ey0, gy)
+    let ex = clamp(mix(mix(mix(ex0, erx, edp), gsx, glp), if(gx < 0, ex0, gx), jp), 0, gnx - fw)
+    let ey = clamp(mix(mix(mix(ey0, ery, edp), gsy, glp), if(gy < 0, ey0, gy), jp), 0, gny - fh)
+    //  In the middle of its cells, or against the grid's edge at the first or the last one.
+    let cxm = gl + (ex + fw / 2) * gw - CW / 2
+    let cym = gt + (ey + fh / 2) * gh - CH / 2
+    let cx0 = cxm + (gl - cxm) * clamp(1 - ex, 0, 1) + (scw - gr - CW - cxm) * clamp(ex + fw - (gnx - 1), 0, 1)
+    let cy0 = cym + (gt - cym) * clamp(1 - ey, 0, 1) + (sch - gb - CH - cym) * clamp(ey + fh - (gny - 1), 0, 1)
+    prop edp = 0 ~calm
+    follow edp = if(edit, 1, 0)
+    prop dgp = 0 ~quick
+    follow dgp = if(dragging, 1, 0)
+    //  Where the card is on its monitor, for the window manager's desktop-click zone (logic/desk_holes.luau in the shell).
+    fact hx = 0
+    fact hy = 0
+    fact hw = 0
+    fact hh = 0
+    on change cx0 { hx = cx0 }
+    on change cy0 { hy = cy0; hw = CW; hh = CH }
+    let in0 = if(sm0 and pnx >= sx0 and pnx < sx0 + sl0.width and pny >= sy0 and pny < sy0 + sl0.height, 1, 0)
+    let in1 = if(sm1 and pnx >= sx1 and pnx < sx1 + sl1.width and pny >= sy1 and pny < sy1 + sl1.height, 1, 0)
+    let in2 = if(sm2 and pnx >= sx2 and pnx < sx2 + sl2.width and pny >= sy2 and pny < sy2 + sl2.height, 1, 0)
+    let in3 = if(sm3 and pnx >= sx3 and pnx < sx3 + sl3.width and pny >= sy3 and pny < sy3 + sl3.height, 1, 0)
+    let dk = if(in0 > 0.5, 0, if(in1 > 0.5, 1, if(in2 > 0.5, 2, if(in3 > 0.5, 3, hk))))
+    let tox = pick(dk, sx0, sx1, sx2, sx3)
+    let toy = pick(dk, sy0, sy1, sy2, sy3)
+    let tw = max(pick(dk, sl0.width, sl1.width, sl2.width, sl3.width), 1)
+    let th = max(pick(dk, sl0.height, sl1.height, sl2.height, sl3.height), 1)
+    let ngw = (tw - gl - gr) / gnx
+    let ngh = (th - gt - gb) / gny
+    let nfw = clamp(ceil(CW / ngw), 1, gnx)
+    let nfh = clamp(ceil(CH / ngh), 1, gny)
+    let ccx = pnx + kx - dfx - tox
+    let ccy = pny + ky - dfy - toy
+    let dgx = clamp(floor((ccx + CW / 2 - gl) / ngw - nfw / 2 + 0.5), 0, gnx - nfw)
+    let dgy = clamp(floor((ccy + CH / 2 - gt) / ngh - nfh / 2 + 0.5), 0, gny - nfh)
+    let dex = gl + (dgx + nfw / 2) * ngw - CW / 2
+    let dey = gt + (dgy + nfh / 2) * ngh - CH / 2
+    let lpx = pnx - tox
+    let lpy = pny - toy
+    let nearedge = if(lpx <= 48 or lpx >= tw - 48 or lpy <= 48 or lpy >= th - 48, 1, 0)
+    on change drop while drop { gx = dgx; gy = dgy; hk = dk; jump = true; carry = false; drop = false }
+    let tcx = tox + dex + (gl - dex) * clamp(1 - dgx, 0, 1) + (tw - gr - CW - dex) * clamp(dgx + nfw - (gnx - 1), 0, 1)
+    let tcy = toy + dey + (gt - dey) * clamp(1 - dgy, 0, 1) + (th - gb - CH - dey) * clamp(dgy + nfh - (gny - 1), 0, 1)
+    prop dxs = 0 ~quick
+    prop dys = 0 ~quick
+    follow dxs = if(dragging or carry, tcx, hox + cx0)
+    follow dys = if(dragging or carry, tcy, hoy + cy0)
+    let cgx = if(dragging or carry, dxs, hox + cx0)
+    let cgy = if(dragging or carry, dys, hoy + cy0)
+
+    //  The map: 2 : 1, inside the card's margin; the time, the place and the day under it.
+    let mm = 16
+    let mw = CW - 2 * mm
+    let mh = mw / 2
+    let rowy = mm + mh + 26
+    component SunCard(x: number, y: number, on: bool) {
+        group {
+            move: x, y
+            show: sh > 0.01 and on
+            //  Glass: one plate of the shell's glass.
+            body {
+                color: tint
+                glass: 1
+                lens: false
+                rim: 0%              // no lit outline, as the other desktop widgets
+                highlight: 0%
+                mirror: 0%
+                shine: 0, 0
+                shadow: 0, 6, 18, 30%
+                opacity: sh * clr * (1 - ob)
+                show: ob < 0.996
+                box { at: CW / 2, CH / 2; size: CW, CH; corner: 18 * (1 - 0.73 * cyk) }
+            }
+            //  Retro, UwU, Milkbox, Proxy, Paper, Doodle: a plate with an outline and a hard shadow, as the system monitor's.
+            body {
+                color: tint
+                rim: 0%
+                border: (2 + 1.2 * uk - 0.8 * ppk - 0.6 * pxk + 2.2 * dd) * (1 - mk) * pl, mix(mix(mix(deep, tint, 0.55 * ppk), mix(#e8f1f5, tint, 0.4), pxk), ink, dd)
+                shadow: (4 - 2.5 * ppk - mk - 1.5 * pxk) * pl, (5 - 1.5 * ppk - mk - 2 * pxk) * pl, 9 * ppk + 10 * mk, (55% - 13% * ppk - 27% * mk + 30% * pxk + 35% * uk) * (1 - dd), mix(deep, #ff6ec7, 0.75 * uk)
+                opacity: sh * pl
+                show: pl > 0.004
+                box { at: CW / 2, CH / 2; size: CW, CH; corner: 18 * (1 - 0.73 * cyk) }
+            }
+            body {
+                color: tint
+                rim: 0%
+                shadow: -3 * mk, -3 * mk, 8 * mk, 38% * mk, #ffffff
+                opacity: sh * mk
+                show: mk > 0.004
+                box { at: CW / 2, CH / 2; size: CW, CH; corner: 18 * (1 - 0.73 * cyk) }
+            }
+            //  Paper: the torn edge and two strips of tape.
+            group {
+                show: ppk > 0.01
+                opacity: sh * ppk
+                shader paper { at: -8, -8; size: CW + 16, CH + 16; values: 1, 5.3, 8, 18; colors: tint, deep }
+                box { at: 64, -2; size: 62, 19; rotate: -8deg; color: #cfe0bf; opacity: 86% }
+                box { at: 64, -2; size: 62, 19; rotate: -8deg; stroke: 1; color: deep; opacity: 22% }
+                box { at: CW - 50, 3; size: 70, 19; rotate: 5deg; color: #e8b9b4; opacity: 86% }
+                box { at: CW - 50, 3; size: 70, 19; rotate: 5deg; stroke: 1; color: deep; opacity: 22% }
+            }
+            //  Obsidian (Vitreus has its glass off): the same plate, flat and dark.
+            body {
+                color: mix(mix(mix(tint, #000000, 0.7), ink, 0.3), off, pl)
+                rim: 0%
+                opacity: sh * ob * (1 - pl)
+                shadow: 0, 6, 18, 45%, #000000
+                show: ob > 0.004 and pl < 0.996
+                box { at: CW / 2, CH / 2; size: CW, CH; corner: 18 * (1 - 0.73 * cyk) }
+            }
+            //  Cyber: the HUD marks the calendar and the bar's drawers have (bright corner brackets with a soft glow, 6 px outside the card, a neon hairline round it,
+            //  a little ruler of ticks under it), and squarer corners.
+            group {
+                show: cyk > 0.01
+                opacity: sh * cyk
+                box { from: 0, 0; size: CW, CH; corner: 18 * (1 - 0.73 * cyk); stroke: 1.1; color: mint; opacity: 38% }
+                repeat sncy_c in 0..4 {
+                    let sncy_bx = if(mod(sncy_c, 2) == 0, 0 - 6, 0 + CW + 6)
+                    let sncy_by = if(sncy_c < 2, 0 - 6, 0 + CH + 6)
+                    let sncy_sx = if(mod(sncy_c, 2) == 0, -1, 1)
+                    let sncy_sy = if(sncy_c < 2, -1, 1)
+                    path { at: sncy_bx, sncy_by; stroke: 5; color: mint; opacity: 16%; move 0, -sncy_sy * 14; line 0, 0; line -sncy_sx * 14, 0 }
+                    path { at: sncy_bx, sncy_by; stroke: 1.7; color: minthi; move 0, -sncy_sy * 14; line 0, 0; line -sncy_sx * 14, 0 }
+                }
+                repeat sncy_k in 0..13 {
+                    line { from: 0 + 22 + sncy_k * 6, 0 + CH + 7; to: 0 + 22 + sncy_k * 6, 0 + CH + 7 + if(mod(sncy_k, 4) == 0, 6, 3); width: 1.1; color: mint; opacity: 70% }
+                }
+            }
+            group {
+                opacity: sh
+                let sx = mm + (sun_lon + 180) / 360 * mw
+                let sy = mm + (90 - sun_lat) / 180 * mh
+                let ux = mm + (me_lon + 180) / 360 * mw
+                let uy = mm + (90 - me_lat) / 180 * mh
+                group {
+                    clip box { from: mm, mm; size: mw, mh; corner: 12 }
+                    box { from: mm, mm; size: mw, mh; color: mix(deep, ink, 0.08 * (1 - pl)); opacity: 40% + 30% * pl }
+                    figure land { at: mm + mw / 2, mm + mh / 2; size: mw, mh; color: mix(faint, mint, 0.25); opacity: 42% }
+                    shader night { at: mm, mm; size: mw, mh; values: sun_lat, sun_lon, 1, 0, 5, 1.3, 0, 0; colors: deep, mint }
+                    ellipse { at: sx, sy; radius: 14; color: mint; opacity: 18% }
+                    ellipse { at: sx, sy; radius: 4.5; color: mint }
+                    ellipse { at: sx, sy; radius: 8.5; stroke: 1.6; color: mint; opacity: 70% }
+                    ellipse { at: ux, uy; radius: 3; color: ink; show: me_ok }
+                    ellipse { at: ux, uy; radius: 6.5; stroke: 1.3; color: ink; opacity: 80%; show: me_ok }
+                }
+                text t_now { at: mm, rowy; anchor: left center; size: 26; weight: 700; width: 140; lines: 1; color: tx; family: "Space Grotesk"; shadow: 0, 1, 6, 70% * (1 - pl) }
+                repeat i in 0..3 {
+                    let ccx = CW - mm - (2.5 - i) * 84
+                    text pick(i, "Sunrise", "Sunset", "Daylight") { at: ccx, rowy - 10; anchor: center; size: 10.5; weight: 700; color: tx; opacity: 75%; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
+                    text pick(i, t_rise, t_set, t_len) { at: ccx, rowy + 9; anchor: center; size: 14; weight: 700; width: 84; lines: 1; align: center; color: tx; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
+                }
+                text t_line { at: mm, CH - 18; anchor: left center; size: 12; weight: 600; width: CW - 2 * mm; lines: 1; color: mix(tx, mint, if(is_day, 0, 0.6)); opacity: 90%; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
+            }
+        }
+    }
+
+    surface sl0 {
+        size: full, full; anchor: top_left; margin: 0; level: bottom, top while edit; screens: s0; reserve: -1; keyboard: none
+        let lx = cgx - sx0
+        let ly = cgy - sy0
+        let on = sm0 and lx + CW > 0 and lx < sl0.width and ly + CH > 0 and ly < sl0.height
+        zone box ez0 { from: if(dragging and pk == 0, 0, lx), if(dragging and pk == 0, 0, ly); size: if(dragging and pk == 0, sl0.width, CW), if(dragging and pk == 0, sl0.height, CH); corner: 18; cursor: pointer; active: edit and shown and ((on and not dragging and not carry) or (dragging and pk == 0)); label: "Move sun clock" }
+        on press ez0 { pk = 0; pgx = sx0 + pointer.x; pgy = sy0 + pointer.y; pnx = sx0 + pointer.x; pny = sy0 + pointer.y; kx = cgx - (sx0 + pointer.x); ky = cgy - (sy0 + pointer.y); dfx = cx0 - (gl + (ex0 + fw / 2) * gw - CW / 2); dfy = cy0 - (gt + (ey0 + fh / 2) * gh - CH / 2); dragging = true }
+        on drag ez0 { pnx = if(dragging, pgx + drag.dx, pnx); pny = if(dragging, pgy + drag.dy, pny) }
+        //  A right click does nothing, on purpose (a scene that never names the right button is closed by one; see desktopsysmon.plm).
+        on press right ez0 { }
+        on release ez0 { edge = if(dragging, nearedge > 0.5, edge); jump = if(dragging, true, jump); gx = if(dragging, dgx, gx); gy = if(dragging, dgy, gy); hk = if(dragging, dk, hk); dragging = false }
+        group {
+            show: on and edp > 0.01 and shown
+            opacity: edp
+            box { from: lx, ly; size: CW, CH; corner: 18; color: mint; opacity: 7% + 9% * dgp }
+            box { from: lx, ly; size: CW, CH; corner: 18; stroke: 1.6; color: mint; opacity: 55% + 45% * dgp }
+            text orph { at: lx + CW - 14, ly + 16; anchor: right center; size: 12; weight: 700; color: mint; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl); show: orphan }
+        }
+        SunCard(lx, ly, on)
+        group {
+            show: on and edp > 0.01 and shown
+            opacity: edp
+            //  Its name in Edit mode: a tag on the outline's top edge, drawn after the card so that nothing on it covers the name.
+            box { from: lx + 12, ly - 10; size: 80, 20; corner: 10; color: mint }
+            text "Sun Clock" { at: lx + 12 + 80 / 2, ly; anchor: center; size: 12; weight: 700; color: onmint; family: "Space Grotesk" }
+        }
+    }
+
+    surface sl1 {
+        size: full, full; anchor: top_left; margin: 0; level: bottom, top while edit; screens: s1; reserve: -1; keyboard: none
+        let lx = cgx - sx1
+        let ly = cgy - sy1
+        let on = sm1 and lx + CW > 0 and lx < sl1.width and ly + CH > 0 and ly < sl1.height
+        zone box ez1 { from: if(dragging and pk == 1, 0, lx), if(dragging and pk == 1, 0, ly); size: if(dragging and pk == 1, sl1.width, CW), if(dragging and pk == 1, sl1.height, CH); corner: 18; cursor: pointer; active: edit and shown and ((on and not dragging and not carry) or (dragging and pk == 1)); label: "Move sun clock" }
+        on press ez1 { pk = 1; pgx = sx1 + pointer.x; pgy = sy1 + pointer.y; pnx = sx1 + pointer.x; pny = sy1 + pointer.y; kx = cgx - (sx1 + pointer.x); ky = cgy - (sy1 + pointer.y); dfx = cx0 - (gl + (ex0 + fw / 2) * gw - CW / 2); dfy = cy0 - (gt + (ey0 + fh / 2) * gh - CH / 2); dragging = true }
+        on drag ez1 { pnx = if(dragging, pgx + drag.dx, pnx); pny = if(dragging, pgy + drag.dy, pny) }
+        //  A right click does nothing, on purpose (a scene that never names the right button is closed by one; see desktopsysmon.plm).
+        on press right ez1 { }
+        on release ez1 { edge = if(dragging, nearedge > 0.5, edge); jump = if(dragging, true, jump); gx = if(dragging, dgx, gx); gy = if(dragging, dgy, gy); hk = if(dragging, dk, hk); dragging = false }
+        group {
+            show: on and edp > 0.01 and shown
+            opacity: edp
+            box { from: lx, ly; size: CW, CH; corner: 18; color: mint; opacity: 7% + 9% * dgp }
+            box { from: lx, ly; size: CW, CH; corner: 18; stroke: 1.6; color: mint; opacity: 55% + 45% * dgp }
+            text orph { at: lx + CW - 14, ly + 16; anchor: right center; size: 12; weight: 700; color: mint; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl); show: orphan }
+        }
+        SunCard(lx, ly, on)
+        group {
+            show: on and edp > 0.01 and shown
+            opacity: edp
+            //  Its name in Edit mode: a tag on the outline's top edge, drawn after the card so that nothing on it covers the name.
+            box { from: lx + 12, ly - 10; size: 80, 20; corner: 10; color: mint }
+            text "Sun Clock" { at: lx + 12 + 80 / 2, ly; anchor: center; size: 12; weight: 700; color: onmint; family: "Space Grotesk" }
+        }
+    }
+
+    surface sl2 {
+        size: full, full; anchor: top_left; margin: 0; level: bottom, top while edit; screens: s2; reserve: -1; keyboard: none
+        let lx = cgx - sx2
+        let ly = cgy - sy2
+        let on = sm2 and lx + CW > 0 and lx < sl2.width and ly + CH > 0 and ly < sl2.height
+        zone box ez2 { from: if(dragging and pk == 2, 0, lx), if(dragging and pk == 2, 0, ly); size: if(dragging and pk == 2, sl2.width, CW), if(dragging and pk == 2, sl2.height, CH); corner: 18; cursor: pointer; active: edit and shown and ((on and not dragging and not carry) or (dragging and pk == 2)); label: "Move sun clock" }
+        on press ez2 { pk = 2; pgx = sx2 + pointer.x; pgy = sy2 + pointer.y; pnx = sx2 + pointer.x; pny = sy2 + pointer.y; kx = cgx - (sx2 + pointer.x); ky = cgy - (sy2 + pointer.y); dfx = cx0 - (gl + (ex0 + fw / 2) * gw - CW / 2); dfy = cy0 - (gt + (ey0 + fh / 2) * gh - CH / 2); dragging = true }
+        on drag ez2 { pnx = if(dragging, pgx + drag.dx, pnx); pny = if(dragging, pgy + drag.dy, pny) }
+        //  A right click does nothing, on purpose (a scene that never names the right button is closed by one; see desktopsysmon.plm).
+        on press right ez2 { }
+        on release ez2 { edge = if(dragging, nearedge > 0.5, edge); jump = if(dragging, true, jump); gx = if(dragging, dgx, gx); gy = if(dragging, dgy, gy); hk = if(dragging, dk, hk); dragging = false }
+        group {
+            show: on and edp > 0.01 and shown
+            opacity: edp
+            box { from: lx, ly; size: CW, CH; corner: 18; color: mint; opacity: 7% + 9% * dgp }
+            box { from: lx, ly; size: CW, CH; corner: 18; stroke: 1.6; color: mint; opacity: 55% + 45% * dgp }
+            text orph { at: lx + CW - 14, ly + 16; anchor: right center; size: 12; weight: 700; color: mint; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl); show: orphan }
+        }
+        SunCard(lx, ly, on)
+        group {
+            show: on and edp > 0.01 and shown
+            opacity: edp
+            //  Its name in Edit mode: a tag on the outline's top edge, drawn after the card so that nothing on it covers the name.
+            box { from: lx + 12, ly - 10; size: 80, 20; corner: 10; color: mint }
+            text "Sun Clock" { at: lx + 12 + 80 / 2, ly; anchor: center; size: 12; weight: 700; color: onmint; family: "Space Grotesk" }
+        }
+    }
+
+    surface sl3 {
+        size: full, full; anchor: top_left; margin: 0; level: bottom, top while edit; screens: s3; reserve: -1; keyboard: none
+        let lx = cgx - sx3
+        let ly = cgy - sy3
+        let on = sm3 and lx + CW > 0 and lx < sl3.width and ly + CH > 0 and ly < sl3.height
+        zone box ez3 { from: if(dragging and pk == 3, 0, lx), if(dragging and pk == 3, 0, ly); size: if(dragging and pk == 3, sl3.width, CW), if(dragging and pk == 3, sl3.height, CH); corner: 18; cursor: pointer; active: edit and shown and ((on and not dragging and not carry) or (dragging and pk == 3)); label: "Move sun clock" }
+        on press ez3 { pk = 3; pgx = sx3 + pointer.x; pgy = sy3 + pointer.y; pnx = sx3 + pointer.x; pny = sy3 + pointer.y; kx = cgx - (sx3 + pointer.x); ky = cgy - (sy3 + pointer.y); dfx = cx0 - (gl + (ex0 + fw / 2) * gw - CW / 2); dfy = cy0 - (gt + (ey0 + fh / 2) * gh - CH / 2); dragging = true }
+        on drag ez3 { pnx = if(dragging, pgx + drag.dx, pnx); pny = if(dragging, pgy + drag.dy, pny) }
+        //  A right click does nothing, on purpose (a scene that never names the right button is closed by one; see desktopsysmon.plm).
+        on press right ez3 { }
+        on release ez3 { edge = if(dragging, nearedge > 0.5, edge); jump = if(dragging, true, jump); gx = if(dragging, dgx, gx); gy = if(dragging, dgy, gy); hk = if(dragging, dk, hk); dragging = false }
+        group {
+            show: on and edp > 0.01 and shown
+            opacity: edp
+            box { from: lx, ly; size: CW, CH; corner: 18; color: mint; opacity: 7% + 9% * dgp }
+            box { from: lx, ly; size: CW, CH; corner: 18; stroke: 1.6; color: mint; opacity: 55% + 45% * dgp }
+            text orph { at: lx + CW - 14, ly + 16; anchor: right center; size: 12; weight: 700; color: mint; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl); show: orphan }
+        }
+        SunCard(lx, ly, on)
+        group {
+            show: on and edp > 0.01 and shown
+            opacity: edp
+            //  Its name in Edit mode: a tag on the outline's top edge, drawn after the card so that nothing on it covers the name.
+            box { from: lx + 12, ly - 10; size: 80, 20; corner: 10; color: mint }
+            text "Sun Clock" { at: lx + 12 + 80 / 2, ly; anchor: center; size: 12; weight: 700; color: onmint; family: "Space Grotesk" }
+        }
+    }
+}

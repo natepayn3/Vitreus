@@ -7,14 +7,15 @@ return function()
     local function trim(s) return ((s or ""):gsub("%s+$", "")) end
     -- Which monitor shows the clock and the system monitor: their chips (the same names as the visualiser's, `cv_m.N.name`) light the one they are on.
     local cv_names = {}
-    local ck_pref, sy_pref = "", ""
+    local ck_pref, sy_pref, su_pref = "", "", ""
     local function show_wd_mons()
-        local ck_at, sy_at = 0, 0
+        local ck_at, sy_at, su_at = 0, 0, 0
         for i, n in ipairs(cv_names) do
             if n == ck_pref then ck_at = i end
             if n == sy_pref then sy_at = i end
+            if n == su_pref then su_at = i end
         end
-        fact.ck_mon, fact.sy_mon = ck_at, sy_at
+        fact.ck_mon, fact.sy_mon, fact.su_mon = ck_at, sy_at, su_at
     end
     local function refresh()
         say_many("desktopclock", { "get shown", "get sty", "get px", "get d0", "get d1", "get d2", "get d3", "get h12", "get mon_name",
@@ -44,6 +45,17 @@ return function()
             local n = tonumber(trim(r[2])); if n then fact.sy_cl = n end
         end)
     end
+    -- The Sun Clock (desktopsun/), the same again.
+    local function say_su(cmd, fn) run("pleamar", { "--say", "desktopsun", cmd }, fn or function() end) end
+    local function refresh_su()
+        say_many("desktopsun", { "get shown", "get cli", "get where", "get mon_name" }, function(r)
+            if not r then fact.su_ok = false return end
+            su_pref = trim(r[4]):match("^[%w%._%-]+$") and trim(r[4]) or ""; show_wd_mons()
+            fact.su_ok = true
+            fact.su_on = trim(r[1]):match("true") ~= nil
+            local n = tonumber(trim(r[2])); if n then fact.su_cl = n end
+        end)
+    end
     -- The chips of the clock and the system monitor are the monitors plugged in now (the order hyprctl lists them in).
     local function show_cv_mons()
         for i = 0, 3 do
@@ -71,13 +83,14 @@ return function()
     end
     local function refresh_cv() read_cv_mons() end
     read_cv_mons()
-    on("fact:set_page", function(v) if v == "pg_clock" then refresh(); refresh_sy(); refresh_cv() end end)
+    on("fact:set_page", function(v) if v == "pg_clock" then refresh(); refresh_sy(); refresh_su(); refresh_cv() end end)
     -- The settings open again on the page they were left on, and the desktop editor can switch the widgets while it is showing: the page
     -- asks again when the panel opens, and while it is in view it asks (only whether they are on) every couple of seconds.
-    on("fact:panel", function(v) if v == "settings" and fact.set_page == "pg_clock" then refresh(); refresh_sy() end end)
+    on("fact:panel", function(v) if v == "settings" and fact.set_page == "pg_clock" then refresh(); refresh_sy(); refresh_su() end end)
     local function refresh_shown()
         run("pleamar", { "--say", "desktopclock", "get shown" }, function(out, code) if code == 0 then fact.ck_on = (out or ""):match("true") ~= nil end end)
         run("pleamar", { "--say", "desktopsysmon", "get shown" }, function(out, code) if code == 0 then fact.sy_on = (out or ""):match("true") ~= nil end end)
+        run("pleamar", { "--say", "desktopsun", "get shown" }, function(out, code) if code == 0 then fact.su_on = (out or ""):match("true") ~= nil end end)
     end
     every(2000, function() if fact.panel == "settings" and fact.set_page == "pg_clock" then refresh_shown() end end)
 
@@ -137,6 +150,29 @@ return function()
         if not n then return end
         ck_pref = n; show_wd_mons()
         say("text mon_name " .. n)
+    end)
+    on("su_toggle", function()
+        local b = not fact.su_on
+        fact.su_on = b
+        say_su("fact shown " .. tostring(b), function(_, code)
+            if code ~= 0 and b then
+                exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopsun/desktopsun.plm"')
+                after(2500, function() say_su("fact shown true"); refresh_su() end)
+            else
+                refresh_su()
+            end
+        end)
+    end)
+    on("su_cl_set", function(i)
+        local v = math.max(0, math.min(2, math.floor(i + 0.5)))
+        fact.su_cl = v
+        say_su("fact cli " .. v)
+    end)
+    on("su_mon_set", function(i)
+        local n = cv_names[math.floor(i + 0.5)]
+        if not n then return end
+        su_pref = n; show_wd_mons()
+        say_su("text mon_name " .. n)
     end)
     on("sy_mon_set", function(i)
         local n = cv_names[math.floor(i + 0.5)]

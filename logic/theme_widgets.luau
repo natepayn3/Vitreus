@@ -19,6 +19,7 @@ return function(w)
     local WIDGETS = {
         { scene = "desktopclock", shown = { "shown" }, facts = { "mon_name", "where", "gx", "gy", "shown" } },
         { scene = "desktopsysmon", shown = { "shown" }, facts = { "mon_name", "where", "gx", "gy", "shown" } },
+        { scene = "desktopsun", shown = { "shown" }, facts = { "mon_name", "where", "gx", "gy", "shown" } },
         { scene = "desktopcards", shown = { "cal_shown", "rem_shown" }, facts = { "cal_mon_name", "cal_gx", "cal_gy", "rem_mon_name", "rem_gx", "rem_gy", "cal_shown", "rem_shown" } },
     }
     local TEXTS = { mon_name = true, cal_mon_name = true, rem_mon_name = true, widget_place = true }
@@ -205,7 +206,7 @@ return function(w)
             snapshot(pins[id], function(snap) if last == id and pins[id] and not same(snap, pins[id]) then pins[id] = snap; save(); show() end end)
         end)
     end
-    for _, ev in ipairs({ "widgets_changed", "dclock_toggle", "dsys_toggle", "fw_toggle", "ck_toggle", "sy_toggle", "ck_mon_set", "sy_mon_set" }) do
+    for _, ev in ipairs({ "widgets_changed", "dclock_toggle", "dsys_toggle", "fw_toggle", "ck_toggle", "sy_toggle", "su_toggle", "ck_mon_set", "sy_mon_set", "su_mon_set" }) do
         on(ev, changed)
     end
 

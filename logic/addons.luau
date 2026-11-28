@@ -248,7 +248,7 @@ return function()
         local c = { "fact wx_ok " .. tostring(fact.wx_ok == true), "fact wx_kind " .. tostring(fact.wx_kind or 2), "fact wx_c " .. tostring(fact.wx_c == true),
             "text wx_temp " .. (text.wx_temp or ""), "text wx_desc " .. (text.wx_desc or ""), "text wx_feels " .. (text.wx_feels or ""),
             "text wx_hum " .. (text.wx_hum or ""), "text wx_wind " .. (text.wx_wind or ""), "text wx_rain " .. (text.wx_rain or ""), "text wx_name " .. (text.wx_name or "") }
-        if fact.wx_loc_ok == true then            -- where the forecast is for (the Sun Clock marks it)
+        if fact.wx_loc_ok == true then            -- where the forecast is for (an add-on that draws a map can mark it)
             c[#c + 1] = "fact wx_lat " .. tostring(fact.wx_lat or 0)
             c[#c + 1] = "fact wx_lon " .. tostring(fact.wx_lon or 0)
             c[#c + 1] = "fact wx_loc_ok true"

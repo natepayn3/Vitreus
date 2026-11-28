@@ -4,7 +4,7 @@
 -- cut into rectangles that leave those places out, and the window manager's scene is given them (`dz.K.x` ... in wm/session.plm, made by
 -- pleamar-wm/build-session.py). Said again every 20 s: its facts start from nothing when its scene is read in again.
 return function()
-    local IDS = { "cal", "rem", "sys", "clk" }
+    local IDS = { "cal", "rem", "sys", "clk", "sun" }
     local BIG = 4096
     local SLOTS = 32
     local PAD = 4                      -- a little room round each widget (its shadow)

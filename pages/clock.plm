@@ -23,6 +23,9 @@ part Clock {
             let ckh12 = if(ck_12h, 1, 0)
             let ckh24 = 1 - ckh12
             let syc0 = if(sy_cl == 0, 1, 0)
+            let suc0 = if(su_cl == 0, 1, 0)
+            let suc1 = if(su_cl == 1, 1, 0)
+            let suc2 = if(su_cl == 2, 1, 0)
             let syc1 = if(sy_cl == 1, 1, 0)
             let syc2 = if(sy_cl == 2, 1, 0)
 
@@ -341,6 +344,59 @@ part Clock {
                 group { scale: rs; pivot: floor(fwmx + 0.5), floor(sby + 1074.5 * pu + 0.5); text cv_m.$k.name { at: floor(fwmx + 0.5), floor(sby + 1074.5 * pu + 0.5); anchor: center; align: center; size: 14; weight: 700; width: (46 * pw) / rs; lines: 1; color: mix(ink, mint, if(fw_mon == k + 1, 1, 0)); show: cv_m.$k.on; family: "Space Grotesk" } }
                 zone box fw_mn.$k { at: fwmx, sby + 1074.5 * pu; size: 50 * pu, 24 * pu; corner: 8 * pu; cursor: pointer; label: "Audio visualiser: show on this monitor"; active: (cv_m.$k.on) and (sby + 1074.5 * pu) - ck.off > sby and (sby + 1074.5 * pu) - ck.off < sby + set.h * pu }
                 on press fw_mn.$k { emit fw_mon_set(k + 1) }
+            }
+            //  The Sun Clock (desktopsun/): its switch, then its glass and monitor, as the system monitor's. Its scene keeps the settings (desktopsun.json); the
+            //  logic asks it for them when the page opens and tells it each change. It was an add-on first (issue #79).
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 1136.5 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 1136.5 * pu, 438 * pw, 56 * pu, 352.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 1136.5 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 1136.5 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 1136.5 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            measure ldr_cloc5
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1126.5 * pu + 0.5); text "Sun clock" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1126.5 * pu + 0.5); measure: ldr_cloc5; anchor: left center; size: 19; weight: 700; color: ink; family: "Space Grotesk" } }
+            measure ldh_cloc5
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1146.5 * pu + 0.5); text "A world map with the night, and your sunrise and sunset" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1146.5 * pu + 0.5); measure: ldh_cloc5; anchor: left center; size: 13.5; color: faint; show: su_ok; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1146.5 * pu + 0.5); text "Not running: turn the switch on to start it" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1146.5 * pu + 0.5); anchor: left center; size: 13.5; color: faint; show: not su_ok; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 1136.5 * pu, su_pill, su_hit.pressed, su_hit.hover, mint)
+            PLeader(spx + 14 * pw + max(ldr_cloc5.width, ldh_cloc5.width) * rs + 8 * pu, spx + 424 * pw - 40 * cu, sby + 1136.5 * pu, su_hit.hover, pu)
+            zone box su_hit { at: spx + 424 * pw - 19 * cu, sby + 1136.5 * pu; size: 44 * cu, 28 * cu; cursor: pointer; active: (sby + 1136.5 * pu) - ck.off > sby and (sby + 1136.5 * pu) - ck.off < sby + set.h * pu; label: "Sun clock" }
+            on press su_hit { emit su_toggle }
+            //  Its options: the glass, and which monitor shows it.
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 1238.5 * pu; size: 438 * pw, 88 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 1238.5 * pu, 438 * pw, 88 * pu, 925.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 1238.5 * pu; size: 438 * pw, 88 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 1238.5 * pu; size: 438 * pw, 88 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 1238.5 * pu; size: 438 * pw, 88 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1181.5 * pu + 0.5); text "OPTIONS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1181.5 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            measure ldr_clo8
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1220.5 * pu + 0.5); text "Glass" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1220.5 * pu + 0.5); measure: ldr_clo8; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SetPick(spx + 259 * pw, sby + 1220.5 * pu, 66 * pw, 3, 24 * pu, suc1 + 2 * suc2, clamp(su_c0.hover + su_c1.hover + su_c2.hover, 0, 1), pu, 1, 0, 0, clamp(suc0 + suc1 + suc2, 0, 1))
+            PLeader(spx + 14 * pw + ldr_clo8.width * rs + 8 * pu, spx + 259 * pw - 66 * pw / 2 - 6 * pu, sby + 1220.5 * pu, clamp(su_c0.hover + su_c1.hover + su_c2.hover, 0, 1), pu)
+            box { at: spx + 259 * pw, sby + 1220.5 * pu; size: 62 * pu, 24 * pu; corner: (8 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * su_c0.hover }
+            group { scale: rs; pivot: floor(spx + 259 * pw + 0.5), floor(sby + 1220.5 * pu + 0.5); text "Clear" { at: floor(spx + 259 * pw + 0.5), floor(sby + 1220.5 * pu + 0.5); anchor: center; align: center; size: 14; weight: 700; width: (58 * pw) / rs; lines: 1; color: mix(ink, mint, suc0); family: "Space Grotesk" } }
+            zone box su_c0 { at: spx + 259 * pw, sby + 1220.5 * pu; size: 62 * pu, 24 * pu; corner: 8 * pu; cursor: pointer; active: (sby + 1220.5 * pu) - ck.off > sby and (sby + 1220.5 * pu) - ck.off < sby + set.h * pu }
+            on press su_c0 { emit su_cl_set(0) }
+            box { at: spx + 325 * pw, sby + 1220.5 * pu; size: 62 * pu, 24 * pu; corner: (8 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * su_c1.hover }
+            group { scale: rs; pivot: floor(spx + 325 * pw + 0.5), floor(sby + 1220.5 * pu + 0.5); text "Soft" { at: floor(spx + 325 * pw + 0.5), floor(sby + 1220.5 * pu + 0.5); anchor: center; align: center; size: 14; weight: 700; width: (58 * pw) / rs; lines: 1; color: mix(ink, mint, suc1); family: "Space Grotesk" } }
+            zone box su_c1 { at: spx + 325 * pw, sby + 1220.5 * pu; size: 62 * pu, 24 * pu; corner: 8 * pu; cursor: pointer; active: (sby + 1220.5 * pu) - ck.off > sby and (sby + 1220.5 * pu) - ck.off < sby + set.h * pu }
+            on press su_c1 { emit su_cl_set(1) }
+            box { at: spx + 391 * pw, sby + 1220.5 * pu; size: 62 * pu, 24 * pu; corner: (8 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * su_c2.hover }
+            group { scale: rs; pivot: floor(spx + 391 * pw + 0.5), floor(sby + 1220.5 * pu + 0.5); text "Full" { at: floor(spx + 391 * pw + 0.5), floor(sby + 1220.5 * pu + 0.5); anchor: center; align: center; size: 14; weight: 700; width: (58 * pw) / rs; lines: 1; color: mix(ink, mint, suc2); family: "Space Grotesk" } }
+            zone box su_c2 { at: spx + 391 * pw, sby + 1220.5 * pu; size: 62 * pu, 24 * pu; corner: 8 * pu; cursor: pointer; active: (sby + 1220.5 * pu) - ck.off > sby and (sby + 1220.5 * pu) - ck.off < sby + set.h * pu }
+            on press su_c2 { emit su_cl_set(2) }
+
+            measure ldr_clo9
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1256.5 * pu + 0.5); text "Show on" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1256.5 * pu + 0.5); measure: ldr_clo9; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            let wdu_n = max((if(cv_m.0.on, 1, 0) + if(cv_m.1.on, 1, 0) + if(cv_m.2.on, 1, 0) + if(cv_m.3.on, 1, 0)), 1)          // how many choices there are: the row is laid out from the card's right edge, as every picker is
+            zone box wdu_mn_sl { at: spx + (424 - wdu_n * 54 / 2) * pw, sby + 1256.5 * pu; size: wdu_n * 54 * pw, 24 * pu }
+            SetPick(spx + (424 - (wdu_n - 0.5) * 54) * pw, sby + 1256.5 * pu, 54 * pw, max((if(cv_m.0.on, 1, 0) + if(cv_m.1.on, 1, 0) + if(cv_m.2.on, 1, 0) + if(cv_m.3.on, 1, 0)), 1), 24 * pu, su_mon - 1, wdu_mn_sl.hover, pu, 1, 0, 0, if(su_mon >= 1, 1, 0))
+            PLeader(spx + 14 * pw + ldr_clo9.width * rs + 8 * pu, spx + (424 - (wdu_n - 0.5) * 54) * pw - 54 * pw / 2 - 6 * pu, sby + 1256.5 * pu, wdu_mn_sl.hover, pu)
+            repeat k in 0..4 {
+                let wdsx = spx + (424 - (wdu_n - 0.5) * 54 + k * 54) * pw
+                box { at: wdsx, sby + 1256.5 * pu; size: 50 * pu, 24 * pu; corner: (8 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * wdu_mn.$k.hover }
+                group { scale: rs; pivot: floor(wdsx + 0.5), floor(sby + 1256.5 * pu + 0.5); text cv_m.$k.name { at: floor(wdsx + 0.5), floor(sby + 1256.5 * pu + 0.5); anchor: center; align: center; size: 14; weight: 700; width: (46 * pw) / rs; lines: 1; color: mix(ink, mint, if(su_mon == k + 1, 1, 0)); show: cv_m.$k.on; family: "Space Grotesk" } }
+                zone box wdu_mn.$k { at: wdsx, sby + 1256.5 * pu; size: 50 * pu, 24 * pu; corner: 8 * pu; cursor: pointer; label: "Sun clock: show on this monitor"; active: (cv_m.$k.on) and (sby + 1256.5 * pu) - ck.off > sby and (sby + 1256.5 * pu) - ck.off < sby + set.h * pu }
+                on press wdu_mn.$k { emit su_mon_set(k + 1) }
             }
             }
 

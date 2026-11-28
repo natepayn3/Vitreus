@@ -45,16 +45,16 @@ scene Lockscreen {
     fact ph_s0 = 0                 // when a power button was pressed (`time`), and whether it is being held
     fact ph_d0 = false
     prop ph_p0 = 0 ~80ms
-    follow ph_p0 = if(ph_d0, clamp((time - ph_s0) / 1, 0, 1), 0)
+    follow ph_p0 = if(ph_d0, clamp((time - ph_s0) / 0.7, 0, 1), 0)
     fact ph_s1 = 0
     fact ph_d1 = false
     prop ph_p1 = 0 ~80ms
-    follow ph_p1 = if(ph_d1, clamp((time - ph_s1) / 1, 0, 1), 0)
+    follow ph_p1 = if(ph_d1, clamp((time - ph_s1) / 0.7, 0, 1), 0)
     fact ph_s2 = 0
     fact ph_d2 = false
     prop ph_p2 = 0 ~80ms
-    follow ph_p2 = if(ph_d2, clamp((time - ph_s2) / 1, 0, 1), 0)
-    event lock_power ->            // 0 sleep, 1 restart, 2 power off: after a second's hold
+    follow ph_p2 = if(ph_d2, clamp((time - ph_s2) / 0.7, 0, 1), 0)
+    event lock_power ->            // 0 sleep, 1 restart, 2 power off: after a 0.7 s hold
     fact show_ampm = true          // the AM/PM pill beside the clock (settings: a 12 hour clock, and show_am_pm)
     fact has_avatar = false
     fact has_wall = false
@@ -432,7 +432,7 @@ scene Lockscreen {
                 //  The bar is the one big target: a click anywhere else asks for the keyboard again.
             }
 
-            //  6. THE POWER BUTTONS: sleep, restart and power off, on a pill at the bottom of the screen. Each is held for a second, and fills
+            //  6. THE POWER BUTTONS: sleep, restart and power off, on a pill at the bottom of the screen. Each is held for 0.7 s, and fills
             //  while it is held and lets go if you do: none of them can be undone.
             group {
                 show: show_power
@@ -447,7 +447,7 @@ scene Lockscreen {
                 zone box pz0 { at: cx - 48, py; size: 36, 36; corner: 18; cursor: pointer; active: show_power }
                 on press pz0 { ph_s0 = time; ph_d0 = true }
                 on release pz0 { ph_d0 = false }
-                on hold pz0 for 1000ms { ph_d0 = false; emit lock_power(0) }
+                on hold pz0 for 700ms { ph_d0 = false; emit lock_power(0) }
                 ellipse { at: cx + 0, py; radius: 18 * clamp(ph_p1 * 1.2, 0, 1); color: acc; opacity: 30% }
                 ellipse { at: cx + 0, py; radius: 18; color: #ffffff; opacity: 14% * pz1.hover }
                 GRetry(cx + 0, py, 20 / 24, mix(faint, acc, max(pz1.hover, clamp(ph_p1 * 3, 0, 1))), 1, if(pz1.hover > 0.5, lkf, 0))
@@ -455,7 +455,7 @@ scene Lockscreen {
                 zone box pz1 { at: cx + 0, py; size: 36, 36; corner: 18; cursor: pointer; active: show_power }
                 on press pz1 { ph_s1 = time; ph_d1 = true }
                 on release pz1 { ph_d1 = false }
-                on hold pz1 for 1000ms { ph_d1 = false; emit lock_power(1) }
+                on hold pz1 for 700ms { ph_d1 = false; emit lock_power(1) }
                 ellipse { at: cx + 48, py; radius: 18 * clamp(ph_p2 * 1.2, 0, 1); color: acc; opacity: 30% }
                 ellipse { at: cx + 48, py; radius: 18; color: #ffffff; opacity: 14% * pz2.hover }
                 GPower(cx + 48, py, 20 / 24, mix(faint, acc, max(pz2.hover, clamp(ph_p2 * 3, 0, 1))), 1, if(pz2.hover > 0.5, lkf, 0))
@@ -463,7 +463,7 @@ scene Lockscreen {
                 zone box pz2 { at: cx + 48, py; size: 36, 36; corner: 18; cursor: pointer; active: show_power }
                 on press pz2 { ph_s2 = time; ph_d2 = true }
                 on release pz2 { ph_d2 = false }
-                on hold pz2 for 1000ms { ph_d2 = false; emit lock_power(2) }
+                on hold pz2 for 700ms { ph_d2 = false; emit lock_power(2) }
             }
         }
 

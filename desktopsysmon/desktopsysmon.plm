@@ -128,6 +128,8 @@ scene DesktopSysmon {
     prop dd = 0 ~calm
     follow dd = if(look == 7, 1, 0)         // Doodle: a cream plate with a thick black outline
     follow ppk = if(look == 6, 1, 0)       // Paper: a worn sheet of cream paper, taped down (paper.wgsl)
+    prop cyk = 0 ~calm
+    follow cyk = if(look == 3, 1, 0)       // Cyber is glass, with its HUD marks on top and squarer corners (as the calendar's, desktopcards.plm)
     prop uk = 0 ~calm
     follow uk = if(look == 2, 1, 0)
     let tx = mix(wink, ink, pl)         // the writing: light over glass, dark over plastic
@@ -258,19 +260,20 @@ scene DesktopSysmon {
         group {
             move: x, y
             show: sh > 0.01 and on
+            //  Glass: one plate of the shell's glass with no lit outline, as the Sun Clock's and the calendar's (the rings' tracks and the graph's line are veils on it,
+            //  below: glass on glass would light every channel's edge again).
             body {
                 color: tint
                 glass: 1
                 lens: false
-                rim: 70%
+                rim: 0%
+                highlight: 0%
+                mirror: 0%
                 shine: 0, 0
                 shadow: 0, 6, 18, 30%
                 opacity: sh * clr * (1 - ob)
                 show: ob < 0.996
-                arc { at: g0, ry; radius: 36; span: 270deg; width: 8; rotate: 0deg }
-                arc { at: g1, ry; radius: 36; span: 270deg; width: 8; rotate: 0deg }
-                arc { at: g2, ry; radius: 36; span: 270deg; width: 8; rotate: 0deg; show: gpu_on }
-                box { at: 200, 206; size: 340, 2.4; corner: 1.2 }
+                box { at: 200, 113; size: 364, 230; corner: 18 * (1 - 0.73 * cyk) }
             }
             //  Retro and UwU: the card itself, a plastic plate with an outline and a hard shadow (the tracks and the graph's line are cut into it, below).
             body {
@@ -303,18 +306,37 @@ scene DesktopSysmon {
             }
             //  Obsidian (Vitreus has its glass off): the same shapes as a flat, dark piece.
             body {
-                color: mix(mix(mix(tint, #000000, 0.7), ink, 0.3), off, pl)
+                color: mix(mix(tint, #000000, 0.7), ink, 0.3)
                 rim: 0%
-                opacity: sh * ob
-                shadow: 0, 6, 18, 45% * (1 - pl), #000000
-                show: ob > 0.004
-                arc { at: g0, ry; radius: 36; span: 270deg; width: 8; rotate: 0deg }
-                arc { at: g1, ry; radius: 36; span: 270deg; width: 8; rotate: 0deg }
-                arc { at: g2, ry; radius: 36; span: 270deg; width: 8; rotate: 0deg; show: gpu_on }
-                box { at: 200, 206; size: 340, 2.4; corner: 1.2 }
+                opacity: sh * ob * (1 - pl)
+                shadow: 0, 6, 18, 45%, #000000
+                show: ob > 0.004 and pl < 0.996
+                box { at: 200, 113; size: 364, 230; corner: 18 * (1 - 0.73 * cyk) }
+            }
+            //  Cyber: the HUD marks the calendar and the bar's drawers have (bright corner brackets with a soft glow, 6 px outside the card, a neon hairline round it,
+            //  a little ruler of ticks under it), and squarer corners.
+            group {
+                show: cyk > 0.01
+                opacity: sh * cyk
+                box { from: 18, -2; size: 364, 230; corner: 18 * (1 - 0.73 * cyk); stroke: 1.1; color: mint; opacity: 38% }
+                repeat sycy_c in 0..4 {
+                    let sycy_bx = if(mod(sycy_c, 2) == 0, 18 - 6, 18 + 364 + 6)
+                    let sycy_by = if(sycy_c < 2, -2 - 6, -2 + 230 + 6)
+                    let sycy_sx = if(mod(sycy_c, 2) == 0, -1, 1)
+                    let sycy_sy = if(sycy_c < 2, -1, 1)
+                    path { at: sycy_bx, sycy_by; stroke: 5; color: mint; opacity: 16%; move 0, -sycy_sy * 14; line 0, 0; line -sycy_sx * 14, 0 }
+                    path { at: sycy_bx, sycy_by; stroke: 1.7; color: minthi; move 0, -sycy_sy * 14; line 0, 0; line -sycy_sx * 14, 0 }
+                }
+                repeat sycy_k in 0..13 {
+                    line { from: 18 + 22 + sycy_k * 6, -2 + 230 + 7; to: 18 + 22 + sycy_k * 6, -2 + 230 + 7 + if(mod(sycy_k, 4) == 0, 6, 3); width: 1.1; color: mint; opacity: 70% }
+                }
             }
             group {
                 opacity: sh
+                arc { at: g0, ry; radius: 36; span: 270deg; width: 8; rotate: 0deg; color: mix(ink, off, pl); opacity: 16% + 14% * pl }
+                arc { at: g1, ry; radius: 36; span: 270deg; width: 8; rotate: 0deg; color: mix(ink, off, pl); opacity: 16% + 14% * pl }
+                arc { at: g2, ry; radius: 36; span: 270deg; width: 8; rotate: 0deg; color: mix(ink, off, pl); opacity: 16% + 14% * pl; show: gpu_on }
+                box { at: 200, 206; size: 340, 2.4; corner: 1.2; color: mix(ink, off, pl); opacity: 16% + 14% * pl }
                 text host { at: 30, 30; anchor: left center; size: 17; weight: 700; width: 190; lines: 1; color: tx; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
                 text up { at: 370, 30; anchor: right center; size: 13; weight: 600; width: 120; lines: 1; color: tx; family: "Space Grotesk"; align: right; opacity: 80%; shadow: 0, 1, 5, 70% * (1 - pl) }
                 text aur_txt { at: 212, 30; anchor: center center; size: 12; weight: 600; width: 150; lines: 1; color: mint; opacity: 90%; family: "Space Grotesk"; align: center; show: aur_on; shadow: 0, 1, 5, 70% * (1 - pl) }
@@ -380,11 +402,17 @@ scene DesktopSysmon {
             opacity: edp
             box { from: lx + ox, ly + oy; size: ow, oh; corner: 16; color: mint; opacity: 7% + 9% * dgp }
             box { from: lx + ox, ly + oy; size: ow, oh; corner: 16; stroke: 1.6; color: mint; opacity: 55% + 45% * dgp }
-            text "System" { at: lx + ox + 14, ly + oy + 16; anchor: left center; size: 12; weight: 700; color: mint; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
             //  (its monitor is not plugged in: shown here only in Edit mode, to be placed)
             text orph { at: lx + ox + ow - 14, ly + oy + 16; anchor: right center; size: 12; weight: 700; color: mint; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl); show: orphan }
         }
         SysCard(lx, ly, on)
+        group {
+            show: on and edp > 0.01 and shown
+            opacity: edp
+            //  Its name in Edit mode: a tag on the outline's top edge, drawn after the card so that nothing on it covers the name.
+            box { from: lx + ox + 12, ly + oy - 10; size: 62, 20; corner: 10; color: mint }
+            text "System" { at: lx + ox + 12 + 62 / 2, ly + oy; anchor: center; size: 12; weight: 700; color: onmint; family: "Space Grotesk" }
+        }
     }
 
     surface sl1 {
@@ -409,11 +437,17 @@ scene DesktopSysmon {
             opacity: edp
             box { from: lx + ox, ly + oy; size: ow, oh; corner: 16; color: mint; opacity: 7% + 9% * dgp }
             box { from: lx + ox, ly + oy; size: ow, oh; corner: 16; stroke: 1.6; color: mint; opacity: 55% + 45% * dgp }
-            text "System" { at: lx + ox + 14, ly + oy + 16; anchor: left center; size: 12; weight: 700; color: mint; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
             //  (its monitor is not plugged in: shown here only in Edit mode, to be placed)
             text orph { at: lx + ox + ow - 14, ly + oy + 16; anchor: right center; size: 12; weight: 700; color: mint; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl); show: orphan }
         }
         SysCard(lx, ly, on)
+        group {
+            show: on and edp > 0.01 and shown
+            opacity: edp
+            //  Its name in Edit mode: a tag on the outline's top edge, drawn after the card so that nothing on it covers the name.
+            box { from: lx + ox + 12, ly + oy - 10; size: 62, 20; corner: 10; color: mint }
+            text "System" { at: lx + ox + 12 + 62 / 2, ly + oy; anchor: center; size: 12; weight: 700; color: onmint; family: "Space Grotesk" }
+        }
     }
 
     surface sl2 {
@@ -438,11 +472,17 @@ scene DesktopSysmon {
             opacity: edp
             box { from: lx + ox, ly + oy; size: ow, oh; corner: 16; color: mint; opacity: 7% + 9% * dgp }
             box { from: lx + ox, ly + oy; size: ow, oh; corner: 16; stroke: 1.6; color: mint; opacity: 55% + 45% * dgp }
-            text "System" { at: lx + ox + 14, ly + oy + 16; anchor: left center; size: 12; weight: 700; color: mint; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
             //  (its monitor is not plugged in: shown here only in Edit mode, to be placed)
             text orph { at: lx + ox + ow - 14, ly + oy + 16; anchor: right center; size: 12; weight: 700; color: mint; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl); show: orphan }
         }
         SysCard(lx, ly, on)
+        group {
+            show: on and edp > 0.01 and shown
+            opacity: edp
+            //  Its name in Edit mode: a tag on the outline's top edge, drawn after the card so that nothing on it covers the name.
+            box { from: lx + ox + 12, ly + oy - 10; size: 62, 20; corner: 10; color: mint }
+            text "System" { at: lx + ox + 12 + 62 / 2, ly + oy; anchor: center; size: 12; weight: 700; color: onmint; family: "Space Grotesk" }
+        }
     }
 
     surface sl3 {
@@ -467,10 +507,16 @@ scene DesktopSysmon {
             opacity: edp
             box { from: lx + ox, ly + oy; size: ow, oh; corner: 16; color: mint; opacity: 7% + 9% * dgp }
             box { from: lx + ox, ly + oy; size: ow, oh; corner: 16; stroke: 1.6; color: mint; opacity: 55% + 45% * dgp }
-            text "System" { at: lx + ox + 14, ly + oy + 16; anchor: left center; size: 12; weight: 700; color: mint; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl) }
             //  (its monitor is not plugged in: shown here only in Edit mode, to be placed)
             text orph { at: lx + ox + ow - 14, ly + oy + 16; anchor: right center; size: 12; weight: 700; color: mint; family: "Space Grotesk"; shadow: 0, 1, 5, 70% * (1 - pl); show: orphan }
         }
         SysCard(lx, ly, on)
+        group {
+            show: on and edp > 0.01 and shown
+            opacity: edp
+            //  Its name in Edit mode: a tag on the outline's top edge, drawn after the card so that nothing on it covers the name.
+            box { from: lx + ox + 12, ly + oy - 10; size: 62, 20; corner: 10; color: mint }
+            text "System" { at: lx + ox + 12 + 62 / 2, ly + oy; anchor: center; size: 12; weight: 700; color: onmint; family: "Space Grotesk" }
+        }
     }
 }

@@ -6,7 +6,7 @@ local CARD_FACT = { [4] = "cal_shown", [5] = "rem_shown" }
 local SCENES = { "desktopclock", "desktopsysmon", "vitreus", "vitreus" }
 local SHOWN = { "shown", "shown", "fw_on", "cam_on" }      -- the fact that says whether each is on (the audio visualiser is Vitreus's own: the bottom edge; 3 has no tile)
 -- The scenes whose cards can be dragged in place (`fact edit`): they show the cells they take while the editor is open.
-local MOVABLE = { "desktopclock", "desktopsysmon", "desktopcards", "desktopnotes" }
+local MOVABLE = { "desktopclock", "desktopsysmon", "desktopsun", "desktopcards", "desktopnotes" }
 
 local function refresh()
     for i, name in ipairs(SCENES) do
