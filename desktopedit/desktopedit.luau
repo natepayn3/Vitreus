@@ -1,10 +1,10 @@
 -- The desktop editor's logic: it does what the tiles say, by telling Vitreus (which knows how to start a desktop card that is not running) and the widgets' own scenes.
--- A tile is a position: 0 clock, 1 system monitor, 2 audio visualiser (the bottom edge rising into the music), 3 (the webcam, now the Desk's Camera: no tile), 4 a new sticky note.
+-- A tile is a position: 0 clock, 1 system monitor, 2 audio visualiser (the bottom edge rising into the music), 3 the Sun Clock, 6 a new sticky note.
 -- (the calendar and the reminders, 4 and 5, are cards of desktopcards.plm: they are switched by its own facts, `cal_shown` and `rem_shown`)
-local EVENTS = { "dclock_toggle", "dsys_toggle", "fw_toggle", "cam_toggle", false, false, "sticky_new" }
+local EVENTS = { "dclock_toggle", "dsys_toggle", "fw_toggle", "dsun_toggle", false, false, "sticky_new" }
 local CARD_FACT = { [4] = "cal_shown", [5] = "rem_shown" }
-local SCENES = { "desktopclock", "desktopsysmon", "vitreus", "vitreus" }
-local SHOWN = { "shown", "shown", "fw_on", "cam_on" }      -- the fact that says whether each is on (the audio visualiser is Vitreus's own: the bottom edge; 3 has no tile)
+local SCENES = { "desktopclock", "desktopsysmon", "vitreus", "desktopsun" }
+local SHOWN = { "shown", "shown", "fw_on", "shown" }      -- the fact that says whether each is on (the audio visualiser is Vitreus's own: the bottom edge)
 -- The scenes whose cards can be dragged in place (`fact edit`): they show the cells they take while the editor is open.
 local MOVABLE = { "desktopclock", "desktopsysmon", "desktopsun", "desktopcards", "desktopnotes" }
 
@@ -135,6 +135,8 @@ on("tile_do", function(i)
     -- a card that was not running has to be started first: look again a moment later, and once more when it has settled
     after(450, refresh)
     after(1500, refresh)
+    -- (a card that had to be started missed the `edit` the others were told when the editor opened: told again once it is up)
+    after(3000, function() if fact.open == true then edit_widgets(true); refresh() end end)
 end)
 
 -- The tile's press says which tile it is (and, in `awx` and `awy`, the middle of the tile and the top of the shelf, in pixels of this copy): an add-on with a menu

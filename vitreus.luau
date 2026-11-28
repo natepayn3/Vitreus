@@ -7578,6 +7578,7 @@ end
     end)
     on("dclock_toggle", function() toggle_scene("desktopclock", "desktopclock") end)
     on("dsys_toggle", function() toggle_scene("desktopsysmon", "desktopsysmon") end)
+    on("dsun_toggle", function() toggle_scene("desktopsun", "desktopsun") end)
     -- The Sun Clock card (desktopsun/) is not in the autostart file: it is started here at login, only when it was left on (its scene keeps that in its
     -- desktopsun.json), so that a card nobody turned on costs nothing. Started any other time by Settings > Widgets or the launcher.
     after(5000, function()
