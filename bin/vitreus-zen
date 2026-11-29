@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""vitreus-zen: Zen Browser in Vitreus's colours (browser/zen/).
+
+  vitreus-zen status            the Zen profiles found, and which wear Vitreus (`json`: the same, for Settings)
+  vitreus-zen install [DIR]     put Vitreus into a profile (DIR, or each profile Zen starts with)
+  vitreus-zen sync              write the palette in use into every profile that wears Vitreus (nothing to do: exit 0, silent)
+  vitreus-zen remove [DIR]      take it out again
+
+A profile wears Vitreus when its chrome/ folder has vitreus.css. Into it go vitreus.css (browser/zen/userChrome.css), vitreus-palette.css (the palette from
+DATA/palette.json, the theme's font and corners from DATA/themes.json, by iris.json's `theme`), an @import line at the top of chrome/userChrome.css
+(the rest of that file is left as it is), and browser/zen/user.js's prefs between markers in the profile's user.js. Zen reads userChrome.css when it starts:
+a palette change (colours, and the light or dark scheme) shows when Zen is restarted (live recolouring is a later step)."""
+import configparser, json, os, re, shutil, sys
+
+HOME = os.path.expanduser("~")
+HERE = os.path.dirname(os.path.realpath(__file__))
+SRC = os.path.join(HERE, "..", "browser", "zen")
+DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share"), "pleamar", "vitreus")
+ROOTS = [os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config"), "zen"), os.path.join(HOME, ".zen"),
+         os.path.join(HOME, ".var", "app", "app.zen_browser.zen", ".zen")]
+IMPORT = '@import url("vitreus.css");   /* Vitreus (bin/vitreus-zen): keep this the first line */\n'
+BEGIN, END = "// >>> vitreus (bin/vitreus-zen) >>>", "// <<< vitreus <<<"
+STOCK = {"ink": "#f5f7f5", "faint": "#c2c7cc", "mint": "#9ed6bd", "mintlo": "#6cbc9c", "minthi": "#dcf8ec", "onmint": "#10161a",
+         "tint": "#1b2127", "panel": "#161a1f", "deep": "#0b0e11", "off": "#3a4048", "alert": "#ef4444"}
+
+
+def read_json(name):
+    try:
+        with open(os.path.join(DATA, name)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def profiles():
+    """(path, name, starts_with) for every Zen profile; starts_with: the one an [Install…] section (or Default=1) opens."""
+    out = []
+    for root in ROOTS:
+        ini = os.path.join(root, "profiles.ini")
+        if not os.path.isfile(ini):
+            continue
+        cp = configparser.RawConfigParser()
+        cp.optionxform = str
+        try:
+            cp.read(ini)
+        except configparser.Error:
+            continue
+        installs = {cp[s].get("Default") for s in cp.sections() if s.startswith("Install")}
+        for s in cp.sections():
+            if not s.startswith("Profile") or "Path" not in cp[s]:
+                continue
+            p = cp[s]["Path"]
+            path = os.path.join(root, p) if cp[s].get("IsRelative", "1") == "1" else p
+            starts = p in installs if installs else cp[s].get("Default") == "1"
+            out.append((path, cp[s].get("Name", p), starts))
+    return out
+
+
+def wears(path):
+    return os.path.isfile(os.path.join(path, "chrome", "vitreus.css"))
+
+
+def lum(hexc):
+    r, g, b = (int(hexc[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def palette():
+    pal = dict(STOCK)
+    saved = read_json("palette.json") or {}
+    for k, v in saved.items():
+        if isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+            pal[k] = v
+    return pal
+
+
+def is_light(pal):
+    return lum(pal["tint"]) > 0.45
+
+
+def prefs_block(pal):
+    """browser/zen/user.js's prefs, and Zen's light or dark scheme by the palette (zen.view.window.scheme: 0 dark, 1 light): its menus, dialogs and
+    the frame's text follow it, which a userChrome rule cannot reach."""
+    with open(os.path.join(SRC, "user.js")) as f:
+        lines = [l for l in f.read().splitlines() if l.startswith("user_pref(")]
+    lines.append('user_pref("zen.view.window.scheme", %d);' % (1 if is_light(pal) else 0))
+    return "\n".join(lines)
+
+
+def palette_css(pal):
+    iris = read_json("iris.json") or {}
+    tid = iris.get("theme") or "glass"
+    themes = (read_json("themes.json") or {}).get("themes") or []
+    theme = next((t for t in themes if t.get("id") == tid), None) or next((t for t in themes if t.get("id") == "glass"), {}) or {}
+    font = str(theme.get("font") or "Space Grotesk").replace('"', "")
+    rnd = max(0, min(40, int(theme.get("round") if isinstance(theme.get("round"), (int, float)) else 22)))
+    light = is_light(pal)
+    # Glass is see-through; the other looks (Retro's plastic, Paper…) are solid things, so nearly opaque.
+    glass = (70 if light else 58) if (theme.get("base") or "glass") == "glass" else 94
+    lines = ["/* Written by bin/vitreus-zen from the palette in use (theme: %s); edits here are overwritten. */" % tid, ":root {"]
+    for k in sorted(pal):
+        lines.append("  --vt-%s: %s;" % (k, pal[k]))
+    lines += ['  --vt-font: "%s";' % font, "  --vt-round: %dpx;" % rnd, "  --vt-round-small: %dpx;" % max(3, rnd // 2),
+              "  --vt-glass: %d%%;" % glass, "  --vt-scheme: %s;" % ("light" if light else "dark"), "}", ""]
+    return "\n".join(lines)
+
+
+def write_if_changed(path, text):
+    try:
+        with open(path) as f:
+            if f.read() == text:
+                return False
+    except OSError:
+        pass
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+    return True
+
+
+def set_userjs(path, block):
+    uj = os.path.join(path, "user.js")
+    try:
+        with open(uj) as f:
+            text = f.read()
+    except OSError:
+        text = ""
+    text = re.sub(r"\n?" + re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n?", "\n", text, flags=re.S).strip("\n")
+    if block:
+        text = (text + "\n\n" if text else "") + BEGIN + "\n" + block.strip("\n") + "\n" + END
+    write_if_changed(uj, text + "\n" if text else "")
+
+
+def install(path):
+    chrome = os.path.join(path, "chrome")
+    os.makedirs(chrome, exist_ok=True)
+    shutil.copyfile(os.path.join(SRC, "userChrome.css"), os.path.join(chrome, "vitreus.css"))
+    pal = palette()
+    write_if_changed(os.path.join(chrome, "vitreus-palette.css"), palette_css(pal))
+    uc = os.path.join(chrome, "userChrome.css")
+    try:
+        with open(uc) as f:
+            own = f.read()
+    except OSError:
+        own = ""
+    if IMPORT not in own:
+        write_if_changed(uc, IMPORT + own)
+    set_userjs(path, prefs_block(pal))
+
+
+def remove(path):
+    chrome = os.path.join(path, "chrome")
+    for n in ("vitreus.css", "vitreus-palette.css"):
+        try:
+            os.remove(os.path.join(chrome, n))
+        except OSError:
+            pass
+    uc = os.path.join(chrome, "userChrome.css")
+    try:
+        with open(uc) as f:
+            own = f.read()
+        own = own.replace(IMPORT, "")
+        if own.strip():
+            write_if_changed(uc, own)
+        else:
+            os.remove(uc)
+    except OSError:
+        pass
+    # user.js values stay in prefs.js once read, so the block is turned back to Zen's own value rather than only deleted.
+    set_userjs(path, 'user_pref("zen.widget.linux.transparency", false);\nuser_pref("zen.view.window.scheme", 2);')
+
+
+def targets(arg):
+    if arg:
+        p = os.path.realpath(os.path.expanduser(arg))
+        if not os.path.isdir(p):
+            sys.exit("vitreus-zen: no such profile folder: " + arg)
+        return [p]
+    found = [p for p, _, starts in profiles() if starts]
+    if not found:
+        sys.exit("vitreus-zen: no Zen profile found (start Zen once, so that it makes one)")
+    return found
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+    arg = sys.argv[2] if len(sys.argv) > 2 else None
+    if cmd == "status":
+        ps = profiles()
+        if not ps:
+            print("no Zen profile found")
+        for p, name, starts in ps:
+            print("%-8s %-3s %s  (%s)" % ("vitreus" if wears(p) else "-", "*" if starts else "", name, p))
+    elif cmd == "json":
+        # (for Settings > Theme, logic/zen.luau: the one Zen opens first, then the others. A profile Zen has never opened (no prefs.js: the spare
+        # "Default Profile" a first start leaves beside "Default (release)") is left out, unless it wears Vitreus.)
+        ps = [t for t in profiles() if t[2] or wears(t[0]) or os.path.isfile(os.path.join(t[0], "prefs.js"))]
+        ps.sort(key=lambda t: not t[2])
+        print(json.dumps([{"path": p, "name": name, "starts": starts, "on": wears(p)} for p, name, starts in ps]))
+    elif cmd == "install":
+        for p in targets(arg):
+            install(p)
+            print("Vitreus is in " + p + "; restart Zen to see it")
+    elif cmd == "remove":
+        for p in targets(arg):
+            remove(p)
+            print("Vitreus is out of " + p + "; restart Zen")
+    elif cmd == "sync":
+        pal = css = None
+        for p, _, _ in profiles():
+            if wears(p):
+                pal = pal or palette()
+                css = css or palette_css(pal)
+                write_if_changed(os.path.join(p, "chrome", "vitreus-palette.css"), css)
+                set_userjs(p, prefs_block(pal))
+                shutil.copyfile(os.path.join(SRC, "userChrome.css"), os.path.join(p, "chrome", "vitreus.css"))
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

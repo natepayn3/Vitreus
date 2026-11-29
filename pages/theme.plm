@@ -6,7 +6,9 @@ part Theme {
             show: set_pgp > 0.01
             opacity: set_pgp
             //  The page scrolls inside the panel, as the Lock screen page does (the panel keeps one height): the wheel, the thumb at the side, and More.
-            let th.h = 445 + 88 * th_ex                 // the page: its cards, to the bottom of the last (Panel sound); the 32 above the themes' card is taken off in `th.off`
+            let zn.n = min(zen_prof.count, 3)
+            let zn.ch = 58 + 36 * max(0, zn.n - 1)       // Zen Browser's card: a row of 58, and 36 for each one after it
+            let th.h = 445 + 88 * th_ex + if(zn.n > 0, 30 + zn.ch, 0)     // the page: its cards, to the bottom of the last (Panel sound, or Zen Browser when there is a Zen); the 32 above the themes' card is taken off in `th.off`
             let th.sc = clamp(th_scroll, 0, max(0, th.h - set.h))
             let th.off = floor((th.sc + 32) * pu + 0.5)        // whole pixels: text that is shifted by a fraction of one is resampled, and looks soft
             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
@@ -140,6 +142,32 @@ part Theme {
             PLeader(spx + 14 * pw + ldr_theb1.width * rs + 8 * pu, spx + 424 * pw - 40 * cu, sby + (450 + 88 * th_ex) * pu, snd_hit.hover, pu)
             zone box snd_hit { at: spx + 424 * pw - 19 * cu, sby + (450 + 88 * th_ex) * pu; size: 44 * cu, 28 * cu; cursor: pointer; active: sby + (450 + 88 * th_ex) * pu - th.off > sby and sby + (450 + 88 * th_ex) * pu - th.off < sby + set.h * pu; label: "Panel sound" }
             on press snd_hit { emit snd_toggle }
+            //  Zen Browser (logic/zen.luau): under its name, a card with a switch for each Zen profile, which puts the browser's frame in these colours
+            //  (bin/vitreus-zen). Not there at all without a Zen profile.
+            group {
+                show: zn.n > 0
+                let zn.t = 507 + 88 * th_ex                      // the card's top: 30 under Panel sound's bottom
+                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (zn.t - 13) * pu + 0.5); text "Zen Browser" { at: floor(spx + 14 * pw + 0.5), floor(sby + (zn.t - 13) * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+                body { color: mix(mix(obsidian, ink, (6%) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + (zn.t + zn.ch / 2) * pu; size: 438 * pw, zn.ch * pu; corner: 14 * pu } }
+                DdCard(spx + 219 * pw, sby + (zn.t + zn.ch / 2) * pu, 438 * pw, zn.ch * pu, 957.5, mix(mix(obsidian, ink, (6%) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+                box { at: spx + 219 * pw, sby + (zn.t + zn.ch / 2) * pu; size: 438 * pw, zn.ch * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+                box { at: spx + 219 * pw, sby + (zn.t + zn.ch / 2) * pu; size: 438 * pw, zn.ch * pu; corner: 14 * pu; color: ink; opacity: (6%) * (1 - obs) }
+                box { at: spx + 219 * pw, sby + (zn.t + zn.ch / 2) * pu; size: 438 * pw, zn.ch * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+                repeat i in 0..3 {
+                    let ty = sby + (zn.t + 29 + 36 * i) * pu
+                    group {
+                        show: i < zn.n
+                        measure ldr_zen.$i
+                        group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(ty - 6 * pu + 0.5); text zen_prof.$i.name { at: floor(spx + 14 * pw + 0.5), floor(ty - 6 * pu + 0.5); measure: ldr_zen.$i; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+                        measure ldh_zen.$i
+                        group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(ty + 8 * pu + 0.5); text zen_prof.$i.hint { at: floor(spx + 14 * pw + 0.5), floor(ty + 8 * pu + 0.5); measure: ldh_zen.$i; anchor: left center; size: 13.5; color: faint; family: "Space Grotesk" } }
+                        SettingsSwitch(spx + 424 * pw, ty, zen_pill.$i, zen_hit.$i.pressed, zen_hit.$i.hover, mint)
+                        PLeader(spx + 14 * pw + max(ldr_zen.$i.width, ldh_zen.$i.width) * rs + 8 * pu, spx + 424 * pw - 40 * cu, ty, zen_hit.$i.hover, pu)
+                    }
+                    zone box zen_hit.$i { at: spx + 424 * pw - 19 * cu, ty; size: 44 * cu, 28 * cu; cursor: pointer; active: i < zn.n and ty - th.off > sby and ty - th.off < sby + set.h * pu; label: "Zen Browser in Vitreus's colours" }
+                    on press zen_hit.$i { emit zen_toggle(i) }
+                }
+            }
             //  Two cards side by side, each half the row: Pin wallpaper and Pin widgets, both off by default (a theme leaves the wallpaper and the widgets as
             //  they are). Pin wallpaper (logic/theme_wallpaper.luau): a wallpaper of the gallery that comes with the theme in use; the switch pins the one up
             //  now, Change picks another from the gallery, over the page. Pin widgets (logic/theme_widgets.luau): the desktop widgets that are on, and where,

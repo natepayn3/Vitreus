@@ -3471,6 +3471,8 @@ function iris_fx.apply_palette(pal)
         -- shade, which shows on glass). Each of those is another program, and reloads itself on a change.
         pcall(sys.call, "files.write", "palette.plm", text_out)
         run("cp", { d.data .. "/palette.plm", d.conf .. "/palette.plm" }, function() end)
+        -- (and Zen, in the profiles that wear Vitreus (bin/vitreus-zen install): silent and nothing to do when none does)
+        run("vitreus-zen", { "sync" }, function() end)
         -- (and the whole palette as wm_*: its title bars, menus, dock, overview cards and buttons, build-session.py's "theme" pass)
         local wm_lines = {
             "//  Written by Vitreus's logic from the wallpaper (Iris); edits here are overwritten.",
@@ -8387,6 +8389,9 @@ end)()
 
 -- bar monitors: see logic/bar_monitors.luau
 require("logic/bar_monitors")(with_dirs)
+
+-- Settings > Theme > Zen Browser: see logic/zen.luau
+require("logic/zen")(with_dirs)
 
 -- which graphics card draws the shell (Settings > Display): see logic/gpu.luau
 require("logic/gpu")(with_dirs)
