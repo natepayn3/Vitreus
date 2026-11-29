@@ -66,13 +66,17 @@ fallback() {
 }
 
 [ "${1:-}" = --reveal ] && { reveal=true; shift; }
-[ "$#" -gt 0 ] || set -- "$HOME"
+# Started with nothing (SUPER + E, the launcher): This Computer, the page with the drives and how full each is.
+start_pc=false
+[ "$#" -gt 0 ] || { start_pc=true; set -- "$HOME"; }
 status=0
 for arg in "$@"; do
     resolve "$arg"
     [ -n "$folder" ] || folder=$HOME
+    start=$folder
+    $start_pc && start="computer:"
     if [ -f "$scene" ] && command -v pleamar > /dev/null 2>&1; then
-        FILES_START="$folder" FILES_PICK="$pick" setsid pleamar --scene "$scene" --no-hud > /dev/null 2>&1 &
+        FILES_START="$start" FILES_PICK="$pick" setsid pleamar --scene "$scene" --no-hud > /dev/null 2>&1 &
     else
         fallback "$folder" || status=1
     fi

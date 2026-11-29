@@ -334,8 +334,10 @@ end
 function F.set_status()
     if s.ch then F.ch_hint() end
     if s.tick < s.flash_until and s.flash_msg then text.status = s.flash_msg return end
+    if s.list == "pc" then text.status = s.pc_sum or "" return end
     local n = #s.items
     local list = picked_list()
+    fact["picked.n"] = #list
     if #list == 0 then
         if s.mode == "deep" then
             text.status = string.format("%d %s for \"%s\"%s", n, n == 1 and "result" or "results", s.qtext, n >= 500 and " (the first 500)" or "")
@@ -763,6 +765,7 @@ function F.set_empty()
     elseif s.mode == "filter" and (s.qtext ~= "" or s.so.kind ~= 0) then text.empty = "Nothing here with that"
     elseif s.list == "recent" then text.empty = "No recent files yet"
     elseif s.list == "starred" then text.empty = "Nothing starred yet: right-click something and add it"
+    elseif s.list == "pc" then text.empty = ""
     elseif fact["in.trash"] == true then text.empty = "The Trash is empty"
     else text.empty = "This folder is empty" end
 end
@@ -772,6 +775,7 @@ function F.show_crumbs()
     local parts, acc = {}, ""
     if s.path == "recent:" then parts[1] = { name = "Recent", path = "recent:" }
     elseif s.path == "starred:" then parts[1] = { name = "Starred", path = "starred:" }
+    elseif s.path == "computer:" then parts[1] = { name = "This Computer", path = "computer:" }
     elseif s.path == s.home or s.path:sub(1, #s.home + 1) == s.home .. "/" then
         parts[1] = { name = "Home", path = s.home }
         local rest = s.path:sub(#s.home + 2)
@@ -822,7 +826,7 @@ function F.show_crumbs()
 end
 
 function F.show_free()
-    if s.path == "recent:" or s.path == "starred:" then text.free = "" return end
+    if s.path:sub(1, 1) ~= "/" then text.free = "" return end
     run("df", { "-B1", "--output=avail", s.path }, function(out)
         local n = tonumber((out or ""):match("\n%s*(%d+)"))
         text.free = n and (size_text(n) .. " free") or ""
@@ -843,7 +847,96 @@ function F.show_tabs()
         rows[i] = { at = i - 1, name = t.name or "…", x = (i - 1) * w, w = w, active = i == s.tab }
     end
     model.tabs = rows
+    local cur = s.tabs[s.tab]
+    text["here.name"] = cur and cur.name or ""
+    if s.split then F.split_sync() end
 end
+
+-- ── two folders side by side (F3) ──
+-- The panes are two tabs. The one with the keyboard is the whole folder view, on its side; the other is a plain list of its folder (`srows`, a window of SIDE_ROWS from `sp.first`).
+-- A press on it gives it the keyboard (with what was pressed chosen there); what is dropped on it goes into its folder, or into the folder of the row it was dropped on.
+local SIDE_ROWS = 40
+local SIDE_H = 32
+function F.tab_index(t) for i, x in ipairs(s.tabs) do if x == t then return i end end return nil end
+function F.split_other()
+    local sp = s.split
+    if not sp then return nil end
+    return s.tabs[s.tab] == sp.l and sp.r or sp.l
+end
+function F.split_on()
+    if #s.tabs == 1 then F.tab_new(s.path, true) end
+    s.split = { l = s.tabs[s.tab], r = s.tabs[s.tab % #s.tabs + 1] }
+    s.side_path = nil
+    fact.split = true
+    F.split_sync()
+end
+function F.split_off()
+    if not s.split then return end
+    s.split, s.side_path, s.side_items = nil, nil, {}
+    fact.split = false
+    model.srows = {}
+end
+function F.split_sync()
+    local sp = s.split
+    local me = s.tabs[s.tab]
+    if not F.tab_index(sp.l) or not F.tab_index(sp.r) or sp.l == sp.r or (me ~= sp.l and me ~= sp.r) then F.split_off() return end
+    local other = F.split_other()
+    fact["pane.r"] = sp.r == me
+    text["a.name"] = me.name or ""
+    text["b.name"] = other.name or ""
+    if other.path ~= s.side_path then F.side_load(other.path) end
+end
+function F.side_load(path, keep)
+    s.side_path = path
+    s.side_seq = (s.side_seq or 0) + 1
+    local mine = s.side_seq
+    local function got(items)
+        if mine ~= s.side_seq or not s.split then return end
+        local list = {}
+        for _, e in ipairs(items or {}) do if s.hidden or not e.hidden or path:sub(1, 1) ~= "/" then list[#list + 1] = e end end
+        local was_list, was_mode = s.list, s.mode
+        s.list = path:sub(1, 1) ~= "/" and path or nil        -- (`sorted` keeps a list's own order and its hidden things, and the search of the other pane is not this one's)
+        s.mode = nil
+        local ok, out = pcall(sorted, list)
+        s.list, s.mode = was_list, was_mode
+        s.side_items = ok and out or list
+        if not keep then s.side_first = 0; fact["sp.gen"] = (tonumber(fact["sp.gen"]) or 0) + 1 end
+        local n = #s.side_items
+        fact["sp.n"] = n
+        text["b.count"] = path == "computer:" and "Drives" or (path == "recent:" and "") or (n == 1 and "1 item" or (n .. " items"))
+        F.side_rows()
+    end
+    if path:sub(1, 1) == "/" then F.list_dir(path, got)
+    elseif path == "starred:" then F.list_paths(s.star_list, got)
+    else got({}) end            -- Recent and This Computer are shown by name: a press opens them
+end
+function F.side_rows()
+    local items = s.side_items or {}
+    local first = math.max(0, math.min(s.side_first or 0, math.max(#items - SIDE_ROWS, 0)))
+    local rows = {}
+    for k = 1, SIDE_ROWS do
+        local e = items[first + k]
+        if not e then break end
+        rows[k] = { at = first + k - 1, name = e.name, ik = e.ik or 0, sub = e.dir and "Folder" or size_text(e.size or 0), carry = e.path, hidden = e.hidden == true, dir = e.dir == true }
+    end
+    fact["sp.first"] = first
+    model.srows = rows
+end
+on("sp_slid", function(y)
+    s.side_first = math.max(0, math.floor((tonumber(y) or 0) / SIDE_H) - 8)
+    F.side_rows()
+end)
+on("side_go", function(k)
+    local other = F.split_other()
+    if not other then return end
+    k = math.floor(tonumber(k) or -1)
+    local e = k >= 0 and s.side_items and s.side_items[k + 1] or nil
+    if e and other.path:sub(1, 1) == "/" then
+        s.seen[other.path] = { scroll = 0, picked = { [e.path] = true }, cur = e.path, view = s.view, reveal = true }
+    end
+    local i = F.tab_index(other)
+    if i then F.tab_go(i) end
+end)
 
 -- ── listing a folder ──
 -- `find -L` says what each thing is after its links are followed (a link to a folder is a folder), and a second `find` which of them are links. A link that leads nowhere is a `l` even to the first.
@@ -984,7 +1077,7 @@ function F.after_list(path, how, then_pick)
     F.show_rows()
     F.show_free()
     fact.ready = true
-    if then_pick and s.cursor then F.ensure_visible(s.cursor) end
+    if (then_pick or (was and was.reveal)) and s.cursor then F.ensure_visible(s.cursor) end
     if was and was.view == s.view and was.scroll > 0 then
         -- (after the scene has put the new folder at its top, which it does when `gen` moves)
         local mine = go_seq
@@ -999,6 +1092,7 @@ end
 
 function F.go(path, how, then_pick, on_fail)
     if path == "recent:" or path == "starred:" then return F.go_list(path, how) end
+    if path == "computer:" then return F.go_pc(how) end
     path = clean(path)
     go_seq = go_seq + 1
     local mine = go_seq
@@ -1020,6 +1114,7 @@ function F.go(path, how, then_pick, on_fail)
             s.list = nil
             fact["in.trash"] = path == s.data .. "/Trash/files"
             fact["in.list"] = false
+            fact["in.pc"] = false
             F.reset_search()
             s.loc = nil
             fact["loc.edit"] = false
@@ -1049,6 +1144,7 @@ function F.go_list(which, how)
         s.list = which == "recent:" and "recent" or "starred"
         fact["in.trash"] = false
         fact["in.list"] = true
+        fact["in.pc"] = false
         F.reset_search()
         s.loc = nil
         fact["loc.edit"] = false
@@ -1087,8 +1183,87 @@ function F.go_list(which, how)
     end
 end
 
+-- ── This Computer: the drives, each with how full it is (the page Files opens on when it is started without a folder) ──
+-- The computer's own disks are asked of `df` (the folder / and the home folder: one card for each disk they are on), the others are the drives of the places (`poll_devices`).
+function F.go_pc(how)
+    go_seq = go_seq + 1
+    if how == nil and s.path ~= "" and s.path ~= "computer:" then
+        s.back[#s.back + 1] = s.path
+        s.fwd = {}
+    end
+    if s.path ~= "computer:" then F.remember_place() end
+    s.path = "computer:"
+    s.list = "pc"
+    fact["in.trash"] = false
+    fact["in.list"] = true
+    fact["in.pc"] = true
+    F.reset_search()
+    s.loc = nil
+    fact["loc.edit"] = false
+    s.all = {}
+    local t = s.tabs[s.tab]
+    if t then t.path = "computer:"; t.name = "This Computer"; t.back = s.back; t.fwd = s.fwd end
+    F.show_tabs()
+    F.watch(nil)
+    F.after_list("computer:", how, nil)
+    F.show_pc()
+    F.pc_poll()
+end
+function F.pc_poll()
+    if s.home == "" then return end
+    run("df", { "-B1", "--output=source,fstype,size,used,avail,target", "/", s.home }, function(out)
+        local list, seen = {}, {}
+        for line in (out or ""):gmatch("[^\n]+") do
+            local src, fst, size, used, avail, target = line:match("^(%S+)%s+(%S+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(.+)$")
+            if src and not seen[src] then
+                seen[src] = true
+                list[#list + 1] = { fstype = fst, size = tonumber(size), used = tonumber(used), avail = tonumber(avail), path = target }
+            end
+        end
+        s.sysdisks = list
+        if s.list == "pc" then F.show_pc() end
+    end)
+end
+function F.show_pc()
+    local disks = {}
+    for _, d in ipairs(s.sysdisks or {}) do
+        local nm = d.path == "/" and "System" or ((d.path == "/home" or d.path == s.home) and "Home" or basename(d.path))
+        disks[#disks + 1] = { name = nm, path = d.path, mounted = true, used = d.used, avail = d.avail, size = d.size, fstype = d.fstype, pk = 3 }
+    end
+    for _, d in ipairs(s.devices or {}) do
+        disks[#disks + 1] = { name = d.name, path = d.path, dev = d.dev, parent = d.parent, removable = d.removable, mounted = d.path ~= nil, eject = d.eject,
+            used = d.used, avail = d.avail, size = d.size, fstype = d.fstype, pk = d.removable and 14 or 9 }
+    end
+    s.disks = disks
+    local rows = {}
+    for i, d in ipairs(disks) do
+        local room = (d.used and d.avail) and (d.used + d.avail) or 0
+        local use = room > 0 and d.used / room or -1
+        local fs = d.fstype and ("  ·  " .. d.fstype) or ""
+        rows[i] = {
+            at = i - 1, name = d.name, pk = d.pk, use = use, mounted = d.mounted == true, eject = d.eject == true,
+            sub = (d.mounted and d.path or "Not mounted") .. fs,
+            used = use >= 0 and (size_text(d.used) .. " used of " .. size_text(room)) or ((d.size or 0) > 0 and (size_text(d.size) .. " drive") or ""),
+            free = use >= 0 and (size_text(d.avail) .. " free") or "",
+        }
+    end
+    model.disks = rows
+    s.pc_sum = #disks == 1 and "1 drive" or (#disks .. " drives")
+    if s.list == "pc" then F.set_status() end
+end
+on("disk", function(i)
+    local d = s.disks and s.disks[(math.floor(tonumber(i) or -1)) + 1]
+    if d then F.open_place(d) end
+end)
+on("disk_eject", function(i)
+    local d = s.disks and s.disks[(math.floor(tonumber(i) or -1)) + 1]
+    if d and d.dev then F.eject_place(d) end
+end)
+
 function F.refresh(then_pick, cb)
     local here = s.path
+    if s.split and s.side_path then F.side_load(s.side_path, true) end
+    if s.list == "pc" then F.poll_devices(); F.pc_poll(); if cb then cb() end return end
     if s.list then
         local which = s.path
         local function again(items)
@@ -1313,6 +1488,7 @@ function F.build_places(found)
     found = found or s.found or {}
     s.found = found
     local list = {
+        { name = "This Computer", path = "computer:", pk = 3 },          -- first, as Loaf has the computer at the top
         { name = "Recent", path = "recent:", pk = 10 },
         { name = "Starred", path = "starred:", pk = 11 },
         { name = "Home", path = s.home, pk = 1 },
@@ -1322,15 +1498,13 @@ function F.build_places(found)
         { name = "Music", path = found.MUSIC, pk = 7 },
         { name = "Pictures", path = found.PICTURES, pk = 6 },
         { name = "Videos", path = found.VIDEOS, pk = 8 },
-        { name = "Trash", path = s.data .. "/Trash/files", pk = 2 },
     }
     s.places = {}
     local seen = {}
     for _, p in ipairs(list) do
         if p.path then s.places[#s.places + 1] = p; seen[p.path] = true end
     end
-    s.places[#s.places + 1] = { name = "DEVICES", kind = 1 }
-    s.places[#s.places + 1] = { name = "Computer", path = "/", pk = 3 }
+    if #s.devices > 0 then s.places[#s.places + 1] = { name = "DEVICES", kind = 1 } end       -- (the drives' own group, only when there are some)
     for _, d in ipairs(s.devices) do
         s.places[#s.places + 1] = { name = d.name, path = d.path or ("dev:" .. d.dev), pk = d.removable and 14 or 9, kind = 2, eject = d.eject, use = d.use, dev = d.dev, parent = d.parent, removable = d.removable, mounted = d.path ~= nil }
     end
@@ -1357,17 +1531,17 @@ function F.show_places()
         rows[i] = { at = i - 1, name = p.name, path = p.path or "", pk = p.pk or 0, here = p.path ~= nil and p.path == s.path, pinned = p.pinned == true, kind = p.kind or 0, eject = p.eject == true, use = p.use or -1 }
     end
     model.places = rows
-    -- where the place we are in sits in the column (its highlight's middle and height, as the scene lays the rows out: a heading 30, a drive 44, a place 38, 2 between), for the
-    -- thumb that travels to it
+    -- where the place we are in sits in the column (its highlight's middle and height, as the scene lays the rows out: a line between groups 17, a drive 52, a place 46, 4 between),
+    -- for the pill that travels to it
     local top, found = 0, false
     for _, r in ipairs(rows) do
-        local h = r.kind == 1 and 30 or (r.kind == 2 and 44 or 38)
+        local h = r.kind == 1 and 17 or (r.kind == 2 and 52 or 46)
         if r.here and not found then
             found = true
             fact["hr.h"] = h - 2
             fact["hr.y"] = top + (h - 2) / 2
         end
-        top = top + h + 2
+        top = top + h + 4
     end
     fact["hr.on"] = found
 end
@@ -1390,7 +1564,8 @@ function F.poll_devices()
                     local avail, used = tonumber(d.fsavail), tonumber(d.fsused)
                     local use = (avail and used and (avail + used) > 0) and (used / (avail + used)) or -1
                     local label = type(d.label) == "string" and d.label ~= "" and d.label or (size_text(tonumber(d.size) or 0) .. " " .. (hot and "drive" or "disk"))
-                    devs[#devs + 1] = { name = label, path = mp, dev = d.path, use = use, removable = hot, eject = mp ~= nil or hot, parent = type(d.pkname) == "string" and d.pkname or nil }
+                    devs[#devs + 1] = { name = label, path = mp, dev = d.path, use = use, removable = hot, eject = mp ~= nil or hot, parent = type(d.pkname) == "string" and d.pkname or nil,
+                        size = tonumber(d.size), used = used, avail = avail, fstype = fstype }
                 end
                 if type(d.children) == "table" then walk(d.children, hot) end
             end
@@ -1403,6 +1578,7 @@ function F.poll_devices()
             s.dev_sig = key
             s.devices = devs
             if s.home ~= "" then F.build_places(); F.show_places() end
+            if s.list == "pc" then F.show_pc() end
         end
     end)
     -- places on the network and phones: what gvfs has mounted
@@ -1543,8 +1719,8 @@ function F.start()
                                 F.build_places(found)
                                 F.read_chooser(function() run("printenv", { "FILES_START" }, function(o, code)
                                     local start_at = trim(o)
-                                    local want = code == 0 and start_at:sub(1, 1) == "/" and start_at or s.home
-                                    s.tabs = { { path = want, name = basename(want), back = {}, fwd = {} } }
+                                    local want = code == 0 and (start_at:sub(1, 1) == "/" or start_at == "computer:") and start_at or s.home
+                                    s.tabs = { { path = want, name = want == "computer:" and "This Computer" or basename(want), back = {}, fwd = {} } }
                                     s.tab = 1
                                     -- $FILES_PICK: a thing in that folder to have chosen (and scrolled to) on arrival, as «Show in folder» in another program asks
                                     run("printenv", { "FILES_PICK" }, function(po, pcode)
@@ -1552,7 +1728,10 @@ function F.start()
                                         F.go(want, nil, pick ~= "" and pick or nil, function() if want ~= s.home then F.go(s.home) end end)       -- a start folder that is not there: the home folder, not an empty window
                                     end)
                                     F.poll_devices()
-                                    every(4000, F.poll_devices)
+                                    every(4000, function()
+                                        F.poll_devices()
+                                        if s.list == "pc" then F.pc_poll() end
+                                    end)
                                 end) end)
                             end
                             if s.pins_set then begin() return end
@@ -1634,7 +1813,7 @@ function F.tab_new(path, background)
     if #s.tabs >= 10 then say("That is as many tabs as there is room for") return end
     path = path or s.path
     local t = { path = path, name = path == s.home and "Home" or basename(path), back = {}, fwd = {} }
-    if path == "recent:" then t.name = "Recent" elseif path == "starred:" then t.name = "Starred" end
+    if path == "recent:" then t.name = "Recent" elseif path == "starred:" then t.name = "Starred" elseif path == "computer:" then t.name = "This Computer" end
     table.insert(s.tabs, s.tab + 1, t)
     if background then
         F.show_tabs()
@@ -1644,14 +1823,16 @@ function F.tab_new(path, background)
 end
 function F.tab_go(i, fresh)
     if i < 1 or i > #s.tabs or (i == s.tab and not fresh) then return end
+    -- (its path is not copied from s.path: a folder still being listed has not arrived, and a quick second switch wrote the folder of the tab being left into this one;
+    -- every arrival writes the path of its own tab)
     local cur = s.tabs[s.tab]
-    if cur and not fresh then cur.path = s.path; cur.back = s.back; cur.fwd = s.fwd end
-    if fresh then
-        -- the tab just made is the one after this one: this one is kept as it is
-        if cur then cur.path = s.path; cur.back = s.back; cur.fwd = s.fwd end
-    end
+    if cur then cur.back = s.back; cur.fwd = s.fwd end
     s.tab = i
     local t = s.tabs[i]
+    -- split: a tab that is in neither pane takes the place of the one that had the keyboard
+    if s.split and cur and t ~= s.split.l and t ~= s.split.r then
+        if s.split.l == cur then s.split.l = t else s.split.r = t end
+    end
     s.back, s.fwd = t.back or {}, t.fwd or {}
     t.back, t.fwd = s.back, s.fwd
     F.show_tabs()
@@ -3349,6 +3530,11 @@ function F.trash_selected()
     if #list == 0 then return end
     local srcs = {}
     for _, e in ipairs(list) do srcs[#srcs + 1] = e.path end
+    F.trash_paths(srcs)
+end
+-- (also what is dropped on the Trash at the foot of the places)
+function F.trash_paths(srcs)
+    if #srcs == 0 then return end
     F.run_job({ title = "Moving to the Trash", quiet = #srcs < 4, tasks = { { kind = "trash", srcs = srcs } },
         undo = function(job)
             local origs = {}
@@ -3979,9 +4165,15 @@ local function do_drop(data, k)
     local paths = F.paths_of(data)
     if #paths == 0 then return end
     if k == -400 then F.pin_folders(paths) return end
+    if k == -700 then F.trash_paths(paths) return end
     local dest = s.path
     if k >= 0 then
         local e = s.items[k + 1]
+        if e and e.dir then dest = e.path end
+    elseif k <= -500 then
+        -- the other pane of a split: its folder, or a folder in it
+        dest = s.side_path or ""
+        local e = k <= -600 and s.side_items and s.side_items[-600 - k + 1] or nil
         if e and e.dir then dest = e.path end
     elseif k <= -300 then
         local t = s.tabs[-300 - k + 1]
@@ -4000,7 +4192,7 @@ end
 local drop_data, drop_at, drop_rank = nil, nil, 0
 local drop_timer = false
 local function rank(k)
-    if k >= 0 then return 3 end
+    if k >= 0 or k <= -600 then return 3 end       -- (a row of the other pane, the Trash)
     if k <= -100 then return 2 end
     return 1
 end
@@ -4014,7 +4206,7 @@ local function settle()
         if data and k then do_drop(data, k) end
     end)
 end
-for _, zone in ipairs({ "midzone", "t", "pz", "cz", "pinzone", "tz" }) do       -- (the list lies over the middle: a drop on its empty part is the middle's)
+for _, zone in ipairs({ "midzone", "t", "pz", "cz", "pinzone", "tz", "spz", "sr", "trz" }) do       -- (the list lies over the middle: a drop on its empty part is the middle's)
     on("drop:" .. zone, function(data)
         drop_data = data
         settle()
@@ -4369,6 +4561,8 @@ ACT[72] = function() s.sort = "type"; s.sortrev = false; F.apply_sort() end
 ACT[73] = function() s.sort = "date"; s.sortrev = false; F.apply_sort() end
 ACT[74] = function() s.sortrev = not s.sortrev; F.apply_sort() end
 ACT[75] = function() s.dirfirst = not s.dirfirst; F.apply_sort() end
+ACT[77] = function() F.open_place({ name = "Trash", path = s.data .. "/Trash/files", pk = 2 }) end       -- the Trash at the foot of the places
+ACT[76] = function() if s.split then F.split_off() else F.split_on() end end
 ACT[90] = function() F.ch_cancel() end
 ACT[91] = function() F.ch_ok() end
 ACT[92] = function() F.ch_filter_step() end
@@ -4495,6 +4689,7 @@ on("key", function(name, txt)
     if lb == "F2" then ACT[2]({}) return end
     if lb == "Delete" or lb == "KP_Delete" then if m.shift then ACT[17]({}) else ACT[3]({}) end return end
     if lb == "F5" then ACT[9]({}) return end
+    if lb == "F3" then ACT[76]({}) return end
     if lb == "BackSpace" then ACT[11]({}) return end
     if lb == "space" then ACT[55]({}) return end
     if lb == "Left" then if s.view == "grid" then F.move_choice(-1, how) end return end

@@ -54,6 +54,21 @@ scene Files {
     fact ask.danger = false          // and the button is the alert colour
     fact in.trash = false            // the folder shown is the trash
     fact in.list = false             // what is shown is a list made of places (a search, recent files, starred ones), not a folder
+    fact in.pc = false               // what is shown is This Computer: the drives, with how full each is
+    fact split = false               // two folders side by side (F3): the one with the keyboard is the whole view, the other a plain list
+    fact pane.r = false              // ...and the one with the keyboard is the right one
+    fact sp.first = 0                // the other pane: the first row the logic is showing, how many there are, and a number that goes up when it shows another folder
+    fact sp.n = 0
+    fact sp.gen = 0
+    fact qst = 0                     // where the other pane is scrolled to, and This Computer's page (pixels: the wheel says)
+    fact dst = 0
+    text a.name = ""                 // the names over the two panes, and how many things the other one holds
+    text b.name = ""
+    text b.count = ""
+    text here.name = ""              // the folder's name, big, over it
+    fact picked.n = 0                // how many things are chosen
+    model disks max 16 { at: number; name: text; sub: text; used: text; free: text; use: number; mounted: bool; eject: bool; pk: number }
+    model srows max 40 { at: number; name: text; ik: number; sub: text; carry: text; hidden: bool; dir: bool }
     fact menu.on = false             // the right-click menu
     fact menu.x = 0
     fact menu.y = 0
@@ -200,6 +215,10 @@ scene Files {
     event job_cancel ->
     event prop_act ->
     event perm ->
+    event disk ->
+    event disk_eject ->
+    event side_go ->
+    event sp_slid ->
 
     // ── the pencil's clock, and the theme ──
     prop time = 0
@@ -1219,16 +1238,25 @@ scene Files {
     let W = screen.width
     let H = screen.height
     let slim = W < 720
-    let side = if(slim, 60, 212)         // the places: only their pictures when it is narrow
-    let tb = 60                          // the toolbar
+    let side = if(slim, 72, 224)         // the places, a card of their own down the left: only their pictures when it is narrow
+    let ctop = 62                        // where the two cards begin, under the row of pills
+    let tt = if(split, 0, 52)            // the folder's name, big, at the top of its card (in a split each pane has its own name instead)
+    let tb = ctop + tt                   // what is under it begins here
     let sbh = if(ch.on, 88, 30)          // the bar under the folder (and the strip that answers, when choosing for another program)
-    let tabsh = if(tabs.count > 1, 36, 0)        // the strip of tabs, when there is more than one
+    let tabs.on = tabs.count > 1 and not (split and tabs.count == 2)       // (a split of two tabs is its two panes: no strip for them)
+    let tabsh = if(tabs.on, 36, 0)               // the strip of tabs, when there is more than one
     let fsh = if(searching, 38, 0)               // the search's choices
     let trsh = if(in.trash, 40, 0)               // the trash's two buttons
-    let mx = side + 14
-    let mw = W - side - 28
-    let my = tb + 8 + tabsh + fsh + trsh
-    let hh = if(view == lines, 30, 0)            // the heads of the columns, when it is lines
+    let sph = if(split, 34, 0)                   // the name over each pane, when there are two
+    let ax0 = side + 14                          // the room for the folder, all of it
+    let aw0 = W - side - 28
+    let pw = floor((aw0 - 18) / 2)               // a pane's width, when there are two
+    let hy = tb + 8 + tabsh + fsh                // where the panes begin (their names, when there are two)
+    let mx = if(split, if(pane.r, ax0 + pw + 18, ax0), ax0)        // the folder with the keyboard
+    let mw = if(split, pw, aw0)
+    let qx = if(pane.r, ax0, ax0 + pw + 18)      // the other pane
+    let my = hy + sph + trsh
+    let hh = if(view == lines and not in.pc, 30, 0)            // the heads of the columns, when it is lines
     let cy0 = my + hh                            // where the first row is
     let mh = H - my - sbh - 8
     let vph = mh - hh                            // how much of the folder is seen at once
@@ -1246,12 +1274,12 @@ scene Files {
     let lkx = mw - 470                   // the lines' columns, from the left of a line
     let ldx = mw - 330
     let lsx = mw - 16
-    let pill.w = W - side - 126 - 254
+    let pill.w = W - 8 - 238 - 8 - if(slim, if(searching, 180, 44), clamp(W * 0.22, 170, 260)) - 8 - 134       // the path: what the pills on either side leave
     on change cols.now { emit set_cols(cols.now) }
     on change view { emit set_cols(cols.now) }
-    on change ready { emit set_cols(cols.now); vh = vph; crumbw = pill.w - 40; tilew = tile.w; roomw = mw - 44 }
+    on change ready { emit set_cols(cols.now); vh = vph; crumbw = pill.w - 40; tilew = tile.w; roomw = aw0 - 44 }
     on change vph { vh = vph }
-    on change mw { roomw = mw - 44 }
+    on change aw0 { roomw = aw0 - 44 }
     on change pill.w { crumbw = pill.w - 40 }
     on change tile.w { tilew = tile.w }
     on focus { emit focused }
@@ -1282,20 +1310,41 @@ scene Files {
         show: ob > 0.004
         box { from: 0, 0; size: W, H; corner: wcr }
     }
-    //  The places lie on it a little darker, and the folder sits in a hollow of its own.
-    box { from: 0, 0; size: side, H; corner: wcr; color: panel; opacity: 30% }
-    box { from: side - 24, 0; size: 24, H; color: tint; opacity: 0 }
-    box { from: side, 14; size: 1, H - 28; color: ink; opacity: 8% }
-    box { from: mx - 6, my - 4; size: mw + 12, mh + 6; corner: 14 * rr; color: deep; opacity: 24% }
+    //  The whole window catches the pointer: a window only takes the clicks where it has a zone, and the rest went through to what was behind it (the name over the places, the
+    //  gaps between the cards). Declared before every other zone, so each of them still gets its own clicks.
+    zone box windowz { from: 0, 0; size: W, H; corner: wcr; label: "Files"; role: region }
+    //  Two cards lie on it, a gap between them: the places down the left, and the folder with its toolbar. The folder sits in a hollow of its own (two, side by side, when it is split).
+    let ccr = max(wcr - 8, 10)
+    box { from: 8, ctop; size: side - 12, H - ctop - 8; corner: ccr; color: deep; opacity: 46% }               // (the places' card is darker than the window: it stands apart, as Loaf's does)
+    box { from: 8, ctop; size: side - 12, H - ctop - 8; corner: ccr; stroke: 1; color: ink; opacity: 11% }
+    box { from: side + 4, ctop; size: W - side - 12, H - ctop - 8; corner: ccr; color: panel; opacity: 16% }
+    box { from: side + 4, ctop; size: W - side - 12, H - ctop - 8; corner: ccr; stroke: 1; color: ink; opacity: 9% }
+    //  The folder's name, big, and how many things it holds (and how many are chosen) in chips across from it.
+    group {
+        show: not split
+        text here.name { at: ax0 + 4, ctop + 32; anchor: left center; size: 26; weight: 700; color: ink; width: aw0 - 260; lines: 1; family: "Space Grotesk" }
+        box { from: ax0 + aw0 - 96, ctop + 18; size: 96, 28; corner: 14 * rr; color: ink; opacity: 8%; show: not in.pc }
+        text "{itemsn} items" { at: ax0 + aw0 - 48, ctop + 32; anchor: center; size: 12.5; weight: 700; color: faint; show: not in.pc; family: "Space Grotesk" }
+        box { from: ax0 + aw0 - 96 - 118, ctop + 18; size: 110, 28; corner: 14 * rr; color: mint; opacity: 20%; show: picked.n > 0 and not in.pc }
+        text "{picked.n} selected" { at: ax0 + aw0 - 96 - 63, ctop + 32; anchor: center; size: 12.5; weight: 700; color: ink; show: picked.n > 0 and not in.pc; family: "Space Grotesk" }
+    }
+    let htop = if(split, hy - 2, my - 4)
+    let hbot = H - sbh - 6
+    box { from: mx - 6, htop; size: mw + 12, hbot - htop; corner: 14 * rr; color: deep; opacity: 24% }
+    box { from: qx - 6, hy - 2; size: pw + 12, hbot - hy + 2; corner: 14 * rr; color: deep; opacity: 24%; show: split }
+    box { from: mx - 6, htop; size: mw + 12, hbot - htop; corner: 14 * rr; stroke: 1.3; color: mint; opacity: 45%; show: split }
 
     // ── the places ──
+    let lt = ctop + 64                   // where their list begins, under the name and its line
+    let lh = H - lt - 78                 // and how tall it is: the Trash keeps the bottom of the card
     //  A row of the list is a place (a folder to go to), a drive (with how full it is, and a way to let it go), or a heading over the ones that follow.
     group {
-        PFile0(if(slim, 30, 34), 31, 0.42, 0, 0, 1)
-        text "Files" { at: 58, 31; anchor: left center; size: 17; weight: 700; color: ink; show: not slim; family: "Space Grotesk" }
-        //  The thumb on the place we are in, as the Settings' sidebar has it: the accent, pencil-shaded, in its own crooked outline, standing between its two edges, which
-        //  travel apart (hr_ld quick, hr_tl late), so it stretches over the rows between the old place and the new one, narrows a little, and gathers.
-        zone box sidez { from: 0, 72; size: side, H - 72 - 44; label: "Places"; role: region }
+        PFile0(38, ctop + 30, 0.42, 0, 0, 1)
+        text "Files" { at: 62, ctop + 30; anchor: left center; size: 17; weight: 700; color: ink; show: not slim; family: "Space Grotesk" }
+        box { from: 20, ctop + 56; size: side - 36, 1; color: ink; opacity: 11% }          // a line under the name
+        //  The pill on the place we are in: smooth, round-ended and quiet, standing between its two edges, which travel apart (hr_ld quick, hr_tl late), so it stretches
+        //  over the rows between the old place and the new one, narrows a little, and gathers.
+        zone box sidez { from: 8, lt; size: side - 12, lh; label: "Places"; role: region }
         prop hr_sc = 0 ~1ms              // the column's scroll (followed below it: the stable pleamar reads a layout's measures only after it)
         prop hr_ld = 18 ~76ms
         prop hr_tl = 18 ~238ms
@@ -1309,42 +1358,38 @@ scene Files {
         let sbt.b = max(hr_ld, hr_tl) + hr_hh
         let sbt.h = sbt.b - sbt.a
         let sbt.cy = (sbt.a + sbt.b) / 2
-        let sbt.w = (side - 16) * (1 - 0.09 * clamp(abs(hr_ld - hr_tl) / 40, 0, 1))
-        let sbt.hm = if(slim, 5, 11)
-        let sbt.sp = max(2.6, sbt.w / 84)
+        let sbt.w = (side - 28) * (1 - 0.09 * clamp(abs(hr_ld - hr_tl) / 40, 0, 1))
         group {
-            clip box { from: 4, 72; size: side - 8, H - 72 - 44 }
+            clip box { from: 12, lt; size: side - 24, lh }
             opacity: hr_o
             show: hr_o > 0.004
             group {
-                move: 0, 72 - hr_sc
-                box { at: side / 2, sbt.cy; size: sbt.w, sbt.h; corner: min(sbt.h / 2, 11) * (1 - 0.85 * ddk); color: mint; opacity: 22% }
-                shader pencilhatch { at: side / 2 - sbt.w / 2 + sbt.hm, sbt.cy - sbt.h; size: sbt.w - 2 * sbt.hm, 2 * sbt.h; values: sbt.sp * 0.5, 9000, sbt.sp, sbt.h * 0.92, 0.18 + 0.25 * sidez.hover, if(sidez.hover > 0.02, floor(time * 5), 0), 0.8, 0; colors: mint; opacity: pn_hatch * 0.2 * (1 - ddk); show: pn_fill_i == 0 and ddk < 0.998 }
-                shader fillstyle { at: side / 2 - sbt.w / 2, sbt.cy - sbt.h; size: sbt.w, 2 * sbt.h; values: 0.1 * sbt.h, sbt.w - 0.1 * sbt.h, 0.8 * sbt.h, min(sbt.h / 2, 11) - 0.1 * sbt.h, pn_fill_i, if(sidez.hover > 0.02, floor(time * 5), 0), 0.18 + 0.25 * sidez.hover, 1; colors: mint; opacity: pn_hatch * 0.32 * (1 - ddk); show: pn_fill_i > 0 and ddk < 0.998 }
-                PPillOutline(side / 2, sbt.cy, sbt.w, sbt.h, min(sbt.h / 2, 11), sidez.hover, 1)
+                move: 0, lt - hr_sc
+                box { at: (side / 2 + 2), sbt.cy; size: sbt.w, sbt.h; corner: min(sbt.h / 2, 25) * rr * (1 - 0.85 * ddk); color: ink; opacity: 14% + 3% * sidez.hover }
             }
         }
         column placelist {
-            at: 8, 72
-            view: side - 16, H - 72 - 44
-            step: 38
-            gap: 2
+            at: 16, lt
+            view: side - 28, lh
+            step: 46
+            gap: 4
             for p in places {
                 group {
-                    size: side - 16, if(p.kind == 1, 30, if(p.kind == 2, 44, 38))
-                    //  a heading
-                    text p.name { at: 14, 18; anchor: left center; size: 11; weight: 700; color: faint; opacity: 80%; show: p.kind == 1 and not slim; family: "Space Grotesk" }
-                    box { from: 10, 14; size: side - 36, 1; color: ink; opacity: 10%; show: p.kind == 1 and slim }
+                    size: side - 28, if(p.kind == 1, 17, if(p.kind == 2, 52, 46))
+                    //  between one group and the next: a line, not a heading (the heading's name is still what an agent reads)
+                    box { from: 12, 8; size: side - 52, 1; color: ink; opacity: 10%; show: p.kind == 1; label: p.name }
                     group {
                         show: p.kind != 1
+                        let rh = if(p.kind == 2, 50, 44)            // a drive is a little taller, for how full it is
+                        let ry = if(p.kind == 2, 20, 22)
                         prop hv = 0 ~quick
                         follow hv = pz.hover
-                        box { from: 0, 0; size: side - 16, if(p.kind == 2, 42, 36); corner: 11 * rr; color: ink; opacity: if(p.here, 0%, 8% * hv) }
-                        PPlace(22, 18, 0.42, p.pk, 1)
-                        text p.name { at: 46, 18; anchor: left center; size: 13.5; weight: 600; width: side - 70 - if(p.eject, 28, 0); lines: 1; color: ink; show: not slim; family: "Space Grotesk" }
-                        box { from: 46, 34; size: side - 16 - 46 - 14, 3; corner: 2; color: ink; opacity: 14%; show: p.kind == 2 and p.use >= 0 and not slim }
-                        box { from: 46, 34; size: max((side - 16 - 46 - 14) * p.use, 2), 3; corner: 2; color: mix(mint, alert, p.use); opacity: 80%; show: p.kind == 2 and p.use >= 0 and not slim }
-                        zone box pz { from: 0, 0; size: side - 16, if(p.kind == 2, 42, 36); corner: 11 * rr; cursor: pointer; label: "{p.name}"; role: item }
+                        box { from: 0, 0; size: side - 28, rh; corner: min(rh / 2, 25) * rr * (1 - 0.85 * ddk); color: ink; opacity: if(p.here, 0%, 6% * hv) }
+                        PPlace(24, ry, 0.44, p.pk, if(p.here, 1, 0.7 + 0.3 * hv))
+                        text p.name { at: 52, ry; anchor: left center; size: 14; weight: if(p.here, 600, 500); width: side - 88 - if(p.eject, 28, 0); lines: 1; color: mix(faint, ink, if(p.here, 1, 0.55 + 0.45 * hv)); show: not slim; family: "Space Grotesk" }
+                        box { from: 52, 36; size: side - 28 - 52 - 18, 3; corner: 2; color: ink; opacity: 14%; show: p.kind == 2 and p.use >= 0 and not slim }
+                        box { from: 52, 36; size: max((side - 28 - 52 - 18) * p.use, 2), 3; corner: 2; color: mix(mint, alert, p.use); opacity: 80%; show: p.kind == 2 and p.use >= 0 and not slim }
+                        zone box pz { from: 0, 0; size: side - 28, rh; corner: min(rh / 2, 25) * rr; cursor: pointer; label: "{p.name}"; role: item }
                         on press pz { emit place(p.at) }
                         on press right pz { menu.x = pointer.x; menu.y = pointer.y; emit place_menu(p.at) }
                         on drop pz { emit dropped(-100 - p.at) }
@@ -1356,9 +1401,9 @@ scene Files {
                             show: p.eject and not slim
                             prop eh2 = 0 ~quick
                             follow eh2 = ez.hover
-                            box { from: side - 16 - 30, 5; size: 26, 26; corner: 8 * rr; color: mint; opacity: 20% * eh2 }
-                            PGlyphS34(side - 16 - 17, 18, 0.62, 34, 1)
-                            zone box ez { from: side - 16 - 30, 5; size: 26, 26; corner: 8 * rr; cursor: pointer; label: "Eject {p.name}" }
+                            box { from: side - 28 - 34, ry - 13; size: 26, 26; corner: 13 * rr; color: mint; opacity: 20% * eh2 }
+                            PGlyphS34(side - 28 - 21, ry, 0.62, 34, 0.7 + 0.3 * eh2)
+                            zone box ez { from: side - 28 - 34, ry - 13; size: 26, 26; corner: 13 * rr; cursor: pointer; label: "Eject {p.name}" }
                             on press ez { emit place_eject(p.at) }
                         }
                     }
@@ -1370,8 +1415,47 @@ scene Files {
     follow hr_sc = placelist.scroll
 
     //  Under the places: drop a folder there to pin it to them. It lights up while something is being carried over the window.
-    let pin.y = H - 100
-    zone box pinzone { from: 8, pin.y; size: side - 16, 52; corner: 12 * rr; label: "Drop a folder here to pin it"; role: region; active: drag.over > 0.5 }
+    //  The rows of the list that have scrolled out of sight are still there to be pressed (a layout clips what it draws, not where it is pressed): the name at the top of the card
+    //  and the strip under the list cover them, so a press there is not a press on a row hidden beneath (the More pill and the Trash, declared after, still take theirs).
+    zone box sidetopz { from: 8, ctop; size: side - 12, lt - ctop; label: "Files"; role: region }
+    zone box sidebotz { from: 8, lt + lh; size: side - 12, H - 8 - lt - lh; label: "Places"; role: region }
+    //  When there is more of the list below what is seen: it fades out at the bottom, and a pill says so (pressed, it takes the list to its end).
+    prop mo2 = 0 ~quick
+    follow mo2 = if(placelist.content - lh - hr_sc > 6, 1, 0)        // (hr_sc follows the list's scroll, above)
+    group {
+        show: mo2 > 0.01
+        opacity: mo2
+        repeat k in 0..8 {
+            box { from: 9, lt + lh - 40 + k * 5; size: side - 14, 5; color: mix(tint, #000000, 0.35); opacity: 9% * (k + 1) }
+        }
+        prop mh2 = 0 ~quick
+        follow mh2 = mrz.hover
+        box { at: (side / 2 + 2), lt + lh - 16; size: if(slim, 30, 76), 24; corner: 12 * rr; color: mix(tint, ink, 0.12 + 0.1 * mh2); opacity: 96% }
+        box { at: (side / 2 + 2), lt + lh - 16; size: if(slim, 30, 76), 24; corner: 12 * rr; stroke: 1; color: ink; opacity: 18% + 14% * mh2 }
+        text "More" { at: (side / 2 + 2) - 8, lt + lh - 16; anchor: center; size: 11.5; weight: 700; color: ink; opacity: 85%; show: not slim; family: "Space Grotesk" }
+        path { at: (side / 2 + 2) + if(slim, 0, 20), lt + lh - 17; stroke: 1.6; color: ink; opacity: 85%; move -4, -2; line 0, 2; line 4, -2 }
+        zone box mrz { at: (side / 2 + 2), lt + lh - 16; size: if(slim, 30, 76), 24; corner: 12 * rr; cursor: pointer; label: "More places below"; active: mo2 > 0.5 }
+        on press mrz { placelist.scroll: placelist.content - lh ~calm }
+    }
+
+    //  The Trash, at the foot of the places' card (as Loaf keeps it), apart from the list: a line over it and a ground of its own. Things dropped on it are put in it.
+    let trw.y = H - 62
+    box { from: 20, trw.y - 8; size: side - 36, 1; color: ink; opacity: 13% }
+    group {
+        prop hv = 0 ~quick
+        follow hv = trz.hover
+        box { from: 16, trw.y; size: side - 28, 44; corner: 22 * rr * (1 - 0.85 * ddk); color: ink; opacity: if(in.trash, 16%, 7% + 6% * hv) }
+        box { from: 16, trw.y; size: side - 28, 44; corner: 22 * rr * (1 - 0.85 * ddk); stroke: 1.4; color: alert; opacity: 60% * hv * drag.over; show: drag.over > 0.5 }
+        PPlace(40, trw.y + 22, 0.44, 2, if(in.trash, 1, 0.7 + 0.3 * hv))
+        text "Trash" { at: 68, trw.y + 22; anchor: left center; size: 14; weight: if(in.trash, 600, 500); color: mix(faint, ink, if(in.trash, 1, 0.55 + 0.45 * hv)); show: not slim; family: "Space Grotesk" }
+        zone box trz { from: 16, trw.y; size: side - 28, 44; corner: 22 * rr; cursor: pointer; label: "Trash"; role: item; selected: in.trash }
+        on press trz { emit act(77) }
+        on drop trz { emit dropped(-700) }
+        on leave trz { pen = 0 }
+        on enter trz { pen = 1 }
+    }
+    let pin.y = H - 122
+    zone box pinzone { from: 16, pin.y; size: side - 28, 52; corner: 12 * rr; label: "Drop a folder here to pin it"; role: region; active: drag.over > 0.5 }
     on drop pinzone { emit dropped(-400) }
     //  (Only while the pointer is over it: a hint that shows whenever anything is carried over the window is a hint where you are not going.)
     prop pinh = 0 ~quick
@@ -1379,80 +1463,100 @@ scene Files {
     group {
         show: pinh > 0.01
         opacity: pinh
-        box { from: 8, pin.y; size: side - 16, 52; corner: 12 * rr; color: tint; opacity: 96% }
-        box { from: 8, pin.y; size: side - 16, 52; corner: 12 * rr; stroke: 1.4; color: mint; opacity: 55% }
-        box { from: 8, pin.y; size: side - 16, 52; corner: 12 * rr; color: mint; opacity: 8% }
-        text "Drop a folder here to pin it" { at: side / 2, pin.y + 26; anchor: center; width: side - 40; lines: 2; align: center; size: 12.5; weight: 600; color: mint; show: not slim; family: "Space Grotesk" }
-        PGlyphS36(side / 2, pin.y + 26, 0.9, 36, 1)
+        box { from: 16, pin.y; size: side - 28, 52; corner: 12 * rr; color: tint; opacity: 96% }
+        box { from: 16, pin.y; size: side - 28, 52; corner: 12 * rr; stroke: 1.4; color: mint; opacity: 55% }
+        box { from: 16, pin.y; size: side - 28, 52; corner: 12 * rr; color: mint; opacity: 8% }
+        text "Drop a folder here to pin it" { at: (side / 2 + 2), pin.y + 26; anchor: center; width: side - 40; lines: 2; align: center; size: 12.5; weight: 600; color: mint; show: not slim; family: "Space Grotesk" }
+        PGlyphS36((side / 2 + 2), pin.y + 26, 0.9, 36, 1)
     }
 
     // ── the toolbar: back, forward, up, where you are, how it looks ──
+    //  A row of pills across the top, over both cards: back, forward and up; where you are; the filter; how it looks (split, tiles, lines, hidden files), a new folder, and close.
+    let ty0 = 32                         // the middle of the row
+    let navw = 118
+    let vgw = 238                        // the group on the right: six buttons
+    let vgx = W - 8 - vgw
+    let fw = if(slim, if(searching, 180, 44), clamp(W * 0.22, 170, 260))      // the filter field
+    let fltx = vgx - 8 - fw
+    let px0 = 8 + navw + 8               // where the path begins
+    box { from: 8, 10; size: navw, 44; corner: 22 * rr; color: ink; opacity: 7% }
+    box { from: vgx, 10; size: vgw, 44; corner: 22 * rr; color: ink; opacity: 7% }
     repeat i in 0..8 {
-        let bx = pick(i, side + 28, side + 66, side + 104, W - 196, W - 158, W - 112, W - 70, W - 28)
+        let bx = pick(i, 29, 67, 105, vgx + 62, vgx + 100, vgx + 138, vgx + 176, vgx + 214)
         let on = pick(i, can.back, can.fwd, 1, 1, 1, 1, 1, 1)
         let sel = pick(i, 0, 0, 0, if(view == grid, 1, 0), if(view == lines, 1, 0), if(hidden, 1, 0), 0, 0)
         prop bh.$i = 0 ~quick
         follow bh.$i = bz.$i.hover
-        box { at: bx, 34; size: 34, 34; corner: 10 * rr; color: if(i == 7, alert, mix(ink, mint, sel)); opacity: if(i == 7, 26%, 12%) * bh.$i + 22% * sel }
-        //  On (Tiles, Lines, Hidden files): shaded as the sidebar's thumb is, with Settings > Style's fill.
-        shader pencilhatch { at: bx - 17 + 5, 34 - 17; size: 24, 34; values: 1.5, 9000, 3, 15.6, 0.18 + 0.25 * bh.$i, if(bh.$i > 0.02, floor(time * 5), 0), 0.8, 0; colors: mint; opacity: pn_hatch * 0.2 * sel * (1 - ddk); show: sel > 0.5 and pn_fill_i == 0 and ddk < 0.998 }
-        shader fillstyle { at: bx - 17, 34 - 17; size: 34, 34; values: 1.7, 32.3, 27.2, 10 * rr - 1.7, pn_fill_i, if(bh.$i > 0.02, floor(time * 5), 0), 0.18 + 0.25 * bh.$i, 1; colors: mint; opacity: pn_hatch * 0.32 * sel * (1 - ddk); show: sel > 0.5 and pn_fill_i > 0 and ddk < 0.998 }
-        PGlyph(bx, 34, 1, i, bh.$i, if(on > 0.5, 1, 0.3))
-        zone box bz.$i { at: bx, 34; size: 34, 34; corner: 10 * rr; cursor: pointer; active: on > 0.5; label: pick(i, "Back", "Forward", "Up one folder", "Tiles", "Lines", "Hidden files", "New folder", "Close") }
+        box { at: bx, ty0; size: 34, 34; corner: 17 * rr; color: if(i == 7, alert, mix(ink, mint, sel)); opacity: if(i == 7, 26%, 12%) * bh.$i + 22% * sel }
+        PGlyph(bx, ty0, 1, i, bh.$i, if(on > 0.5, 1, 0.3))
+        zone box bz.$i { at: bx, ty0; size: 34, 34; corner: 17 * rr; cursor: pointer; active: on > 0.5; label: pick(i, "Back", "Forward", "Up one folder", "Tiles", "Lines", "Hidden files", "New folder", "Close") }
         on press bz.$i { emit act(pick(i, 12, 13, 11, 31, 32, 14, 1, 50)) }
         on leave bz.$i { pen = 0 }
         on enter bz.$i { pen = 1 }
         on hover bz.$i for 80ms { pen = 1 }
     }
-    //  Where you are: each folder on the way, to be clicked (and the rest of the room is for typing a path: Ctrl+L, or click there).
-    box { from: side + 126, 16; size: pill.w, 36; corner: 18 * rr; color: ink; opacity: 7% }
-    zone box pillz { from: side + 126, 16; size: pill.w, 36; corner: 18 * rr; cursor: text; label: "Path"; role: region }
+    //  Two folders side by side (F3): two panes in a frame, lit while it is on.
+    prop sph2 = 0 ~quick
+    follow sph2 = splz.hover
+    box { at: vgx + 24, ty0; size: 34, 34; corner: 17 * rr; color: mix(ink, mint, if(split, 1, 0)); opacity: 12% * sph2 + 22% * if(split, 1, 0) }
+    box { at: vgx + 24, ty0; size: 18, 14; corner: 3.5; stroke: 1.7; color: ink; opacity: 85% + 15% * sph2 }
+    box { from: vgx + 24 - 0.85, ty0 - 7; size: 1.7, 14; color: ink; opacity: 85% + 15% * sph2 }
+    zone box splz { at: vgx + 24, ty0; size: 34, 34; corner: 17 * rr; cursor: pointer; label: "Split view"; role: toggle; checked: split }
+    on press splz { emit act(76) }
+    //  Where you are: each folder on the way, a chip to be clicked (and the rest of the room is for typing a path: Ctrl+L, or click there).
+    box { from: px0, 10; size: pill.w, 44; corner: 22 * rr; color: ink; opacity: 7% }
+    zone box pillz { from: px0, 10; size: pill.w, 44; corner: 22 * rr; cursor: text; label: "Path"; role: region }
     on press pillz { emit act(60) }
-    //  The search: a magnifier before the buttons on the right; open, the field takes the place of the path (it filters this folder as you type; Enter looks in the folders under it too).
-    prop srh = 0 ~quick
-    follow srh = sbz.hover
-    box { at: W - 234, 34; size: 34, 34; corner: 10 * rr; color: mix(ink, mint, if(searching, 1, 0)); opacity: 12% * srh + 22% * if(searching, 1, 0) }
-    ellipse { at: W - 235, 33; radius: 6.5; stroke: 1.8; color: ink; opacity: 85% + 15% * srh }
-    path { at: W - 235, 33; stroke: 1.8; color: ink; opacity: 85% + 15% * srh; move 4.7, 4.7; line 9, 9 }
-    zone box sbz { at: W - 234, 34; size: 34, 34; corner: 10 * rr; cursor: pointer; label: "Search" }
-    on press sbz { emit act(33) }
     group {
-        show: searching
-        box { from: side + 126, 16; size: pill.w, 36; corner: 18 * rr; stroke: 1.2; color: mint; opacity: 60% }
-        ellipse { at: side + 150, 33; radius: 5.5; stroke: 1.6; color: mint; opacity: 90% }
-        path { at: side + 150, 33; stroke: 1.6; color: mint; opacity: 90%; move 4, 4; line 7.5, 7.5 }
-        input sq { at: side + 170, 26; width: pill.w - 60 - if(slim, 0, 190); size: 14; weight: 500; color: ink; placeholder: "Search"; show: searching; family: "Space Grotesk" }
-        text "Enter: look in the folders under it" { at: side + 126 + pill.w - 18, 34; anchor: right center; size: 11.5; weight: 500; color: faint; opacity: 80%; show: not slim; family: "Space Grotesk" }
-        on submit sq { emit search_go }
-    }
-    group {
-        show: loc.edit and not searching
-        box { from: side + 126, 16; size: pill.w, 36; corner: 18 * rr; stroke: 1.2; color: mint; opacity: 60% }
-        PGlyphS39(side + 150, 34, 0.6, 39, 1)
-        input locin { at: side + 170, 26; width: pill.w - 60; size: 14; weight: 500; color: ink; placeholder: "Type a folder, ~/ or smb://…"; show: loc.edit; family: "Space Grotesk" }
+        show: loc.edit
+        box { from: px0, 10; size: pill.w, 44; corner: 22 * rr; stroke: 1.2; color: mint; opacity: 60% }
+        PGlyphS39(px0 + 24, ty0, 0.6, 39, 1)
+        input locin { at: px0 + 44, ty0 - 8; width: pill.w - 60; size: 14; weight: 500; color: ink; placeholder: "Type a folder, ~/ or smb://…"; show: loc.edit; family: "Space Grotesk" }
         on submit locin { emit loc_go }
     }
     for c in crumbs {
         group {
-            show: not searching and not loc.edit
-            let cx = side + 144 + c.x
+            show: not loc.edit
+            let cx = px0 + 22 + c.x
             prop hv = 0 ~quick
             follow hv = cz.hover
-            box { from: cx - 6, 21; size: c.w + 4, 26; corner: 8 * rr; color: mint; opacity: 16% * hv }
-            text c.name { at: cx, 34; anchor: left center; size: 13.5; weight: if(c.last, 700, 500); color: if(c.last, ink, mix(ink, faint, 0.4)); lines: 1; family: "Space Grotesk" }
-            text "›" { at: cx + c.w + 8, 33; anchor: center; size: 15; color: faint; opacity: 70%; show: not c.last; family: "Space Grotesk" }
-            zone box cz { at: cx + c.w / 2 - 2, 34; size: c.w + 4, 26; corner: 8 * rr; cursor: pointer; label: "{c.name}" }
+            box { from: cx - 10, ty0 - 15; size: c.w + 12, 30; corner: 15 * rr; color: mix(ink, mint, hv); opacity: if(c.last, 14%, 0%) + 14% * hv }
+            box { from: cx - 10, ty0 - 15; size: c.w + 12, 30; corner: 15 * rr; stroke: 1.1; color: ink; opacity: if(c.last, 0%, 22%) }
+            text c.name { at: cx - 4, ty0; anchor: left center; size: 13.5; weight: if(c.last, 700, 500); color: if(c.last, ink, mix(ink, faint, 0.3)); lines: 1; family: "Space Grotesk" }
+            text "›" { at: cx + c.w + 8, ty0 - 1; anchor: center; size: 15; color: faint; opacity: 70%; show: not c.last; family: "Space Grotesk" }
+            zone box cz { from: cx - 10, ty0 - 15; size: c.w + 12, 30; corner: 15 * rr; cursor: pointer; label: "{c.name}" }
             on press cz { emit crumb(c.at) }
             on drop cz { emit dropped(-200 - c.at) }
         }
     }
+    //  The filter: a field of its own. It filters this folder as you type; Enter looks in the folders under it too; the cross (or Escape) shuts it.
+    prop srh = 0 ~quick
+    follow srh = sbz.hover
+    box { from: fltx, 10; size: fw, 44; corner: 22 * rr; color: ink; opacity: 7% + 5% * srh * if(searching, 0, 1) }
+    box { from: fltx, 10; size: fw, 44; corner: 22 * rr; stroke: 1.2; color: mint; opacity: 60%; show: searching }
+    ellipse { at: fltx + 21, ty0 - 1; radius: 6; stroke: 1.7; color: if(searching, mint, ink); opacity: 75% + 25% * srh }
+    path { at: fltx + 21, ty0 - 1; stroke: 1.7; color: if(searching, mint, ink); opacity: 75% + 25% * srh; move 4.3, 4.3; line 8.3, 8.3 }
+    text "Filter this folder…" { at: fltx + 40, ty0; anchor: left center; size: 13.5; weight: 500; color: faint; width: fw - 52; lines: 1; show: not searching and not slim; family: "Space Grotesk" }
+    zone box sbz { from: fltx, 10; size: fw, 44; corner: 22 * rr; cursor: text; label: "Filter this folder"; active: not searching }
+    on press sbz { emit act(33) }
+    group {
+        show: searching
+        input sq { at: fltx + 40, ty0 - 8; width: fw - 76; size: 14; weight: 500; color: ink; placeholder: "Filter this folder…"; show: searching; family: "Space Grotesk" }
+        on submit sq { emit search_go }
+        prop sxh = 0 ~quick
+        follow sxh = sxz.hover
+        box { at: fltx + fw - 22, ty0; size: 26, 26; corner: 13 * rr; color: ink; opacity: 14% * sxh }
+        PGlyphS7(fltx + fw - 22, ty0, 0.4, 7, 0.8)
+        zone box sxz { at: fltx + fw - 22, ty0; size: 26, 26; corner: 13 * rr; cursor: pointer; label: "Stop filtering" }
+        on press sxz { emit act(33) }
+    }
 
     // ── the strip under the toolbar: the tabs, the search's choices, the trash's buttons ──
     group {
-        show: tabs.count > 1
+        show: tabs.on
         for t in tabs {
             group {
-                let tx = mx + t.x
+                let tx = ax0 + t.x
                 prop hv = 0 ~quick
                 follow hv = tz.hover
                 box { from: tx, tb + 11; size: t.w - 6, 28; corner: 10 * rr; color: mix(ink, mint, if(t.active, 1, 0)); opacity: 7% + 8% * hv + 18% * if(t.active, 1, 0) }
@@ -1481,21 +1585,21 @@ scene Files {
     group {
         show: searching
         let sy = tb + 8 + tabsh + 5
-        text "Look in" { at: mx, sy + 13; anchor: left center; size: 11.5; weight: 600; color: faint; show: not slim; family: "Space Grotesk" }
-        Chip(mx + if(slim, 0, 52), sy, 70, "Names", if(so.what == 0, 1, 0), 10)
-        Chip(mx + if(slim, 0, 52) + 76, sy, 84, "Contents", if(so.what == 1, 1, 0), 11)
-        Chip(mx + if(slim, 0, 52) + 176, sy, 44, "All", if(so.kind == 0, 1, 0), 20)
-        Chip(mx + if(slim, 0, 52) + 226, sy, 64, "Folders", if(so.kind == 1, 1, 0), 21)
-        Chip(mx + if(slim, 0, 52) + 296, sy, 70, "Pictures", if(so.kind == 2, 1, 0), 22)
-        Chip(mx + if(slim, 0, 52) + 372, sy, 86, "Documents", if(so.kind == 3, 1, 0), 23)
-        Chip(mx + if(slim, 0, 52) + 464, sy, 62, "Sounds", if(so.kind == 4, 1, 0), 24)
-        Chip(mx + if(slim, 0, 52) + 532, sy, 62, "Videos", if(so.kind == 5, 1, 0), 25)
-        Chip(mx + mw - 160, sy, 90, "This folder", if(so.where == 0, 1, 0), 30)
-        Chip(mx + mw - 64, sy, 64, "Home", if(so.where == 1, 1, 0), 31)
+        text "Look in" { at: ax0, sy + 13; anchor: left center; size: 11.5; weight: 600; color: faint; show: aw0 >= 820; family: "Space Grotesk" }
+        Chip(ax0 + if(aw0 < 820, 0, 52), sy, 70, "Names", if(so.what == 0, 1, 0), 10)
+        Chip(ax0 + if(aw0 < 820, 0, 52) + 76, sy, 84, "Contents", if(so.what == 1, 1, 0), 11)
+        Chip(ax0 + if(aw0 < 820, 0, 52) + 176, sy, 44, "All", if(so.kind == 0, 1, 0), 20)
+        Chip(ax0 + if(aw0 < 820, 0, 52) + 226, sy, 64, "Folders", if(so.kind == 1, 1, 0), 21)
+        Chip(ax0 + if(aw0 < 820, 0, 52) + 296, sy, 70, "Pictures", if(so.kind == 2, 1, 0), 22)
+        Chip(ax0 + if(aw0 < 820, 0, 52) + 372, sy, 86, "Documents", if(so.kind == 3, 1, 0), 23)
+        Chip(ax0 + if(aw0 < 820, 0, 52) + 464, sy, 62, "Sounds", if(so.kind == 4, 1, 0), 24)
+        Chip(ax0 + if(aw0 < 820, 0, 52) + 532, sy, 62, "Videos", if(so.kind == 5, 1, 0), 25)
+        Chip(ax0 + aw0 - 160, sy, 90, "This folder", if(so.where == 0, 1, 0), 30)
+        Chip(ax0 + aw0 - 64, sy, 64, "Home", if(so.where == 1, 1, 0), 31)
     }
     group {
         show: in.trash
-        let ty = tb + 8 + tabsh + fsh + 3
+        let ty = hy + sph + 3
         box { from: mx - 6, ty; size: mw + 12, 34; corner: 12 * rr; color: alert; opacity: 10% }
         text "Things in the Trash stay until you empty it" { at: mx + 10, ty + 17; anchor: left center; size: 12.5; weight: 500; color: ink; opacity: 85%; show: not slim; family: "Space Grotesk" }
         Btn(mx + mw - 270, ty + 0, 110, "Restore", 0, act, 44)
@@ -1524,10 +1628,10 @@ scene Files {
     on press forward midzone while can.fwd { emit act(13) }
     on scroll midzone { sct = clamp(sct - wheel * 90, 0, maxsc) }
     on drop midzone { emit dropped(-1) }
-    text empty { at: mx + mw / 2, cy0 + vph / 2 - 10; anchor: center; size: 15; weight: 600; color: faint; show: total == 0 and ready; family: "Space Grotesk" }
+    text empty { at: mx + mw / 2, cy0 + vph / 2 - 10; anchor: center; size: 15; weight: 600; color: faint; show: total == 0 and ready and not in.pc; family: "Space Grotesk" }
     //  The heads of the columns (in the lines): to be pressed to sort by them, and the little arrow says which way.
     group {
-        show: view == lines
+        show: view == lines and not in.pc
         box { from: mx, my; size: mw, hh - 3; corner: 9 * rr; color: ink; opacity: 5% }
         text "Name" { at: mx + 50, my + 13; anchor: left center; size: 12; weight: 700; color: mix(faint, ink, if(sort == name, 1, 0.3)); family: "Space Grotesk" }
         text "Kind" { at: mx + lkx, my + 13; anchor: left center; size: 12; weight: 700; color: mix(faint, ink, if(sort == type, 1, 0.3)); show: wide; family: "Space Grotesk" }
@@ -1677,11 +1781,117 @@ scene Files {
         text "Drop to put it in this folder" { at: mx + mw / 2, my + mh - 31; anchor: center; size: 13; weight: 600; color: mint; family: "Space Grotesk" }
     }
 
+    // ── two panes: their names, and the other one's list ──
+    //  The other pane is a plain list of its folder. A click gives it the keyboard (with what was clicked chosen); what is dropped on it goes into its folder, or into the folder it was dropped on.
+    let qy = hy + sph                    // where its rows begin
+    let qh = hbot - 4 - qy
+    let qmax = max(sp.n * 32 + 8 - qh, 0)
+    prop qsc = 0 ~calm
+    follow qsc = qst
+    on change sp.gen { qst = 0; qsc: 0 ~0ms }
+    on change floor(qsc / 32) { emit sp_slid(qsc) }
+    group {
+        show: split
+        text a.name { at: mx + 8, hy + 16; anchor: left center; size: 15; weight: 700; color: ink; width: mw - 110; lines: 1; family: "Space Grotesk" }
+        text "{itemsn} items" { at: mx + mw - 4, hy + 16; anchor: right center; size: 11.5; weight: 600; color: faint; show: not in.pc; family: "Space Grotesk" }
+        text b.name { at: qx + 8, hy + 16; anchor: left center; size: 15; weight: 700; color: mix(ink, faint, 0.35); width: pw - 110; lines: 1; family: "Space Grotesk" }
+        text b.count { at: qx + pw - 4, hy + 16; anchor: right center; size: 11.5; weight: 600; color: faint; family: "Space Grotesk" }
+        zone box spz { from: qx - 6, hy - 2; size: pw + 12, hbot - hy + 2; corner: 14 * rr; label: "The other pane: {b.name}"; role: region }
+        on press spz { emit side_go(-1) }
+        on drop spz { emit dropped(-500) }
+        on scroll spz { qst = clamp(qst - wheel * 90, 0, qmax) }
+        text "Click to show it here" { at: qx + pw / 2, qy + qh / 2; anchor: center; size: 13.5; weight: 600; color: faint; show: sp.n == 0; family: "Space Grotesk" }
+        group {
+            clip box { from: qx - 6, qy; size: pw + 12, qh; corner: 10 * rr }
+            column qlist {
+                at: qx, qy - qsc
+                gap: 0
+                for r in srows from sp.first {
+                    group {
+                        size: pw, 32
+                        move: 0, sp.first * 32
+                        prop hv = 0 ~quick
+                        follow hv = sr.hover
+                        box { from: 0, 1; size: pw, 30; corner: 10 * rr; color: ink; opacity: 8% * hv }
+                        box { from: 0, 1; size: pw, 30; corner: 10 * rr; stroke: 1.4; color: mint; opacity: 75% * hv; show: r.dir and drag.over > 0.5 }
+                        group {
+                            opacity: if(r.hidden, 55%, 100%)
+                            PFile(20, 16, 0.34, r.ik, hv, 1)
+                            text r.name { at: 42, 16; anchor: left center; width: pw - 130; lines: 1; size: 13; weight: 500; color: ink; family: "Space Grotesk" }
+                            text r.sub { at: pw - 10, 16; anchor: right center; size: 12; color: faint; family: "Space Grotesk" }
+                        }
+                        //  (the release, not the press: a press that becomes a drag out of here must not swap the panes under it)
+                        zone box sr { from: 0, 1; size: pw, 30; corner: 10 * rr; carries: "{r.carry}"; label: "{r.name}"; role: item }
+                        on release sr { emit side_go(r.at) }
+                        on drop sr { emit dropped(-600 - r.at) }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── This Computer: a card for each drive, with how full it is ──
+    let dcols = if(mw > 640, 2, 1)
+    let dgap = 14
+    let dw = (mw - dgap * (dcols - 1)) / dcols
+    let dh = 104
+    let dhead = 4                             // (the card's big name, or the pane's, says it)
+    let dtop = my + dhead
+    let dmax = max(dhead + ceil(disks.count / dcols) * (dh + dgap) - mh, 0)
+    prop dsc = 0 ~calm
+    follow dsc = dst
+    group {
+        show: in.pc
+        zone box pcz { from: mx, my; size: mw, mh; label: "This Computer"; role: region }
+        on scroll pcz { dst = clamp(dst - wheel * 90, 0, dmax) }
+        group {
+            clip box { from: mx - 6, my; size: mw + 12, mh; corner: 10 * rr }
+            group {
+                move: 0, 0 - dsc
+                text "This Computer" { at: mx + 6, my + 26; anchor: left center; size: 22; weight: 700; color: ink; show: false; family: "Space Grotesk" }
+                for d in disks {
+                    group {
+                        let dx = mx + mod(d.at, dcols) * (dw + dgap)
+                        let dy = dtop + floor(d.at / dcols) * (dh + dgap)
+                        prop hv = 0 ~quick
+                        follow hv = dz.hover
+                        box { from: dx, dy; size: dw, dh; corner: 16 * rr; color: ink; opacity: 6% + 4% * hv }
+                        box { from: dx, dy; size: dw, dh; corner: 16 * rr; stroke: 1; color: ink; opacity: 10% + 10% * hv }
+                        PPlace(dx + 30, dy + 30, 0.6, d.pk, 1)
+                        text d.name { at: dx + 56, dy + 23; anchor: left center; size: 15; weight: 700; color: ink; width: dw - 56 - 110; lines: 1; family: "Space Grotesk" }
+                        text d.sub { at: dx + 56, dy + 43; anchor: left center; size: 12; color: faint; width: dw - 70; lines: 1; family: "Space Grotesk" }
+                        box { from: dx + 18, dy + 64; size: dw - 36, 8; corner: 4; color: ink; opacity: 12%; show: d.use >= 0 }
+                        box { from: dx + 18, dy + 64; size: max((dw - 36) * d.use, 6), 8; corner: 4; color: mix(mint, alert, clamp((d.use - 0.75) * 4, 0, 1)); opacity: 85%; show: d.use >= 0 }
+                        text d.used { at: dx + 18, dy + 87; anchor: left center; size: 12; weight: 600; color: mix(faint, ink, 0.4); width: dw - 150; lines: 1; family: "Space Grotesk" }
+                        text d.free { at: dx + dw - 18, dy + 87; anchor: right center; size: 12; color: faint; family: "Space Grotesk" }
+                        zone box dz { from: dx, dy; size: dw, dh; corner: 16 * rr; cursor: pointer; label: "{d.name}"; role: item }
+                        on press dz { emit disk(d.at) }
+                        on leave dz { pen = 0 }
+                        on enter dz { pen = 1 }
+                        group {
+                            show: not d.mounted
+                            Btn(dx + dw - 92, dy + 12, 76, "Mount", 1, disk, d.at)
+                        }
+                        group {
+                            show: d.eject and d.mounted
+                            prop eh3 = 0 ~quick
+                            follow eh3 = dez.hover
+                            box { from: dx + dw - 46, dy + 12; size: 32, 32; corner: 10 * rr; color: mint; opacity: 20% * eh3 }
+                            PGlyphS34(dx + dw - 30, dy + 28, 0.62, 34, 1)
+                            zone box dez { from: dx + dw - 46, dy + 12; size: 32, 32; corner: 10 * rr; cursor: pointer; label: "Eject {d.name}" }
+                            on press dez { emit disk_eject(d.at) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // ── what is going on, and what can be taken back: two cards that float at the bottom of the folder ──
     let jy = H - sbh - 8 - 86
     group {
         show: job.on
-        let jx = mx + mw / 2 - 220
+        let jx = ax0 + aw0 / 2 - 220
         Pane(jx, jy, 440, 78, 16, 0.6)
         text job.text { at: jx + 18, jy + 20; anchor: left center; size: 13; weight: 600; color: ink; width: 310; lines: 1; family: "Space Grotesk" }
         box { from: jx + 18, jy + 40; size: 310, 6; corner: 3; color: ink; opacity: 16% }
@@ -1693,7 +1903,7 @@ scene Files {
     group {
         show: undo.on
         let uy = jy + if(job.on, -62, 34)
-        let ux = mx + mw / 2 - 200
+        let ux = ax0 + aw0 / 2 - 200
         Pane(ux, uy, 400, 44, 14, 0.6)
         text undo.text { at: ux + 18, uy + 22; anchor: left center; size: 13; weight: 600; color: ink; width: 270; lines: 1; family: "Space Grotesk" }
         Btn(ux + 296, uy + 5, 90, "Undo", 1, act, 47)
