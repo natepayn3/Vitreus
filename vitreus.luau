@@ -755,7 +755,7 @@ local dnd = false
 local dnd_manual = false
 local dnd_until = 0                       -- the time a running timer ends, in seconds; 0 for none
 local dnd_len = 0                         -- how many minutes it was set for: which chip is lit
-local nt_hist = {}                        -- newest first: { app, title, body, t }
+local nt_hist = {}                        -- newest first: { app, title, body, t, id, icon, acts = { { key, label } }, open, seen }
 
 -- Quiet hours and "silence while a window is fullscreen" (Settings > Notifications): Do Not Disturb that turns itself on. `DQ.active()` says whether either
 -- is holding notifications back right now; pressing the tile's pill while only they are `skip`s them until they would have ended.
@@ -804,7 +804,12 @@ local function nt_full(body)
     return full
 end
 
+-- The dashboard's Notifications tab ("The inbox", below): which notifications pleamar still holds (their app still listens to their buttons), the
+-- app its chips pick (nil for All) and the one picked (its record in `nt_hist`). A global table: vitreus.luau is at its limit of locals.
+NI = { live = {}, app = nil, sel = nil }
+
 local function nt_render()
+    if NI.render then NI.render() end
     local rows = {}
     for i, h in ipairs(nt_hist) do
         if i > 50 then break end
@@ -871,13 +876,31 @@ local function nt_strip(s)
     return s or ""
 end
 local function nt_add(n)
+    -- (its id, buttons and icon are kept for the inbox: while pleamar still holds it, by its id, its buttons still reach its app)
+    local acts, open = {}, false
+    for _, a in ipairs(n.actions or {}) do
+        if a.key == "default" then open = true
+        elseif a.label and a.label ~= "" and #acts < 3 then acts[#acts + 1] = { key = a.key, label = a.label } end
+    end
     table.insert(nt_hist, 1, {
-        app = (n.app ~= nil and n.app ~= "") and n.app or "System",
+        app = NI.app_name(n),
+        desktop = n.desktop or "",
         title = nt_strip((n.title ~= nil and n.title ~= "") and n.title or "Notification"),
         body = nt_strip(n.body),
         t = os.time(),
+        id = n.id,
+        icon = n.icon or "",
+        pic = n.image or "",
+        acts = acts,
+        open = open,
+        seen = false,
     })
-    while #nt_hist > 50 do table.remove(nt_hist) end
+    NI.live[n.id] = true
+    if not NI.visible() then NI.sel = nil end            -- (the tab opens on the newest)
+    while #nt_hist > 50 do
+        local old = table.remove(nt_hist)
+        if old.id and NI.live[old.id] then pcall(sys.call, "notifications.dismiss", old.id) end
+    end
     nt_save()
     nt_render()
     dnd_refresh()
@@ -1183,6 +1206,9 @@ on("face_set", function(i)
 end)
 
 on("nt_clear", function()
+    for _, h in ipairs(nt_hist) do
+        if h.id and NI.live[h.id] then pcall(sys.call, "notifications.dismiss", h.id) end
+    end
     nt_hist = {}
     nt_save()
     nt_render()
@@ -1205,11 +1231,215 @@ on("fact:nt_dx", function(i)
     text.nt_open_body = nt_full(h.body)
 end)
 on("nt_hist_del", function(i)
-    table.remove(nt_hist, i + 1)
+    local h = table.remove(nt_hist, i + 1)
+    if h and h.id and NI.live[h.id] then pcall(sys.call, "notifications.dismiss", h.id) end
     nt_save()
     nt_render()
     dnd_refresh()
 end)
+
+-- ── The inbox: the dashboard's Notifications tab (pages/inbox.plm) ──
+-- The history as a mail client shows it: chips for All and each app (the most recent first, with how many each has), the list of the app picked, and
+-- the one picked read in full beside it, with its buttons while its app still listens. A notification that is recorded is no longer closed when its
+-- banner goes (see `finish_notification`): pleamar keeps it, so its buttons and Open still work from here, until it is deleted, falls off the end of the
+-- fifty, or its app closes it. Picking one marks it read; the tab's badge is how many are not.
+function NI.ago(t, short)
+    local d = os.time() - (t or 0)
+    if d < 60 then return short and "now" or "just now" end
+    if d < 3600 then return short and ((d // 60) .. "m") or ((d // 60) .. " min ago") end
+    if d < 6 * 3600 then return short and ((d // 3600) .. "h") or ((d // 3600) .. " h ago") end
+    return nt_when(t)
+end
+-- An app's real icon: its .desktop entry's, found by the name it sends (Firefox, kitty, discord, "Zen Browser"…), by its id or its window class, then by
+-- a name that contains it; then the icon the notification named; then a bell. Shell names (Vitreus, System) get the bell too.
+NI.apps, NI.applist = {}, {}
+-- Who sent it: its app name, or for one that leaves that empty (GLib's apps: Ghostty) its .desktop file's Name, found by the `desktop-entry` hint
+-- (pleamar's `desktop`); else "System".
+function NI.app_name(n)
+    if n.app ~= nil and n.app ~= "" then return n.app end
+    local d = tostring(n.desktop or "")
+    if d ~= "" then
+        for _, a in ipairs(NI.applist) do
+            if tostring(a.id or "") == d then return (a.local_name ~= nil and a.local_name ~= "") and a.local_name or a.name end
+        end
+        return d:match("([^%.]+)$") or d
+    end
+    return "System"
+end
+function NI.app_icon(h, only_app)
+    local d = tostring(h.desktop or ""):lower()
+    if d ~= "" and NI.apps[d] and NI.apps[d] ~= "" then return NI.apps[d] end
+    local app = tostring(h.app or ""):lower()
+    if app ~= "" and app ~= "system" and app ~= "vitreus" and app ~= "notify-send" then
+        local hit = NI.apps[app] or NI.apps[(app:gsub("%s+", "-"))] or NI.apps[(app:gsub("%s+", ""))]
+        if not hit then
+            for _, a in ipairs(NI.applist) do
+                local nm = tostring(a.name or ""):lower()
+                if a.icon and a.icon ~= "" and (nm:find(app, 1, true) or (#nm > 2 and app:find(nm, 1, true))) then hit = a.icon; break end
+            end
+        end
+        if hit and hit ~= "" then return hit end
+    end
+    if only_app then return "" end
+    if (h.icon or "") ~= "" then return h.icon end
+    if (h.pic or "") ~= "" then return h.pic end
+    return "preferences-system-notifications"
+end
+function NI.initial(app)
+    local c = tostring(app or "?"):match("[%w]") or "?"
+    return c:upper()
+end
+function NI.visible()
+    return fact.panel == "calendar" and fact.dash_tab == "dtab_ntf"
+end
+function NI.render()
+    -- the chips: All, then each app, the one heard from most recently first
+    local order, count, unread = {}, {}, 0
+    NI.first_icon = {}
+    for _, h in ipairs(nt_hist) do
+        if not count[h.app] then order[#order + 1] = h.app; count[h.app] = 0; NI.first_icon[h.app] = { h.icon, h.desktop } end
+        count[h.app] = count[h.app] + 1
+        if not h.seen then unread = unread + 1 end
+    end
+    if NI.app and not count[NI.app] then NI.app = nil end
+    local chips = { { label = "All", n = #nt_hist, on = NI.app == nil } }
+    for _, app in ipairs(order) do
+        if #chips >= 12 then break end
+        chips[#chips + 1] = { label = app, n = count[app], on = NI.app == app, icon = NI.app_icon({ app = app, icon = NI.first_icon[app][1], desktop = NI.first_icon[app][2] }), has_icon = true }
+    end
+    model.ni_chips = chips
+    fact.ni_unread = unread
+    text.ni_clear_label = NI.app and ("Clear " .. NI.app) or "Clear all"
+    -- the list
+    NI.shown = {}
+    local still = false
+    for _, h in ipairs(nt_hist) do
+        if NI.app == nil or h.app == NI.app then NI.shown[#NI.shown + 1] = h; if h == NI.sel then still = true end end
+    end
+    if not still then NI.sel = NI.shown[1] end
+    if NI.sel and NI.visible() and not NI.sel.seen then
+        NI.sel.seen = true
+        unread = unread - 1
+        fact.ni_unread = unread
+        nt_save()
+    end
+    local rows = {}
+    for i, h in ipairs(NI.shown) do
+        local body = ((h.body or ""):gsub("%s+", " "))
+        rows[i] = {
+            title = ((h.title or ""):gsub("%s+", " ")),
+            sub = body ~= "" and body or h.app,
+            when = NI.ago(h.t, true),
+            icon = NI.app_icon(h),
+            has_icon = true,
+            initial = NI.initial(h.app),
+            seen = h.seen == true,
+            sel = h == NI.sel,
+        }
+    end
+    model.ni_rows = rows
+    -- the reader
+    local h = NI.sel
+    fact.ni_has = h ~= nil
+    if not h then model.ni_acts = {}; fact.ni_open_ok = false; fact.ni_gone = false; return end
+    local live = h.id ~= nil and NI.live[h.id] == true
+    text.ni_app = h.app or ""
+    text.ni_when = NI.ago(h.t, false) .. (os.time() - (h.t or 0) >= 6 * 3600 and "" or ("  ·  " .. nt_when(h.t)))
+    text.ni_title = ((h.title or ""):gsub("%s+", " "))
+    text.ni_body = nt_full(h.body)
+    text.ni_initial = NI.initial(h.app)
+    text.ni_iconpath = NI.app_icon(h)
+    text.ni_picpath = h.pic or ""
+    fact.ni_icon_on = true
+    fact.ni_pic_on = (h.pic or "") ~= ""
+    local acts = {}
+    if live then for i, a in ipairs(h.acts or {}) do acts[i] = { label = a.label } end end
+    model.ni_acts = acts
+    fact.ni_open_ok = live and h.open == true
+    fact.ni_gone = not live and #(h.acts or {}) > 0
+end
+-- After one of its buttons or Open: the app has its answer, so it is closed (and stays in the history, read).
+function NI.used(h)
+    if h.id and NI.live[h.id] then pcall(sys.call, "notifications.dismiss", h.id); NI.live[h.id] = nil end
+    NI.render()
+end
+on("ni_chip", function(i)
+    i = math.floor(i + 0.5)
+    if i == 0 then NI.app = nil else
+        -- (the chips are rebuilt the same way: walk the history to the i-th app)
+        local seen, k = {}, 0
+        for _, h in ipairs(nt_hist) do
+            if not seen[h.app] then seen[h.app] = true; k = k + 1; if k == i then NI.app = h.app; break end end
+        end
+    end
+    NI.sel = nil
+    NI.render()
+end)
+on("ni_pick", function(i)
+    NI.sel = NI.shown and NI.shown[math.floor(i + 0.5) + 1] or NI.sel
+    NI.render()
+end)
+-- Out of the history (and closed, if pleamar still holds it); the next one down takes its place in the reader.
+function NI.forget(h)
+    for i, x in ipairs(nt_hist) do
+        if x == h then
+            local nxt
+            for k, y in ipairs(NI.shown or {}) do if y == h then nxt = NI.shown[k + 1] or NI.shown[k - 1] end end
+            table.remove(nt_hist, i)
+            if h.id and NI.live[h.id] then pcall(sys.call, "notifications.dismiss", h.id); NI.live[h.id] = nil end
+            if NI.sel == h then NI.sel = nxt end
+            break
+        end
+    end
+    nt_save()
+    nt_render()
+    dnd_refresh()
+end
+-- Buttons that put it away (vitreus-mail's Archive and Delete, and the like): once pressed it leaves the inbox too.
+NI.away = { archive = true, trash = true, delete = true, dismiss = true }
+on("ni_act", function(i)
+    local h = NI.sel
+    local a = h and h.acts and h.acts[math.floor(i + 0.5) + 1]
+    if a and h.id and NI.live[h.id] then
+        pcall(sys.call, "notifications.invoke", h.id, a.key)
+        if NI.away[a.key] then NI.forget(h) else NI.used(h) end
+    end
+end)
+on("ni_open", function()
+    local h = NI.sel
+    if h and h.id and NI.live[h.id] then
+        pcall(sys.call, "notifications.invoke", h.id, "default")
+        NI.used(h)
+    end
+end)
+on("ni_del", function()
+    if NI.sel then NI.forget(NI.sel) end
+end)
+-- Clear all: what the list shows (everything, or the picked app's), out of the history and closed.
+on("ni_clear", function()
+    local gone = {}
+    for _, h in ipairs(NI.shown or {}) do gone[h] = true end
+    for i = #nt_hist, 1, -1 do
+        local h = nt_hist[i]
+        if gone[h] then
+            if h.id and NI.live[h.id] then pcall(sys.call, "notifications.dismiss", h.id); NI.live[h.id] = nil end
+            table.remove(nt_hist, i)
+        end
+    end
+    NI.app, NI.sel = nil, nil
+    nt_save()
+    nt_render()
+    dnd_refresh()
+end)
+on("ni_seen_all", function()
+    for _, h in ipairs(nt_hist) do h.seen = true end
+    nt_save()
+    NI.render()
+end)
+on("fact:dash_tab", function() if NI.visible() then NI.render() end end)
+on("fact:panel", function() if NI.visible() then NI.render() end end)
+every(30000, function() if NI.visible() then NI.render() end end)
+NI.render()
 
 -- Caffeine: what keeps the machine awake is hypridle being stopped, so the
 -- truth is asked of the system, not remembered. A timer is the one thing that is remembered: when it ends,
@@ -2737,6 +2967,8 @@ sys.watch("apps", function(list)
             if k and k ~= "" then apps_by_class[k:lower()] = a.icon end
         end
     end
+    NI.apps, NI.applist = apps_by_class, list
+    if NI.render then NI.render() end
 end)
 on("fact:tasks_watch", function(v)
     watching = v == 1 or v == true
@@ -2933,9 +3165,10 @@ end
 
 -- What becomes of this one: recorded, shown, heard, and for how long.
 local function decide(n)
-    local key = nt_key(n.app ~= "" and n.app or "system")
+    local who = NI.app_name(n)                     -- (Ghostty and other GLib apps send no name: their .desktop file says who they are)
+    local key = nt_key(who ~= "System" and who or "system")
     local a = nt_apps[key]
-    if not a then a = { label = (n.app ~= nil and n.app ~= "") and n.app or "System", count = 0 }; nt_apps[key] = a end
+    if not a then a = { label = who, count = 0 }; nt_apps[key] = a end
     a.count = a.count + 1
     if not nt_dirty then nt_dirty = true; after(4000, function() if nt_dirty then nt_save() end end) end
     nt_sync_ui()                                   -- the list in Settings follows what has been heard
@@ -3070,7 +3303,9 @@ end
 
 local function finish_notification()
     if nt_now then
-        pcall(sys.call, "notifications.dismiss", nt_now.id)
+        -- (one kept in the history stays with pleamar, so the inbox can still press its buttons: it is closed when it leaves the history)
+        local d = nt_now.n and nt_now.n._d
+        if not (d and d.record) then pcall(sys.call, "notifications.dismiss", nt_now.id) end
         nt_now = nil
     end
     hide_osd("note")
@@ -3089,9 +3324,10 @@ local function show_notification(n)
         end
     end
     local icon = (n.image ~= nil and n.image ~= "") and n.image or (n.icon or "")
+    if icon == "" then icon = NI.app_icon({ app = n.app, desktop = n.desktop }, true) end     -- the app's own icon, from its .desktop entry (else the pencil bell)
     local body = strip(n.body)
     nt_now = { id = n.id, keys = keys, n = n }
-    text.nt_app = ((n.app ~= nil and n.app ~= "") and n.app or "System"):upper()
+    text.nt_app = NI.app_name(n):upper()
     text.nt_title = strip((n.title ~= nil and n.title ~= "") and n.title or "Notification")
     text.nt_body = body
     text.nt_iconpath = icon
@@ -3123,8 +3359,10 @@ pump = function()
 end
 nt_queue.pump = pump
 
-pcall(sys.call, "notifications.keep", true)
 sys.watch("notifications", function(list)
+    -- They stop expiring on their own (pleamar's six seconds), so the inbox can still press their buttons. Asked here, once the service runs:
+    -- asked before `sys.watch` it failed quietly ("the notifications service is not running"), and every notification expired after six seconds.
+    if not NI.kept then NI.kept = pcall(sys.call, "notifications.keep", true) end
     -- The newest come first. What was already there when Vitreus started is not announced.
     for i = #list, 1, -1 do
         local n = list[i]
@@ -3144,7 +3382,16 @@ sys.watch("notifications", function(list)
         elseif not nt_seen[n.id] then
             nt_seen[n.id] = sig
             local crit = tostring(n.urgency) == "critical" or tostring(n.urgency) == "2"
-            if (nt_first or os.time() - nt_boot < 10) and not crit then
+            local kept = false
+            if nt_first then
+                -- (the logic reloaded under the same pleamar: one the inbox already has is still its app's, so it stays open, unannounced)
+                for _, h in ipairs(nt_hist) do
+                    if h.id == n.id and h.title == ((n.title ~= nil and n.title ~= "") and n.title or "Notification") then kept = true; break end
+                end
+            end
+            if kept then
+                -- nothing: it stays as it was
+            elseif (nt_first or os.time() - nt_boot < 10) and not crit then
                 pcall(sys.call, "notifications.dismiss", n.id)   -- already there at login (or replayed just after): not announced, and gone for good; only a critical one (the update notice) survives it
             else
                 local d = NTR.decide(n)
@@ -3152,13 +3399,25 @@ sys.watch("notifications", function(list)
                 if d.record then nt_add(n) end
                 if d.show then
                     nt_queue[#nt_queue + 1] = n
-                else
-                    pcall(sys.call, "notifications.dismiss", n.id)   -- muted, hidden or held back by Do Not Disturb: it never shows
+                elseif not d.record then
+                    pcall(sys.call, "notifications.dismiss", n.id)   -- muted or hidden: it never shows (one Do Not Disturb holds back is kept for the inbox)
                 end
             end
         end
     end
+    if nt_first then
+        -- an id in the history that pleamar no longer holds belongs to an earlier pleamar: forgotten, so a new one with the same number is not taken for it
+        local now = {}
+        for _, n in ipairs(list) do now[n.id] = true end
+        for _, h in ipairs(nt_hist) do if h.id and not now[h.id] then h.id = nil end end
+    end
     nt_first = false
+    -- which the inbox can still press: those pleamar still holds (an app that closes its own leaves only its words)
+    local live, changed = {}, false
+    for _, n in ipairs(list) do live[n.id] = true; if not NI.live[n.id] then changed = true end end
+    for id in pairs(NI.live) do if not live[id] then changed = true end end
+    NI.live = live
+    if changed and NI.render then NI.render() end
     pump()
 end)
 
@@ -3170,6 +3429,10 @@ end)
 on("nt_act", function(i)
     if nt_now and nt_now.keys[i + 1] then
         pcall(sys.call, "notifications.invoke", nt_now.id, nt_now.keys[i + 1])
+        pcall(sys.call, "notifications.dismiss", nt_now.id)   -- answered: its app has what it wanted
+        if NI.away[nt_now.keys[i + 1]] then               -- (Archive, Delete: out of the inbox as well)
+            for _, h in ipairs(nt_hist) do if h.id == nt_now.id then NI.forget(h); break end end
+        end
     end
     finish_notification()
     after(400, pump)
@@ -3190,7 +3453,9 @@ on("fact:osd_on", function(v)
     if v == true or tostring(v) == "true" then return end
     nt_queue.osd = "none"
     if nt_now then
-        pcall(sys.call, "notifications.dismiss", nt_now.id)
+        -- (one kept in the history stays with pleamar, as in `finish_notification`: the inbox can still press its buttons)
+        local d = nt_now.n and nt_now.n._d
+        if not (d and d.record) then pcall(sys.call, "notifications.dismiss", nt_now.id) end
         nt_now = nil
     end
     pump()

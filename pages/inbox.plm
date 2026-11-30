@@ -1,0 +1,107 @@
+part Inbox {
+    //  ── The dashboard's Notifications tab ──
+    //  Chips across the top pick an app (or All), with how many each has; under them the list on the left, newest first, and on the right the one picked, read
+    //  in full: its icon, app and when, the whole title and everything it said, then its buttons. The logic is "The inbox" in vitreus.luau.
+    group {
+        show: tf.ntf > 0.005
+        opacity: tf.ntf * f1
+        move: 0, (1 - f1) * 12 * cu
+        let nx0 = pcx - ni_wd / 2 * cu                 // the tab's left edge
+        let nly = ck + ni_top * cu                    // the list's and the reader's top
+        let nrx = nx0 + (ni_lw + 14) * cu             // the reader's left edge
+        let nrw = (ni_wd - ni_lw - 14) * cu            // and its width
+        //  The chips, and at the right Mark all read and Clear all (Clear <app> while one app's chip is picked: it clears what the list shows).
+        row ni_btns {
+            at: floor(nx0 + ni_wd * cu + 0.5), floor(ck + 66 * cu + 0.5)
+            anchor: right center
+            gap: floor(6 * cu + 0.5)
+            row ni_all_z { padding: floor(7 * cu + 0.5); fill: ink 9%; corner: 14 * cu * (1 - 0.7 * dd_k); cursor: pointer; show: ni_unread > 0
+                space floor(5 * cu + 0.5)
+                text "Mark all read" { size: 12; weight: 600; color: ink; opacity: 85%; family: "Space Grotesk" }
+                space floor(5 * cu + 0.5)
+            }
+            row ni_clear_z { padding: floor(7 * cu + 0.5); fill: ink 9%; corner: 14 * cu * (1 - 0.7 * dd_k); cursor: pointer; show: ni_has
+                space floor(5 * cu + 0.5)
+                text ni_clear_label { width: 120 * cu; tight: true; lines: 1; size: 12; weight: 600; color: ink; opacity: 85%; family: "Space Grotesk" }
+                space floor(5 * cu + 0.5)
+            }
+        }
+        on press ni_all_z { emit ni_seen_all }
+        on press ni_clear_z { emit ni_clear }
+        row ni_chip_row {
+            at: floor(nx0 + 0.5), floor(ck + 52 * cu + 0.5)
+            view: max(60 * cu, ni_wd * cu - ni_btns.width - 10 * cu), 28 * cu
+            gap: floor(6 * cu + 0.5)
+            for c in ni_chips { NiChip(c, pick: ni_chip) }
+        }
+        //  Nothing at all.
+        group {
+            show: not ni_has
+            box { at: pcx, nly + ni_h * cu / 2; size: ni_wd * cu, ni_h * cu; corner: 16 * cu * (1 - 0.7 * dd_k); color: ink; opacity: 4% }
+            PBellK(pcx, nly + (ni_h / 2 - 20) * cu, ink, mint, 0.85, 1.6 * cu, 0)
+            text "All caught up" { at: floor(pcx + 0.5), floor(nly + (ni_h / 2 + 14) * cu + 0.5); anchor: center; align: center; size: 16; weight: 700; color: ink; family: "Space Grotesk" }
+            text "Notifications that come in are kept here" { at: floor(pcx + 0.5), floor(nly + (ni_h / 2 + 36) * cu + 0.5); anchor: center; align: center; size: 12.5; color: faint; family: "Space Grotesk" }
+        }
+        group {
+            show: ni_has
+            //  The list.
+            column ni_list {
+                at: floor(nx0 + 0.5), floor(nly + 0.5)
+                view: ni_lw * cu, ni_h * cu
+                gap: 0
+                step: 58 * cu
+                for r in ni_rows { NiRow(r, pick: ni_pick) }
+            }
+            //  its scroll bar, while there is more than fits
+            box { from: nx0 + (ni_lw + 4) * cu, nly + ni_list.scroll / max(ni_list.content, 1) * ni_h * cu; size: 3 * cu, ni_h * cu * min(1, ni_list.height / max(ni_list.content, 1)); corner: 1.5 * cu; color: ink; opacity: if(ni_list.content > ni_list.height + 1, 22%, 0) }
+            //  The reader.
+            box { at: nrx + nrw / 2, nly + ni_h * cu / 2; size: nrw, ni_h * cu; corner: 16 * cu * (1 - 0.7 * dd_k); color: ink; opacity: 5% }
+            image ni_img { at: floor(nrx + 18 * cu + 0.5), floor(nly + 16 * cu + 0.5); size: floor(40 * cu + 0.5), floor(40 * cu + 0.5); show: ni_icon_on }
+            //  the sender's picture, when it brought one, on the icon's corner
+            group {
+                show: ni_pic_on
+                ellipse { at: nrx + 52 * cu, nly + 50 * cu; radius: 12 * cu; color: obsidian }
+                group {
+                    clip ellipse { at: nrx + 52 * cu, nly + 50 * cu; radius: 10.5 * cu }
+                    image ni_pic { at: floor(nrx + 41.5 * cu + 0.5), floor(nly + 39.5 * cu + 0.5); size: floor(21 * cu + 0.5), floor(21 * cu + 0.5); fit: cover }
+                }
+            }
+            ellipse { at: nrx + 38 * cu, nly + 36 * cu; radius: 20 * cu; color: mint; opacity: 22%; show: not ni_icon_on }
+            text ni_initial { at: floor(nrx + 38 * cu + 0.5), floor(nly + 36 * cu + 0.5); anchor: center; align: center; size: 17; weight: 800; color: mint; show: not ni_icon_on; family: "Space Grotesk" }
+            text ni_app { at: floor(nrx + 70 * cu + 0.5), floor(nly + 28 * cu + 0.5); anchor: left center; size: 13.5; weight: 700; width: nrw - 160 * cu; lines: 1; color: ink; family: "Space Grotesk" }
+            text ni_when { at: floor(nrx + 70 * cu + 0.5), floor(nly + 46 * cu + 0.5); anchor: left center; size: 11.5; weight: 500; width: nrw - 160 * cu; lines: 1; color: faint; family: "Space Grotesk" }
+            //  Open (its default action, while its app listens) and Delete, at the top right.
+            group {
+                show: ni_open_ok
+                box { at: nrx + nrw - 104 * cu, nly + 34 * cu; size: 64 * cu, 28 * cu; corner: 14 * cu * (1 - 0.7 * dd_k); color: ink; opacity: 8% + 10% * ni_open_z.hover }
+                text "Open" { at: floor(nrx + nrw - 104 * cu + 0.5), floor(nly + 34 * cu + 0.5); anchor: center; align: center; size: 12.5; weight: 700; color: ink; family: "Space Grotesk" }
+                zone box ni_open_z { at: nrx + nrw - 104 * cu, nly + 34 * cu; size: 64 * cu, 28 * cu; corner: 14 * cu; cursor: pointer; label: "Open it in its app" }
+                on press ni_open_z { emit ni_open; panel = none }      // (its app comes to the front: the panel steps out of its way)
+            }
+            box { at: nrx + nrw - 42 * cu, nly + 34 * cu; size: 44 * cu, 28 * cu; corner: 14 * cu * (1 - 0.7 * dd_k); color: if(ni_del_z.hover, alert, ink); opacity: 8% + 14% * ni_del_z.hover }
+            PBin(nrx + nrw - 42 * cu, nly + 34 * cu, ni_del_z.hover, 1, 1.1 * cu)
+            zone box ni_del_z { at: nrx + nrw - 42 * cu, nly + 34 * cu; size: 44 * cu, 28 * cu; corner: 14 * cu; cursor: pointer; label: "Delete this notification" }
+            on press ni_del_z { emit ni_del }
+            box { at: nrx + nrw / 2, nly + 68 * cu; size: nrw - 36 * cu, 1 * cu; color: ink; opacity: 12% }
+            //  The title and what it said, scrolled together when they are long.
+            let nb_h = ni_h - 86 - if(ni_acts.count > 0 or ni_gone, 52, 12)
+            column ni_read {
+                at: floor(nrx + 20 * cu + 0.5), floor(nly + 80 * cu + 0.5)
+                view: nrw - 36 * cu, nb_h * cu
+                gap: floor(10 * cu + 0.5)
+                step: 48 * cu
+                text ni_title { size: 18; weight: 700; width: nrw - 44 * cu; lines: 6; color: ink; family: "Space Grotesk" }
+                text ni_body { size: 13.5; width: nrw - 44 * cu; lines: 200; color: ink; opacity: 88%; family: "Space Grotesk" }
+            }
+            //  The buttons it brought.
+            row {
+                at: floor(nrx + 20 * cu + 0.5), floor(nly + (ni_h - 46) * cu + 0.5)
+                gap: floor(8 * cu + 0.5)
+                for a in ni_acts { NiAct(a, click: ni_act) }
+            }
+            text "Its buttons expired when the app closed it" { at: floor(nrx + 20 * cu + 0.5), floor(nly + (ni_h - 30) * cu + 0.5); anchor: left center; size: 12; color: faint; show: ni_gone and ni_acts.count < 1; family: "Space Grotesk" }
+        }
+        //  A new pick starts the reader at its top.
+        on ni_pick { ni_read.scroll: 0 ~0ms }
+    }
+}
