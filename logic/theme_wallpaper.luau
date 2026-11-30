@@ -108,6 +108,7 @@ return function(w)
         end)
     end)
     on("themes_refresh", function() after(800, show) end)
-    on("fact:set_page", show)
+    -- (`ui_gen`, vitreus.plm: the panel or the page changed, whoever changed it; `fact:set_page` is not told of a page the logic opened, nor of Settings opened again on the same page)
+    on("fact:ui_gen", function() if fact.panel == "settings" then show() end end)
     after(1500, show)          -- once the themes have been read
 end

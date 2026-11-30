@@ -119,6 +119,7 @@ return function(list, entry, home)
         end, { errors = true })
     end)
 
-    on("fact:set_page", function(v) if v == "pg_greeter" then refresh() end end)
+    -- (`ui_gen`, vitreus.plm: the panel or the page changed, whoever changed it; `fact:set_page` is not told of a page the logic opened, nor of Settings opened again on the same page)
+    on("fact:ui_gen", function() if fact.panel == "settings" and fact.set_page == "pg_greeter" then refresh() end end)
     after(1500, function() refresh() end)       -- (the launcher's «Settings: Greeter» sets the page from the logic, which no `fact:` handler hears)
 end

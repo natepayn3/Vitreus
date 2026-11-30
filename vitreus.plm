@@ -202,6 +202,13 @@ scene Vitreus {
     measure cdw
     //  Which panel hangs from the bar: the clock and calendar (click the clock), or the
     //  controls (click the window title).
+    //  `ui_gen` moves whenever the open panel, the Settings page or the dashboard's tab changes, whoever changed it. The logic hears a fact only when
+    //  a rule here changed it (`on("fact:…")`): a panel the logic itself opened (the launcher's "Settings: …", a key bind) told its pages nothing, and
+    //  they showed what they held from the last time. A page that reads its state when it is shown listens to this one.
+    fact ui_gen = 0
+    on change panel { ui_gen = ui_gen + 1 }
+    on change set_page { ui_gen = ui_gen + 1 }
+    on change dash_tab { ui_gen = ui_gen + 1 }
     fact panel_scr = 0              // which monitor's copy has the open panel (set by the press that opens it): the others draw none of it
     fact panel: none | calendar | controls | player | volume | notif | settings | launch | tray | desk | battery = none
     fact media_on = false          // is there a player at all

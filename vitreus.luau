@@ -9931,10 +9931,10 @@ end)()
             proc = nil
         end
     end
-    on("fact:panel", refresh)
-    on("fact:set_page", refresh)
+    -- (`ui_gen`, vitreus.plm: the panel, the page or the tab changed, also when the logic changed it, which `fact:panel` does not tell: the feed
+    -- kept running once a second after a key bind or the overview took the panel away)
+    on("fact:ui_gen", refresh)
     on("fact:dash_open", refresh)
-    on("fact:dash_tab", refresh)
     refresh()
 end)()
 
@@ -10401,8 +10401,7 @@ require("logic/clock")()
 
     -- Only while the page is in view.
     local function open() return fact.panel == "settings" and fact.set_page == "pg_vpn" end
-    on("fact:set_page", function(v) arm_clear(); if v == "pg_vpn" and fact.panel == "settings" then refresh(); start_browser() end end)
-    on("fact:panel", function(v) arm_clear(); if v == "settings" and fact.set_page == "pg_vpn" then refresh(); start_browser() end end)
+    on("fact:ui_gen", function() arm_clear(); if fact.panel == "settings" and fact.set_page == "pg_vpn" then refresh(); start_browser() end end)
     every(4000, function() if open() and not working then refresh() end end)
     render()
 end)()
