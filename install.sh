@@ -118,8 +118,9 @@ if ! cargo --version > /dev/null 2>&1; then
         apt_pkgs="$apt_pkgs cargo"
     fi
 fi
-pacman_pkgs="$pacman_pkgs openssl"
-apt_pkgs="$apt_pkgs libssl-dev"
+# Its passwords go in the keyring through secret-tool, which is libsecret's (without it they are kept in a file only the user can read).
+pacman_pkgs="$pacman_pkgs openssl libsecret"
+apt_pkgs="$apt_pkgs libssl-dev libsecret-tools"
 # Sound: pipewire-audio is only PipeWire's audio plugins. Nothing plays without a session manager (wireplumber) to open the card,
 # and the shell's volume, mute and output picker are pactl, which needs a PulseAudio server (pipewire-pulse). A system that runs
 # PulseAudio itself already has both jobs done, and pipewire-pulse conflicts with it there, so the two are left out.
