@@ -1,0 +1,254 @@
+part Systab {
+    //  ── The dashboard's System tab ──
+    //  Read from the top down, from the whole machine to what is using it:
+    //    the header      the host, its system, the AUR (its chip opens the updater, at the foot of this file) and the uptime
+    //    the rings       how full each resource is: processor, memory, graphics (swap without a GPU) and the main disk
+    //    temperatures    every sensor as a tile, coloured by how hot it is
+    //    the detail      the busiest programs beside the processor itself (its number, its cores, the last minute)
+    //  It reads what Settings > System monitor reads (`sm_*`, from bin/vitreus-sysmon, which the logic runs while this tab is showing); the chart is
+    //  `SyChart` (vitreus.plm).
+    group {
+        show: tf.sys > 0.005
+        opacity: tf.sys * f1
+        move: 0, (1 - f1) * 12 * cu
+        let syw = max(426, dtb_rail_u)                 // as wide as the other tabs (see `ni_wd`)
+        let sys_x0 = pcx - syw / 2 * cu                // the tab's left edge
+        let sy_g = 10                                   // between cards
+        let sy_ic = 10 * cu * (1 - 0.7 * dd_k)          // an inner tile's corner
+
+        //  ── The header ──
+        let syh = floor(ck + 76 * cu + 0.5)
+        ellipse { at: sys_x0 + 8 * cu, syh; radius: (6 + 3 * fract(time * 0.7)) * cu; color: mint; opacity: 30% * (1 - fract(time * 0.7)) }
+        ellipse { at: sys_x0 + 8 * cu, syh; radius: 3.6 * cu; color: mint }
+        //  the host, a dot, its system: one line, each as wide as its words
+        row {
+            at: floor(sys_x0 + 22 * cu + 0.5), syh
+            anchor: left center
+            align: center
+            gap: floor(8 * cu + 0.5)
+            text sm_host { size: 17; weight: 700; width: 150 * cu; tight: true; lines: 1; color: ink; family: "Space Grotesk" }
+            text "·" { size: 16; weight: 700; color: faint; family: "Space Grotesk" }
+            text sm_distro { size: 12.5; weight: 500; width: 140 * cu; tight: true; lines: 1; color: faint; family: "Space Grotesk" }
+        }
+        row {
+            at: floor(sys_x0 + syw * cu + 0.5), syh
+            anchor: right center
+            gap: floor(6 * cu + 0.5)
+            //  the AUR: how it stands (the accent while there are updates); pressed, the updater opens over the tab
+            row sy_aur_z { padding: floor(6 * cu + 0.5); gap: floor(6 * cu + 0.5); fill: if(aur_state == 2 and aur_n > 0, mint, ink) if(aur_state == 2 and aur_n > 0, 22%, 10%); corner: 12 * cu * (1 - 0.7 * dd_k); cursor: pointer
+                space floor(3 * cu + 0.5)
+                text "AUR" { size: 10; weight: 700; color: faint; family: "Space Grotesk" }
+                text "checking…" { size: 12; weight: 700; color: ink; family: "Space Grotesk"; show: aur_state < 2 }
+                text aur_msg { size: 12; weight: 700; width: 120 * cu; tight: true; lines: 1; color: if(aur_state == 2 and aur_n > 0, mint, ink); family: "Space Grotesk"; show: aur_state >= 2 }
+                space floor(3 * cu + 0.5)
+            }
+            row { padding: floor(6 * cu + 0.5); gap: floor(6 * cu + 0.5); fill: ink 8%; corner: 12 * cu * (1 - 0.7 * dd_k)
+                space floor(3 * cu + 0.5)
+                text "UP" { size: 10; weight: 700; color: faint; family: "Space Grotesk" }
+                text sm_uptime { size: 12; weight: 700; color: ink; family: "Space Grotesk" }
+                space floor(3 * cu + 0.5)
+            }
+        }
+
+        on press sy_aur_z { aup_open = true; emit aur_check }
+
+        //  ── The rings: one card, four gauges of three quarters, each with what it is and one line of detail ──
+        let r1y = 100
+        let r1h = 150
+        DmPlate(pcx, ck + (r1y + r1h / 2) * cu, syw * cu, r1h * cu, 811.5)
+        repeat g in 0..4 {
+            let rgx = sys_x0 + syw * (g + 0.5) / 4 * cu
+            let rgy = ck + (r1y + 62) * cu
+            let rnog = g == 2 and not sm_gpu_on                // no GPU: that ring is swap
+            let rv = clamp(pick(g, sm_cpu_p, sm_mem_p, if(sm_gpu_on, sm_gpu_p, sm_swap_p), sm_mnt.0.pct), 0.004, 1)
+            let rhot = pick(g, 0.75, 0.85, 0.8, 0.85)
+            let rc = mix(mint, alert, clamp((rv - rhot) / (1 - rhot), 0, 1))
+            arc { at: rgx, rgy; radius: 38 * cu; span: 270deg; width: 8 * cu; color: ink; opacity: 8% }
+            //  memory's cache, after what is used
+            arc { at: rgx, rgy; radius: 38 * cu; span: max(270 * clamp(sm_cache_p, 0, 1 - rv), 0.5) * 1deg; rotate: (-135 + 270 * rv + 135 * clamp(sm_cache_p, 0, 1 - rv)) * 1deg; width: 8 * cu; color: mint; opacity: 28%; show: g == 1 and sm_cache_p > 0.003 }
+            arc { at: rgx, rgy; radius: 38 * cu; span: (270 * rv) * 1deg; rotate: (-135 + 135 * rv) * 1deg; width: 18 * cu; color: rc; opacity: 13% }
+            arc { at: rgx, rgy; radius: 38 * cu; span: (270 * rv) * 1deg; rotate: (-135 + 135 * rv) * 1deg; width: 8 * cu; color: rc }
+            text number(rv * 100, 0, "%") { at: floor(rgx + 0.5), floor(rgy - 2 * cu + 0.5); anchor: center; align: center; size: 20; weight: 700; color: ink; family: "Space Grotesk" }
+            text pick(if(rnog, 3, g), "CPU", "MEMORY", "GPU", "SWAP") { at: floor(rgx + 0.5), floor(rgy + 16 * cu + 0.5); anchor: center; align: center; size: 9; weight: 700; color: faint; family: "Space Grotesk"; show: g < 3 }
+            text "DISK" { at: floor(rgx + 0.5), floor(rgy + 16 * cu + 0.5); anchor: center; align: center; size: 9; weight: 700; color: faint; family: "Space Grotesk"; show: g == 3 }
+            //  one line under each ring
+            let rlw = (syw / 4 - 12) * cu
+            let rly = floor(ck + (r1y + r1h - 24) * cu + 0.5)
+            text sm_cpu_meta { at: floor(rgx + 0.5), rly; anchor: center; align: center; size: 12; weight: 600; width: rlw; lines: 1; color: ink; family: "Space Grotesk"; show: g == 0 }
+            text "{sm_mem_used} used" { at: floor(rgx + 0.5), rly; anchor: center; align: center; size: 12; weight: 600; width: rlw; lines: 1; color: ink; family: "Space Grotesk"; show: g == 1 }
+            text "{sm_gpu_temp}  ·  {sm_gpu_vram}" { at: floor(rgx + 0.5), rly; anchor: center; align: center; size: 12; weight: 600; width: rlw; lines: 1; color: ink; family: "Space Grotesk"; show: g == 2 and sm_gpu_on }
+            text sm_swap_txt { at: floor(rgx + 0.5), rly; anchor: center; align: center; size: 12; weight: 600; width: rlw; lines: 1; color: ink; family: "Space Grotesk"; show: rnog }
+            text sm_mnt.0.info { at: floor(rgx + 0.5), rly; anchor: center; align: center; size: 12; weight: 600; width: rlw; lines: 1; color: ink; family: "Space Grotesk"; show: g == 3 and sm_mnt.count > 0 }
+            //  hairlines between the rings
+            box { at: sys_x0 + syw * g / 4 * cu, ck + (r1y + r1h / 2) * cu; size: 0.8 * cu, (r1h - 44) * cu; color: ink; opacity: 8%; show: g > 0 }
+        }
+
+        //  ── Temperatures: a tile for each sensor (up to six) in one row ──
+        let r2y = r1y + r1h + sy_g
+        let r2h = 112
+        DmPlate(pcx, ck + (r2y + r2h / 2) * cu, syw * cu, r2h * cu, 377.5)
+        text "TEMPERATURES" { at: floor(sys_x0 + 18 * cu + 0.5), floor(ck + (r2y + 22) * cu + 0.5); anchor: left center; size: 10.5; weight: 700; color: faint; family: "Space Grotesk" }
+        text sm_fans { at: floor(sys_x0 + (syw - 18) * cu + 0.5), floor(ck + (r2y + 22) * cu + 0.5); anchor: right center; align: right; size: 10.5; width: (syw - 150) * cu; lines: 1; color: faint; family: "Space Grotesk" }
+        let sy_tn = max(min(sm_tmp.count, 6), 1)
+        let tlw = (syw - 24 - (sy_tn - 1) * 6) / sy_tn
+        let tlh = r2h - 48
+        repeat t in 0..6 {
+            let tlx = sys_x0 + (12 + t * (tlw + 6)) * cu
+            let tly = ck + (r2y + 38) * cu
+            let th = clamp(sm_tmp.$t.heat, 0, 1)
+            group {
+                show: t < sm_tmp.count
+                box { from: tlx, tly; size: tlw * cu, tlh * cu; corner: sy_ic; color: mix(ink, alert, th); opacity: 6% + 10% * th }
+                text sm_tmp.$t.txt { at: floor(tlx + 10 * cu + 0.5), floor(tly + 18 * cu + 0.5); anchor: left center; size: 17; weight: 700; width: (tlw - 14) * cu; lines: 1; color: mix(ink, alert, th); family: "Space Grotesk" }
+                text sm_tmp.$t.label { at: floor(tlx + 10 * cu + 0.5), floor(tly + 36 * cu + 0.5); anchor: left center; size: 9.5; weight: 600; width: (tlw - 16) * cu; lines: 1; color: faint; family: "Space Grotesk" }
+                box { from: tlx + 10 * cu, tly + (tlh - 9) * cu; size: (tlw - 20) * cu, 3 * cu; corner: 1.5 * cu; color: ink; opacity: 8% }
+                box { from: tlx + 10 * cu, tly + (tlh - 9) * cu; size: max(3, (tlw - 20) * clamp(sm_tmp.$t.f, 0, 1)) * cu, 3 * cu; corner: 1.5 * cu; color: mix(mint, alert, th) }
+            }
+        }
+        text "No sensors found" { at: floor(pcx + 0.5), floor(ck + (r2y + 66) * cu + 0.5); anchor: center; align: center; size: 13; color: faint; family: "Space Grotesk"; show: sm_tmp.count < 1 }
+
+        //  ── The detail: the busiest programs, and the processor ──
+        let r3y = r2y + r2h + sy_g
+        let r3h = sy_bot - r3y
+        let pw3 = floor((syw - sy_g) * 0.56)
+        let cw3 = syw - sy_g - pw3
+        let px3 = sys_x0
+        let cx3 = sys_x0 + (pw3 + sy_g) * cu
+        DmPlate(px3 + pw3 * cu / 2, ck + (r3y + r3h / 2) * cu, pw3 * cu, r3h * cu, 519.5)
+        DmPlate(cx3 + cw3 * cu / 2, ck + (r3y + r3h / 2) * cu, cw3 * cu, r3h * cu, 904.5)
+        //  the busiest programs: each row is its own bar, a wash as wide as its share of the processor
+        text "TOP PROCESSES" { at: floor(px3 + 18 * cu + 0.5), floor(ck + (r3y + 22) * cu + 0.5); anchor: left center; size: 10.5; weight: 700; color: faint; family: "Space Grotesk" }
+        text "CPU" { at: floor(px3 + (pw3 - 66) * cu + 0.5), floor(ck + (r3y + 22) * cu + 0.5); anchor: right center; align: right; size: 9.5; weight: 700; color: faint; family: "Space Grotesk" }
+        text "MEM" { at: floor(px3 + (pw3 - 18) * cu + 0.5), floor(ck + (r3y + 22) * cu + 0.5); anchor: right center; align: right; size: 9.5; weight: 700; color: faint; family: "Space Grotesk" }
+        repeat r in 0..6 {
+            let py = ck + (r3y + 50 + r * 26) * cu
+            let pc = clamp(sm_proc.$r.cpu, 0, 1)
+            group {
+                show: r < sm_proc.count
+                box { from: px3 + 10 * cu, py - 11 * cu; size: (pw3 - 20) * cu, 22 * cu; corner: sy_ic; color: ink; opacity: 4% }
+                box { from: px3 + 10 * cu, py - 11 * cu; size: max(22, (pw3 - 20) * pc) * cu, 22 * cu; corner: sy_ic; color: mix(mint, alert, clamp((pc - 0.75) / 0.25, 0, 1)); opacity: 10% + 18% * pc }
+                ellipse { at: px3 + 22 * cu, py; radius: 8 * cu; color: if(r == 0, mint, ink); opacity: if(r == 0, 100%, 10%) }
+                text number(r + 1, 0) { at: floor(px3 + 22 * cu + 0.5), floor(py + 0.5); anchor: center; align: center; size: 10; weight: 800; color: if(r == 0, onmint, ink); family: "Space Grotesk" }
+                text sm_proc.$r.name { at: floor(px3 + 38 * cu + 0.5), floor(py + 0.5); anchor: left center; size: 12.5; weight: 600; width: (pw3 - 140) * cu; lines: 1; color: ink; family: "Space Grotesk" }
+                text sm_proc.$r.cpu_txt { at: floor(px3 + (pw3 - 66) * cu + 0.5), floor(py + 0.5); anchor: right center; align: right; size: 12.5; weight: 700; width: 50 * cu; lines: 1; color: ink; family: "Space Grotesk" }
+                text sm_proc.$r.mem_txt { at: floor(px3 + (pw3 - 18) * cu + 0.5), floor(py + 0.5); anchor: right center; align: right; size: 11.5; width: 40 * cu; lines: 1; color: faint; family: "Space Grotesk" }
+            }
+        }
+        //  the processor: its name, the big number, its cores, and the last minute along its foot
+        text "PROCESSOR" { at: floor(cx3 + 18 * cu + 0.5), floor(ck + (r3y + 22) * cu + 0.5); anchor: left center; size: 10.5; weight: 700; color: faint; family: "Space Grotesk" }
+        text sm_threads { at: floor(cx3 + (cw3 - 18) * cu + 0.5), floor(ck + (r3y + 22) * cu + 0.5); anchor: right center; align: right; size: 10.5; width: 90 * cu; lines: 1; color: faint; family: "Space Grotesk" }
+        text number(sm_cpu_p * 100, 0) { at: floor(cx3 + 16 * cu + 0.5), floor(ck + (r3y + 58) * cu + 0.5); anchor: left center; size: 40; weight: 700; color: ink; measure: sy_cn; family: "Space Grotesk"
+                                          gradient: cx3, ck + (r3y + 40) * cu to cx3 + 80 * cu, ck + (r3y + 76) * cu, minthi, mint }
+        text "%" { at: floor(cx3 + 18 * cu + sy_cn.width + 0.5), floor(ck + (r3y + 50) * cu + 0.5); anchor: left center; size: 16; weight: 700; color: mint; family: "Space Grotesk" }
+        text sm_cpu_name { at: floor(cx3 + (cw3 - 18) * cu + 0.5), floor(ck + (r3y + 58) * cu + 0.5); anchor: right center; align: right; size: 11; width: (cw3 - 110) * cu; lines: 2; color: ink; opacity: 75%; family: "Space Grotesk" }
+        //  the cores: a capsule each, filled from the foot
+        let cs_w = cw3 - 36
+        let cs_n = max(min(sm_core.count, 32), 1)
+        let cs_p = cs_w / cs_n
+        repeat c in 0..32 {
+            let ccp = clamp(sm_core.$c.pct, 0, 1)
+            let ccx = cx3 + (18 + c * cs_p + cs_p / 2) * cu
+            box { at: ccx, ck + (r3y + 106) * cu; size: max(2, cs_p - 3) * cu, 30 * cu; corner: min(3, (cs_p - 3) / 2) * cu; color: ink; opacity: 7%; show: c < sm_core.count }
+            box { at: ccx, ck + (r3y + 121 - max(2, 30 * ccp) / 2) * cu; size: max(2, cs_p - 3) * cu, max(2, 30 * ccp) * cu; corner: min(3, (cs_p - 3) / 2) * cu; color: mix(mint, alert, clamp((ccp - 0.7) / 0.3, 0, 1)); opacity: 55% + 45% * ccp; show: c < sm_core.count }
+        }
+        text "CORES" { at: floor(cx3 + 18 * cu + 0.5), floor(ck + (r3y + 82) * cu + 0.5); anchor: left center; size: 9; weight: 700; color: faint; family: "Space Grotesk" }
+        text "LAST MINUTE" { at: floor(cx3 + 18 * cu + 0.5), floor(ck + (r3y + 136) * cu + 0.5); anchor: left center; size: 9; weight: 700; color: faint; family: "Space Grotesk" }
+        box { from: cx3 + 18 * cu, ck + (r3y + r3h - 14) * cu; size: (cw3 - 36) * cu, 0.8 * cu; color: ink; opacity: 10% }
+        SyChart(cx3 + 18 * cu, ck + (r3y + r3h - 14) * cu, (cw3 - 36) * cu, 34 * cu, 0, mint, 1, 0.22)
+
+        //  ── The AUR updater: a panel over the tab, risen from the header's chip (as Settings > Wallpaper's folder browser is over its page) ──
+        //  The packages, each with its version and the new one, down the left; at the right, a button to update them all, and once pressed the terminal
+        //  it runs in, which takes the keyboard (paru asks for the password there, and to go ahead). Escape, the cross, or another tab put it away.
+        group {
+            show: aup_k > 0.004
+            opacity: aup_k
+            let ap.l = sys_x0
+            let ap.t = ck + (r1y + 14 * (1 - aup_k)) * cu
+            let ap.w = syw * cu
+            let ap.h = (sy_bot - r1y) * cu
+            box { from: ap.l, ap.t; size: ap.w, ap.h; corner: pr; color: deep; opacity: 100% }      // nothing of the tab shows through
+            DmPlate(ap.l + ap.w / 2, ap.t + ap.h / 2, ap.w, ap.h, 268.5)
+            zone box aup_bg { from: ap.l, ap.t; size: ap.w, ap.h; active: aup_open }                     // (catches what would reach the tab under it)
+            //  the title: a package, what this is, and how it stands
+            box { at: ap.l + 34 * cu, ap.t + 34 * cu; size: 36 * cu, 36 * cu; corner: 11 * cu * (1 - 0.7 * dd_k); color: mint; opacity: 18% }
+            PBoxK(ap.l + 34 * cu, ap.t + 35 * cu, ink, mint, 1, 0.78 * cu, 0)
+            text "AUR updates" { at: floor(ap.l + 62 * cu + 0.5), floor(ap.t + 26 * cu + 0.5); anchor: left center; size: 17; weight: 700; color: ink; family: "Space Grotesk" }
+            text if(aur_state == 1, "Asking the AUR…", aur_msg) { at: floor(ap.l + 62 * cu + 0.5), floor(ap.t + 45 * cu + 0.5); anchor: left center; size: 11.5; weight: 600; width: 200 * cu; lines: 1; color: if(aur_state == 2 and aur_n > 0, mint, faint); family: "Space Grotesk" }
+            //  check again, and the cross
+            let apc.x = ap.l + ap.w - 104 * cu
+            box { at: apc.x, ap.t + 34 * cu; size: 108 * cu, 30 * cu; corner: 15 * cu * (1 - 0.7 * dd_k); color: ink; opacity: 8% + 8% * aup_chk.hover }
+            group { opacity: if(aur_state == 1, 0.45, 1)
+                PRetryK(apc.x - 36 * cu, ap.t + 35 * cu, ink, mint, 1, 0.62 * cu, if(aup_chk.hover > 0.5 or aur_state == 1, floor(time * 8 * pn_rate), 0))
+                text "Check again" { at: floor(apc.x + 8 * cu + 0.5), floor(ap.t + 34 * cu + 0.5); anchor: center; align: center; size: 12; weight: 700; color: ink; family: "Space Grotesk" }
+            }
+            zone box aup_chk { at: apc.x, ap.t + 34 * cu; size: 108 * cu, 30 * cu; corner: 15 * cu; cursor: pointer; active: aup_open and aur_state != 1; label: "Check the AUR again" }
+            on press aup_chk { emit aur_check }
+            ellipse { at: ap.l + ap.w - 30 * cu, ap.t + 34 * cu; radius: 15 * cu; color: ink; opacity: 8% + 10% * aup_x.hover }
+            PCloseK(ap.l + ap.w - 30 * cu, ap.t + 34 * cu, ink, mint, 1, 0.62 * cu, if(aup_x.hover > 0.5, floor(time * 8 * pn_rate), 0))
+            zone ellipse aup_x { at: ap.l + ap.w - 30 * cu, ap.t + 34 * cu; radius: 15 * cu; cursor: pointer; active: aup_open; label: "Close the AUR updater" }
+            on press aup_x { aup_open = false }
+            //  ── the packages ──
+            let apl.x = ap.l + 12 * cu
+            let apl.y = ap.t + 66 * cu
+            let apl.h = ap.h - 78 * cu
+            box { from: apl.x, apl.y; size: 196 * cu, apl.h; corner: sy_ic; color: ink; opacity: 4% }
+            column aup_list {
+                at: floor(apl.x + 0.5), floor(apl.y + 4 * cu + 0.5)
+                view: 196 * cu, apl.h - 8 * cu
+                gap: 0
+                step: 42 * cu
+                for r in aur_list { AupRow(r) }
+            }
+            box { from: apl.x + 197 * cu, apl.y + 4 * cu + aup_list.scroll / max(aup_list.content, 1) * (apl.h - 8 * cu); size: 3 * cu, (apl.h - 8 * cu) * min(1, aup_list.height / max(aup_list.content, 1)); corner: 1.5 * cu; color: ink; opacity: if(aup_list.content > aup_list.height + 1, 22%, 0) }
+            text number(aur_n - aur_list.count, 0, " more") { at: floor(apl.x + 98 * cu + 0.5), floor(apl.y + apl.h - 14 * cu + 0.5); anchor: center; align: center; size: 10.5; color: faint; family: "Space Grotesk"; show: aur_n > aur_list.count }
+            group {
+                show: aur_state == 2 and aur_n == 0
+                ellipse { at: apl.x + 98 * cu, apl.y + apl.h / 2 - 18 * cu; radius: 20 * cu; color: mint; opacity: 16% }
+                PCheckK(apl.x + 98 * cu, apl.y + apl.h / 2 - 18 * cu, ink, mint, 1, 0.95 * cu, 0)
+                text "Everything is up to date" { at: floor(apl.x + 98 * cu + 0.5), floor(apl.y + apl.h / 2 + 18 * cu + 0.5); anchor: center; align: center; size: 12.5; weight: 700; color: ink; family: "Space Grotesk" }
+            }
+            text if(aur_state == 1, "Asking the AUR…", aur_msg) { at: floor(apl.x + 98 * cu + 0.5), floor(apl.y + apl.h / 2 + 0.5); anchor: center; align: center; size: 12.5; width: 176 * cu; lines: 2; color: faint; family: "Space Grotesk"; show: aur_state == 1 or aur_state == 3 or aur_state == 4 }
+            //  ── the update: a button until it is pressed, then the terminal it runs in ──
+            let apt.x = ap.l + 218 * cu
+            let apt.w = ap.w - 230 * cu
+            box { from: apt.x, apl.y; size: apt.w, apl.h; corner: sy_ic; color: deep; opacity: 55% }
+            box { from: apt.x, apl.y; size: apt.w, apl.h; corner: sy_ic; stroke: 1.2 * cu; color: mint; opacity: 25% * aurt.$screen.focus }
+            group {
+                show: not aup_run
+                let apb.y = apl.y + apl.h / 2
+                let apb.on = aur_state == 2 and aur_n > 0
+                let apb.none = aur_state == 4                       // no AUR helper: install one
+                let apb.lit = apb.on or apb.none
+                ellipse { at: apt.x + apt.w / 2, apb.y - 70 * cu; radius: 32 * cu; color: mint; opacity: if(apb.lit, 16%, 8%) }
+                PBoxK(apt.x + apt.w / 2, apb.y - 69 * cu, ink, mint, if(apb.lit, 1, 0.6), 1.45 * cu, if(aup_go_z.hover > 0.5, floor(time * 8 * pn_rate), 0))
+                //  what there is
+                text aur_msg { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y - 22 * cu + 0.5); anchor: center; align: center; size: 18; weight: 700; width: apt.w - 30 * cu; lines: 1; color: ink; family: "Space Grotesk"; show: apb.on }
+                text "Nothing to update" { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y - 22 * cu + 0.5); anchor: center; align: center; size: 18; weight: 700; color: ink; family: "Space Grotesk"; show: aur_state == 2 and aur_n == 0 }
+                text "Couldn't reach the AUR" { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y - 22 * cu + 0.5); anchor: center; align: center; size: 18; weight: 700; color: ink; family: "Space Grotesk"; show: aur_state == 3 }
+                text "Asking the AUR…" { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y - 22 * cu + 0.5); anchor: center; align: center; size: 18; weight: 700; color: ink; family: "Space Grotesk"; show: aur_state < 2 }
+                text "An AUR helper is needed" { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y - 22 * cu + 0.5); anchor: center; align: center; size: 18; weight: 700; color: ink; family: "Space Grotesk"; show: apb.none }
+                //  and what the button will do
+                text "Runs “{aur_cmd}” right here, in a terminal: it asks for your password, then whether to go ahead." { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y + 8 * cu + 0.5); anchor: center; align: center; size: 11.5; width: apt.w - 60 * cu; lines: 3; color: faint; family: "Space Grotesk"; show: not apb.none and aur_state != 3 }
+                text "Check your connection, then check again." { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y + 8 * cu + 0.5); anchor: center; align: center; size: 11.5; width: apt.w - 60 * cu; lines: 2; color: faint; family: "Space Grotesk"; show: aur_state == 3 }
+                text "AUR packages are built by a helper such as paru or yay (pacman cannot build them), and neither is installed. Install paru: it is built from the AUR, here, in a terminal." { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y + 12 * cu + 0.5); anchor: center; align: center; size: 11.5; width: apt.w - 50 * cu; lines: 4; color: faint; family: "Space Grotesk"; show: apb.none }
+                box { at: apt.x + apt.w / 2, apb.y + 64 * cu; size: 160 * cu, 38 * cu; corner: 19 * cu * (1 - 0.7 * dd_k); color: mint; opacity: if(apb.lit, 100%, 25%) }
+                box { at: apt.x + apt.w / 2, apb.y + 64 * cu; size: 160 * cu, 38 * cu; corner: 19 * cu * (1 - 0.7 * dd_k); color: #ffffff; opacity: 10% * aup_go_z.hover }
+                text "Update all" { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y + 64 * cu + 0.5); anchor: center; align: center; size: 14; weight: 800; color: onmint; opacity: if(apb.on, 100%, 60%); family: "Space Grotesk"; show: not apb.none }
+                text "Install paru" { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y + 64 * cu + 0.5); anchor: center; align: center; size: 14; weight: 800; color: onmint; family: "Space Grotesk"; show: apb.none }
+                zone box aup_go_z { at: apt.x + apt.w / 2, apb.y + 64 * cu; size: 160 * cu, 38 * cu; corner: 19 * cu; cursor: pointer; active: aup_open and apb.lit and not aup_run; label: if(apb.none, "Install paru", "Update every AUR package"); agent: no }
+                on press aup_go_z while apb.on { emit aup_go }
+                on press aup_go_z while apb.none { emit aup_install }
+            }
+            terminal aurt.$screen {
+                at: apt.x + 10 * cu, apl.y + 10 * cu
+                size: apt.w - 20 * cu, apl.h - 20 * cu
+                family: "SpaceMono Nerd Font"; font_size: 11.5; line_height: 1.3
+                colors: #d8dedb, #101614, #4a5552, #e0655a, #9ed6bd, #e3c27a, #7fa8e0, #c79ae0, #8fd3d0, #d8dedb, #6f7a77, #f08a80, #b9ecd4, #f2d79a, #a3c2f0, #dbb8f0, #b0e8e5, #f5f7f5
+                cursor: mint; selection: mint
+                run: aup_run and pown > 0.5
+                show: aup_run
+                label: "The AUR update's terminal"
+            }
+        }
+    }
+}

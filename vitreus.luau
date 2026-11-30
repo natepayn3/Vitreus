@@ -9919,6 +9919,7 @@ end)()
     local function refresh()
         -- The page, or the dashboard's System tile (pages/dashboard.plm).
         local want = (fact.panel == "settings" and fact.set_page == "pg_sys") or fact.dash_open == true
+            or (fact.panel == "calendar" and fact.dash_tab == "dtab_sys")      -- the calendar drawer's System tab (pages/systab.plm)
         if want and not proc then
             hist = {}
             local mine
@@ -9933,6 +9934,7 @@ end)()
     on("fact:panel", refresh)
     on("fact:set_page", refresh)
     on("fact:dash_open", refresh)
+    on("fact:dash_tab", refresh)
     refresh()
 end)()
 

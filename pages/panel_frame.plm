@@ -442,30 +442,32 @@ part PanelFrame {
             move: 0, (1 - f1) * 12 * cu
             let ty = ck + 26 * cu
             let tv = clamp(abs(vel(dtab_x)) * 0.06, 0, 0.4)
-            //  Four tabs of one size (the widest word's, Notifications, with its icon and room either side), 10 apart inside the rail; the capsule slides
+            //  Five tabs of one size (the widest word's, Notifications, with its icon and room either side), 4 apart inside the rail; the capsule slides
             //  between their middles. The rail sets how narrow the dashboard can be (`dtb_rail_u`, in vitreus.plm).
             let dtbw.0 = dtb_pill_u * cu
             let dtbw.1 = dtbw.0
             let dtbw.2 = dtbw.0
             let dtbw.3 = dtbw.0
-            let dtb_gap = 10 * cu
-            let dtb_rail = 4 * dtbw.0 + 3 * dtb_gap + 6 * cu      // (3 round the pills, as above and below them: the end ones reach the rail's edge)
+            let dtbw.4 = dtbw.0
+            let dtb_gap = 4 * cu
+            let dtb_rail = 5 * dtbw.0 + 4 * dtb_gap + 6 * cu      // (3 round the pills, as above and below them: the end ones reach the rail's edge)
             let dtb_l = pcx - dtb_rail / 2 + 3 * cu
             let dtbc.0 = dtb_l + dtbw.0 / 2
             let dtbc.1 = dtbc.0 + dtbw.0 + dtb_gap
             let dtbc.2 = dtbc.1 + dtbw.0 + dtb_gap
             let dtbc.3 = dtbc.2 + dtbw.0 + dtb_gap
-            let dtb_cx = if(dtab_x < 1, mix(dtbc.0, dtbc.1, dtab_x), if(dtab_x < 2, mix(dtbc.1, dtbc.2, dtab_x - 1), mix(dtbc.2, dtbc.3, dtab_x - 2)))
+            let dtbc.4 = dtbc.3 + dtbw.0 + dtb_gap
+            let dtb_cx = if(dtab_x < 1, mix(dtbc.0, dtbc.1, dtab_x), if(dtab_x < 2, mix(dtbc.1, dtbc.2, dtab_x - 1), if(dtab_x < 3, mix(dtbc.2, dtbc.3, dtab_x - 2), mix(dtbc.3, dtbc.4, dtab_x - 3))))
             let dtb_cw = dtbw.0
             box { at: pcx, ty; size: dtb_rail, 34 * cu; corner: (17 * cu) * (1 - 0.7 * dd_k); color: #000000; opacity: 22% }
             box { at: pcx, ty; size: dtb_rail, 34 * cu; corner: (17 * cu) * (1 - 0.7 * dd_k); stroke: 1.2 * cu; color: ink; opacity: 14% }
             box { at: dtb_cx, ty; size: (dtb_cw + 10 * cu) * (1 + tv), 38 * cu * (1 - 0.25 * tv); corner: (19 * cu) * (1 - 0.7 * dd_k); color: mint; opacity: 16% }
             box { at: dtb_cx, ty; size: dtb_cw * (1 + tv), 28 * cu * (1 - 0.25 * tv); corner: (14 * cu) * (1 - 0.7 * dd_k); color: mint }
-            repeat t in 0..4 {
-                let tx = pick(t, dtbc.0, dtbc.1, dtbc.2, dtbc.3)
-                let tk = if(t == 0, tf.cal, if(t == 1, tf.med, if(t == 2, tf.app, tf.ntf)))
+            repeat t in 0..5 {
+                let tx = pick(t, dtbc.0, dtbc.1, dtbc.2, dtbc.3, dtbc.4)
+                let tk = if(t == 0, tf.cal, if(t == 1, tf.med, if(t == 2, tf.app, if(t == 3, tf.ntf, tf.sys))))
                 let ic = mix(ink, onmint, tk)
-                text pick(t, "Calendar", "Media", "Apps", "Notifications") { at: floor(tx + 7 * cu + 0.5), floor(ty + 0.5); anchor: center; align: center; size: 14; weight: 600 + 100 * tk; measure: dtw.$t; color: ic; opacity: 70% + 30% * max(tk, dtab_z.$t.hover); family: "Space Grotesk" }
+                text pick(t, "Calendar", "Media", "Apps", "Notifications", "System") { at: floor(tx + 7 * cu + 0.5), floor(ty + 0.5); anchor: center; align: center; size: 14; weight: 600 + 100 * tk; measure: dtw.$t; color: ic; opacity: 70% + 30% * max(tk, dtab_z.$t.hover); family: "Space Grotesk" }
                 let ix = floor(tx + 7 * cu - dtw.$t.width / 2 - 12 * cu + 0.5)
                 group {
                     pivot: ix, ty
@@ -490,6 +492,10 @@ part PanelFrame {
                         show: t == 3
                         PBellK(ix, ty + 1 * cu, ic, mix(mint, onmint, tk), 1, 0.62 * cu, tfm)
                     }
+                    group {
+                        show: t == 4
+                        PPulseK(ix, ty + 0.5 * cu, ic, mix(mint, onmint, tk), 1, 0.66 * cu, tfm)
+                    }
                 }
                 //  Notifications: how many are unread, on the bell, while the tab is not the one in use.
                 group {
@@ -498,12 +504,13 @@ part PanelFrame {
                     box { at: ix + 9 * cu, ty - 8 * cu; size: max(15 * cu, ntb.width + 8 * cu), 15 * cu; corner: 7.5 * cu; color: mint }
                     text number(min(ni_unread, 99), 0) { at: floor(ix + 9 * cu + 0.5), floor(ty - 8 * cu + 0.5); anchor: center; align: center; size: 10; weight: 800; color: onmint; measure: ntb; family: "Space Grotesk" }
                 }
-                zone box dtab_z.$t { at: tx, ty; size: pick(t, dtbw.0, dtbw.1, dtbw.2, dtbw.3), 32 * cu; corner: 16 * cu; cursor: pointer }
+                zone box dtab_z.$t { at: tx, ty; size: pick(t, dtbw.0, dtbw.1, dtbw.2, dtbw.3, dtbw.4), 32 * cu; corner: 16 * cu; cursor: pointer }
             }
             on press dtab_z.0 { dash_tab = dtab_cal }
             on press dtab_z.1 { dash_tab = dtab_med }
             on press dtab_z.2 { dash_tab = dtab_app }
             on press dtab_z.3 { dash_tab = dtab_ntf }
+            on press dtab_z.4 { dash_tab = dtab_sys }
         }
         //  The Media tab: the player's card centre stage (it is drawn on its own, made larger, see `MediaFloat`, with the spectrum in it; a plate says so here while there is none).
         group {
@@ -533,8 +540,10 @@ part PanelFrame {
                         size: floor(207 * cu + 0.5), floor(wh.all * cu + 0.5)
                         show: tw.$k > 0
                         let wka = if(tw_map, if(twa.$k, 1, 0), if(ws.active == k, 1, 0))
-                        box { from: 0, 0; size: 207 * cu, 128 * cu; corner: 12 * cu; color: ink; opacity: 7% + 6% * wka + 4% * wc_z.$k.hover }
-                        box { from: 0, 0; size: 207 * cu, 128 * cu; corner: 12 * cu; stroke: 1.6 * cu; color: mix(ink, mint, wka); opacity: 20% + 80% * wka }
+                        //  the dashboard's card (as on the other tabs), lit a little under the pointer, and ringed with the accent while it is the workspace in use
+                        DmPlate(103.5 * cu, 64 * cu, 207 * cu, 128 * cu, 301.5 + k * 37)
+                        box { from: 0, 0; size: 207 * cu, 128 * cu; corner: pr; color: ink; opacity: 5% * wka + 5% * wc_z.$k.hover }
+                        box { from: 0, 0; size: 207 * cu, 128 * cu; corner: pr; stroke: 1.6 * cu; color: mint; opacity: 90% * wka }
                         box { from: 6 * cu, 6 * cu; size: 195 * cu, 100 * cu; corner: 7 * cu; color: #000000; opacity: 38% }
                         box { at: 103.5 * cu, 134 * cu; size: 16 * cu, 12 * cu; corner: 2 * cu; color: ink; opacity: 12% }
                         box { at: 103.5 * cu, 138.5 * cu; size: 70 * cu, 5 * cu; corner: 2.5 * cu; color: ink; opacity: 16% }
@@ -551,7 +560,7 @@ part PanelFrame {
             group {
                 show: tw.9 > 0
                 let wo_y = ck + (aw_g + wg_h + 12) * cu
-                box { at: pcx, wo_y + wo_h * cu / 2; size: 426 * cu, wo_h * cu; corner: pr; color: ink; opacity: 6% }
+                DmPlate(pcx, wo_y + wo_h * cu / 2, 426 * cu, wo_h * cu, 655.5)
                 text "Other" { at: floor(pcx - 199 * cu + 0.5), floor(wo_y + 15 * cu + 0.5); anchor: left center; size: 14; weight: 700; color: faint; family: "Space Grotesk" }
                 row {
                     at: floor(pcx - 203 * cu + 0.5), floor(wo_y + 30 * cu + 0.5)
@@ -579,6 +588,7 @@ part PanelFrame {
             }
         }
         include "inbox.plm"
+        include "systab.plm"
         //  Opening the calendar puts the cursor in the field and the grid back on today.
         on change panel while panel == calendar { focus cal_new; emit cal_open; wx_in: 0 ~0ms; wx_in: 1 after 240ms; cal_bx: mod(cal.sel, 7) ~0ms; cal_by: floor(cal.sel / 7) ~0ms; cal_out: 0 ~0ms; cal_inn: 0 ~0ms }
         on change dash_tab while dash_tab == dtab_cal { wx_in: 0 ~0ms; wx_in: 1 after 120ms }

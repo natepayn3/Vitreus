@@ -17,7 +17,7 @@ return function()
             local rows = {}
             for line in (out or ""):gmatch("[^\n]+") do
                 local name, old, new = line:match("^(%S+)%s+(%S+)%s+%->%s+(%S+)")
-                if name then rows[#rows + 1] = { name = name, ver = new } end
+                if name then rows[#rows + 1] = { name = name, ver = new, old = old } end
             end
             -- A failure is not "up to date": the AUR could not be reached. paru exits 1 for "nothing to update" and for an error both, so
             -- what it said tells them apart (its errors come with the output: `errors = true`). Read as up to date, the first check at
@@ -28,7 +28,7 @@ return function()
                 return
             end
             local shown = {}
-            for i = 1, math.min(#rows, 6) do shown[i] = rows[i] end
+            for i = 1, math.min(#rows, 24) do shown[i] = rows[i] end
             model.aur_list = shown
             fact.aur_n = #rows
             fact.aur_state = 2
@@ -41,15 +41,36 @@ return function()
             end)
         end, { errors = true })
     end
-    run("which", { "paru" }, function(_, c)
-        if c == 0 then helper = "paru"; check(true); return end
-        run("which", { "yay" }, function(_, c2)
-            if c2 == 0 then helper = "yay"; check(true)
-            else fact.aur_state = 4; text.aur_msg = "No AUR helper" end
+    -- Which helper there is: paru, else yay (pacman itself cannot build from the AUR). Asked at the start and again by a check while there is
+    -- none, so one installed later (the updater's Install paru) is found without a restart.
+    local function detect(then_check)
+        run("which", { "paru" }, function(_, c)
+            if c == 0 then helper = "paru"; text.aur_cmd = "paru -Sua"; if then_check then check(true) end; return end
+            run("which", { "yay" }, function(_, c2)
+                if c2 == 0 then helper = "yay"; text.aur_cmd = "yay -Sua"; if then_check then check(true) end
+                else fact.aur_state = 4; text.aur_msg = "No AUR helper" end
+            end)
         end)
-    end)
+    end
+    detect(true)
     every(1800000, function() check(true) end)
-    on("aur_check", function() check(true) end)
+    on("aur_check", function() if helper then check(true) else detect(true) end end)
     -- for logic/term.luau: what to type to update (the helper found here)
     function desk_aur_cmd() return (helper or "paru") .. " -Sua" end
+    -- The System tab's updater (pages/systab.plm): the same update, typed into the panel's own terminal (`aurt.<monitor>`), which the scene starts
+    -- on the press (`aup_run`); a fresh one is given a moment for its prompt. When it ends, whatever way, the AUR is asked again.
+    on("aup_go", function()
+        local name = "aurt." .. tostring(math.floor(tonumber(fact.panel_scr) or 0))
+        local fresh = fact[name .. ".alive"] ~= 1
+        local typed = desk_aur_cmd() .. "; pleamar --say vitreus \"emit aur_check\" >/dev/null"
+        after(fresh and 900 or 0, function() sys.call("terminal.write", name, typed .. "\r") end)
+    end)
+    -- No helper: paru's own way in, from the AUR (its prebuilt package, `paru-bin`), in a folder of its own that goes when it is done. pacman asks
+    -- for the password for git and base-devel, makepkg to install it; then the AUR is asked again, which finds paru.
+    on("aup_install", function()
+        local name = "aurt." .. tostring(math.floor(tonumber(fact.panel_scr) or 0))
+        local fresh = fact[name .. ".alive"] ~= 1
+        local typed = 'sudo pacman -S --needed git base-devel && d=$(mktemp -d) && git clone https://aur.archlinux.org/paru-bin.git "$d/paru-bin" && (cd "$d/paru-bin" && makepkg -si); rm -rf "$d"; pleamar --say vitreus "emit aur_check" >/dev/null'
+        after(fresh and 900 or 0, function() sys.call("terminal.write", name, typed .. "\r") end)
+    end)
 end

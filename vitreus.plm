@@ -176,6 +176,8 @@ scene Vitreus {
     measure dtw.1
     measure dtw.2
     measure dtw.3
+    measure dtw.4
+    measure sy_cn                  // the System tab's big processor number (pages/systab.plm)
     measure lhw0                   // how wide the launcher's five hints are, to centre each in its cell
     measure lhw1
     measure lhw2
@@ -341,7 +343,7 @@ scene Vitreus {
     fact tm_h = 0                       // how tall the menu's rows are, unscaled
     fact tray_only_pinned = false       // the bar shows only the pinned apps
     fact dm_mode: dmm_player | dmm_tray = dmm_player      // what the window-title panel holds
-    fact dash_tab: dtab_cal | dtab_med | dtab_app | dtab_ntf = dtab_cal      // the dashboard's tab (the calendar's drawer): Calendar, Media, Apps, Notifications. It stays on the last one used.
+    fact dash_tab: dtab_cal | dtab_med | dtab_app | dtab_ntf | dtab_sys = dtab_cal      // the dashboard's tab (the calendar's drawer): Calendar, Media, Apps, Notifications, System. It stays on the last one used.
     event tray_pin ->
     event tray_menu_open ->
     event bar_tray_click ->
@@ -1393,6 +1395,7 @@ scene Vitreus {
     prop tf.med = 0 ~187ms
     prop tf.app = 0 ~187ms
     prop tf.ntf = 0 ~187ms
+    prop tf.sys = 0 ~187ms
     prop dc_wu = 426 ~calm         // how wide the dashboard's content is (in units): the Notifications tab is wider, for its list and its reader side by side
     prop dc_h  = 417 ~calm          // the dashboard's height (in units): its tab row (44) and the tab's content
     prop f1    = 0 ~170ms        // what is inside, arriving one after another
@@ -1614,11 +1617,12 @@ scene Vitreus {
     follow dc   = if(panel == calendar, 1, 0)
     follow dk   = if(panel == controls or panel == battery, 1, 0)     // the battery panel (pages/battery_card.plm) is the same drawer
     follow dm   = if(panel == player or panel == tray, 1, 0)
-    follow dtab_x = if(dash_tab == dtab_cal, 0, if(dash_tab == dtab_med, 1, if(dash_tab == dtab_app, 2, 3)))
+    follow dtab_x = if(dash_tab == dtab_cal, 0, if(dash_tab == dtab_med, 1, if(dash_tab == dtab_app, 2, if(dash_tab == dtab_ntf, 3, 4))))
     follow tf.cal = if(dash_tab == dtab_cal, 1, 0)
     follow tf.med = if(dash_tab == dtab_med, 1, 0)
     follow tf.app = if(dash_tab == dtab_app, 1, 0)
     follow tf.ntf = if(dash_tab == dtab_ntf, 1, 0)
+    follow tf.sys = if(dash_tab == dtab_sys, 1, 0)
     follow do   = if(osd_on, 1, 0)
     follow dz   = if(desk_open, 1, 0)
     follow ds   = if(panel == settings, 1, 0)
@@ -2910,6 +2914,29 @@ scene Vitreus {
     model sm_mnt max 6 { name: text; info: text; pct: number }
     model sm_tmp max 8 { label: text; txt: text; f: number; heat: number }
     model sm_proc max 8 { name: text; cpu_txt: text; mem_txt: text; cpu: number }
+    //  The System tab's AUR updater (pages/systab.plm). The check is the shell's one (logic/aur.luau: `aur_state`, `aur_n`, `aur_list`, the same the Desk's
+    //  card reads); a chip in the tab's header opens a panel over the tab with the packages, old and new, and a terminal of its own where the update
+    //  runs, to be seen and answered (the password, the confirmations). The shell lives from the first Update until it ends; shutting the panel
+    //  midway leaves the update running, and opening it again shows it.
+    fact aup_open = false
+    prop aup_k = 0 ~calm
+    follow aup_k = if(aup_open, 1, 0)
+    fact aup_run = false                                    // the panel's terminal lives (`run:`)
+    event aup_go ->                                         // Update all: the logic types the update into it
+    event aup_install ->                                    // no AUR helper: the logic types paru's own install into it
+    text aur_cmd = "paru -Sua"                              // what it types (the helper logic/aur.luau found)
+    repeat i in 0..4 {
+        fact aurt.$i.alive = 0                              // 1 while its shell lives (each monitor's copy has its own, as the Desk's Term)
+        fact aurt.$i.focus = 0
+    }
+    on change panel { aup_open = false }
+    on change dash_tab { aup_open = false }
+    on aup_go { aup_run = true }
+    on aup_go while pown > 0.5 { focus aurt.$screen }
+    on aup_install { aup_run = true }
+    on aup_install while pown > 0.5 { focus aurt.$screen }
+    on change aurt.$screen.alive while aurt.$screen.alive == 0 and pown > 0.5 { aup_run = false }      // the shell ended (`exit`): back to the button
+    on key Escape while aup_open and aurt.$screen.focus == 0 { aup_open = false }
     //  Settings > VPN (see "Settings > VPN" in vitreus.luau): the profiles NetworkManager holds, and a form to add one.
     fact vpn_scroll_to = 0
     prop vpn_scroll = 0 ~quick
@@ -4987,6 +5014,140 @@ scene Vitreus {
         //  its title bar's dot
         ellipse { at: cx - 7.5 * k + 0.3 * k * sin(fr * 59), cy - 1 * k; radius: 1.4 * k; color: m; opacity: o }
     }
+    //  The System tab's charts (pages/systab.plm): the last minute of `sm_hist` as a line with a wash under it, stretched over `w` whatever
+    //  its length, from a baseline at x, y; `dir` 1 rises from it, -1 hangs below it. `k` which series: 0 CPU, 1 memory, 2 GPU, 3 down, 4 up.
+    //  The newest reading is a dot with a halo.
+    component SyChart(x: number, y: number, w: number, h: number, k: number, c: color, dir: number, fo: number) {
+        let sc_n = max(sm_hist.count - 1, 1)
+        let sc_dx = w / sc_n
+        repeat i in 0..59 {
+            let sc_v0 = clamp(pick(k, sm_hist[i].cpu, sm_hist[i].mem, sm_hist[i].gpu, sm_hist[i].rx, sm_hist[i].tx), 0, 1)
+            let sc_v1 = clamp(pick(k, sm_hist[i + 1].cpu, sm_hist[i + 1].mem, sm_hist[i + 1].gpu, sm_hist[i + 1].rx, sm_hist[i + 1].tx), 0, 1)
+            path { at: x + i * sc_dx, y; color: c; opacity: fo * (0.3 + 0.7 * i / sc_n); show: i < sm_hist.count - 1
+                   move 0, 0; line 0, -dir * max(sc_v0 * h, 1); line sc_dx + 0.4, -dir * max(sc_v1 * h, 1); line sc_dx + 0.4, 0; close }
+            line { from: x + i * sc_dx, y - dir * max(sc_v0 * h, 1); to: x + (i + 1) * sc_dx, y - dir * max(sc_v1 * h, 1); width: 1.7 * cu; color: c; opacity: 0.45 + 0.55 * i / sc_n; show: i < sm_hist.count - 1 }
+        }
+        let sc_l = sm_hist.count - 1
+        let sc_vl = clamp(pick(k, sm_hist[sc_l].cpu, sm_hist[sc_l].mem, sm_hist[sc_l].gpu, sm_hist[sc_l].rx, sm_hist[sc_l].tx), 0, 1)
+        ellipse { at: x + w, y - dir * max(sc_vl * h, 1); radius: (5 + 1.5 * sin(time * 240)) * cu; color: c; opacity: 22%; show: sm_hist.count > 1 }
+        ellipse { at: x + w, y - dir * max(sc_vl * h, 1); radius: 2.6 * cu; color: c; show: sm_hist.count > 1 }
+    }
+
+    //  One package in the AUR updater's list: its name, and the version it has beside the one there is.
+    component AupRow(r: record) {
+        size: floor(196 * cu + 0.5), floor(42 * cu + 0.5)
+        text r.name { at: floor(12 * cu + 0.5), floor(14 * cu + 0.5); anchor: left center; size: 12.5; weight: 700; width: 176 * cu; lines: 1; color: ink; family: "Space Grotesk" }
+        text r.old { at: floor(12 * cu + 0.5), floor(30 * cu + 0.5); anchor: left center; size: 10; width: 74 * cu; lines: 1; color: faint; family: "SpaceMono Nerd Font" }
+        text "→" { at: floor(92 * cu + 0.5), floor(30 * cu + 0.5); anchor: center; size: 10; color: faint; family: "Space Grotesk" }
+        text r.ver { at: floor(102 * cu + 0.5), floor(30 * cu + 0.5); anchor: left center; size: 10; weight: 700; width: 86 * cu; lines: 1; color: mint; family: "SpaceMono Nerd Font" }
+        box { from: 10 * cu, 41 * cu; size: 176 * cu, 0.8 * cu; color: ink; opacity: 8% }
+    }
+
+    //  The AUR updater's icons (pages/systab.plm), in the tab icons' manner (same arguments as `PBellK`).
+    //  A parcel: its body and lid in pencil, the lid washed, the tape down its middle and a solid accent seal.
+    component PBoxK(cx: number, cy: number, c: color, m: color, o: number, k: number, fr: number) {
+        path { at: cx, cy; color: m; opacity: 30% * o; move -10 * k, -10 * k; line 10 * k, -10 * k; line 10 * k, -4 * k; line -10 * k, -4 * k; close }
+        repeat bp in 0..2 {
+            let bo = bp * 0.7 * k
+            let bj = 0.18 * pn_wob * k * sin(fr * 53 + bp * 137)
+            let bk = 0.18 * pn_wob * k * sin(fr * 61 + bp * 71 + 40)
+            let lo = if(bp == 0, 90%, 34% * pn_echo) * o
+            let lw = if(bp == 0, 1.8, 1.3) * k
+            //  the body
+            path { at: cx + bo, cy + bo * 0.5; stroke: lw; color: c; opacity: lo
+                   move -8.5 * k + bj, -4 * k + bk
+                   line -8.5 * k + bk, 8 * k + bj
+                   curve -6.5 * k + bj, 10 * k + bk via -8.5 * k, 10 * k
+                   line 6.5 * k + bk, 10 * k + bj
+                   curve 8.5 * k + bj, 8 * k + bk via 8.5 * k, 10 * k
+                   line 8.5 * k + bk, -4 * k + bj }
+            //  the lid
+            path { at: cx + bo, cy + bo * 0.5; stroke: lw; color: c; opacity: lo
+                   move -8.5 * k + bk, -10.5 * k + bj
+                   line 8.5 * k + bj, -10.5 * k + bk
+                   curve 10.5 * k + bk, -8.5 * k + bj via 10.5 * k, -10.5 * k
+                   line 10.5 * k + bj, -6 * k + bk
+                   curve 8.5 * k + bk, -4 * k + bj via 10.5 * k, -4 * k
+                   line -8.5 * k + bj, -4 * k + bk
+                   curve -10.5 * k + bk, -6 * k + bj via -10.5 * k, -4 * k
+                   line -10.5 * k + bj, -8.5 * k + bk
+                   curve -8.5 * k + bk, -10.5 * k + bj via -10.5 * k, -10.5 * k }
+        }
+        //  the tape, and shading on the front
+        line { from: cx + 0.3 * k * sin(fr * 47), cy - 10 * k; to: cx + 0.3 * k * sin(fr * 53), cy + 1 * k; width: 2.2 * k; color: m; opacity: 80% * o }
+        repeat bc in 0..2 {
+            line { from: cx + 3.5 * k + bc * 2.2 * k, cy + 3 * k + 0.3 * k * sin(fr * 47 + bc * 60); to: cx + 2.5 * k + bc * 2.2 * k, cy + 7.5 * k + 0.3 * k * sin(fr * 53 + bc * 70); width: 1.1 * k; color: m; opacity: 65% * o }
+        }
+        ellipse { at: cx + 0.3 * k * sin(fr * 59), cy + 2 * k; radius: 2 * k; color: m; opacity: o }
+    }
+    //  A tick, in pencil, with a solid accent at its end.
+    component PCheckK(cx: number, cy: number, c: color, m: color, o: number, k: number, fr: number) {
+        repeat bp in 0..2 {
+            let bo = bp * 0.7 * k
+            let bj = 0.18 * pn_wob * k * sin(fr * 53 + bp * 137)
+            let bk = 0.18 * pn_wob * k * sin(fr * 61 + bp * 71 + 40)
+            path { at: cx + bo, cy + bo * 0.5; stroke: if(bp == 0, 2.2, 1.5) * k; color: c; opacity: if(bp == 0, 90%, 34% * pn_echo) * o
+                   move -8 * k + bj, 0.5 * k + bk; line -2.5 * k + bk, 6 * k + bj; line 8.5 * k + bj, -6 * k + bk }
+        }
+        ellipse { at: cx + 8.5 * k + 0.3 * k * sin(fr * 59), cy - 6 * k; radius: 1.8 * k; color: m; opacity: o }
+    }
+    //  Going round again: a ring left open at the top right, in pencil and washed, with a solid accent arrowhead at its end.
+    component PRetryK(cx: number, cy: number, c: color, m: color, o: number, k: number, fr: number) {
+        ellipse { at: cx, cy; radius: 8 * k; color: m; opacity: 18% * o }
+        repeat bp in 0..2 {
+            let bo = bp * 0.7 * k
+            arc { at: cx + bo + 0.18 * pn_wob * k * sin(fr * 53 + bp * 137), cy + bo * 0.5 + 0.18 * pn_wob * k * sin(fr * 61 + bp * 71); radius: 8 * k; span: 290deg; rotate: 225deg; width: if(bp == 0, 1.8, 1.3) * k; color: c; opacity: if(bp == 0, 90%, 34% * pn_echo) * o }
+        }
+        path { at: cx + 1.4 * k + 0.3 * k * sin(fr * 59), cy - 7.9 * k; color: m; opacity: o; move 4 * k, 0.6 * k; line -1.2 * k, -3.6 * k; line -0.6 * k, 4 * k; close }
+    }
+    //  A cross, in pencil.
+    component PCloseK(cx: number, cy: number, c: color, m: color, o: number, k: number, fr: number) {
+        repeat bp in 0..2 {
+            let bo = bp * 0.7 * k
+            let bj = 0.18 * pn_wob * k * sin(fr * 53 + bp * 137)
+            let bk = 0.18 * pn_wob * k * sin(fr * 61 + bp * 71 + 40)
+            let lo = if(bp == 0, 90%, 34% * pn_echo) * o
+            let lw = if(bp == 0, 2, 1.4) * k
+            path { at: cx + bo, cy + bo * 0.5; stroke: lw; color: c; opacity: lo; move -7 * k + bj, -7 * k + bk; line 7 * k + bk, 7 * k + bj }
+            path { at: cx + bo, cy + bo * 0.5; stroke: lw; color: c; opacity: lo; move 7 * k + bk, -7 * k + bj; line -7 * k + bj, 7 * k + bk }
+        }
+        ellipse { at: cx + 0.3 * k * sin(fr * 59), cy; radius: 1.5 * k; color: m; opacity: o }
+    }
+
+    //  A monitor with a pulse across it: the screen (washed), its stand, the pulse line in pencil and a solid accent at its peak.
+    component PPulseK(cx: number, cy: number, c: color, m: color, o: number, k: number, fr: number) {
+        path { at: cx, cy; color: m; opacity: 30% * o; move -9 * k, -8 * k; line 9 * k, -8 * k; line 9 * k, 5 * k; line -9 * k, 5 * k; close }
+        repeat bp in 0..2 {
+            let bo = bp * 0.7 * k
+            let bj = 0.18 * pn_wob * k * sin(fr * 53 + bp * 137)
+            let bk = 0.18 * pn_wob * k * sin(fr * 61 + bp * 71 + 40)
+            let lo = if(bp == 0, 90%, 34% * pn_echo) * o
+            let lw = if(bp == 0, 1.8, 1.3) * k
+            //  the screen
+            path { at: cx + bo, cy + bo * 0.5; stroke: lw; color: c; opacity: lo
+                   move -8 * k + bj, -10 * k + bk
+                   line 8 * k + bk, -10 * k + bj
+                   curve 11 * k + bj, -7 * k + bk via 11 * k, -10 * k
+                   line 11 * k + bk, 4 * k + bj
+                   curve 8 * k + bj, 7 * k + bk via 11 * k, 7 * k
+                   line -8 * k + bk, 7 * k + bj
+                   curve -11 * k + bj, 4 * k + bk via -11 * k, 7 * k
+                   line -11 * k + bk, -7 * k + bj
+                   curve -8 * k + bj, -10 * k + bk via -11 * k, -10 * k }
+            //  its stand
+            path { at: cx + bo, cy + bo * 0.5; stroke: lw; color: c; opacity: lo; move 0 + bj, 7 * k + bk; line 0 + bk, 11 * k + bj }
+            path { at: cx + bo, cy + bo * 0.5; stroke: lw; color: c; opacity: lo; move -5 * k + bk, 11 * k + bj; line 5 * k + bj, 11 * k + bk }
+            //  the pulse
+            path { at: cx + bo, cy + bo * 0.5; stroke: lw; color: c; opacity: lo
+                   move -8 * k + bj, -1 * k + bk
+                   line -4 * k + bk, -1 * k + bj
+                   line -2 * k + bj, -6 * k + bk
+                   line 1 * k + bk, 3 * k + bj
+                   line 3 * k + bj, -1 * k + bk
+                   line 8 * k + bk, -1 * k + bj }
+        }
+        ellipse { at: cx - 2 * k + 0.3 * k * sin(fr * 59), cy - 6 * k; radius: 1.6 * k; color: m; opacity: o }
+    }
 
     //  The coffee mug, in the bell's manner (`kc` the size of its unit, `lw` the weight of its lines: the tile's are 0.8 * cu; the Caffeine page's hero draws it bigger at real size, so it stays crisp): the body twice in pencil, the coffee's surface and a wash of the accent, a handle, shading strokes and a saucer.
     component PCupK(cx: number, cy: number, hot: number, o: number, kc: number, lw: number) {
@@ -6705,15 +6866,17 @@ scene Vitreus {
     let md_ch = 219
     let dm_foot = 11.5                              // the room under the last row: the same as at its sides (about 19.5), not 16, which came out a few more
     //  The dashboard's tabs are one size, the widest word's (see the tab row in pages/panel_frame.plm), and the dashboard is never narrower than their rail.
-    let dtb_pill_u = max(max(dtw.0.width, dtw.1.width), max(dtw.2.width, dtw.3.width)) / cu + 56
-    let dtb_rail_u = 4 * dtb_pill_u + 3 * 10 + 6
+    let dtb_pill_u = max(max(max(dtw.0.width, dtw.1.width), max(dtw.2.width, dtw.3.width)), dtw.4.width) / cu + 42
+    let dtb_rail_u = 5 * dtb_pill_u + 4 * 4 + 6
     let ni_wd = max(426, dtb_rail_u)                  // the Notifications tab is as wide as the others (the Calendar's)
     let ni_lw = clamp(floor(ni_wd * 0.42), 188, 236)   // and its list takes about two fifths of it, the reader the rest
     follow dc_wu = max(426, dtb_rail_u)
     //  the inbox: short with nothing in it, else as tall as its rows (58 each) between room for the reader (300) and the Calendar's height (392)
+    //  The System tab (pages/systab.plm): its three rows of cards end here, under `ck`.
+    let sy_bot = 582
     let ni_h_to = if(ni_has, max(300, min(392, ni_rows.count * 58)), 176)
     follow ni_h = ni_h_to
-    follow dc_h = if(dash_tab == dtab_cal, 508, if(dash_tab == dtab_med, 52 + md_ch + 24, if(dash_tab == dtab_ntf, ni_top + ni_h_to + 24, panel_bot + 24)))
+    follow dc_h = if(dash_tab == dtab_cal, 508, if(dash_tab == dtab_med, 52 + md_ch + 24, if(dash_tab == dtab_ntf, ni_top + ni_h_to + 24, if(dash_tab == dtab_sys, sy_bot + 24, panel_bot + 24))))
     //  The tray menu: the app's plate (8..60), Open and Alt (66..92), then its menu from 100 (or a line saying it has none).
     let tm.list = min(tm_h, 224)
     let tm_bot = 100 + if(tm_has_menu, tm.list, 30) + 8
