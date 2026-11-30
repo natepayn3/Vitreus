@@ -127,8 +127,17 @@ function exec_on_desktop(cmd)
             .. [[AI_AGENT NoDefaultCurrentDirectoryInExePath COREPACK_ENABLE_AUTO_PIN; ]]
             .. [[for v in $(env | sed -n 's/^\(GHOSTTY_[A-Za-z0-9_]*\|KITTY_[A-Za-z0-9_]*\|CLAUDE[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done; ]]
             .. [[s=$(getent passwd "$(id -un)" | cut -d: -f7); [ -x "$s" ] && export SHELL="$s"; ]]
-        run("setsid", { "-f", "sh", "-c", clean .. line }, function() end)
+        -- (`output = false`: what the program writes is not waited for. Collected, the bar held a pipe to every program it started for as long as
+        -- that program lived, kept all it printed, and a bar that restarted left the program writing into a shut pipe, which ends it)
+        run("setsid", { "-f", "sh", "-c", clean .. line }, function() end, { output = false })
     end
+end
+-- A program whose entry says `Terminal=true` (htop, a text editor) is started in a terminal: the desktop's own choice first, then whichever is there.
+function in_terminal(cmd)
+    return 't=$(command -v xdg-terminal-exec kitty foot ghostty alacritty wezterm konsole gnome-terminal xterm | head -n1); '
+        .. '[ -n "$t" ] || { notify-send -a Vitreus "No terminal to open it in" "Install a terminal (kitty, foot, alacritty…) to start programs that need one"; exit 1; }; '
+        .. 'case "$t" in *xdg-terminal-exec|*kitty|*foot) exec "$t" ' .. cmd .. ' ;; *gnome-terminal) exec "$t" -- ' .. cmd
+        .. ' ;; *wezterm) exec "$t" start -- ' .. cmd .. ' ;; *) exec "$t" -e ' .. cmd .. ' ;; esac'
 end
 -- A desktop scene that is not needed now is stopped for good (`rel`: its .plm under the shell's folder, e.g. "cursortrail/cursortrail.plm"): its keeper
 -- first, or the keeper starts it again, then the scene. A scene that waits, drawing nothing, still costs its 60 to 70 MB.
@@ -7678,7 +7687,7 @@ end
     end
     local function app_row(a)
         return { title = a.name or a.id or "?", sub = "", desc = S.desc[((a.id or ""):gsub("%.desktop$", ""))] or "", icon = a.icon or "", app = a,
-                 run = function() bump(a.id or a.name); spawn(clean_exec(a.exec)) end }
+                 run = function() bump(a.id or a.name); spawn(a.terminal and in_terminal(clean_exec(a.exec)) or clean_exec(a.exec)) end }
     end
     local function search_apps(q)
         local out = {}
@@ -8050,7 +8059,8 @@ end
             q = q:lower()
             local out = {}
             local qt = q:gsub("^%s+", ""):gsub("%s+$", "")
-            if (#qt >= 3 and ("clear"):sub(1, #qt) == qt) or qt == "clear history" or qt == "wipe" then out[1] = S.wipe_row() end
+            -- (the whole word: `cle` and `clea` put it first too, and two Enters while looking for something copied that begins so emptied the history)
+            if qt == "clear" or qt == "clear history" or qt == "wipe" then out[1] = S.wipe_row() end
             for _, c in ipairs(S.clip) do
                 if q == "" or c.text:lower():find(q, 1, true) then
                     out[#out + 1] = { title = c.text, sub = c.image and "image" or "text", glyph = c.image and "▣" or "T",

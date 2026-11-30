@@ -51,7 +51,9 @@ return function(with_dirs)
 
     -- The marks: a brand's logo from Simple Icons (simpleicons.org, CC0), fetched once into the data folder (dock-logos/), by the names its slugs are
     -- likely to be (the app's name squeezed, the last part of its id); else the icon theme's own `-symbolic` drawing of the app. A pin keeps what was
-    -- found (`logo`, "" for nothing) and `looked`, so nothing is asked twice. Only while that look is on.
+    -- found (`logo`, "" for nothing) and `looked`, so nothing is asked twice. Only while that look is on. A logo is fetched beside its place (`.part`)
+    -- and moved there once whole, and one already there counts only when it has its closing tag: a download cut off by the time limit left half a
+    -- drawing that was then taken for the logo ever after.
     local ALIAS = { ["google-chrome"] = "googlechrome", ["google-chrome-stable"] = "googlechrome", ["firefox"] = "firefoxbrowser", ["org.mozilla.firefox"] = "firefoxbrowser",
         ["signal-desktop"] = "signal", ["org.signal.Signal"] = "signal", ["com.discordapp.Discord"] = "discord", ["com.spotify.Client"] = "spotify",
         ["org.telegram.desktop"] = "telegram", ["steam"] = "steam", ["com.valvesoftware.Steam"] = "steam", ["obsidian"] = "obsidian", ["md.obsidian.Obsidian"] = "obsidian" }
@@ -73,10 +75,13 @@ return function(with_dirs)
     local function brand(dir, list, k, done)
         if k > #list then return done(nil) end
         local f = dir .. "/" .. list[k] .. ".svg"
-        run("test", { "-s", f }, function(_, c)
+        run("grep", { "-q", "</svg>", f }, function(_, c)
             if c == 0 then return done(f) end
-            run("curl", { "-fsSL", "--max-time", "8", "-o", f, "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/" .. list[k] .. ".svg" }, function(_, c2)
-                if c2 == 0 then done(f) else brand(dir, list, k + 1, done) end
+            run("curl", { "-fsSL", "--max-time", "8", "-o", f .. ".part", "https://cdn.jsdelivr.net/npm/simple-icons@latest/icons/" .. list[k] .. ".svg" }, function(_, c2)
+                if c2 ~= 0 then return brand(dir, list, k + 1, done) end
+                run("mv", { "-f", f .. ".part", f }, function(_, c3)
+                    if c3 == 0 then done(f) else brand(dir, list, k + 1, done) end
+                end)
             end)
         end)
     end
@@ -111,6 +116,18 @@ return function(with_dirs)
         end)
     end
     for _, q in ipairs(pins) do if q.looked and (q.logo or "") == "" then q.looked = nil end end   -- nothing found last time: looked for again once a start
+    -- A mark kept from before whose file has gone since (the data folder cleared, an icon theme removed) would leave its tile empty, the app's own
+    -- icon being drawn only for a pin with no mark: it is forgotten and looked for again.
+    for _, q in ipairs(pins) do
+        if (q.logo or "") ~= "" then
+            run("test", { "-s", q.logo }, function(_, c)
+                if c == 0 then return end
+                q.logo = ""; q.looked = nil
+                save(); render()
+                find_logos()
+            end)
+        end
+    end
     find_logos()
     on("cdk_tiles_toggle", function()
         tiles = not tiles
@@ -135,7 +152,7 @@ return function(with_dirs)
         end
         if #pins >= MAX then return nil end
         local id = a.id or a.name or ""
-        pins[#pins + 1] = { id = id, name = a.name or id, icon = a.icon or "", exec = a.exec }
+        pins[#pins + 1] = { id = id, name = a.name or id, icon = a.icon or "", exec = a.exec, terminal = a.terminal == true or nil }
         save(); render()
         find_logos()
         return true
@@ -143,7 +160,7 @@ return function(with_dirs)
 
     on("cdk_go", function(i)
         local p = pins[math.floor(i + 0.5) + 1]
-        if p then exec_on_desktop(clean_exec(p.exec)) end
+        if p then exec_on_desktop(p.terminal and in_terminal(clean_exec(p.exec)) or clean_exec(p.exec)) end
     end)
     on("cdk_unpin", function(i)
         local n = math.floor(i + 0.5) + 1
