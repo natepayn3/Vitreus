@@ -3860,6 +3860,29 @@ end
 -- by ffmpeg and kept in the cache) so that everything which reads "the wallpaper" as a picture still can: Iris, the thumbnails, the colour
 -- filter, the hexagon dissolve and the lock screen. What awww says it shows is then mapped back to the video (`wpv.from_poster`).
 wpv = { exts = { mp4 = true, webm = true, mov = true }, frames = nil, dir = nil, cur = nil, next = nil, busy = {} }   -- `dir`: the wallpaper folder
+-- The wallpaper folder's listing: `deep` also walks the folders inside it (Settings > Wallpaper's browser, "Include subfolders").
+wpr = { deep = false }
+function wpr.list(dir, done)
+    if not wpr.deep then
+        run("ls", { "-1", dir }, function(list, code)
+            local out = {}
+            if code == 0 and list then
+                for name in list:gmatch("[^\n]+") do out[#out + 1] = dir .. "/" .. name end
+            end
+            done(out)
+        end)
+        return
+    end
+    -- Hidden entries are pruned: a folder of wallpapers does not hold its own cache, and a home folder does.
+    run("find", { dir, "-name", ".*", "-prune", "-o", "-type", "f", "-print" }, function(out, code)
+        local files = {}
+        if code == 0 and out then
+            for path in out:gmatch("[^\n]+") do files[#files + 1] = path end
+        end
+        table.sort(files)
+        done(files)
+    end)
+end
 
 -- A feed's name where the wallpaper's name is shown: never the link itself.
 function wp_stream_name(u) return "Video link" end
@@ -4970,7 +4993,11 @@ local function wp_load()
             wp_dir = pics .. "/Wallpapers"
             -- Settings > Wallpaper can point it elsewhere (wallpaper-dir.json): "~" is the home folder.
             local okd, saved = pcall(sys.ask, "files.read", "wallpaper-dir.json", "json")
-            if okd and type(saved) == "table" and type(saved.dir) == "string" and saved.dir ~= "" then wp_dir = saved.dir end
+            if okd and type(saved) == "table" then
+                if type(saved.dir) == "string" and saved.dir ~= "" then wp_dir = saved.dir end
+                wpr.deep = saved.recursive == true
+            end
+            fact.wp_deep = wpr.deep
             wpv.dir = wp_dir
             local shown = wp_dir
             if shown:sub(1, #d.home) == d.home then shown = "~" .. shown:sub(#d.home + 1) end
@@ -4978,15 +5005,14 @@ local function wp_load()
             text.wp_dirpath = wp_dir
             wp_cache = d.cache
             run("mkdir", { "-p", d.cache }, function() end)
-            run("ls", { "-1", wp_dir }, function(list, code)
+            wpr.list(wp_dir, function(list)
                 -- (a folder that is not there is an empty one: left as it was, the page named the new folder over the old one's pictures)
-                if code ~= 0 or not list then list = "" end
                 wp_files = {}
-                for name in list:gmatch("[^\n]+") do
-                    local ext = name:match("%.(%w+)$")
+                for _, path in ipairs(list) do
+                    local ext = path:match("%.(%w+)$")
                     ext = ext and ext:lower()
                     if ext == "jpg" or ext == "jpeg" or ext == "png" or ext == "webp" or ext == "gif" or ext == "bmp" or wpv.exts[ext] then
-                        wp_files[#wp_files + 1] = wp_dir .. "/" .. name
+                        wp_files[#wp_files + 1] = path
                     end
                 end
                 wp_rebuild_view()
@@ -5004,7 +5030,7 @@ local function wp_dir_use(want)
     with_dirs(function(d)
         if want:sub(1, 1) == "~" then want = d.home .. want:sub(2) end
         if want == "" then
-            pcall(sys.call, "files.write", "wallpaper-dir.json", { dir = "" })
+            pcall(sys.call, "files.write", "wallpaper-dir.json", { dir = "", recursive = wpr.deep })
             wp_page = 0
             wp_load()
             return
@@ -5016,7 +5042,7 @@ local function wp_dir_use(want)
                 after(2500, function() text.wp_dirtext = shown end)
                 return
             end
-            pcall(sys.call, "files.write", "wallpaper-dir.json", { dir = want })
+            pcall(sys.call, "files.write", "wallpaper-dir.json", { dir = want, recursive = wpr.deep })
             wp_page = 0
             wp_load()
         end)
@@ -5030,6 +5056,13 @@ on("wp_dir_browse", function()
 end)
 on("wp_dir_choose", function() if FACE.dir ~= "" then wp_dir_use(FACE.dir) end end)
 on("wp_dir_default", function() wp_dir_use("") end)
+on("wp_recursive_toggle", function()
+    wpr.deep = not wpr.deep
+    fact.wp_deep = wpr.deep
+    pcall(sys.call, "files.write", "wallpaper-dir.json", { dir = wp_dir or "", recursive = wpr.deep })
+    wp_page = 0
+    wp_load()
+end)
 on("wp_pick", function(i)
     if wh_hook.active() then wh_hook.pick(i) return end
     local f = wp_view[wp_page * WP_PER_PAGE + i + 1]
