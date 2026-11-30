@@ -121,6 +121,9 @@ fi
 # Its passwords go in the keyring through secret-tool, which is libsecret's (without it they are kept in a file only the user can read).
 pacman_pkgs="$pacman_pkgs openssl libsecret"
 apt_pkgs="$apt_pkgs libssl-dev libsecret-tools"
+# Settings > Display under pleamar-wm changes the monitors at once through wlr-randr (without it, only at the next login).
+pacman_pkgs="$pacman_pkgs wlr-randr"
+apt_pkgs="$apt_pkgs wlr-randr"
 # Sound: pipewire-audio is only PipeWire's audio plugins. Nothing plays without a session manager (wireplumber) to open the card,
 # and the shell's volume, mute and output picker are pactl, which needs a PulseAudio server (pipewire-pulse). A system that runs
 # PulseAudio itself already has both jobs done, and pipewire-pulse conflicts with it there, so the two are left out.

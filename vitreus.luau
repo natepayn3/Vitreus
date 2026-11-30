@@ -6055,13 +6055,11 @@ function disp_wm.modes_of(name, w, h, hz)
 end
 -- The same layout, now: every monitor in one wlr-randr call, which pleamar-wm takes whole or not at all (so two monitors never
 -- cover each other half-way). Its modes must be named exactly (164.834, not 165): the nearest of that size is read from `wlr-randr --json`.
-function disp_wm.live(drafts)
+-- `done` is told how it went: "ok", "noask" (no wlr-randr to ask), "nomode" (and the monitor that has no such size), "refused".
+function disp_wm.live(drafts, done)
     run("wlr-randr", { "--json" }, function(out, code)
         local ok, list = pcall(json.decode, out or "")
-        if code ~= 0 or not ok or type(list) ~= "table" then
-            text.disp_msg = "Saved. It applies at your next login (wlr-randr could not be asked)."
-            return
-        end
+        if code ~= 0 or not ok or type(list) ~= "table" then return done("noask") end
         local by = {}
         for _, o in ipairs(list) do by[o.name] = o end
         local args = {}
@@ -6072,28 +6070,48 @@ function disp_wm.live(drafts)
             for _, md in ipairs((o and o.modes) or {}) do
                 if md.width == tonumber(w) and md.height == tonumber(h) and (not best or math.abs(md.refresh - d.hz) < math.abs(best.refresh - d.hz)) then best = md end
             end
-            if not best then
-                text.disp_msg = "Saved. It applies at your next login (" .. d.name .. " has no mode " .. tostring(d.res) .. ")."
-                return
-            end
+            if not best then return done("nomode", d.name .. " has no mode " .. tostring(d.res)) end
             local list_args = { "--output", d.name, "--mode", string.format("%dx%d@%.3f", best.width, best.height, best.refresh),
                 "--pos", string.format("%d,%d", d.x, d.y), "--transform", ({ [0] = "normal", [1] = "90", [2] = "180", [3] = "270" })[d.transform % 4] }
             for _, a in ipairs(list_args) do args[#args + 1] = a end
             if d.scale ~= "auto" then args[#args + 1] = "--scale"; args[#args + 1] = disp_num(d.scale, 6) end
         end
         run("wlr-randr", args, function(_, c)
-            if c == 0 then
-                text.disp_msg = "Applied, and saved to session.conf."
-                after(900, function() disp_wm.read() end)
-            else
-                text.disp_msg = "Saved. pleamar-wm would not change the monitors now: it applies at your next login."
+            after(900, function() disp_wm.read() end)
+            done(c == 0 and "ok" or "refused")
+        end)
+    end)
+end
+-- The monitors' lines in session.conf, for the next login: the file is read, those monitors' old lines left out and the new ones put at the
+-- end, and the whole written back (through the data folder and `cp`, which writes into a session.conf that is a link instead of replacing
+-- it). Two passes of `sed -i` did it before: the second, `$a`, adds nothing to a file the first left empty, and said nothing about it, so
+-- a session.conf that held only its monitors was emptied.
+function disp_wm.write(lines, names, done)
+    disp_wm.path(function(path)
+        run("cat", { path }, function(out)
+            local keep, drop = {}, {}
+            for _, n in ipairs(names) do drop[n] = true end
+            for line in ((out or "") .. "\n"):gmatch("([^\n]*)\n") do
+                local name = line:match("^monitor%s+(%S+)")
+                if not (name and drop[name]) then keep[#keep + 1] = line end
             end
+            while keep[#keep] == "" do keep[#keep] = nil end
+            for _, l in ipairs(lines) do keep[#keep + 1] = l end
+            if not pcall(sys.call, "files.write", "session.conf.new", table.concat(keep, "\n") .. "\n") then return done(false) end
+            with_dirs(function(d)
+                run("cp", { d.data .. "/session.conf.new", path }, function(_, code)
+                    disp_wm.load(function() end)
+                    done(code == 0)
+                end)
+            end)
         end)
     end)
 end
 
--- Apply: every monitor's line in session.conf, from the drafts (positions measured from the top left of the arrangement).
-function disp_wm.apply()
+-- Apply: the layout is tried first, and written to session.conf once it is kept (`on_trial`, the same fifteen seconds Hyprland's gets: a mode
+-- the monitor lists but cannot hold was saved before it was tried, and came back black at every login). Without wlr-randr nothing can be
+-- tried, and it is saved for the next login as before; one pleamar-wm refuses is not saved at all.
+function disp_wm.apply(on_trial)
     local mx, my = math.huge, math.huge
     for _, m in ipairs(disp_mons) do
         local d = disp_draft[m.name]
@@ -6112,18 +6130,25 @@ function disp_wm.apply()
         names[#names + 1] = m.name
     end
     if #lines == 0 then return end
-    disp_wm.path(function(path)
-        -- (two passes: `$a` never fires when the last line is one of those just deleted)
-        run("sed", { "-i", "-E", "-e", "/^monitor (" .. table.concat(names, "|") .. ")( |$)/d", path }, function()
-            local args = { "-i" }
-            for _, l in ipairs(lines) do args[#args + 1] = "-e"; args[#args + 1] = "$a\\" .. l end
-            args[#args + 1] = path
-            run("sed", args, function(_, code)
-                if code ~= 0 then text.disp_msg = "Could not write session.conf."; return end
-                disp_wm.load(function() end)
-                disp_wm.live(drafts)
+    -- what is on the screens now, to put back
+    local before = {}
+    for _, m in ipairs(disp_mons) do
+        before[#before + 1] = { name = m.name, res = m.w .. "x" .. m.h, hz = m.hz, x = m.x, y = m.y, scale = m.scale, transform = m.transform or 0 }
+    end
+    text.disp_msg = "Applying…"
+    disp_wm.live(drafts, function(how, why)
+        if how == "ok" then
+            on_trial({ before = before, lines = lines, names = names })
+        elseif how == "noask" then
+            disp_wm.write(lines, names, function(ok)
+                text.disp_msg = ok and "Saved to session.conf: it applies at your next login (wlr-randr is not installed, so the monitors cannot be changed now)."
+                    or "Could not write session.conf."
             end)
-        end)
+        elseif how == "nomode" then
+            text.disp_msg = why .. ": nothing was changed."
+        else
+            text.disp_msg = "pleamar-wm would not take that layout: nothing was changed."
+        end
     end)
 end
 
@@ -6143,7 +6168,7 @@ local function disp_read(done, max_age)
                     local t = (disp_wm.conf[name] or {}).transform or 0
                     local nw, nh = tonumber(w), tonumber(h)
                     if t == 1 or t == 3 then nw, nh = nh, nw end
-                    list[#list + 1] = { name = name, description = "pleamar-wm: applied at once, and kept in session.conf", width = nw, height = nh,
+                    list[#list + 1] = { name = name, description = disp_wm.says(), width = nw, height = nh,
                         refreshRate = tonumber(hz), x = tonumber(x), y = tonumber(y), scale = tonumber(body:match("scale:%s*([%d.]+)")) or 1, transform = t,
                         availableModes = disp_wm.modes_of(name, nw, nh, math.floor(tonumber(hz) + 0.5)) }
                 end
@@ -6164,7 +6189,7 @@ local function disp_read(done, max_age)
                 return
             end
             for _, j in ipairs(list) do
-                j.description = "pleamar-wm: applied at once, and kept in session.conf"
+                j.description = disp_wm.says()
                 j.availableModes = disp_wm.modes_of(j.name, j.width, j.height, math.floor((j.refreshRate or 60) + 0.5))
             end
             disp_ro = true
@@ -6208,6 +6233,12 @@ local function disp_read(done, max_age)
     end)
 end
 disp_wm.read = disp_read                  -- for disp_wm.live, written above it
+-- (what each monitor's card says: at once only where wlr-randr is there to do it)
+run("which", { "wlr-randr" }, function(_, c) disp_wm.randr = c == 0 end)
+function disp_wm.says()
+    if disp_wm.randr == false then return "pleamar-wm: kept in session.conf for the next login (with wlr-randr installed, changed at once)" end
+    return "pleamar-wm: tried at once, and kept in session.conf"
+end
 
 -- The file `hyprland.lua` loads: every monitor that has been kept, connected or not.
 local function disp_write_file()
@@ -6254,16 +6285,22 @@ end
 -- could be off the new screen). So a trial is written down as it starts and picked up by the next run, which asks again on the page at the new
 -- size; a trial held only in memory would be lost with the restart, the question gone and nothing to put back.
 local function disp_trial_save(ends, restored)
-    pcall(sys.call, "files.write", "display-trial.json", { ends = ends, before = disp_before, restored = restored == true })
+    pcall(sys.call, "files.write", "display-trial.json", { ends = ends, before = disp_before, restored = restored == true, wm = disp_wm.trial })
 end
 local function disp_trial_clear()
     pcall(sys.call, "files.write", "display-trial.json", {})
 end
 
 local function disp_keep()
+    local wm = disp_wm.trial
+    disp_wm.trial = nil
     disp_trial, disp_before = 0, nil
     disp_trial_clear()
     fact.disp_trial = 0
+    if wm then           -- pleamar-wm: kept means written down for the next login
+        disp_wm.write(wm.lines, wm.names, function(ok) text.disp_msg = ok and "Kept, and saved to session.conf." or "Kept for now, but session.conf could not be written." end)
+        return
+    end
     for _, m in ipairs(disp_mons) do
         disp_saved[m.name] = disp_spec_of(m)
         disp_draft[m.name] = disp_spec_of(m)
@@ -6274,6 +6311,17 @@ local function disp_keep()
 end
 
 local function disp_revert()
+    if disp_wm.trial then
+        local wm = disp_wm.trial
+        disp_wm.trial = nil
+        disp_trial, disp_before = 0, nil
+        fact.disp_trial = 0
+        disp_trial_clear()
+        disp_wm.live(wm.before, function(how)
+            text.disp_msg = how == "ok" and "Put back." or "The monitors could not be put back now: they are as before at your next login."
+        end)
+        return
+    end
     if not disp_before then return end
     local before = disp_before
     disp_trial, disp_before = 0, nil
@@ -6287,8 +6335,18 @@ local function disp_revert()
 end
 
 local function disp_apply()
-    if disp_ro then return disp_wm.apply() end
     if disp_trial > 0 then return end
+    if disp_ro then
+        return disp_wm.apply(function(trial)
+            disp_wm.trial = trial
+            disp_before = { wm = true }
+            disp_trial = DISP_TRIAL
+            fact.disp_trial = DISP_TRIAL
+            disp_trial_save(os.time() + DISP_TRIAL)
+            disp_trial_text()
+            text.disp_msg = ""
+        end)
+    end
     local specs = {}
     -- every position is measured from the top left of the whole arrangement
     local mx, my = math.huge, math.huge
@@ -6535,6 +6593,7 @@ do
     local ok, t = pcall(sys.ask, "files.read", "display-trial.json", "json")
     if ok and type(t) == "table" and type(t.before) == "table" and next(t.before) ~= nil then
         disp_before = t.before
+        if type(t.wm) == "table" and type(t.wm.before) == "table" then disp_wm.trial = t.wm end
         if t.restored and (tonumber(t.ends) or 0) <= os.time() then
             disp_revert()
         else
