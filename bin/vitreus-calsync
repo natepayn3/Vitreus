@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
 """vitreus-calsync --cache DIR URL [URL ...]
+   vitreus-calsync --cache DIR -          (the links on its input, one a line: a secret link is then in no process list)
 
 Fetches calendars published as iCal links (Google's "secret address in iCal
 format", Nextcloud's or Outlook's published calendar, any .ics on the web;
-webcal:// is taken as https://) and prints one JSON object on stdout:
+webcal:// and webcals:// are taken as https://; "user:password@" before the host is sent as a Basic login) and prints one JSON object on stdout:
 
   { "ok": true,
-    "feeds":  [{"url": ..., "name": "Work", "ok": true, "count": 31, "error": ""}, ...],
+    "feeds":  [{"url": ..., "name": "Work", "ok": true, "count": 31, "skipped": 0, "empty": false, "error": ""}, ...],
     "events": [{"key": "<uid>@2026-11-25", "date": "2026-11-25", "time": "15:30",
                 "end": "16:00", "title": "Call", "where": "Room 2", "feed": 0}, ...] }
 
 Times are the local ones, "HH:MM"; an all-day event has "" (and is listed on
-each of its days, up to 31). Repeating events (RRULE: daily, weekly, monthly,
-yearly, with INTERVAL, COUNT, UNTIL, BYDAY, BYMONTHDAY, BYMONTH; EXDATE and
-moved or cancelled occurrences) are spread over a window from 40 days back to
-400 days ahead. A feed that cannot be fetched is read from the copy kept in
-DIR from its last good fetch, and says so in "error". Only the standard
-library is used.
+each of its days, up to 31). A timed event of a day or longer is listed on
+each day too: its first day with its start, the days between with "", the
+last with "" and its end in "end". Repeating events (RRULE: daily, weekly,
+monthly, yearly, with INTERVAL, COUNT, UNTIL, BYDAY, BYMONTHDAY, BYMONTH,
+BYSETPOS; RDATE, EXDATE and moved or cancelled occurrences) are spread over a
+window from 40 days back to 400 days ahead. A feed that cannot be fetched is
+read from the copy kept in DIR from its last good fetch, and says so in
+"error"; with no copy either, "empty" is true (nothing is known of it, which
+is not the same as a calendar with no events). "skipped" counts the events
+that could not be read and were left out. Only the standard library is used.
 """
+import base64
 import calendar as calmod
 import hashlib
 import json
@@ -25,6 +31,7 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
@@ -37,7 +44,8 @@ UA = "vitreus-calendar/1.0"
 TIMEOUT = 15
 MAX_BYTES = 12_000_000
 BACK, AHEAD = 40, 400
-MAX_OCCURRENCES = 2000
+MAX_OCCURRENCES = 2000     # of one event, inside the window
+MAX_STEPS = 100_000        # periods of a rule looked at (a daily one since 1753), so that no rule can spin
 
 # Outlook and Exchange name their zones the Windows way.
 WINDOWS_TZ = {
@@ -58,9 +66,6 @@ WINDOWS_TZ = {
     "Central Standard Time (Mexico)": "America/Mexico_City", "UTC": "UTC", "Coordinated Universal Time": "UTC",
 }
 DAYS = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
-
-LOCAL = datetime.now().astimezone().tzinfo
-
 
 def zone(tzid):
     if not tzid or ZoneInfo is None:
@@ -127,19 +132,28 @@ def untext(v):
 
 
 def parse_dt(value, params):
-    """-> (datetime or date, is_all_day). A datetime is aware (its zone, UTC, or local when floating)."""
+    """-> (date, True, None), or (datetime, False, zone): the wall clock as written, and its zone (UTC for a "Z", None for a floating
+    time or a zone nobody knows: the local one then)."""
     value = value.strip()
     if params.get("VALUE", "").upper() == "DATE" or re.fullmatch(r"\d{8}", value):
-        return date(int(value[0:4]), int(value[4:6]), int(value[6:8])), True
+        return date(int(value[0:4]), int(value[4:6]), int(value[6:8])), True, None
     m = re.fullmatch(r"(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z?)", value)
     if not m:
         raise ValueError("bad date " + value)
     y, mo, d, h, mi, s, z = m.groups()
     dt = datetime(int(y), int(mo), int(d), int(h), int(mi), int(s or 0))
-    if z:
-        return dt.replace(tzinfo=timezone.utc), False
-    tz = zone(params.get("TZID"))
-    return dt.replace(tzinfo=tz or LOCAL), False
+    return dt, False, (timezone.utc if z else zone(params.get("TZID")))
+
+
+# The local zone is asked for each time, never kept as one offset: an offset read today is an hour off on the other side of a clock change.
+def aware(naive, tz):
+    """A wall-clock time as a real one: in its zone, or (None) in the local zone as it stands on that day."""
+    return naive.replace(tzinfo=tz) if tz else naive.astimezone()
+
+
+def wall(dt, tz):
+    """A real time as the clocks of `tz` read it (None: the local ones)."""
+    return dt.astimezone(tz).replace(tzinfo=None)
 
 
 def parse_duration(v):
@@ -202,48 +216,66 @@ def byday_list(v):
     return out
 
 
-def expand(start, rule, horizon_end):
-    """The dates (wall-clock, in the event's own zone) an RRULE gives from `start` (a date), in order."""
+def parse_rule(rule):
     r = {}
     for part in rule.split(";"):
         if "=" in part:
             k, v = part.split("=", 1)
-            r[k.upper()] = v
+            r[k.strip().upper()] = v.strip()
+    return r
+
+
+def int_list(v):
+    return [int(x) for x in (v or "").split(",") if re.fullmatch(r"[+-]?\d+", x.strip())]
+
+
+def expand(start, r, until, lo, horizon_end):
+    """The dates (wall-clock, in the event's own zone) an RRULE gives from `start` (a date), in order. `until` is a date or None.
+    Those before `lo` are counted (COUNT is from the first one) and left out, so a rule that began years ago still reaches today."""
     freq = r.get("FREQ", "").upper()
-    interval = max(1, int(r.get("INTERVAL", "1") or 1))
+    interval = max(1, int(r["INTERVAL"])) if r.get("INTERVAL", "").isdigit() else 1
     count = int(r["COUNT"]) if r.get("COUNT", "").isdigit() else None
-    until = None
-    if "UNTIL" in r:
-        u = r["UNTIL"]
-        until = date(int(u[0:4]), int(u[4:6]), int(u[6:8]))
     byday = byday_list(r.get("BYDAY", ""))
-    bymd = [int(x) for x in r.get("BYMONTHDAY", "").split(",") if re.fullmatch(r"-?\d+", x)]
-    bymonth = [int(x) for x in r.get("BYMONTH", "").split(",") if x.isdigit()]
-    out, n = [], 0
+    bymd = int_list(r.get("BYMONTHDAY"))
+    bymonth = [x for x in int_list(r.get("BYMONTH")) if 1 <= x <= 12]
+    setpos = [x for x in int_list(r.get("BYSETPOS")) if x != 0]
+    out, n, steps = [], 0, 0
     end = min(horizon_end, until) if until else horizon_end
 
     def take(ds):
-        nonlocal n
-        for d in sorted(set(ds)):
+        """one period's dates (a day, a week, a month, a year); False when the rule is over"""
+        nonlocal n, steps
+        steps += 1
+        if steps > MAX_STEPS:
+            return False
+        ds = sorted(set(ds))
+        if setpos:
+            # BYSETPOS picks by place in the period's whole set (-1: its last), before anything else is dropped
+            ds = sorted({ds[p - 1] if p > 0 else ds[p] for p in setpos if -len(ds) <= p <= len(ds)})
+        for d in ds:
             if d < start:
                 continue
-            if until and d > until:
+            if d > end:
                 return False
-            if d > horizon_end:
-                return False
-            out.append(d)
             n += 1
+            if d >= lo:
+                out.append(d)
+                if len(out) >= MAX_OCCURRENCES:
+                    return False
             if count is not None and n >= count:
-                return False
-            if len(out) >= MAX_OCCURRENCES:
                 return False
         return True
 
     if freq == "DAILY":
         d = start
+        wds = [w for _, w in byday]
         while d <= end:
-            if (not bymonth or d.month in bymonth) and (not byday or d.weekday() in [w for _, w in byday]):
+            if (not bymonth or d.month in bymonth) and (not wds or d.weekday() in wds) and (not bymd or d.day in bymd):
                 if not take([d]):
+                    break
+            else:
+                steps += 1
+                if steps > MAX_STEPS:
                     break
             d += timedelta(days=interval)
     elif freq == "WEEKLY":
@@ -270,10 +302,12 @@ def expand(start, rule, horizon_end):
                     continue
                 last = calmod.monthrange(y, mm)[1]
                 if byday:
+                    found = []
                     for nn, wd in byday:
-                        ds += [date(y, mm, x) for x in nth_weekdays(y, mm, wd, nn)]
+                        found += [date(y, mm, x) for x in nth_weekdays(y, mm, wd, nn)]
                     if bymd:
-                        ds = [d for d in ds if d.day in [(x if x > 0 else last + 1 + x) for x in bymd]]
+                        found = [d for d in found if d.day in [(x if x > 0 else last + 1 + x) for x in bymd]]
+                    ds += found
                 elif bymd:
                     for x in bymd:
                         dd = x if x > 0 else last + 1 + x
@@ -293,6 +327,8 @@ def expand(start, rule, horizon_end):
                 while m > 12:
                     m -= 12
                     y += 1
+            if y > 9999:
+                break
     else:
         take([start])
     return out
@@ -300,107 +336,245 @@ def expand(start, rule, horizon_end):
 
 # ---- one calendar ----
 
-def occurrences(text, feed_i, lo, hi):
-    events, calname = read_events(text)
-    # Moved or cancelled single occurrences: (uid, original start as text) -> the event that replaces it
-    overrides = {}
-    for ev in events:
-        rid = first(ev, "RECURRENCE-ID")
-        uid = first(ev, "UID")
-        if rid and uid:
-            overrides[(uid[1], rid[1].strip()[:8])] = ev
-    out = []
+def day_of(x):
+    return x.date() if isinstance(x, datetime) else x
 
-    def emit(ev, uid, start, all_day, end):
+
+def cancelled(ev):
+    st = first(ev, "STATUS")
+    return bool(st and st[1].strip().upper() == "CANCELLED")
+
+
+def times(ev):
+    """-> (start, all_day, zone, end): a date, or the wall clock in `zone`; `end` in the start's zone too, None when the event gives none."""
+    ds = first(ev, "DTSTART")
+    if not ds:
+        raise ValueError("no DTSTART")
+    start, all_day, tz = parse_dt(ds[1], ds[0])
+    de = first(ev, "DTEND")
+    end = None
+    if de:
+        end, end_all, etz = parse_dt(de[1], de[0])
+        if end_all != all_day:
+            raise ValueError("DTEND is not of DTSTART's kind")
+        if not all_day and etz != tz:
+            end = wall(aware(end, etz), tz)
+    elif first(ev, "DURATION"):
+        end = start + (parse_duration(first(ev, "DURATION")[1]) or timedelta(0))
+    return start, all_day, tz, end
+
+
+def occurrences(text, feed_i, lo, hi):
+    """-> (the events in the window, the calendar's name, how many VEVENTs could not be read: they are left out, the rest stays)"""
+    events, calname = read_events(text)
+    # Moved or cancelled single occurrences, by the series they belong to. Which occurrence each one replaces is only known beside its
+    # series (RECURRENCE-ID is compared in the series' own zone), so they wait here; `used` are the ones a series took.
+    overrides, used = {}, set()
+    for ev in events:
+        if first(ev, "RECURRENCE-ID") and first(ev, "UID"):
+            overrides.setdefault(first(ev, "UID")[1].strip(), []).append(ev)
+    out = []
+    skipped = 0
+
+    def uid_of(ev):
+        if first(ev, "UID"):
+            return first(ev, "UID")[1].strip()
+        return hashlib.sha1((first(ev, "DTSTART")[1] + str(first(ev, "SUMMARY"))).encode()).hexdigest()[:16]
+
+    def emit(ev, uid, start, all_day, end, tz):
         title = untext(first(ev, "SUMMARY")[1]) if first(ev, "SUMMARY") else "(no title)"
         where = untext(first(ev, "LOCATION")[1]) if first(ev, "LOCATION") else ""
+
+        def put(d, at, until):
+            if lo <= d <= hi:
+                out.append({"key": "%s@%s" % (uid, d.isoformat()), "date": d.isoformat(), "time": at, "end": until,
+                            "title": title, "where": where, "feed": feed_i})
+
         if all_day:
             last = (end - timedelta(days=1)) if (end and end > start) else start
             d, k = start, 0
             while d <= last and k < 31:
-                if lo <= d <= hi:
-                    out.append({"key": "%s@%s" % (uid, d.isoformat()), "date": d.isoformat(), "time": "", "end": "",
-                                "title": title, "where": where, "feed": feed_i})
+                put(d, "", "")
                 d += timedelta(days=1)
                 k += 1
-        else:
-            ls = start.astimezone(LOCAL)
-            if not (lo <= ls.date() <= hi):
-                return
-            le = end.astimezone(LOCAL) if end else None
-            out.append({"key": "%s@%s" % (uid, ls.date().isoformat()), "date": ls.date().isoformat(), "time": ls.strftime("%H:%M"),
-                        "end": le.strftime("%H:%M") if le else "", "title": title, "where": where, "feed": feed_i})
+            return
+        ls = aware(start, tz).astimezone()
+        le = aware(end, tz).astimezone() if end else ls
+        first_day = last = ls.date()
+        # One that lasts a day or more is listed on each day it covers, like a whole-day one; a late night that ends after midnight is not.
+        if le - ls >= timedelta(days=1):
+            last = le.date() if le.time() != datetime.min.time() else le.date() - timedelta(days=1)
+        if last == first_day:
+            put(first_day, ls.strftime("%H:%M"), le.strftime("%H:%M"))
+            return
+        # The first day has the start, the days between have no time (they read as whole days), the last one only its end.
+        put(first_day, ls.strftime("%H:%M"), "")
+        d, k = first_day + timedelta(days=1), 1
+        while d < last and k < 30:
+            put(d, "", "")
+            d += timedelta(days=1)
+            k += 1
+        if d == last:
+            put(last, "", le.strftime("%H:%M") if le.date() == last else "")
 
-    for ev in events:
-        if first(ev, "RECURRENCE-ID"):
-            continue
-        st = first(ev, "STATUS")
-        if st and st[1].strip().upper() == "CANCELLED":
-            continue
-        ds = first(ev, "DTSTART")
-        if not ds:
-            continue
-        uid = first(ev, "UID")[1].strip() if first(ev, "UID") else hashlib.sha1((ds[1] + str(first(ev, "SUMMARY"))).encode()).hexdigest()[:16]
-        try:
-            start, all_day = parse_dt(ds[1], ds[0])
-            de = first(ev, "DTEND")
-            if de:
-                end, _ = parse_dt(de[1], de[0])
-            elif first(ev, "DURATION"):
-                dur = parse_duration(first(ev, "DURATION")[1]) or timedelta(0)
-                end = start + dur
-            else:
-                end = (start + timedelta(days=1)) if all_day else start
-        except Exception:
-            continue
+    def series(ev):
+        uid = uid_of(ev)
+        mine = overrides.get(uid, []) if first(ev, "UID") else []
+        if cancelled(ev):
+            used.update(id(o) for o in mine)
+            return
+        start, all_day, tz, end = times(ev)
+        if end is None:
+            end = (start + timedelta(days=1)) if all_day else start
         length = end - start
         rr = first(ev, "RRULE")
-        if not rr:
-            emit(ev, uid, start, all_day, end)
-            continue
-        exdates = set()
+        rdates = ev.get("RDATE", [])
+        if not rr and not rdates:
+            emit(ev, uid, start, all_day, end, tz)
+            return
+
+        def here(value, params):
+            """a date or time of this series (UNTIL, EXDATE, RDATE, RECURRENCE-ID) as this series' own clock reads it"""
+            v, is_date, vtz = parse_dt(value, params)
+            if is_date or all_day or vtz is None:
+                return v
+            return wall(aware(v, vtz), tz)
+
+        starts = set()
+        if rr:
+            r = parse_rule(rr[1])
+            until = None
+            if r.get("UNTIL"):
+                u = here(r["UNTIL"], {})
+                until = day_of(u)
+                # (the last day counts only if that day's occurrence starts by then)
+                if isinstance(u, datetime) and not all_day and start.time() > u.time():
+                    until -= timedelta(days=1)
+            d0 = day_of(start)
+            # (from a month before the window: one that began earlier may still reach into it)
+            for d in expand(d0, r, until, lo - timedelta(days=33), hi + timedelta(days=2)):
+                starts.add(d if all_day else datetime.combine(d, start.time()))
+        else:
+            starts.add(start)
+        for params, value in rdates:
+            for v in value.split(","):
+                try:
+                    x = here(v.split("/")[0], params)        # (a period, "start/end", is taken by its start)
+                except ValueError:
+                    continue
+                if all_day:
+                    x = day_of(x)
+                elif not isinstance(x, datetime):
+                    x = datetime.combine(x, start.time())
+                starts.add(x)
+        exdates, moved = set(), {}
         for params, value in ev.get("EXDATE", []):
             for v in value.split(","):
-                v = v.strip()
-                if len(v) >= 8:
-                    exdates.add(v[:8])
-        d0 = start if all_day else start.date()
-        for d in expand(d0, rr[1], hi + timedelta(days=2)):
-            stamp = d.strftime("%Y%m%d")
-            if stamp in exdates:
+                try:
+                    exdates.add(day_of(here(v, params)))
+                except ValueError:
+                    pass
+        for ov in mine:
+            try:
+                rid = first(ov, "RECURRENCE-ID")
+                moved[day_of(here(rid[1], rid[0]))] = ov
+            except ValueError:
+                pass
+        for s in sorted(starts):
+            d = day_of(s)
+            ov = moved.get(d)
+            if ov is not None:
+                used.add(id(ov))
+            if d in exdates:
                 continue
-            if (uid, stamp) in overrides:
-                ov = overrides[(uid, stamp)]
-                st2 = first(ov, "STATUS")
-                if st2 and st2[1].strip().upper() == "CANCELLED":
+            if ov is not None:
+                if cancelled(ov):
                     continue
                 try:
-                    s2, a2 = parse_dt(first(ov, "DTSTART")[1], first(ov, "DTSTART")[0])
-                    e2 = first(ov, "DTEND")
-                    e2 = parse_dt(e2[1], e2[0])[0] if e2 else s2 + length
-                    emit(ov, uid, s2, a2, e2)
+                    s2, a2, tz2, e2 = times(ov)
+                    emit(ov, uid, s2, a2, e2 if e2 is not None else s2 + length, tz2)
                 except Exception:
                     pass
                 continue
-            if all_day:
-                emit(ev, uid, d, True, d + length)
-            else:
-                s = start.replace(year=d.year, month=d.month, day=d.day)
-                emit(ev, uid, s, False, s + length)
-    return out, calname
+            emit(ev, uid, s, all_day, s + length, tz)
+
+    def alone(ev):
+        start, all_day, tz, end = times(ev)
+        if end is None:
+            end = (start + timedelta(days=1)) if all_day else start
+        emit(ev, uid_of(ev), start, all_day, end, tz)
+
+    # One event that cannot be read (a date that is none, a rule with nonsense in it) is left out by itself.
+    for ev in events:
+        if first(ev, "RECURRENCE-ID"):
+            continue
+        try:
+            series(ev)
+        except Exception:
+            skipped += 1
+    # An occurrence whose series is not in the feed (an invitation to one meeting of a series) is an event of its own.
+    for ev in events:
+        if first(ev, "RECURRENCE-ID") and id(ev) not in used and not cancelled(ev):
+            try:
+                alone(ev)
+            except Exception:
+                skipped += 1
+    return out, calname, skipped
+
+
+# ---- fetching ----
+
+class Refused(Exception):
+    """what fetch() says itself, safe to show (anything else may quote the link, and a link may hold a password)"""
+
+
+class SameHostLogin(urllib.request.HTTPRedirectHandler):
+    """The login goes to the host it was written for, not to wherever that host sends us."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urllib.parse.urlsplit(newurl).hostname != urllib.parse.urlsplit(req.full_url).hostname:
+            for k in [k for k in new.headers if k.lower() == "authorization"]:
+                del new.headers[k]
+        return new
+
+
+def split_login(url):
+    """"https://user:password@host/cal.ics" -> ("https://host/cal.ics", the Authorization header's value); None with no login in it."""
+    parts = urllib.parse.urlsplit(url)
+    if "@" not in parts.netloc:
+        return url, None
+    login, _, host = parts.netloc.rpartition("@")
+    user, _, password = login.partition(":")
+    token = base64.b64encode(("%s:%s" % (urllib.parse.unquote(user), urllib.parse.unquote(password))).encode()).decode()
+    return urllib.parse.urlunsplit(parts._replace(netloc=host)), "Basic " + token
+
+
+def host_name(url):
+    """the host alone, to name a calendar that gives no name: never the login before it or the (secret) path after"""
+    try:
+        return urllib.parse.urlsplit(url).hostname or "Calendar"
+    except ValueError:
+        return "Calendar"
 
 
 def fetch(url):
-    if url.lower().startswith("webcal://"):
+    low = url.lower()
+    if low.startswith("webcal://"):
         url = "https://" + url[9:]
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/calendar, */*"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+    elif low.startswith("webcals://"):
+        url = "https://" + url[10:]
+    url, login = split_login(url)
+    headers = {"User-Agent": UA, "Accept": "text/calendar, */*"}
+    if login:
+        headers["Authorization"] = login
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.build_opener(SameHostLogin).open(req, timeout=TIMEOUT) as r:
         data = r.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
-        raise ValueError("too big")
+        raise Refused("too big")
     text = data.decode("utf-8", errors="replace")
     if "BEGIN:VCALENDAR" not in text[:4096].upper():
-        raise ValueError("not a calendar (is it the iCal link?)")
+        raise Refused("not a calendar (is it the iCal link?)")
     return text
 
 
@@ -413,7 +587,10 @@ def main(argv):
             cache = argv[i + 1]
             i += 2
             continue
-        urls.append(argv[i])
+        if argv[i] == "-":
+            urls += [l.strip() for l in sys.stdin.read().splitlines() if l.strip()]
+        else:
+            urls.append(argv[i])
         i += 1
     if cache:
         os.makedirs(cache, exist_ok=True)
@@ -421,7 +598,7 @@ def main(argv):
     lo, hi = today - timedelta(days=BACK), today + timedelta(days=AHEAD)
     feeds, events = [], []
     for n, url in enumerate(urls):
-        f = {"url": url, "name": "", "ok": False, "count": 0, "error": ""}
+        f = {"url": url, "name": "", "ok": False, "count": 0, "skipped": 0, "empty": False, "error": ""}
         keep = os.path.join(cache, hashlib.sha1(url.encode()).hexdigest() + ".ics") if cache else None
         text = None
         try:
@@ -433,28 +610,34 @@ def main(argv):
                 os.replace(tmp, keep)
             f["ok"] = True
         except Exception as e:
+            # (never str(e) of something we did not raise: urllib's errors quote the link, login and all)
             if isinstance(e, urllib.error.HTTPError):
                 msg = "not found (is the link still shared?)" if e.code in (401, 403, 404) else "the server said %s" % e.code
-            elif isinstance(e, urllib.error.URLError) or isinstance(e, TimeoutError):
+            elif isinstance(e, Refused):
+                msg = str(e)
+            elif isinstance(e, (OSError, TimeoutError)):
                 msg = "could not reach it"
             else:
-                msg = str(e) or e.__class__.__name__
+                msg = "that link cannot be read"
             f["error"] = msg[:120]
             if keep and os.path.exists(keep):
                 with open(keep, encoding="utf-8", errors="replace") as fh:
                     text = fh.read()
         if text is not None:
             try:
-                evs, calname = occurrences(text, n, lo, hi)
+                evs, calname, skipped = occurrences(text, n, lo, hi)
                 f["name"] = calname
                 f["count"] = len(evs)
+                f["skipped"] = skipped
                 events += evs
             except Exception as e:
                 f["ok"] = False
-                f["error"] = ("could not read it: %s" % e)[:120]
+                f["empty"] = True
+                f["error"] = "could not read it (%s)" % e.__class__.__name__
+        else:
+            f["empty"] = True
         if not f["name"]:
-            m = re.match(r"^[a-z]+://([^/?#]+)", url, re.I)
-            f["name"] = m.group(1) if m else "Calendar"
+            f["name"] = host_name(url)
         feeds.append(f)
     events.sort(key=lambda e: (e["date"], e["time"]))
     json.dump({"ok": True, "feeds": feeds, "events": events}, sys.stdout, ensure_ascii=False)

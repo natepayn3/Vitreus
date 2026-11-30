@@ -2437,7 +2437,7 @@ local function paint_calendar()
     local rows = {}
     cal.rows = {}
     for i, e in ipairs(list) do
-        if i <= 4 then
+        if i <= 12 then          -- (`cal_events`' max; the list scrolls, and with calendars from the web a day has more than four)
             local hh, mm = (e.time or ""):match("^(%d+):(%d+)$")
             rows[#rows + 1] = { time = e.time ~= "" and time12(e.time) or "all day", title = e.title, done = e.done == true,
                                 at = hh and (tonumber(hh) * 60 + tonumber(mm)) / 1440 or -1, synced = e.synced == true }

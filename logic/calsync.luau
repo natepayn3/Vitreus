@@ -1,7 +1,7 @@
 -- Calendars from the web, beside the reminders (Settings > Network, the CALENDARS card under the weather).
 --
 -- A calendar shared as an iCal link (Google: the calendar's settings, "Secret address in iCal format"; Nextcloud, Outlook, Fastmail, Proton,
--- any .ics or webcal:// link) is pasted in, at most four of them. bin/vitreus-calsync fetches them, spreads the repeating events over the year
+-- any .ics, webcal:// or webcals:// link) is pasted in, at most four of them. bin/vitreus-calsync fetches them, spreads the repeating events over the year
 -- ahead, and answers JSON; this keeps the answer in `calendar-sync.json` (so the calendar has them at once on the next start, and a calendar
 -- that cannot be reached keeps what it last had) and fetches again every 15 minutes, and at once when a link is added or removed.
 --
@@ -47,6 +47,12 @@ return function(repaint, quiet, time12)
         local f = S.feeds[(tonumber(i) or 0) + 1]
         return f and f.name and f.name ~= "" and f.name or "Calendar"
     end
+    --  The host of a link, to name a calendar not fetched yet: never the link itself (its path is the secret, and "user:password@" may be in it).
+    local function host_of(url)
+        local h = tostring(url or ""):match("^%a[%w+.-]*://([^/?#]*)") or ""
+        h = h:gsub("^.*@", ""):gsub(":%d*$", "")
+        return h ~= "" and h or "Calendar"
+    end
 
     local function paint_feeds()
         local rows = {}
@@ -58,8 +64,9 @@ return function(repaint, quiet, time12)
                 sub = "Not fetched yet"
             else
                 sub = f.count == 1 and "1 event" or string.format("%d events", f.count)
+                if (tonumber(f.skipped) or 0) > 0 then sub = sub .. string.format(" · %d could not be read", f.skipped) end
             end
-            rows[#rows + 1] = { name = (f.name and f.name ~= "") and f.name or f.url, sub = sub, bad = (f.error or "") ~= "" }
+            rows[#rows + 1] = { name = (f.name and f.name ~= "") and f.name or host_of(f.url), sub = sub, bad = (f.error or "") ~= "" }
         end
         model.cal_feeds = rows
         if S.busy then
@@ -85,11 +92,12 @@ return function(repaint, quiet, time12)
             return
         end
         local function go(cache)
-            local args = { "--cache", cache }
-            for _, f in ipairs(S.feeds) do args[#args + 1] = f.url end
+            -- (the links go in on its input, not as arguments: a secret address would be in the process list for anyone to read)
+            local urls = {}
+            for _, f in ipairs(S.feeds) do urls[#urls + 1] = f.url end
             S.busy = true
             paint_feeds()
-            run("vitreus-calsync", args, function(out, code)
+            run("vitreus-calsync", { "--cache", cache, "-" }, function(out, code)
                 S.busy = false
                 local ok, d = pcall(json.decode, out or "")
                 if code == 0 and ok and type(d) == "table" and type(d.events) == "table" and type(d.feeds) == "table" then
@@ -97,13 +105,33 @@ return function(repaint, quiet, time12)
                     local same = #d.feeds == #S.feeds
                     for i, f in ipairs(d.feeds) do if not S.feeds[i] or S.feeds[i].url ~= f.url then same = false end end
                     if same then
+                        -- A calendar that could not be fetched and has no copy kept either (`empty`) answers with nothing, which is not
+                        -- "no events": what it showed before stays, and with it what was ticked off or told.
+                        local events, stays = d.events, false
                         for i, f in ipairs(d.feeds) do
-                            S.feeds[i].name = f.name
-                            S.feeds[i].count = f.count
-                            S.feeds[i].ok = f.ok
-                            S.feeds[i].error = f.error
+                            local mine = S.feeds[i]
+                            if f.empty == true then
+                                local n = 0
+                                for _, e in ipairs(S.events) do
+                                    if (tonumber(e.feed) or 0) + 1 == i then events[#events + 1] = e; n = n + 1 end
+                                end
+                                stays = stays or n > 0
+                                if (mine.name or "") == "" then mine.name = f.name end
+                                mine.count, mine.skipped = n, 0
+                            else
+                                mine.name, mine.count, mine.skipped = f.name, f.count, f.skipped
+                            end
+                            mine.ok = f.ok
+                            mine.error = f.error
                         end
-                        S.events = d.events
+                        if stays then
+                            table.sort(events, function(a, b)
+                                if a.date ~= b.date then return a.date < b.date end
+                                if a.time ~= b.time then return a.time < b.time end
+                                return a.key < b.key
+                            end)
+                        end
+                        S.events = events
                         -- What was ticked off or told is only kept for what is still there.
                         local keep = {}
                         for _, e in ipairs(S.events) do if S.state[e.key] then keep[e.key] = S.state[e.key] end end
@@ -116,13 +144,13 @@ return function(repaint, quiet, time12)
                 end
                 paint_feeds()
                 if S.again then S.again = false; sync() end
-            end)
+            end, { input = table.concat(urls, "\n") .. "\n" })
         end
         if S.cache then go(S.cache) return end
-        run("printenv", { "HOME" }, function(h)
+        run("sh", { "-c", 'printf %s "${XDG_CACHE_HOME:-$HOME/.cache}"' }, function(h)
             h = (h or ""):gsub("%s+$", "")
             if h == "" then return end
-            S.cache = h .. "/.cache/pleamar/vitreus/calsync"
+            S.cache = h .. "/pleamar/vitreus/calsync"
             go(S.cache)
         end)
     end
@@ -131,7 +159,8 @@ return function(repaint, quiet, time12)
         local url = (text.cs_in or ""):match("^%s*(.-)%s*$")
         if url == "" then return end
         local low = url:lower()
-        if not (low:match("^https?://") or low:match("^webcal://")) then
+        -- (a blank inside it is no link either, and the links go to the helper one a line)
+        if not (low:match("^https?://") or low:match("^webcals?://")) or url:find("[%s%c]") then
             text.cs_status = "That is not a link"
             return
         end
@@ -199,7 +228,10 @@ return function(repaint, quiet, time12)
         local out = {}
         for _, e in ipairs(S.byday[k] or {}) do
             local st = S.state[e.key]
-            out[#out + 1] = { date = e.date, time = e.time, title = feed_name(e.feed) .. " · " .. e.title, done = st and st.done == true or false,
+            local title = feed_name(e.feed) .. " · " .. e.title
+            -- the last day of one that runs over several: no time of its own (it reads as a whole day), and when it is over
+            if e.time == "" and (e["end"] or "") ~= "" then title = title .. " · until " .. time12(e["end"]) end
+            out[#out + 1] = { date = e.date, time = e.time, title = title, done = st and st.done == true or false,
                               synced = true, key = e.key }
         end
         return out
