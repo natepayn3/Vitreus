@@ -490,6 +490,16 @@ if [ "$action" = uninstall ]; then
     if [ -d /usr/share/sddm/themes/vitreus ]; then
         say "the Vitreus login screen is left in place; to take it away (and put the old theme back): sh $dest/sddm/install.sh --remove"
     fi
+    # Settings > Network > Skip the VPN: its root part (root-owned copies in /usr/local/lib/vitreus, a path unit, the daemon's service and a
+    # NetworkManager hook) would go on running as root with nothing left to switch it off. The root-owned copy takes all of it out, and the
+    # rules with it.
+    if [ -x /usr/local/lib/vitreus/vitreus-vpn-split ]; then
+        if ask "take out the root part of «Skip the VPN» (its services and its rules; needs sudo)?"; then
+            run sudo /usr/local/lib/vitreus/vitreus-vpn-split root-remove && { $dry || say "took out the root part of «Skip the VPN»"; } || warn "could not: run  sudo /usr/local/lib/vitreus/vitreus-vpn-split root-remove  yourself"
+        else
+            say "the root part of «Skip the VPN» is left in place, and running; to take it away: sudo /usr/local/lib/vitreus/vitreus-vpn-split root-remove"
+        fi
+    fi
     if [ -f "$dest/files/integrate.sh" ]; then run sh "$dest/files/integrate.sh" --remove; fi
     if [ -f "$dest/view/integrate.sh" ]; then run sh "$dest/view/integrate.sh" --remove; fi
     if [ -L "$HOME/.local/bin/vitreus-clipimg" ]; then run rm -f "$HOME/.local/bin/vitreus-clipimg"; fi

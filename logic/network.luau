@@ -12,12 +12,13 @@ return function()
         uuid = nil,
         name = "",
         filled = nil,       -- the connection the fields were last filled from (they are left alone while it is the same: someone may be writing)
-        was = nil,          -- what that connection had then: { manual, addr, gw, dns }
+        was = nil,          -- what that connection had then: { method, manual, other, addrs, addr, gw, dns, iad, auto }
         proc = nil,         -- the traffic's program, and the adapter it reads
         pdev = nil,
         samples = {},
         reading = false,
         again = false,
+        refill = false,     -- ... and the read that waits is to fill the fields again
     }
 
     local function terse(line)
@@ -98,27 +99,41 @@ return function()
         watch_traf()
     end
 
+    -- A connection whose address is neither handed out nor written by hand (shared with other machines, link-local, off): that is not this
+    -- card's to change, and switching «by hand» on or off here would make it one of the two.
+    local function other_words(m) return "Its address is set another way (" .. m .. "): that is left as it is" end
     local function fill(set, live)
         -- the fields start as what is written in the connection; one whose address is handed out starts as what it was handed, so «by hand» keeps it
-        local a, g, d = set["ipv4.addresses"] or "", set["ipv4.gateway"] or "", set["ipv4.dns"] or ""
+        local a, g, d = set["ipv4.addresses"] or "", set["ipv4.gateway"] or "", (set["ipv4.dns"] or ""):gsub("%s", "")
+        local m = set["ipv4.method"] or "auto"
+        local addrs = {}
+        for x in a:gmatch("[^,%s]+") do addrs[#addrs + 1] = x end
         fact.nw_auto = set["connection.autoconnect"] == "yes"
-        fact.nw_manual = set["ipv4.method"] == "manual"
-        text.nwf_addr = a ~= "" and (a:match("^[^,%s]+") or a) or (live.cidr or "")
+        fact.nw_manual = m == "manual"
+        text.nwf_addr = addrs[1] or (live.cidr or "")
         text.nwf_gw = g ~= "" and g or (live.gw or "")
         text.nwf_dns = (d:gsub(",", ", "))
-        S.was = { manual = set["ipv4.method"] == "manual", addr = a:match("^[^,%s]+") or "", gw = g, dns = d, auto = set["connection.autoconnect"] == "yes" }
+        S.was = { method = m, manual = m == "manual", other = m ~= "manual" and m ~= "auto", addrs = addrs, addr = addrs[1] or "", gw = g, dns = d,
+                  iad = set["ipv4.ignore-auto-dns"] == "yes", auto = set["connection.autoconnect"] == "yes" }
+        if S.was.other and text.nw_msg == "" then text.nw_msg = other_words(m) end
         S.filled = S.uuid
     end
 
     local refresh
     local function done_reading()
         S.reading = false
-        if S.again then S.again = false; refresh() end
+        if S.again then
+            local refill = S.refill
+            S.again, S.refill = false, false
+            refresh(refill)
+        end
     end
     refresh = function(refill)
-        if S.reading then S.again = true return end
-        S.reading = true
+        -- (before anything else: with a read going on, the fields would stay as they were filled before Apply. The read that waits fills
+        -- them again as well: the one going on may have asked the connection before the change.)
         if refill then S.filled = nil end
+        if S.reading then S.again = true; S.refill = S.refill or refill == true return end
+        S.reading = true
         nm({ "-t", "-f", "DEVICE,TYPE,STATE", "device" }, function(out, code)
             if code ~= 0 then nothing(); text.nw_sub = "NetworkManager is not answering"; return done_reading() end
             local cable, radio
@@ -152,7 +167,7 @@ return function()
                 text.nw_d = #dns > 0 and table.concat(dns, ", ") or "–"
                 watch_traf()
                 if S.filled == S.uuid then return done_reading() end
-                nm({ "-t", "-f", "connection.autoconnect,ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns", "connection", "show", "uuid", S.uuid }, function(o3, c3)
+                nm({ "-t", "-f", "connection.autoconnect,ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns,ipv4.ignore-auto-dns", "connection", "show", "uuid", S.uuid }, function(o3, c3)
                     if c3 == 0 then
                         local set = {}
                         for _, kv in ipairs(pairs_of(o3)) do set[kv[1]] = kv[2] end
@@ -180,36 +195,57 @@ return function()
 
     on("nw_apply", function()
         if fact.nw_busy or not S.uuid then return end
-        local uuid, dev, name, was = S.uuid, S.dev, S.name, S.was or {}
+        if not S.was or S.filled ~= S.uuid then text.nw_msg = "This connection's settings could not be read: nothing was changed" return end
+        local uuid, dev, name, was = S.uuid, S.dev, S.name, S.was
         local dns = {}
         for d in text.nwf_dns:gmatch("[^,%s]+") do
             if not is_ip(d) then text.nw_msg = "«" .. d .. "» is not a name server's address (four numbers, as 1.1.1.1)" return end
             dns[#dns + 1] = d
         end
         local dns_s = table.concat(dns, ",")
-        local args = { "connection", "modify", "uuid", uuid, "connection.autoconnect", fact.nw_auto and "yes" or "no" }
-        local changed
-        if fact.nw_manual then
+        -- Only what is not as it was is sent: a connection keeps whatever this card does not show (more addresses than the first, whether
+        -- the name servers handed out are used beside its own), and Apply with nothing touched changes nothing.
+        local args = { "connection", "modify", "uuid", uuid }
+        local changed = false           -- something of the address: the adapter is to take it up
+        local function put(k, v) args[#args + 1] = k; args[#args + 1] = v end
+        local function ip4(k, v) put("ipv4." .. k, v); changed = true end
+        if was.auto ~= fact.nw_auto then put("connection.autoconnect", fact.nw_auto and "yes" or "no") end
+        if was.other then
+            if was.dns ~= dns_s then ip4("dns", dns_s) end
+        elseif fact.nw_manual then
             local addr, gw = trim(text.nwf_addr), trim(text.nwf_gw)
             local ip, bits = addr:match("^([%d.]+)/(%d+)$")
             if not ip then ip, bits = addr, "24" end
             if not is_ip(ip) or tonumber(bits) < 1 or tonumber(bits) > 32 then text.nw_msg = "The address is four numbers and the network's bits, as 192.168.1.50/24" return end
             if gw ~= "" and not is_ip(gw) then text.nw_msg = "The router's address is four numbers, as 192.168.1.1" return end
             addr = ip .. "/" .. bits
-            for _, a in ipairs({ "ipv4.method", "manual", "ipv4.addresses", addr, "ipv4.gateway", gw, "ipv4.dns", dns_s, "ipv4.ignore-auto-dns", "no" }) do args[#args + 1] = a end
-            changed = not was.manual or was.addr ~= addr or was.gw ~= gw or was.dns ~= dns_s
+            if not was.manual then ip4("method", "manual") end
+            if was.addr ~= addr then
+                -- the field is the first address: the others the connection has stay behind it
+                local all = { addr }
+                for i = 2, #was.addrs do all[#all + 1] = was.addrs[i] end
+                ip4("addresses", table.concat(all, ","))
+            end
+            if was.gw ~= gw then ip4("gateway", gw) end
+            if was.dns ~= dns_s then ip4("dns", dns_s) end
         else
             -- handed out by the network; name servers written here are used instead of the ones it hands out
-            for _, a in ipairs({ "ipv4.method", "auto", "ipv4.addresses", "", "ipv4.gateway", "", "ipv4.dns", dns_s, "ipv4.ignore-auto-dns", dns_s ~= "" and "yes" or "no" }) do args[#args + 1] = a end
-            changed = was.manual == true or was.dns ~= dns_s
+            if was.manual then
+                ip4("method", "auto")
+                if #was.addrs > 0 then ip4("addresses", "") end
+                if was.gw ~= "" then ip4("gateway", "") end
+            end
+            if was.dns ~= dns_s then ip4("dns", dns_s) end
+            if changed and was.iad ~= (dns_s ~= "") then ip4("ignore-auto-dns", dns_s ~= "" and "yes" or "no") end
         end
-        fact.nw_busy = true
-        text.nw_msg = "Applying…"
         local function finish(words)
             fact.nw_busy = false
             text.nw_msg = words
             refresh(true)
         end
+        if #args == 4 then return finish("Nothing to change for " .. name) end
+        fact.nw_busy = true
+        text.nw_msg = "Applying…"
         nm(args, function(_, code)
             if code ~= 0 then return finish(WHY[code] or "NetworkManager did not accept that (it may have wanted your password)") end
             if not (dev and changed) then return finish("Saved for " .. name) end
@@ -232,8 +268,15 @@ return function()
             watch_traf()        -- (stops it)
         end
     end
-    on("fact:set_page", wake)
-    on("fact:panel", wake)
+    -- (the switch is the scene's own: for a connection set another way it is put back, and the reason said)
+    on("fact:nw_manual", function()
+        if fact.nw_manual and S.was and S.was.other and S.filled == S.uuid then
+            fact.nw_manual = false
+            text.nw_msg = other_words(S.was.method)
+        end
+    end)
+    -- (`ui_gen`, vitreus.plm: the panel or the page changed, whoever changed it; `fact:set_page` is not told of a page the logic opened, nor of Settings opened again on the same page)
+    on("fact:ui_gen", wake)
     sys.watch("network", function() if shown() and not fact.nw_busy then refresh() end end)
     nothing()
     wake()

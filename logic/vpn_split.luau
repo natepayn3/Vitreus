@@ -7,15 +7,20 @@
 --
 --   on 1|0                  the switch
 --   site DOMAIN             a site and every name under it, or an address or a range (10.0.0.0/8)
---   app ID NAME…            an installed app by its .desktop id, and the names its running programs have
+--   app ID NAME…            an installed app by its .desktop id, and the names its running programs have (a space in the id is written %20:
+--                           the words of a line are told apart by spaces)
 --
--- Nothing here runs on a timer: the line under the switch is asked when the page opens and after a change.
+-- Nothing here runs on a timer: the line under the switch is asked when the page opens, when the network changes while it shows, and after a change.
 return function()
     local MAX = 10
-    local S = { on = false, ready = 0, items = {}, apps = {}, busy = false, state = nil, best = nil, note = nil }
+    local S = { on = false, ready = 0, items = {}, apps = {}, busy = false, state = nil, best = nil, note = nil, recheck = 0, asking = false }
 
     local function trim(s) return ((s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
     local function busy(v) S.busy = v; fact.vs_busy = v end
+    local function shown() return fact.panel == "settings" and fact.set_page == "pg_vpn" end
+    -- an id as one word of a line, and back
+    local function word(id) return (id:gsub("[%%%s]", function(ch) return string.format("%%%02X", ch:byte()) end)) end
+    local function unword(w) return (w:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)) end
 
     local function load()
         local ok, txt = pcall(sys.ask, "files.read", "vpn-split.conf")
@@ -28,14 +33,14 @@ return function()
             elseif k == "site" and rest ~= "" then S.items[#S.items + 1] = { app = false, key = rest:match("^%S+") }
             elseif k == "app" then
                 local id, names = rest:match("^(%S+)%s*(.*)$")
-                if id then S.items[#S.items + 1] = { app = true, key = id, names = names or "" } end
+                if id then S.items[#S.items + 1] = { app = true, key = unword(id), names = names or "" } end
             end
         end
     end
     local function save()
         local out = { "# Vitreus: sites and apps that skip the VPN (Settings > Network). Written by the shell.", "on " .. (S.on and "1" or "0") }
         for _, it in ipairs(S.items) do
-            if it.app then out[#out + 1] = "app " .. it.key .. " " .. (it.names or "")
+            if it.app then out[#out + 1] = "app " .. word(it.key) .. " " .. (it.names or "")
             else out[#out + 1] = "site " .. it.key end
         end
         pcall(sys.call, "files.write", "vpn-split.conf", table.concat(out, "\n") .. "\n")
@@ -68,7 +73,8 @@ return function()
         if S.note then hint = S.note
         elseif S.ready == 0 then hint = "Needs a one-time setup: it asks your password"
         elseif S.ready == 2 then hint = "Needs an update: press Update (it asks your password)"
-        elseif not S.on then hint = "Off: everything goes through the VPN"
+        -- (the rules are root's and go a moment after the list is saved: while they are still loaded it is not off yet, and that is said)
+        elseif not S.on then hint = st.on == "1" and "Off, but the rules are still loaded" or "Off: everything goes through the VPN"
         elseif #S.items == 0 then hint = "On: add a site or an app below"
         elseif st.fail == "1" or (st.watch == "0" and st.on == "1") then hint = "It is not working: press Update"
         elseif st.vpn == "0" then hint = "On: nothing runs until a VPN connects"
@@ -95,6 +101,11 @@ return function()
             S.ready = tonumber(f.ready) or 0
             S.state = { on = f.on, dev = f.dev, apps = f.apps, fail = f.fail, watch = f.watch, vpn = f.vpn }
             render()
+            -- switched off and the rules still there: asked again, twice at most, so the line does not stay at what was true for a moment
+            if not S.on and f.on == "1" and S.recheck > 0 then
+                S.recheck = S.recheck - 1
+                after(3000, status)
+            end
         end)
     end
 
@@ -150,6 +161,7 @@ return function()
     local function changed()
         save()
         render()
+        S.recheck = 2
         after(2500, status)        -- (the rules load a moment after the list is saved)
     end
 
@@ -187,7 +199,7 @@ return function()
     on("vs_add_app", function()
         local a = S.best or best(text.vs_app)
         if not a then return say("Type the name of an installed app", 4000) end
-        if has(true, a.id) then text.vs_app = ""; text.vs_app_hint = ""; return say((a.name or a.id) .. " is on the list already", 3000) end
+        if has(true, a.id) then text.vs_app = ""; text.vs_app_hint = ""; S.best = nil; return say((a.name or a.id) .. " is on the list already", 3000) end
         if #S.items >= MAX then return say("The list is full: remove one first", 4000) end
         S.items[#S.items + 1] = { app = true, key = a.id, names = names_of(a) }
         text.vs_app = ""
@@ -209,6 +221,7 @@ return function()
     end)
     on("vs_setup", function()
         busy(true)
+        local was = S.ready
         say("Setting up: type your password in the box that opens")
         run("vitreus-vpn-split", { "setup" }, function(out, code)
             busy(false)
@@ -219,8 +232,9 @@ return function()
                 say("Not set up: " .. (last ~= "" and last or ("failed with code " .. tostring(code))), 6000)
             else
                 S.note = nil
-                if not S.on then S.on = true end
-                save()
+                -- A first setup switches it on. Update (an older copy replaced) leaves the switch where it was: someone who had it off
+                -- with a list written would have been taken out of the VPN by pressing it. (The setup loads the list itself.)
+                if was == 0 and not S.on then S.on = true; save() end
             end
             status()
         end, { errors = true })
@@ -231,7 +245,15 @@ return function()
         render()
     end)
 
-    on("fact:set_page", function(v) if v == "pg_vpn" then load(); status() end end)
+    -- (`ui_gen`, vitreus.plm: the panel or the page changed, whoever changed it; `fact:set_page` is not told of a page the logic opened, nor of Settings opened again on the same page)
+    on("fact:ui_gen", function() if fact.panel == "settings" and fact.set_page == "pg_vpn" then load(); status() end end)
+    -- The settings open again on the page they were left on, which is no change of page: the line is asked again when the panel opens too,
+    -- and when the network says something changed while the page shows (a VPN connected: the rules follow it a moment later).
+    sys.watch("network", function()
+        if not shown() or S.asking then return end
+        S.asking = true
+        after(1500, function() S.asking = false; if shown() then status() end end)
+    end)
     load()
     render()
     after(2000, status)

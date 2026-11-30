@@ -6,13 +6,16 @@
 #   a program started (the proc connector, exec events only)   one of a listed app's: it goes into a scope of novpn.slice at once, before it
 #                                                               has connected anywhere, however it was started (launcher, key binding, terminal)
 #   a DNS answer came in (a packet socket that a kernel filter  a name of a listed site, or under it (cdn.discord.com for discord.com): the
-#   lets through only for UDP from port 53)                     addresses it gives go into the rules' sets, kept for 6 hours from the last answer
+#   lets through only for UDP from or to port 53)               addresses it gives go into the rules' sets, kept for 6 hours from the last answer.
+#                                                               Only an answer to a question this machine was seen sending counts, and only
+#                                                               from the server it was sent to: anyone on a shared VPN can send a datagram
+#                                                               from port 53
 #   SIGHUP (the list was saved: bin/vitreus-vpn-split apply)    reads the list again: programs of apps taken off it go back where they came from,
 #                                                               running programs of apps put on it go out, and the listed sites are looked up
 #   SIGTERM (switched off)                                      every program it moved goes back, then it ends
 #
 # Usage: vitreus-vpn-split-daemon CONF   (CONF: the user's vpn-split.conf; its owner is whose programs are looked at)
-import ctypes, json, os, re, select, shutil, signal, socket, struct, subprocess, sys, time
+import collections, ctypes, json, os, re, select, shutil, signal, socket, stat, struct, subprocess, sys, threading, time
 
 CONF = sys.argv[1] if len(sys.argv) > 1 else ""
 SLICE = "novpn.slice"
@@ -24,6 +27,10 @@ SHARED = {"sh", "bash", "dash", "zsh", "fish", "ksh", "env", "sudo", "pkexec", "
           "exec", "python", "python2", "python3", "perl", "ruby", "node", "nodejs", "deno", "bun", "java", "lua", "luajit", "php", "wine",
           "wine64", "wine-preloader", "electron", "mono", "dotnet", "steam-runtime", "pressure-vessel", "run", "start", "launch", "app"}
 KEEP = 6 * 3600                   # how long an address seen in an answer stays in the sets (each answer for it starts this again)
+AGAIN = 600                       # ... though an address put in the sets less than this ago is not put in again
+PER_SITE = 64                     # the addresses kept for one site: past that the one longest unseen goes
+ASK_KEEP = 5                      # how long a question that was sent waits for its answer
+ASK_MAX = 512                     # ... and how many wait at once
 
 
 def log(*a):
@@ -36,20 +43,36 @@ class Conf:
     on = False
     sites = []                    # domain names (lower case), not addresses: those the rules hold themselves
     names = set()                 # the names a listed app's programs have, lower case and cut at 15 letters as the kernel cuts them
+    apps = {}                     # a listed app (its id in the list) -> its names
+    owner = {}                    # a name -> the app it is of (the first that has it)
     home = "/"
+
+
+def read_regular(path, limit):
+    # The start of a regular file, and whose it is. It is opened without waiting and looked at before it is read: the list and the launchers
+    # it names are the user's to write, and a FIFO put in their place would hold this (root's) for ever.
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError:
+        return None, None
+    try:
+        with os.fdopen(fd, "rb") as f:
+            st = os.fstat(f.fileno())
+            if not stat.S_ISREG(st.st_mode):
+                return None, None
+            return f.read(limit), st
+    except OSError:
+        return None, None
 
 
 def script_targets(path, depth, out):
     # the programs a launcher script execs (google-chrome-stable execs /opt/google/chrome/google-chrome, which execs "$HERE/chrome")
     if depth <= 0:
         return
-    try:
-        with open(path, "rb") as f:
-            if f.read(2) != b"#!":
-                return
-            text = f.read(65536).decode("utf-8", "replace")
-    except OSError:
+    head, _ = read_regular(path, 65538)
+    if head is None or head[:2] != b"#!":
         return
+    text = head[2:].decode("utf-8", "replace")
     for m in re.finditer(r'(?m)^\s*exec\s+(?:-a\s+\S+\s+)?"?([^\s"]+)', text):
         t = m.group(1)
         out.add(os.path.basename(t))
@@ -59,12 +82,10 @@ def script_targets(path, depth, out):
 
 def read_conf():
     c = Conf()
-    try:
-        st = os.stat(CONF)
-        with open(CONF, encoding="utf-8", errors="replace") as f:
-            lines = f.read(262144).splitlines()
-    except OSError:
+    raw, st = read_regular(CONF, 262144)
+    if raw is None:
         return c
+    lines = raw.decode("utf-8", "replace").splitlines()
     c.uid = st.st_uid
     try:
         import pwd
@@ -72,7 +93,7 @@ def read_conf():
     except Exception:
         pass
     path = "/usr/local/bin:/usr/bin:/bin:" + os.path.join(c.home, ".local/bin")
-    names, sites = set(), []
+    names, sites, apps, owner = set(), [], {}, {}
     for line in lines:
         w = line.split()
         if not w:
@@ -83,7 +104,8 @@ def read_conf():
             s = w[1].lower().rstrip(".")
             if re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,62}\.)+[a-z0-9-]{1,63}", s) and not re.fullmatch(r"[0-9.]+", s):
                 sites.append(s)
-        elif w[0] == "app":
+        elif w[0] == "app" and len(w) > 1:
+            mine = apps.setdefault(w[1][:200], set())
             for n in w[2:]:
                 found = set([os.path.basename(n)])
                 p = shutil.which(n, path=path)
@@ -94,12 +116,17 @@ def read_conf():
                     x = x.lower()
                     if re.fullmatch(r"[a-z0-9._+-]+", x) and x not in SHARED and not re.fullmatch(r"(python|electron|wine|java|node)[0-9._-]*", x):
                         names.add(x[:15])
-    c.names, c.sites = names, sites[:200]
+                        mine.add(x[:15])
+                        owner.setdefault(x[:15], w[1][:200])
+    c.names, c.sites, c.apps, c.owner = names, sites[:200], apps, owner
     return c
 
 
 # ── moving programs ────────────────────────────────────────────────────────────────────────────────────────
-origins = {}                      # scope name -> the cgroup its programs came from (kept in /run, for a restart)
+# scope name -> {"from": the cgroup its programs came from, "app": the listed app it was made for} (kept in /run, for a restart). The app is
+# written down because the program's name cannot be asked later: a launcher script that execs electron, python or java is called `electron`
+# from then on, a name that is on no list.
+origins = {}
 
 
 def save_origins():
@@ -116,9 +143,15 @@ def load_origins():
     global origins
     try:
         with open(STATE + "/origins.json") as f:
-            origins = json.load(f)
+            got = json.load(f)
     except (OSError, ValueError):
-        origins = {}
+        got = {}
+    origins = {}
+    for k, v in (got.items() if isinstance(got, dict) else ()):
+        if isinstance(v, str):                                    # (as an older copy of this wrote it)
+            v = {"from": v, "app": None}
+        if isinstance(v, dict) and isinstance(v.get("from"), (str, type(None))) and isinstance(v.get("app"), (str, type(None))):
+            origins[k] = {"from": v.get("from"), "app": v.get("app")}
 
 
 def cgroup_of(pid):
@@ -164,7 +197,8 @@ def busctl_scope(name, pids, slice_):
 seq = [0]
 
 
-def move_out(pids):
+def move_out(pids, app):
+    # one program of a listed app and what runs under it (the first of `pids` is that program: where it was is where they all go back to)
     pids = [p for p in pids if (cgroup_of(p) or "").split("/")[1:2] != [SLICE]]
     if not pids:
         return
@@ -172,12 +206,12 @@ def move_out(pids):
     seq[0] += 1
     name = f"novpn-{pids[0]}-{seq[0]}-{int(time.time())}.scope"
     if busctl_scope(name, pids, SLICE):
-        origins[name] = origin
+        origins[name] = {"from": origin, "app": app}
         save_origins()
 
 
 def move_back(scope, pids):
-    origin = origins.pop(scope, None)
+    origin = (origins.pop(scope, None) or {}).get("from")
     done = False
     if origin and os.path.isdir(CG + origin):
         try:
@@ -211,20 +245,30 @@ def scopes():
 
 
 def release(c):
-    # the programs of apps taken off the list (all of them, switched off) go back
+    # The programs of apps taken off the list (all of them, switched off) go back. A scope is of the app it was made for, whatever its
+    # programs are called by now; one whose note is lost (an older copy of this made it) is judged by their names.
+    there = set()
     for name, pids in list(scopes()):
+        there.add(name)
         if not pids:
             continue
-        if c.on and any((comm_of(p) or "") in c.names for p in pids):
+        app = (origins.get(name) or {}).get("app")
+        if c.on and (app in c.apps if app is not None else any((comm_of(p) or "") in c.names for p in pids)):
             continue
         move_back(name, pids)
+    # (the notes of scopes that ended by themselves: their programs quit)
+    gone = [n for n in origins if n not in there]
+    for n in gone:
+        del origins[n]
+    if gone:
+        save_origins()
 
 
 def sweep(c):
     # the running programs of listed apps, and every program under them (a browser does its networking in a child)
     if not c.on or not c.names:
         return
-    par, hit = {}, set()
+    par, hit = {}, {}
     for d in os.listdir("/proc"):
         if not d.isdigit():
             continue
@@ -237,64 +281,247 @@ def sweep(c):
             par[p] = int(s[s.rindex(")") + 2:].split()[1])
         except (OSError, ValueError):
             continue
-        if (comm_of(p) or "") in c.names:
-            hit.add(p)
-    more = True
-    while more:
-        more = False
-        for p, q in par.items():
-            if p not in hit and q in hit:
-                hit.add(p)
-                more = True
-    if hit:
-        move_out(sorted(hit))
+        app = c.owner.get(comm_of(p) or "")
+        if app is not None:
+            hit[p] = app
+    kids = {}
+    for p, q in par.items():
+        kids.setdefault(q, []).append(p)
+
+    def under_one(p):
+        for _ in range(64):
+            p = par.get(p)
+            if p is None:
+                return False
+            if p in hit:
+                return True
+        return False
+    # A scope for each listed program that is not under another one, with everything under it: each has its own place to go back to, and
+    # an app taken off the list goes back while another listed one stays out.
+    for root in sorted(hit):
+        if under_one(root):
+            continue
+        group, i = [root], 0
+        while i < len(group) and len(group) < 4096:
+            group.extend(sorted(kids.get(group[i], ())))
+            i += 1
+        move_out(group, hit[root])
 
 
 # ── the sites' addresses ───────────────────────────────────────────────────────────────────────────────────
-seen = {}                         # address -> until when it was last put in the sets
+held = {}                         # site -> {address: until when it is kept}, the one longest unseen first
+added = {}                        # address -> when it was last put in the sets
+asked = {}                        # a question this machine sent, (server, client, client's port, id, name) -> until when its answer counts
 
 
-def nft_add(addrs):
-    v4 = [a for a in addrs if ":" not in a]
-    v6 = [a for a in addrs if ":" in a]
-    cmds = []
-    # (`add` leaves an element that is there with the time it had: `destroy` first, which does not mind one that is not, gives it a new one)
-    for st, l in (("v4d", v4), ("v6d", v6)):
-        if l:
-            cmds.append(f"destroy element inet vitreus_split {st} {{ " + ", ".join(l) + " }")
-            cmds.append(f"add element inet vitreus_split {st} {{ " + ", ".join(f"{a} timeout {KEEP}s" for a in l) + " }")
-    if not cmds:
+class Nft:
+    proc = None                   # one `nft -i` kept running, fed a line a change
+    born = 0                      # when it started, and what it was written in its first seconds
+    early = []
+    plain = False                 # it ends as soon as it starts (an nft built without -i): an nft a change, as before
+
+
+def nft_stop():
+    p, Nft.proc = Nft.proc, None
+    if p:
+        for f in (p.stdin, p.stderr):
+            try:
+                f.close()
+            except OSError:
+                pass
+        try:
+            p.kill()
+            p.wait(timeout=2)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
+def nft_said():
+    # what the running nft complained of (its stderr is not a thing to wait on: read as far as there is)
+    p = Nft.proc
+    if not p:
         return
-    r = subprocess.run(["nft", "-f", "-"], input="\n".join(cmds).encode(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=10)
-    if r.returncode != 0:
-        log("nft:", r.stderr.decode(errors="replace").strip()[:300])
+    try:
+        data = os.read(p.stderr.fileno(), 65536)
+    except BlockingIOError:
+        return
+    except OSError:
+        data = b""
+    if not data:                  # it ended: the next change starts another
+        if time.time() - Nft.born < 5:
+            # ... at once: this nft cannot be kept running. What it was written may not have been done, so it is done again.
+            again, Nft.early, Nft.plain = Nft.early, [], True
+            nft_stop()
+            log("nft -i does not stay: an nft is started for each change")
+            for text in again:
+                nft_once(text)
+            return
+        nft_stop()
+        return
+    log("nft:", data.decode(errors="replace").strip()[:300])
 
 
-def remember(addrs, force=False):
+def nft_send(lines):
+    # An address is wanted in the sets before the program that asked for it connects, and that program has the answer already (this sees a
+    # copy of the packet, it does not hold it back): starting an nft for each answer took longer than the program needed. So one nft is
+    # kept running and written a line. It is still a race, only a shorter one: a first connection can leave through the VPN and stays
+    # there, and the ones after it go around. Holding the answer back until the address is in would take NFQUEUE.
+    if not lines:
+        return
+    text = ("\n".join(lines) + "\n").encode()
+    for _ in (1, 2):
+        if Nft.plain:
+            break
+        if Nft.proc is None or Nft.proc.poll() is not None:
+            nft_stop()
+            try:
+                Nft.proc = subprocess.Popen(["nft", "-i"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                os.set_blocking(Nft.proc.stdin.fileno(), False)
+                os.set_blocking(Nft.proc.stderr.fileno(), False)
+                Nft.born, Nft.early = time.time(), []
+            except OSError as e:
+                log("nft:", e)
+                Nft.proc = None
+                break
+        try:
+            if os.write(Nft.proc.stdin.fileno(), text) == len(text):
+                if time.time() - Nft.born < 5 and len(Nft.early) < 64:
+                    Nft.early.append(text)
+                return
+        except OSError:
+            pass
+        nft_stop()                # (it went away, or does not read: part of a line may be in its pipe, so it is not written to again)
+    nft_once(text)
+
+
+def nft_once(text):
+    try:
+        r = subprocess.run(["nft", "-f", "-"], input=text, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=10)
+        if r.returncode != 0:
+            log("nft:", r.stderr.decode(errors="replace").strip()[:300])
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log("nft:", e)
+
+
+def nft_add(pairs):
+    # (address, seconds) pairs. `add` leaves an element that is there with the time it had: `destroy` first, which does not mind one that is
+    # not, gives it a new one. Both on one line: nft does a line at once, so the address is never out of the set in between.
+    v4 = [(a, t) for a, t in pairs if ":" not in a]
+    v6 = [(a, t) for a, t in pairs if ":" in a]
+    lines = []
+    for st, l in (("v4d", v4), ("v6d", v6)):
+        for i in range(0, len(l), 256):
+            part = l[i:i + 256]
+            lines.append(f"destroy element inet vitreus_split {st} {{ " + ", ".join(a for a, _ in part) + " } ; " +
+                         f"add element inet vitreus_split {st} {{ " + ", ".join(f"{a} timeout {max(1, int(t))}s" for a, t in part) + " }")
+    nft_send(lines)
+
+
+def nft_del(addrs):
+    lines = []
+    for st, l in (("v4d", [a for a in addrs if ":" not in a]), ("v6d", [a for a in addrs if ":" in a])):
+        if l:
+            lines.append(f"destroy element inet vitreus_split {st} {{ " + ", ".join(l) + " }")
+    nft_send(lines)
+
+
+def remember(site, addrs, force=False):
     now = time.time()
-    new = [a for a in addrs if force or seen.get(a, 0) < now + KEEP - 600]     # (an address seen in the last ten minutes is not added again)
-    for a in addrs:
-        seen[a] = now + KEEP
-    if new:
-        nft_add(new)
+    h = held.setdefault(site, {})
+    new, out = [], []
+    for a in addrs[:PER_SITE]:
+        h.pop(a, None)
+        h[a] = now + KEEP                                        # (the newest at the end)
+        # Asked against when it was last put in, not when it was last seen: a name answered every few minutes would never be put in again,
+        # and its element would run out after KEEP for all the answers since.
+        if force or now - added.get(a, 0) > AGAIN:
+            new.append(a)
+    while len(h) > PER_SITE:
+        a = next(iter(h))
+        del h[a]
+        if not any(a in o for o in held.values()):
+            out.append(a)
+            added.pop(a, None)
+    for a in new:
+        added[a] = now
+    nft_del(out)
+    nft_add([(a, KEEP) for a in new])
+
+
+def restore(c):
+    # The sets were made anew (the rules were loaded again): what is known for the sites still listed goes back in, for the time each has left.
+    now = time.time()
+    for s in [s for s in held if s not in c.sites]:
+        del held[s]
+    live = {}
+    for h in held.values():
+        for a in [a for a, t in h.items() if t <= now]:
+            del h[a]
+        for a, t in h.items():
+            live[a] = max(live.get(a, 0), t)
+    added.clear()
+    for a in live:
+        added[a] = live[a] - KEEP                                # (when it was last seen: the element ends with what is kept here)
+    nft_add([(a, t - now) for a, t in live.items()])
 
 
 def wanted(name, c):
+    # the listed site a name is, or is under
     name = name.lower().rstrip(".")
-    return any(name == s or name.endswith("." + s) for s in c.sites)
-
-
-def lookup(c):
-    found = []
     for s in c.sites:
-        for h in (s, "www." + s):
-            try:
-                for fam, _, _, _, sa in socket.getaddrinfo(h, None, proto=socket.IPPROTO_TCP):
-                    found.append(sa[0])
-            except OSError:
-                pass
-    if found:
-        remember(sorted(set(found)), force=True)
+        if name == s or name.endswith("." + s):
+            return s
+    return None
+
+
+class Look:
+    busy = False                  # the listed names are being looked up (in a thread: a name server that does not answer holds getaddrinfo
+    again = False                 # for many seconds, and programs starting are not to wait for it)
+    found = collections.deque()
+
+
+def lookup(c, wake):
+    if not c.on or not c.sites:
+        return
+    if Look.busy:
+        Look.again = True
+        return
+    Look.busy = True
+    sites = list(c.sites)
+
+    def work():
+        for s in sites:
+            got = set()
+            for h in (s, "www." + s):
+                try:
+                    for fam, _, _, _, sa in socket.getaddrinfo(h, None, proto=socket.IPPROTO_TCP):
+                        got.add(sa[0])
+                except (OSError, UnicodeError):
+                    pass
+            if got:
+                Look.found.append((s, sorted(got)))
+                try:
+                    os.write(wake, b"l")
+                except OSError:
+                    pass
+        Look.found.append(None)
+        try:
+            os.write(wake, b"l")
+        except OSError:
+            pass
+    threading.Thread(target=work, daemon=True).start()
+
+
+def looked_up(c, wake):
+    while Look.found:
+        got = Look.found.popleft()
+        if got is None:
+            Look.busy = False
+            if Look.again:
+                Look.again = False
+                lookup(c, wake)
+        elif c.on and got[0] in c.sites:
+            remember(got[0], got[1], force=True)
 
 
 def dns_name(msg, i, depth=0):
@@ -315,17 +542,48 @@ def dns_name(msg, i, depth=0):
     raise ValueError("bad name")
 
 
-def dns_answer(msg, c):
-    # a response: its question's name, and the A and AAAA records it carries (CNAMEs followed by the server: theirs are there too)
-    if len(msg) < 12 or not (msg[2] & 0x80):
-        return
-    qd, an = struct.unpack("!HH", msg[4:8])
-    if qd != 1 or an == 0:
-        return
+def dns_question(msg, c):
+    # a message with one question, for a listed site's name: (id, the name, that site, where its answers start)
+    if len(msg) < 12 or struct.unpack("!H", msg[4:6])[0] != 1 or (msg[2] >> 3) & 0x0F:
+        return None
     q, i = dns_name(msg, 12)
-    if not wanted(q, c):
+    q = q.lower().rstrip(".")
+    site = wanted(q, c)
+    if site is None:
+        return None
+    return struct.unpack("!H", msg[0:2])[0], q, site, i + 4
+
+
+def dns_query(msg, server, client, port, c):
+    # A question on its way out. It is remembered for a few seconds: its answer is known by it.
+    if len(msg) < 12 or msg[2] & 0x80:
         return
-    i += 4
+    q = dns_question(msg, c)
+    if not q:
+        return
+    now = time.time()
+    if len(asked) >= ASK_MAX:
+        for k in [k for k, t in asked.items() if t <= now]:
+            del asked[k]
+        while len(asked) >= ASK_MAX:
+            del asked[next(iter(asked))]
+    asked[(server, client, port, q[0], q[1])] = now + ASK_KEEP
+
+
+def dns_answer(msg, server, client, port, c):
+    # A response: its question's name, and the A and AAAA records it carries (CNAMEs followed by the server: theirs are there too). It counts
+    # only as the answer to a question this machine sent a moment ago, from the server and to the port that question went: the same id and
+    # name, and once. (Without that, any datagram from port 53 put a listed site's "addresses" in the sets, and those then skipped the VPN.)
+    if len(msg) < 12 or not (msg[2] & 0x80) or msg[3] & 0x0F:
+        return
+    q = dns_question(msg, c)
+    if not q:
+        return
+    until = asked.pop((server, client, port, q[0], q[1]), 0)
+    if until < time.time():
+        return
+    an = struct.unpack("!H", msg[6:8])[0]
+    i = q[3]
     out = []
     for _ in range(an):
         _, i = dns_name(msg, i)
@@ -335,24 +593,42 @@ def dns_answer(msg, c):
         i += 10
         rd = msg[i:i + rl]
         i += rl
-        if t == 1 and rl == 4:
+        if t == 1 and len(rd) == 4:
             out.append(socket.inet_ntop(socket.AF_INET, rd))
-        elif t == 28 and rl == 16:
+        elif t == 28 and len(rd) == 16:
             out.append(socket.inet_ntop(socket.AF_INET6, rd))
     if out:
-        remember(out)
+        remember(q[2], out)
 
 
-def udp_payload(pkt, v6):
-    # the packet from its IP header (a SOCK_DGRAM packet socket): its UDP payload
+def udp_parts(pkt, v6):
+    # the packet from its IP header (a SOCK_DGRAM packet socket): (from, to, from's port, to's port, the UDP payload)
     if v6:
         if len(pkt) < 48 or pkt[6] != 17:
             return None
-        return pkt[48:]
-    if len(pkt) < 28 or pkt[9] != 17:
+        src, dst, at = socket.inet_ntop(socket.AF_INET6, pkt[8:24]), socket.inet_ntop(socket.AF_INET6, pkt[24:40]), 40
+    else:
+        if len(pkt) < 28 or pkt[9] != 17:
+            return None
+        src, dst, at = socket.inet_ntop(socket.AF_INET, pkt[12:16]), socket.inet_ntop(socket.AF_INET, pkt[16:20]), (pkt[0] & 0x0F) * 4
+    if at < 20 or len(pkt) < at + 8:
         return None
-    ihl = (pkt[0] & 0x0F) * 4
-    return pkt[ihl + 8:]
+    sport, dport = struct.unpack("!HH", pkt[at:at + 4])
+    return src, dst, sport, dport, pkt[at + 8:]
+
+
+def dns_packet(pkt, addr, c):
+    # addr: (adapter, protocol, the packet's direction, the adapter's kind, …)
+    if addr[1] not in (0x0800, 0x86DD):
+        return
+    u = udp_parts(pkt, addr[1] == 0x86DD)
+    if not u:
+        return
+    src, dst, sport, dport, msg = u
+    if addr[2] == 4 and dport == 53:                             # PACKET_OUTGOING: this machine is sending it
+        dns_query(msg, dst, src, sport, c)
+    elif addr[2] == 0 and sport == 53 and addr[3] in (772, 65534):     # PACKET_HOST; loopback, or a VPN's (wireguard, tun)
+        dns_answer(msg, src, dst, dport, c)
 
 
 class SockFilter(ctypes.Structure):
@@ -366,23 +642,35 @@ class SockFprog(ctypes.Structure):
 keep_alive = []
 
 
-def packet_socket(v6):
-    # Only UDP from port 53 is let through by the kernel (classic BPF, offsets from the IP header): nothing else wakes this.
-    eth = 0x86DD if v6 else 0x0800
-    s = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(eth))
-    if v6:
-        prog = [(0x30, 0, 0, 6), (0x15, 0, 3, 17),             # ldb [6] (next header) == UDP
-                (0x28, 0, 0, 40), (0x15, 0, 1, 53),            # ldh [40] (source port) == 53
-                (0x06, 0, 0, 0xFFFF), (0x06, 0, 0, 0)]
-    else:
-        prog = [(0x30, 0, 0, 9), (0x15, 0, 6, 17),             # ldb [9] (protocol) == UDP
-                (0x28, 0, 0, 6), (0x45, 4, 0, 0x1FFF),         # a fragment: no
-                (0xB1, 0, 0, 0),                               # ldxb 4 * ([0] & 0xf)
-                (0x48, 0, 0, 0), (0x15, 0, 1, 53),             # ldh [x + 0] (source port) == 53
-                (0x06, 0, 0, 0xFFFF), (0x06, 0, 0, 0)]
+def dns_filter():
+    # Only UDP from or to port 53 is let through by the kernel (classic BPF, offsets from the IP header): nothing else wakes this.
+    # Each line: (label, code, where to on yes, where to on no, k); a jump's "" is the next line.
+    lines = [("", 0x28, "", "", 0xFFFFF000),                   # ldh the packet's protocol (SKF_AD_OFF + SKF_AD_PROTOCOL)
+             ("", 0x15, "v4", "", 0x0800),
+             ("", 0x15, "v6", "no", 0x86DD),
+             ("v4", 0x30, "", "", 9), ("", 0x15, "", "no", 17),     # ldb [9] (protocol) == UDP
+             ("", 0x28, "", "", 6), ("", 0x45, "no", "", 0x1FFF),   # a fragment: no
+             ("", 0xB1, "", "", 0),                                 # ldxb 4 * ([0] & 0xf)
+             ("", 0x48, "", "", 0), ("", 0x15, "yes", "", 53),      # ldh [x + 0] (source port) == 53
+             ("", 0x48, "", "", 2), ("", 0x15, "yes", "no", 53),    # ldh [x + 2] (destination port) == 53
+             ("v6", 0x30, "", "", 6), ("", 0x15, "", "no", 17),     # ldb [6] (next header) == UDP
+             ("", 0x28, "", "", 40), ("", 0x15, "yes", "", 53),     # ldh [40] (source port) == 53
+             ("", 0x28, "", "", 42), ("", 0x15, "yes", "no", 53),   # ldh [42] (destination port) == 53
+             ("yes", 0x06, "", "", 0xFFFF),
+             ("no", 0x06, "", "", 0)]
+    at = {l[0]: i for i, l in enumerate(lines) if l[0]}
+    return [(code, at[jt] - i - 1 if jt else 0, at[jf] - i - 1 if jf else 0, k) for i, (_, code, jt, jf, k) in enumerate(lines)]
+
+
+def packet_socket():
+    # Every protocol (ETH_P_ALL), though only IPv4 and IPv6 pass the filter: a socket for one protocol is given what comes in and never what
+    # goes out, and the questions going out are what an answer is checked against. (It costs every packet of the machine a run of the
+    # filter, so it is only open while a site is listed.)
+    s = socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(0x0003))
+    prog = dns_filter()
     arr = (SockFilter * len(prog))(*[SockFilter(*x) for x in prog])
     fp = SockFprog(len(prog), arr)
-    keep_alive.extend([arr, fp])
+    keep_alive[:] = [arr, fp]
     s.setsockopt(socket.SOL_SOCKET, 26, bytes(memoryview(fp)))            # SO_ATTACH_FILTER
     s.setblocking(False)
     try:
@@ -447,12 +735,7 @@ def main():
         socks[proc_socket()] = "proc"
     except OSError as e:
         log("programs starting: cannot listen:", e)
-    for v6 in (False, True):
-        try:
-            socks[packet_socket(v6)] = "dns6" if v6 else "dns4"
-        except OSError as e:
-            log("DNS answers: cannot listen:", e)
-    rd, wr = os.pipe()                                   # (a signal wakes the select)
+    rd, wr = os.pipe()                                   # (a signal wakes the select, and the thread that looks names up)
     os.set_blocking(wr, False)
     signal.set_wakeup_fd(wr)
     notify_ready()
@@ -463,6 +746,7 @@ def main():
         if flags["term"]:
             c.on = False
             release(c)
+            nft_stop()
             return
         if flags["hup"]:
             flags["hup"] = False
@@ -472,14 +756,26 @@ def main():
                 sweep(c)
             except Exception as e:
                 log("sweep: unexpected:", type(e).__name__, e)
+            # DNS is listened to while a site is listed, and not otherwise
+            dns = next((s for s, k in socks.items() if k == "dns"), None)
+            if c.on and c.sites and dns is None:
+                try:
+                    socks[packet_socket()] = "dns"
+                except OSError as e:
+                    log("DNS answers: cannot listen:", e)
+            elif dns is not None and not (c.on and c.sites):
+                del socks[dns]
+                dns.close()
+                asked.clear()
             # the addresses known go back into the sets (they were made anew), then the listed names are looked up
-            now = time.time()
-            live = [a for a, t in seen.items() if t > now]
-            if live:
-                nft_add(live)
-            lookup(c)
+            try:
+                restore(c)
+                lookup(c, wr)
+            except Exception as e:                       # (said, not fatal: an nft that hangs must not end this)
+                log("sites: unexpected:", type(e).__name__, e)
+        err = Nft.proc.stderr if Nft.proc else None
         try:
-            ready, _, _ = select.select(list(socks) + [rd], [], [])
+            ready, _, _ = select.select(list(socks) + [rd] + ([err] if err else []), [], [])
         except InterruptedError:
             continue
         for s in ready:
@@ -488,8 +784,17 @@ def main():
                     os.read(rd, 512)
                 except OSError:
                     pass
+                try:
+                    looked_up(c, wr)
+                except Exception as e:
+                    log("sites: unexpected:", type(e).__name__, e)
                 continue
-            kind = socks[s]
+            if s is err:
+                nft_said()
+                continue
+            kind = socks.get(s)
+            if kind is None:
+                continue
             try:
                 while True:
                     data, addr = s.recvfrom(65535)
@@ -497,15 +802,14 @@ def main():
                         if not c.on or not c.names:
                             continue
                         for pid in exec_events(data):
-                            if uid_of(pid) == c.uid and (comm_of(pid) or "") in c.names:
-                                move_out([pid])
-                    elif c.on and c.sites and addr[2] == 0 and addr[3] in (772, 65534):     # PACKET_HOST; loopback, or a VPN's (wireguard, tun)
-                        pl = udp_payload(data, kind == "dns6")
-                        if pl:
-                            try:
-                                dns_answer(pl, c)
-                            except (ValueError, struct.error, IndexError):
-                                pass
+                            app = c.owner.get(comm_of(pid) or "")
+                            if app is not None and uid_of(pid) == c.uid:
+                                move_out([pid], app)
+                    elif c.on and c.sites:
+                        try:
+                            dns_packet(data, addr, c)
+                        except (ValueError, struct.error, IndexError):
+                            pass
             except BlockingIOError:
                 pass
             except OSError as e:

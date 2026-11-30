@@ -4,14 +4,15 @@
 # How: what is to skip the VPN carries a mark (0x7650) put on it by an nftables table of its own (`inet vitreus_split`): packets to the sites'
 # addresses, and packets from programs in the system's `novpn.slice`. A rule of the policy routing, ahead of every VPN's (priority 7650, before
 # NetworkManager's WireGuard ones at 30960), sends what carries the mark to a table of its own (7650), which holds only the ordinary
-# connection's default route and its local network. Those packets leave with the ordinary address (masquerade: the program had picked the
+# connection's default route and the local networks of the adapters that are not a VPN's. Those packets leave with the ordinary address (masquerade: the program had picked the
 # VPN's address before the mark was put on), and the answers are given the mark back (from conntrack) so the kernel's reverse-path check finds
 # them coming in on the right adapter (src_valid_mark). Name lookups (port 53) are never marked: they go to the VPN's own name server.
 #
 # What fills the slice and the sets is bin/vitreus-vpn-split-daemon (root, in that slice): it moves a listed app's programs the moment they
 # start, and adds a listed site's addresses (its names under it too) the moment a name server gives them. Nothing runs on a timer.
 #
-#   vitreus-vpn-split status        key=value lines: ready (the root part is installed and this version; 2: an older one), on (the rules are
+#   vitreus-vpn-split status        key=value lines: ready (the root part is installed and this version; 2: an older one, which setup updates:
+#                                   VERSION below goes up with every change to this script or the daemon), on (the rules are
 #                                   loaded), dev (the ordinary adapter), apps (programs outside the VPN now), watch (the daemon runs),
 #                                   fail (the rules did not load)
 #   vitreus-vpn-split setup         installs the root part through pkexec (asks the password once): root-owned copies of this script and the
@@ -24,7 +25,7 @@
 # The list is the shell's data file vpn-split.conf, one entry a line: `on 1|0`, `site DOMAIN-OR-ADDRESS`, `app ID NAME…` (the names a running
 # program of that app may have). Root only reads it, and reads only domain names, addresses and program names from it.
 set -euf             # (-f: no file-name patterns: an entry of the list is never matched against files)
-VERSION=5
+VERSION=6
 MARK=0x7650
 TABLE=7650
 PREF=7650
@@ -40,6 +41,8 @@ conf=$data/vpn-split.conf
 # ── root ────────────────────────────────────────────────────────────────────────────────────────────────
 is_vpn_dev() {
     k=$(ip -d -o link show dev "$1" 2> /dev/null || true)
+    # (a tap in a bridge is a virtual machine's, not a VPN's: with one running, the rules loaded with no VPN connected)
+    case $k in *" master "*) case $k in *"tun type tap"*|*" tap "*) return 1 ;; esac ;; esac
     case $k in *" wireguard "*|*" tun "*|*"tun type"*|*" tap "*) return 0 ;; esac
     case $1 in wg*|tun*|tap*|nordlynx*|proton*|mullvad*) return 0 ;; esac
     return 1
@@ -79,14 +82,34 @@ valid_host() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9-]{0,62}\.)*[
 valid_v4() { printf '%s' "$1" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?$'; }
 valid_v6() { printf '%s' "$1" | grep -Eq '^[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*(/[0-9]{1,3})?$'; }
 
-# A VPN that comes or goes while `apply` runs: NetworkManager's start of this service joins the run going on, and is lost. So it looks
-# again at the end, and runs once more if the VPN is not as it was.
+# A VPN that comes or goes while `apply` runs, or the list saved again meanwhile: the start of this service that NetworkManager or the path
+# unit asks for joins the run going on, and is lost. So it looks again at the end, and runs once more if the VPN or the list is not as it was.
+conf_sum() { if [ -f "$1" ]; then cksum < "$1" 2> /dev/null || echo gone; else echo gone; fi; }
 apply_settled() {
-    for _ in 1 2 3; do
+    for _ in 1 2 3 4; do
         before=0; vpn_up && before=1
+        sum=$(conf_sum "$1")
         ( apply "$1" )
         after=0; vpn_up && after=1
-        [ $before = $after ] && return 0
+        if [ $before = $after ] && [ "$sum" = "$(conf_sum "$1")" ]; then return 0; fi
+    done
+    return 0
+}
+# The local networks of every adapter that is not a VPN's (the ordinary connection's, docker's, libvirt's) go from the main table into ours:
+# what skips the VPN still reaches the printer, the router, a container or a virtual machine. $1: -4 / -6. (Only the network, its adapter,
+# and the address and metric it has are taken from a line: `ip route add` does not take everything `ip route show` prints, as `linkdown`.)
+link_routes() {
+    if [ "$1" = -4 ]; then sel="scope link"; else sel=""; fi
+    ip "$1" route show table main $sel 2> /dev/null | awk '
+        $1 ~ /^[0-9a-fA-F:.]+(\/[0-9]+)?$/ && !/ via / {
+            d = ""; s = "-"; m = "-"
+            for (i = 2; i < NF; i++) { if ($i == "dev") d = $(i + 1); if ($i == "src") s = $(i + 1); if ($i == "metric") m = $(i + 1) }
+            if (d != "" && d != "lo") print $1, d, s, m
+        }' | while read -r pfx d src met; do
+        is_vpn_dev "$d" && continue
+        s=""; [ "$src" = - ] || s="src $src"
+        m=""; [ "$met" = - ] || m="metric $met"
+        ip "$1" route append "$pfx" dev "$d" $s $m table $TABLE 2> /dev/null || true      # (append: two adapters may be on networks of one name, as fe80::/64)
     done
 }
 apply() {
@@ -99,7 +122,9 @@ apply() {
     r4=$(phys_route -4)
     r6=$(phys_route -6)
     [ -n "$r4$r6" ] || { teardown; exit 0; }
-    dev=$(printf '%s\n%s\n' "$r4" "$r6" | sed -n 's/.*dev \([^ ]*\).*/\1/p' | head -1)
+    # (each family's own adapter: IPv6 may leave by another one than IPv4)
+    dev4=$(printf '%s\n' "$r4" | sed -n 's/.*dev \([^ ]*\).*/\1/p' | head -1)
+    dev6=$(printf '%s\n' "$r6" | sed -n 's/.*dev \([^ ]*\).*/\1/p' | head -1)
 
     # literal addresses and ranges; the names' addresses are the daemon's, in v4d / v6d
     v4=""; v6=""; names=0
@@ -134,19 +159,24 @@ print(",".join(sorted({str(ipaddress.ip_network(a, strict=False)) for a in sys.a
     cgrule=""
     [ -d "/sys/fs/cgroup/$cg" ] && cgrule="socket cgroupv2 level 1 \"$cg\" meta mark set $MARK ct mark set $MARK"
 
-    # the table of the ordinary connection: its default route, and its local network so a printer or the router still answers
+    # the table of the ordinary connection: its default route, and the local networks so a printer, the router or a container still answers
     ip -4 route flush table $TABLE 2> /dev/null || true
     ip -6 route flush table $TABLE 2> /dev/null || true
     if [ -n "$r4" ]; then
-        ip -4 route show table main dev "$dev" scope link 2> /dev/null | while read -r l; do ip -4 route add $l dev "$dev" table $TABLE 2> /dev/null || true; done
+        link_routes -4
         ip -4 route replace default $r4 table $TABLE
         ip -4 rule del pref $PREF 2> /dev/null || true
         ip -4 rule add pref $PREF fwmark $MARK lookup $TABLE
+    else
+        ip -4 rule del pref $PREF 2> /dev/null || true            # (the one of a network that had IPv4)
     fi
     if [ -n "$r6" ]; then
+        link_routes -6
         ip -6 route replace default $r6 table $TABLE 2> /dev/null || true
         ip -6 rule del pref $PREF 2> /dev/null || true
         ip -6 rule add pref $PREF fwmark $MARK lookup $TABLE 2> /dev/null || true
+    else
+        ip -6 rule del pref $PREF 2> /dev/null || true
     fi
     if [ ! -f /run/vitreus-vpn-split/src_valid_mark ]; then
         { mkdir -p /run/vitreus-vpn-split && sysctl -n net.ipv4.conf.all.src_valid_mark > /run/vitreus-vpn-split/src_valid_mark; } 2> /dev/null || true
@@ -186,7 +216,8 @@ print(",".join(sorted({str(ipaddress.ip_network(a, strict=False)) for a in sys.a
         echo "  }"
         echo "  chain post {"
         echo "    type nat hook postrouting priority srcnat; policy accept;"
-        echo "    meta mark $MARK oifname \"$dev\" masquerade"
+        [ -n "$dev4" ] && echo "    meta nfproto ipv4 meta mark $MARK oifname \"$dev4\" masquerade"
+        [ -n "$dev6" ] && echo "    meta nfproto ipv6 meta mark $MARK oifname \"$dev6\" masquerade"
         echo "  }"
         echo "}"
     } | nft -f -
@@ -198,7 +229,17 @@ root_setup() {
     user=$1
     home=$(getent passwd "$user" | cut -d: -f6)
     [ -n "$home" ] && [ -d "$home" ] || { echo "no such user" >&2; exit 2; }
-    c="$home/.local/share/pleamar/vitreus/vpn-split.conf"
+    # The list is where the caller's shell writes it (their XDG_DATA_HOME need not be ~/.local/share). Its path goes into units that root
+    # runs, so it is taken only as a plain path under that user's home: no `..`, nothing a unit file or a shell reads as more than a letter.
+    c=${2:-$home/.local/share/pleamar/vitreus/vpn-split.conf}
+    case $c in
+    */../*|*//*) c="" ;;
+    "$home"/*/pleamar/vitreus/vpn-split.conf) ;;
+    *) c="" ;;
+    esac
+    if [ -z "$c" ] || printf '%s\n' "$c" | LC_ALL=C grep -Eqvx '/[A-Za-z0-9._/@+=,-]+'; then
+        echo "the list's folder must be a plain path under $home (XDG_DATA_HOME is not)" >&2; exit 2
+    fi
     install -d -o root -g root -m 755 $LIB
     install -o root -g root -m 755 "$self" $ROOTCOPY
     install -o root -g root -m 755 "$(dirname "$self")/vitreus-vpn-split-daemon" $DAEMON
@@ -241,6 +282,8 @@ EOF
 case "\$2" in up|down|vpn-up|vpn-down|dhcp4-change|dhcp6-change|connectivity-change) systemctl start --no-block vitreus-vpn-split.service ;; esac
 EOF
     chmod 755 /etc/NetworkManager/dispatcher.d/90-vitreus-vpn-split
+    # (the hook is run by NetworkManager's dispatcher, a service of its own that is not on everywhere; `remove` leaves it on: other hooks may be its)
+    systemctl enable NetworkManager-dispatcher.service > /dev/null 2>&1 || true
     systemctl daemon-reload
     systemctl enable --now vitreus-vpn-split.path > /dev/null 2>&1
     systemctl try-restart $UNIT 2> /dev/null || true          # (an older copy of it may be running)
@@ -267,8 +310,10 @@ status() {
     ready=0
     if [ -x $ROOTCOPY ] && [ "$(sed -n 's/^VERSION=//p' $ROOTCOPY | head -1)" = "$VERSION" ] && systemctl is-enabled -q vitreus-vpn-split.path 2> /dev/null; then ready=1
     elif [ -x $ROOTCOPY ]; then ready=2; fi            # an older copy: Set up again updates it
-    on=0; ip -4 rule show pref $PREF 2> /dev/null | grep -q . && on=1
+    # (either family's: on a network with IPv6 only there is no IPv4 rule)
+    on=0; { ip -4 rule show pref $PREF; ip -6 rule show pref $PREF; } 2> /dev/null | grep -q . && on=1
     dev=$(ip -4 route show table $TABLE default 2> /dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1)
+    [ -n "$dev" ] || dev=$(ip -6 route show table $TABLE default 2> /dev/null | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1)
     set +f; n=$(cat /sys/fs/cgroup/$SLICE/*.scope/cgroup.procs 2> /dev/null | wc -l); set -f
     w=0; systemctl is-active -q $UNIT 2> /dev/null && w=1
     fail=0; systemctl is-failed -q vitreus-vpn-split.service 2> /dev/null && fail=1
@@ -279,12 +324,12 @@ status() {
 case "${1:-}" in
 status) status ;;
 setup)
-    SHELL=/bin/sh pkexec "$self" root-setup "$(id -un)"
+    SHELL=/bin/sh pkexec "$self" root-setup "$(id -un)" "$conf"
     user_cleanup ;;
 remove)
     user_cleanup
     SHELL=/bin/sh pkexec "$self" root-remove ;;
-root-setup) [ "$(id -u)" -eq 0 ] || exit 1; root_setup "$2" ;;
+root-setup) [ "$(id -u)" -eq 0 ] || exit 1; root_setup "$2" "${3:-}" ;;
 root-remove) [ "$(id -u)" -eq 0 ] || exit 1; root_remove ;;
 apply) [ "$(id -u)" -eq 0 ] || exit 1; apply_settled "$2" ;;
 *) sed -n '2,32p' "$self"; exit 2 ;;
