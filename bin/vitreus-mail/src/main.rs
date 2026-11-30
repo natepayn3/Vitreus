@@ -1,7 +1,8 @@
 //! vitreus-mail: new mail as desktop notifications, for the Vitreus inbox (the dashboard's Notifications tab).
 //!
 //!   vitreus-mail add [EMAIL]   add an account: finds its server, stores its password in the keyring (secret-tool), checks it logs in
-//!   vitreus-mail list          the accounts
+//!   vitreus-mail add --stdin EMAIL   the same without a terminal (Settings > Notifications): the password on the input, `ok`/`error` on one line
+//!   vitreus-mail list [--json] the accounts
 //!   vitreus-mail remove EMAIL  forget one (and its password)
 //!   vitreus-mail test          log in to each and say how many are unread
 //!   vitreus-mail watch         stay connected (IMAP IDLE) and announce each new message; what it runs as (systemd --user, vitreus-mail.service)
@@ -558,37 +559,76 @@ fn add(email: Option<String>) -> i32 {
     let acct = Account { email: email.clone(), host: host.to_owned(), port: 993, label: label.to_owned(), web: web.to_owned(), user: String::new() };
     print!("Checking {email} on {host}… ");
     let _ = io::stdout().flush();
-    match login(&acct).and_then(|mut s| { let r = s.select("INBOX").map(|m| m.exists).map_err(|e| e.to_string()); let _ = s.logout(); r }) {
-        Ok(n) => println!("it logs in ({n} in the inbox). The password is kept in {kept}."),
-        Err(e) => { println!("\n{e}"); println!("Not saved. Check the password and try again."); forget_password(&email); return 1; }
+    match check_and_save(acct) {
+        Ok(n) => {
+            println!("it logs in ({n} in the inbox). The password is kept in {kept}.");
+            if switch_on() { println!("Saved. New mail from {email} now shows in Vitreus's Notifications tab."); }
+            else { println!("Saved. Start the watcher with:  vitreus-mail watch  (or install Vitreus's user service: systemctl --user enable --now vitreus-mail)"); }
+            0
+        }
+        Err(e) => { println!("\n{e}"); println!("Not saved. Check the password and try again."); forget_password(&email); 1 }
     }
+}
+
+/// Logs in (the password is already stored), and only then saves the account; two of the same kind are told apart by their address.
+fn check_and_save(acct: Account) -> Result<u32, String> {
+    let n = login(&acct).and_then(|mut s| { let r = s.select("INBOX").map(|m| m.exists).map_err(|e| e.to_string()); let _ = s.logout(); r })?;
     let mut all = load_accounts();
-    all.accounts.retain(|a| !a.email.eq_ignore_ascii_case(&email));
-    // two accounts of the same kind are told apart by their address
+    all.accounts.retain(|a| !a.email.eq_ignore_ascii_case(&acct.email));
+    let mut acct = acct;
     if all.accounts.iter().any(|a| a.label == acct.label) {
         for a in all.accounts.iter_mut().filter(|a| a.label == acct.label) { a.label = a.email.clone(); }
-        let mut acct = acct;
         acct.label = acct.email.clone();
-        all.accounts.push(acct);
-    } else {
-        all.accounts.push(acct);
     }
-    if let Err(e) = save_accounts(&all) { eprintln!("Could not save {}: {e}", config_path().display()); return 1; }
-    // the watcher: switched on (an install leaves it off until there is an account) and started again, so it reads the new list
-    let on = Command::new("systemctl").args(["--user", "enable", "vitreus-mail.service"]).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
-        && Command::new("systemctl").args(["--user", "restart", "vitreus-mail.service"]).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
-    if on {
-        println!("Saved. New mail from {email} now shows in Vitreus's Notifications tab.");
-    } else {
-        println!("Saved. Start the watcher with:  vitreus-mail watch  (or install Vitreus's user service: systemctl --user enable --now vitreus-mail)");
+    all.accounts.push(acct);
+    save_accounts(&all).map_err(|e| format!("could not save {}: {e}", config_path().display()))?;
+    Ok(n)
+}
+
+/// The watcher: switched on (an install leaves it off until there is an account) and started again, so it reads the list.
+fn switch_on() -> bool {
+    let sc = |args: &[&str]| Command::new("systemctl").args(args).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
+    sc(&["--user", "enable", "vitreus-mail.service"]) && sc(&["--user", "restart", "vitreus-mail.service"])
+}
+
+/// `add --stdin EMAIL`: what Settings > Notifications runs. The password comes on the input (never in the arguments, which other users can
+/// see), and the answer is one line: `ok <label>` or `error <why>`.
+fn add_stdin(email: &str) -> i32 {
+    let fail = |why: &str| { println!("error {why}"); 1 };
+    if !email.contains('@') { return fail("That is not an email address."); }
+    let (host, label, web) = match provider(email) {
+        None => return fail("Outlook and Proton accounts cannot be added yet (Outlook signs in only with Microsoft's OAuth; Proton needs its Bridge)."),
+        Some(("", _, _)) => return fail("Vitreus does not know this provider's mail server: add it from a terminal with  vitreus-mail add"),
+        Some(p) => p,
+    };
+    let mut pass = String::new();
+    let _ = io::stdin().lock().read_line(&mut pass);
+    let mut pass = pass.trim_end_matches(['\n', '\r']).to_owned();
+    if host.ends_with("gmail.com") { pass.retain(|c| c != ' '); }
+    if pass.is_empty() { return fail("Type the password first."); }
+    if let Err(e) = store_password(email, &pass) { return fail(&format!("Could not store the password: {e}")); }
+    let acct = Account { email: email.to_owned(), host: host.to_owned(), port: 993, label: label.to_owned(), web: web.to_owned(), user: String::new() };
+    match check_and_save(acct) {
+        Ok(_) => { switch_on(); println!("ok {label}"); 0 }
+        Err(e) => {
+            forget_password(email);
+            if e.contains("login refused") && host.ends_with("gmail.com") { fail("Gmail refused it: use an app password (myaccount.google.com/apppasswords), not your Google password.") }
+            else if e.contains("login refused") { fail("The server refused the password (it may need an app password).") }
+            else { fail(&e) }
+        }
     }
-    0
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let code = match args.first().map(|s| s.as_str()) {
+        Some("add") if args.get(1).map(|s| s.as_str()) == Some("--stdin") => match args.get(2) { Some(e) => add_stdin(e), None => { eprintln!("vitreus-mail add --stdin EMAIL"); 2 } },
         Some("add") => add(args.get(1).cloned()),
+        Some("list") if args.get(1).map(|s| s.as_str()) == Some("--json") => {
+            let all: Vec<serde_json::Value> = load_accounts().accounts.iter().map(|a| serde_json::json!({ "email": a.email, "label": a.label, "host": a.host })).collect();
+            println!("{}", serde_json::Value::Array(all));
+            0
+        }
         Some("list") => {
             for a in load_accounts().accounts { println!("{}  ({}, {})", a.email, a.label, a.host); }
             0
@@ -599,7 +639,12 @@ fn main() {
             let n = all.accounts.len();
             all.accounts.retain(|a| !a.email.eq_ignore_ascii_case(email));
             forget_password(email);
-            if save_accounts(&all).is_err() || all.accounts.len() == n { eprintln!("No account {email}."); 1 } else { println!("Removed {email}."); 0 }
+            if save_accounts(&all).is_err() || all.accounts.len() == n { eprintln!("No account {email}."); 1 } else {
+                // the watcher reads the list again (and stops, quietly, when none is left)
+                let _ = Command::new("systemctl").args(["--user", "try-restart", "vitreus-mail.service"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+                println!("Removed {email}.");
+                0
+            }
         }
         Some("test") => {
             let mut code = 0;
