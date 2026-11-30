@@ -4299,7 +4299,7 @@ end
 -- The wallpaper hook (logic/wallpaper_hook.luau): `rec` is the picture an add-on made for the screen and the wallpaper it was made from, read here at
 -- once, so the first look at awww (below) knows that picture is that wallpaper (else Iris would read the frame, and the page would show it as the
 -- wallpaper). `busy`: an add-on is making one, and awww still shows the old wallpaper, which is not a change from outside. A global: this chunk is at Luau's limit of locals.
-wph = { busy = false, rec = nil, frame = nil }
+wph = { busy = false, rec = nil, frame = nil, t0 = os.time() }
 do
     local ok, r = pcall(sys.ask, "files.read", "wallpaper-frame.json", "json")
     if ok and type(r) == "table" and type(r.out) == "string" and type(r.src) == "string" then wph.rec = r end
@@ -4331,7 +4331,8 @@ function lens_image(path)
 end
 local function check_wallpaper()
     run("awww", { "query" }, function(out, code)
-        if code ~= 0 or not out then wph.dirty = false; return end
+        -- (not there to ask: in the first minute and a half that is awww-daemon still coming up, and it is asked again, `dirty` kept; later it is let be)
+        if code ~= 0 or not out then wph.dirty = os.time() - wph.t0 < 90; return end
         if wp_prev.on then return end
         if wph.busy then return end          -- an add-on is making the picture: awww shows the old one, which is not a change from outside
         wph.dirty = false                    -- (looked at: see the timer below)
@@ -4833,7 +4834,7 @@ check_wallpaper()
 -- A video link that stopped (the address it was given expired, the stream dropped) is started again from its link, at most every 30 s while it stays
 -- the wallpaper. Not while the picker's cards are trying others (they stop it on purpose).
 every(10000, function()
-    if not wpv.url(wpv.cur) or wp_prev.on or wpv.next then return end
+    if not wpv.url(wpv.cur) or wp_prev.on or wpv.next or wpv.stuck == wpv.cur then return end
     if os.time() - (wpv.healed or 0) < 30 then return end
     run("pgrep", { "-x", "mpvpaper" }, function(_, code)
         if code ~= 0 and wpv.url(wpv.cur) and not wp_prev.on then
@@ -4841,11 +4842,19 @@ every(10000, function()
             local u = wpv.cur
             if wpv.direct then wpv.direct[u] = nil end
             if wpv.fresh then wpv.fresh[u] = nil end
-            -- looked up again first: a link gone dead (private, offline, removed) is dropped, and the wallpaper before it comes back
+            -- looked up again first: a link gone dead (private, removed) is dropped, and the wallpaper before it comes back (`wpv.failed`)
             wpv.src(u, function(src)
                 if wpv.cur ~= u then return end
-                if src then wpv.settle(u, true) else wpv.drop(u) end
+                if not src then wpv.failed(u, function() if wpv.cur == u then wpv.drop(u) end end) return end
+                wpv.fails[u] = nil
+                -- (found, and the player stopped again: a video it cannot play, or no player. Five times running and it is left as the still picture)
+                if wpv.tries_of ~= u then wpv.tries_of, wpv.tries = u, 0 end
+                wpv.tries = wpv.tries + 1
+                if wpv.tries > 5 then wpv.stuck = u return end
+                wpv.settle(u, true)
             end)
+        elseif code == 0 then
+            wpv.tries = 0
         end
     end)
 end)
@@ -4862,8 +4871,9 @@ with_dirs(function(d)
     if type(f) == "string" and f ~= "" and wpv.is(f) then
         if not wpv.url(f) then wpv.dir = f:match("^(.*)/[^/]+$") end
         wpv.src(f, function(src)
-            -- a link gone dead while the desktop was off: the wallpaper before it comes back
-            if not src then if wpv.url(f) and wpv.drop then wpv.cur = f; wpv.drop(f) end return end
+            -- Not found: at login that is nearly always the network not being up yet, so the link is kept, and the watch above (which starts a
+            -- link whose player is not running) asks again every 30 s; it is the one that drops a link really gone (`wpv.failed`).
+            if not src then if wpv.url(f) then wpv.cur = f end check_wallpaper() return end
             wpv.settle(f, true)
             iris_last_wp = nil                       -- awww's poster was taken for the wallpaper before this was known
             check_wallpaper()
@@ -4993,7 +5003,9 @@ function wpv.forget(u)
     if wp_cache then args[#args + 1] = wp_cache end
     if #args == 0 then return end
     -- (`*-stream-*.jpg.*`: thumbnails made of a link's frame itself, when the watcher saw it after the link was gone)
-    for _, a in ipairs({ "-maxdepth", "1", "(", "-name", "stream-*", "-o", "-name", "*-stream-????????.jpg.*", ")", "-delete" }) do args[#args + 1] = a end
+    -- (this link's only, by the name its frame has: `stream-*` took the poster and thumbnails of the link that had just replaced it too)
+    local stem = "stream-" .. hash(u)
+    for _, a in ipairs({ "-maxdepth", "1", "(", "-name", stem .. "*", "-o", "-name", "*-" .. stem .. ".jpg.*", ")", "-delete" }) do args[#args + 1] = a end
     run("find", args, function() end)
 end
 local function wp_crop(files, kind, w, h, done)
@@ -5394,6 +5406,16 @@ local function wp_random_pick()
 end
 -- A video link that cannot be played any more (made private, offline, removed): it stops being the wallpaper, and the one it replaced comes back
 -- (`wpv.before`), or a random one when that is not known; changing it forgets the link (`wpv.settle`, then `wpv.forget`).
+-- A link that could not be looked up is only gone when the network is there and it has failed three times running: with no network (a login
+-- before the Wi-Fi, a resume, a cable out) every link fails, and a good one was dropped for good.
+wpv.fails = {}
+function wpv.failed(u, dead)
+    run("nmcli", { "-t", "networking", "connectivity" }, function(out, code)
+        if code ~= 0 or not (out or ""):match("full") then return end
+        wpv.fails[u] = (wpv.fails[u] or 0) + 1
+        if wpv.fails[u] >= 3 then wpv.fails[u] = nil; dead() end
+    end)
+end
 function wpv.drop(u)
     if wpv.cur ~= u then wpv.forget(u) return end
     local back = wpv.before
@@ -9295,21 +9317,24 @@ require("logic/keybinds")()
             C.fv = (C.fv or 0) + 1
             wp_crop({ feed }, "v", 96, 216, function()
                 -- no frame: the link is dead; it is dropped (the wallpaper before it comes back) and the cards are laid out again without it
+                -- (only one that is really gone, `wpv.failed`: no frame is also what being offline for a moment gives)
                 if wp_made[crop_path(feed, "v")] == false and wpv.cur == feed then
-                    wpv.drop(feed)
-                    text.st_status = "That video link is no longer available"
-                    after(6000, function() if text.st_status == "That video link is no longer available" then text.st_status = "" end end)
-                    if not fact.wp_picker_open then return end
-                    wp_prev.orig = wp_cur
-                    card_list()
-                    C.sel = 0
-                    for i, f in ipairs(C.list or {}) do if f == wp_cur then C.sel = i - 1 break end end
-                    C.base = C.sel - R
-                    C.big, C.flip = {}, 0
-                    local f = C.list[C.sel + 1]
-                    if f then card_big(f, C.sel, true) end
-                    card_publish()
-                    return
+                    wpv.failed(feed, function()
+                        if wpv.cur ~= feed then return end
+                        wpv.drop(feed)
+                        text.st_status = "That video link is no longer available"
+                        after(6000, function() if text.st_status == "That video link is no longer available" then text.st_status = "" end end)
+                        if not fact.wp_picker_open then return end
+                        wp_prev.orig = wp_cur
+                        card_list()
+                        C.sel = 0
+                        for i, f in ipairs(C.list or {}) do if f == wp_cur then C.sel = i - 1 break end end
+                        C.base = C.sel - R
+                        C.big, C.flip = {}, 0
+                        local f = C.list[C.sel + 1]
+                        if f then card_big(f, C.sel, true) end
+                        card_publish()
+                    end)
                 end
                 card_rows()
             end)
