@@ -90,13 +90,26 @@ mon_cache = { out = nil, code = nil, at = -1, waiting = nil, fed = false }
 function hypr_monitors(max_age, cb)
     local c = mon_cache
     if c.out and max_age > 0 and os.time() - c.at <= (c.fed and 120 or max_age) then return cb(c.out, c.code) end
+    -- (one who says 0 wants an answer asked after now: joined to a call already on its way, it got one from before the change it was asking
+    -- about, and `fed` then trusted that for two minutes. Those wait for the call after this one.)
+    if c.waiting and max_age <= 0 then c.next = c.next or {}; table.insert(c.next, cb); return end
     if c.waiting then table.insert(c.waiting, cb); return end
-    c.waiting = { cb }
+    mon_cache.ask({ cb })
+end
+function mon_cache.ask(list)
+    local c = mon_cache
+    c.waiting = list
     run("hyprctl", { "monitors", "-j" }, function(out, code)
         c.out, c.code, c.at = out, code, os.time()
-        local w = c.waiting
-        c.waiting = nil
+        local w, nx = c.waiting, c.next
+        c.waiting, c.next = nil, nil
         for _, f in ipairs(w) do f(out, code) end
+        if not nx then return end
+        if c.waiting then          -- (one of those just told has asked again already: these go with it, it is after the change too)
+            for _, f in ipairs(nx) do table.insert(c.waiting, f) end
+        else
+            mon_cache.ask(nx)
+        end
     end)
 end
 -- The monitors' names by id (`[0] = "DP-1"`) from what `hyprctl monitors` answered: Hyprland's JSON, or pleamar-wm's (a newer one answers
@@ -3690,7 +3703,9 @@ function tour_fx.open()
                 end
             end
             local scr = (name and name:match("^[%w%-_.]+$")) and (" --screen " .. name) or ""
-            exec_on_desktop('pleamar --scene "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/tour/tour.plm" --no-hud' .. scr .. ' > "$HOME/.local/share/pleamar/vitreus/logs/tour.log" 2>&1')
+            -- (the log's folder made first, where the data is: without it the redirect fails and the tour never starts)
+            exec_on_desktop('l="${XDG_DATA_HOME:-$HOME/.local/share}/pleamar/vitreus/logs"; mkdir -p "$l"; '
+                .. 'pleamar --scene "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/tour/tour.plm" --no-hud' .. scr .. ' > "$l/tour.log" 2>&1')
         end)
         tour_fx.on = true
         tour_fx.seq = tour_fx.seq + 1
@@ -3703,8 +3718,11 @@ end
 do
     local ok, t = pcall(sys.ask, "files.read", "tour.json", "json")
     if ok and type(t) == "table" and t.pending == true then
-        pcall(sys.call, "files.write", "tour.json", { pending = false, shown = os.time() })
-        after(5000, function() tour_fx.open() end)
+        -- (marked as shown when it is opened, not five seconds before: a logic that loaded again meanwhile, as the first start's does, lost it)
+        after(5000, function()
+            pcall(sys.call, "files.write", "tour.json", { pending = false, shown = os.time() })
+            tour_fx.open()
+        end)
     end
 end
 

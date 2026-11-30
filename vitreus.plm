@@ -8590,7 +8590,8 @@ scene Vitreus {
         let cydor = do.ix + do.iw / 2
         let cydot = do.ey - do.eh / 2
         let cydob = min(do.ey + do.eh / 2, vb - lf.t - 1)
-        shader matrix { at: cydol, cydot; size: cydor - cydol, cydob - cydot; corner: 24 * u; values: 0.28, 1; colors: mint, minthi }
+        //  (the rain, the readout and UwU's sparks are turned back where they stand: in the flipped group, with the frame along the bottom or down the right, the readout read mirrored and the rain and the sparks ran the wrong way)
+        group { pivot: (cydol + cydor) / 2, (cydot + cydob) / 2; scale: 1 - 2 * rt, 1 - 2 * bt; shader matrix { at: cydol, cydot; size: cydor - cydol, cydob - cydot; corner: 24 * u; values: 0.28, 1; colors: mint, minthi } }
         repeat cydoc in 0..4 {
             let cydox = if(mod(cydoc, 2) == 0, cydol - 7 * u, cydor + 7 * u)
             let cydoy = if(cydoc < 2, cydot - 7 * u, cydob + 7 * u)
@@ -8603,9 +8604,9 @@ scene Vitreus {
             line { from: cydol + 22 * u + cydok * 6 * u, cydob + 7 * u + 1; to: cydol + 22 * u + cydok * 6 * u, cydob + 7 * u + 1 + if(mod(cydok, 4) == 0, 6 * u, 3 * u); width: 1.1; color: mint; opacity: 70% }
         }
     
-        text "SYS 2B6D·F418" { at: cydor - 9 * u, cydob + 7 * u + 11 * u; anchor: right center; size: 10; weight: 500; color: minthi; family: "SpaceMono Nerd Font"; opacity: cy_on * if(mod(floor(time * 7 + 1), 3) == 0, 85%, 0) }
-        text "SYS E90C·57A3" { at: cydor - 9 * u, cydob + 7 * u + 11 * u; anchor: right center; size: 10; weight: 500; color: minthi; family: "SpaceMono Nerd Font"; opacity: cy_on * if(mod(floor(time * 7 + 1), 3) == 1, 85%, 0) }
-        text "SYS 30D8·B166" { at: cydor - 9 * u, cydob + 7 * u + 11 * u; anchor: right center; size: 10; weight: 500; color: minthi; family: "SpaceMono Nerd Font"; opacity: cy_on * if(mod(floor(time * 7 + 1), 3) == 2, 85%, 0) }
+        group { pivot: cydor - 9 * u - 39, cydob + 18 * u; scale: 1 - 2 * rt, 1 - 2 * bt; text "SYS 2B6D·F418" { at: cydor - 9 * u, cydob + 7 * u + 11 * u; anchor: right center; size: 10; weight: 500; color: minthi; family: "SpaceMono Nerd Font"; opacity: cy_on * if(mod(floor(time * 7 + 1), 3) == 0, 85%, 0) } }
+        group { pivot: cydor - 9 * u - 39, cydob + 18 * u; scale: 1 - 2 * rt, 1 - 2 * bt; text "SYS E90C·57A3" { at: cydor - 9 * u, cydob + 7 * u + 11 * u; anchor: right center; size: 10; weight: 500; color: minthi; family: "SpaceMono Nerd Font"; opacity: cy_on * if(mod(floor(time * 7 + 1), 3) == 1, 85%, 0) } }
+        group { pivot: cydor - 9 * u - 39, cydob + 18 * u; scale: 1 - 2 * rt, 1 - 2 * bt; text "SYS 30D8·B166" { at: cydor - 9 * u, cydob + 7 * u + 11 * u; anchor: right center; size: 10; weight: 500; color: minthi; family: "SpaceMono Nerd Font"; opacity: cy_on * if(mod(floor(time * 7 + 1), 3) == 2, 85%, 0) } }
         box { at: cydor - 3 * u, cydob + 7 * u + 11 * u; size: 5 * u, 10 * u; color: minthi; opacity: cy_on * if(mod(time * 1.7, 1) < 0.5, 90%, 0) }
     }
     group {
@@ -8667,7 +8668,7 @@ scene Vitreus {
             ellipse { at: px + 2.4, py - 7.6; radius: 2.2; color: #ff8fc8 }
             ellipse { at: px + 6.4, py - 3.2; radius: 2.2; color: #ff8fc8 }
         }
-        particles { at: wdo.l + 36 * u, wdo.b - 16; area: 36 * u, 6; count: 16; life: 1.4s .. 2.6s; speed: 18 .. 42; direction: -90deg; spread: 40deg; size: 3.6, 1; colors: #ff6eb4, #b69cff; shape: spark }
+        group { pivot: wdo.l + 36 * u, wdo.b - 16; scale: 1 - 2 * rt, 1 - 2 * bt; particles { at: wdo.l + 36 * u, wdo.b - 16; area: 36 * u, 6; count: 16; life: 1.4s .. 2.6s; speed: 18 .. 42; direction: -90deg; spread: 40deg; size: 3.6, 1; colors: #ff6eb4, #b69cff; shape: spark } }
     }
     }
     //  The desk's contents (and its tab and opener): drawn after the island's glass above, so the glass is under them and not over them.
