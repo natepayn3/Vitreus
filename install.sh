@@ -27,7 +27,8 @@
 #                                      into ~/.local/share/fonts, no sudo)
 #   4. the shell                      (into ~/.config/pleamar/shells/vitreus: cloned, or updated)
 #   5. your palette, autostart entry  (made once and never written over)
-#   5b. the helpers                  (bin/vitreus-clipimg, vitreus-polkit-agent, vitreus-sysmon, vitreus-nettraf, vitreus-battery, vitreus-greeter, vitreus-vpn-split, vitreus-term, vitreus-files, vitreus-edit, vitreus-report, vitreus-btnwait and vitfetch, linked into ~/.local/bin; vitreus-inhibit and vitreus-watch, built there)
+#   5b. the helpers                  (bin/vitreus-clipimg, vitreus-polkit-agent, vitreus-sysmon, vitreus-nettraf, vitreus-battery, vitreus-greeter, vitreus-vpn-split, vitreus-term, vitreus-files, vitreus-edit, vitreus-report, vitreus-btnwait and vitfetch, linked into ~/.local/bin; vitreus-inhibit and vitreus-watch, built there;
+#                                      vitreus-mail, new mail in the Notifications tab, built with cargo when it is there, and off until an account is added)
 #   5c. Files, as a program            (its icon and entry in ~/.local/share; asked: the file manager for folders and «Show in folder», files/integrate.sh)
 #   5d. View, as a program             (its icon and entry in ~/.local/share; asked: what opens pictures and videos, view/integrate.sh)
 #   6. its Hyprland key binds         (hypr_vitreus.lua linked into ~/.config/hypr, and loaded from hyprland.lua, which also starts the
@@ -498,6 +499,12 @@ if [ "$action" = uninstall ]; then
     if [ -L "$HOME/.local/bin/vitreus-btnwait" ]; then run rm -f "$HOME/.local/bin/vitreus-btnwait"; fi
     if [ -f "$HOME/.local/bin/vitreus-inhibit" ]; then run rm -f "$HOME/.local/bin/vitreus-inhibit"; fi
     if [ -f "$HOME/.local/bin/vitreus-watch" ]; then run rm -f "$HOME/.local/bin/vitreus-watch"; fi
+    # the mail watcher: its service, then the program (its accounts in ~/.config/vitreus-mail are left: they are the user's)
+    if [ -f "$conf/systemd/user/vitreus-mail.service" ]; then
+        have systemctl && run systemctl --user disable --now vitreus-mail.service 2> /dev/null
+        run rm -f "$conf/systemd/user/vitreus-mail.service"
+    fi
+    if [ -f "$HOME/.local/bin/vitreus-mail" ]; then run rm -f "$HOME/.local/bin/vitreus-mail"; fi
     if [ -L "$HOME/.local/bin/vitfetch" ]; then run rm -f "$HOME/.local/bin/vitfetch"; fi
     # the terminal: the include line in Ghostty's config, and vitfetch's line in the shell's rc files (both marked)
     if [ -f "$ghostty_conf" ] && grep -q 'vitreus/terminal/ghostty.conf' "$ghostty_conf"; then
@@ -1147,6 +1154,36 @@ if [ -x "$dest/bin/vitreus-clipimg" ] || $dry; then
             fi
         else
             log "vitreus-watch not built (needs rustc): the shell asks about the workspaces and the cameras on a timer instead"
+        fi
+    fi
+    # The mail watcher (bin/vitreus-mail, a Cargo crate: IMAP, TLS and D-Bus are libraries): new mail as notifications in the Notifications tab,
+    # with Open, Mark read, Archive and Delete. Built with cargo when it is there (its crates are fetched the first time), into the cache, then
+    # put beside the others whole. Its user service is installed but only switched on once an account exists (`vitreus-mail add`, which says
+    # how): with none it would have nothing to do. An update restarts a running one, so it runs the new build.
+    if [ -f "$dest/bin/vitreus-mail/Cargo.toml" ]; then
+        mail_build="${XDG_CACHE_HOME:-$HOME/.cache}/vitreus-mail-build"
+        if $dry; then
+            would "build: vitreus-mail into $HOME/.local/bin (with cargo), and its user service"
+        elif command -v cargo > /dev/null 2>&1; then
+            mkdir -p "$(dirname "$installlog")" 2> /dev/null || true
+            if cargo build --release --locked --quiet --manifest-path "$dest/bin/vitreus-mail/Cargo.toml" --target-dir "$mail_build" >> "$installlog" 2>&1 \
+                && cp -f "$mail_build/release/vitreus-mail" "$HOME/.local/bin/vitreus-mail.new" \
+                && mv -f "$HOME/.local/bin/vitreus-mail.new" "$HOME/.local/bin/vitreus-mail"; then
+                if have systemctl; then
+                    mkdir -p "$conf/systemd/user"
+                    cp -f "$dest/bin/vitreus-mail/vitreus-mail.service" "$conf/systemd/user/vitreus-mail.service"
+                    systemctl --user daemon-reload 2> /dev/null || true
+                    if [ -f "$conf/vitreus-mail/accounts.toml" ]; then
+                        systemctl --user enable vitreus-mail.service > /dev/null 2>&1 || true
+                        systemctl --user try-restart vitreus-mail.service 2> /dev/null || systemctl --user start vitreus-mail.service 2> /dev/null || true
+                    fi
+                fi
+            else
+                rm -f "$HOME/.local/bin/vitreus-mail.new"
+                log "vitreus-mail did not build (see above): new mail will not show in the Notifications tab"
+            fi
+        else
+            log "vitreus-mail not built (needs cargo): new mail will not show in the Notifications tab"
         fi
     fi
     case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) warn "$HOME/.local/bin is not in your PATH: the launcher's clipboard pictures need it" ;; esac

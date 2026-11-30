@@ -90,7 +90,7 @@ The first time it starts, a short tour shows the keys and where things are. Type
 * **Launcher**: apps, files, emoji, clipboard, wallpapers, sums and conversions (`5 km to mi`), web searches (`!yt lofi`) and open windows (`@`).
 * **Controls**: Wi-Fi, Bluetooth, brightness, volume per app, Do Not Disturb, Caffeine, and power.
 * **Calendar** with reminders in plain words (`3:30pm Call mom`), the week's weather, and your Google, Nextcloud or Outlook calendars beside them (paste their iCal link in **Settings > Network**).
-* **Notifications** with history, per-app rules and sounds, and quiet hours.
+* **Notifications** with history, per-app rules and sounds, and quiet hours, and an inbox tab in the dashboard: each app's own icon, the whole message beside the list, and its buttons. New mail can come in too: `vitreus-mail add` (Gmail, iCloud, Yahoo, Fastmail and other IMAP accounts) and each message arrives with Open, Mark read, Archive and Delete.
 * **Player** with cover art and a live spectrum. Press the cassette's label to turn the tape to side B: the song's lyrics, line by line as it plays (from lrclib.net, only once you allow it).
 
 **Bigger panels**
