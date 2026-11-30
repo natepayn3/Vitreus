@@ -1249,7 +1249,7 @@ scene Vitreus {
     //  The dashboard's Notifications tab (pages/inbox.plm; the logic is "The inbox" in vitreus.luau): chips that pick an app, the list of what came from it,
     //  and the one picked, read in full beside it with its buttons.
     let ni_top = 92                // under `ck`: where the list and the reader start (the chips are above)
-    let ni_h = 392                 // how tall the list and the reader are: the tab is as tall as the Calendar's (508)
+    prop ni_h = 176 ~calm          // how tall the list and the reader are: fits what there is (`ni_h_to`), so an empty inbox is a short card
     model ni_chips max 12 { label: text; n: number; on: bool; icon: image 32, 32; has_icon: bool }        // All, then one for each app, the most recent first
     model ni_rows max 50 { title: text; sub: text; when: text; icon: image 56, 56; has_icon: bool; initial: text; seen: bool; sel: bool }
     model ni_acts max 3 { label: text }                                // the picked one's buttons (only while its app still listens)
@@ -6710,7 +6710,10 @@ scene Vitreus {
     let ni_wd = max(426, dtb_rail_u)                  // the Notifications tab is as wide as the others (the Calendar's)
     let ni_lw = clamp(floor(ni_wd * 0.42), 188, 236)   // and its list takes about two fifths of it, the reader the rest
     follow dc_wu = max(426, dtb_rail_u)
-    follow dc_h = if(dash_tab == dtab_cal, 508, if(dash_tab == dtab_med, 52 + md_ch + 24, if(dash_tab == dtab_ntf, ni_top + ni_h + 24, panel_bot + 24)))
+    //  the inbox: short with nothing in it, else as tall as its rows (58 each) between room for the reader (300) and the Calendar's height (392)
+    let ni_h_to = if(ni_has, max(300, min(392, ni_rows.count * 58)), 176)
+    follow ni_h = ni_h_to
+    follow dc_h = if(dash_tab == dtab_cal, 508, if(dash_tab == dtab_med, 52 + md_ch + 24, if(dash_tab == dtab_ntf, ni_top + ni_h_to + 24, panel_bot + 24)))
     //  The tray menu: the app's plate (8..60), Open and Alt (66..92), then its menu from 100 (or a line saying it has none).
     let tm.list = min(tm_h, 224)
     let tm_bot = 100 + if(tm_has_menu, tm.list, 30) + 8
