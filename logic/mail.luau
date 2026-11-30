@@ -3,7 +3,9 @@
 -- and Yahoo) and Add. The password is read out of its field and emptied at once, and handed to `vitreus-mail add --stdin` on its input
 -- only (never its arguments, which other users can see); the program logs in, keeps it in the keyring (or a file only its owner reads)
 -- and switches its service on. It answers one line, `ok <label>` or `error <why>`, which is shown under the row.
-return function()
+-- Where vitreus-mail is not built (install.sh builds it with cargo; Rust came in after the install, say), Add is Build it: the same
+-- `install.sh --refresh` an update runs, without sudo or questions, and then the section looks again.
+return function(with_dirs)
     local busy = false
     local have = false
 
@@ -29,12 +31,39 @@ return function()
         end)
     end
 
-    -- Is the program there? install.sh builds it only where cargo is.
-    run("which", { "vitreus-mail" }, function(out, code)
-        have = code == 0 and (out or "") ~= ""
-        fact.mail_have = have
-        if not have then status("vitreus-mail is not installed: install.sh builds it when Rust's cargo is there", true) end
-        refresh()
+    -- Is the program there? install.sh builds it only where cargo is; without it, what to do is said, and Build it does the rest.
+    local function look(after_build)
+        run("which", { "vitreus-mail" }, function(out, code)
+            have = code == 0 and (out or "") ~= ""
+            fact.mail_have = have
+            if have then
+                if after_build then status("Built. Add an account above", false) end
+            else
+                run("which", { "cargo" }, function(cout, ccode)
+                    if ccode == 0 and (cout or "") ~= "" then
+                        status(after_build and "It did not build: install.sh's log says why (~/.local/state/vitreus/install.log)" or "Mail needs vitreus-mail, which is not built yet: press Build it", true)
+                    else
+                        status("Mail needs Rust to build vitreus-mail: sudo pacman -S rust (or sudo apt install cargo), then Build it", true)
+                    end
+                end)
+            end
+            refresh()
+        end)
+    end
+    look(false)
+
+    on("mail_build", function()
+        if busy or have then return end
+        busy = true
+        fact.mail_busy = true
+        status("Building vitreus-mail: a minute or two the first time…", false)
+        with_dirs(function(d)
+            run("setsid", { "-w", "sh", d.conf .. "/install.sh", "--refresh" }, function()
+                busy = false
+                fact.mail_busy = false
+                look(true)
+            end)
+        end)
     end)
 
     on("mail_add", function()

@@ -106,6 +106,18 @@ if command -v niri > /dev/null 2>&1 || command -v pleamar-wm > /dev/null 2>&1 ||
     pacman_pkgs="$pacman_pkgs wlsunset"
     apt_pkgs="$apt_pkgs wlsunset"
 fi
+# Mail (bin/vitreus-mail: new mail in the Notifications tab) is built with cargo, and its TLS with OpenSSL's headers. Rust is only wanted
+# where cargo does not already work: a rustup install has its own, and Arch's `rust` package conflicts with `rustup`.
+if ! cargo --version > /dev/null 2>&1; then
+    if command -v rustup > /dev/null 2>&1; then
+        :   # rustup with no toolchain chosen: `rustup default stable` is what it needs, not a package (said below, at the build)
+    else
+        pacman_pkgs="$pacman_pkgs rust"
+        apt_pkgs="$apt_pkgs cargo"
+    fi
+fi
+pacman_pkgs="$pacman_pkgs openssl"
+apt_pkgs="$apt_pkgs libssl-dev"
 # Sound: pipewire-audio is only PipeWire's audio plugins. Nothing plays without a session manager (wireplumber) to open the card,
 # and the shell's volume, mute and output picker are pactl, which needs a PulseAudio server (pipewire-pulse). A system that runs
 # PulseAudio itself already has both jobs done, and pipewire-pulse conflicts with it there, so the two are left out.
@@ -1164,7 +1176,7 @@ if [ -x "$dest/bin/vitreus-clipimg" ] || $dry; then
         mail_build="${XDG_CACHE_HOME:-$HOME/.cache}/vitreus-mail-build"
         if $dry; then
             would "build: vitreus-mail into $HOME/.local/bin (with cargo), and its user service"
-        elif command -v cargo > /dev/null 2>&1; then
+        elif cargo --version > /dev/null 2>&1; then
             mkdir -p "$(dirname "$installlog")" 2> /dev/null || true
             if cargo build --release --locked --quiet --manifest-path "$dest/bin/vitreus-mail/Cargo.toml" --target-dir "$mail_build" >> "$installlog" 2>&1 \
                 && cp -f "$mail_build/release/vitreus-mail" "$HOME/.local/bin/vitreus-mail.new" \
@@ -1183,7 +1195,11 @@ if [ -x "$dest/bin/vitreus-clipimg" ] || $dry; then
                 log "vitreus-mail did not build (see above): new mail will not show in the Notifications tab"
             fi
         else
-            log "vitreus-mail not built (needs cargo): new mail will not show in the Notifications tab"
+            if command -v rustup > /dev/null 2>&1; then
+                warn "vitreus-mail not built: rustup has no Rust chosen (rustup default stable, then run this again); new mail will not show in the Notifications tab"
+            else
+                log "vitreus-mail not built (needs cargo): new mail will not show in the Notifications tab"
+            fi
         fi
     fi
     case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) warn "$HOME/.local/bin is not in your PATH: the launcher's clipboard pictures need it" ;; esac

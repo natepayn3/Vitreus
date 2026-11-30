@@ -107,11 +107,13 @@ part Notifications {
             box { at: (ml.pl + ml.pr) / 2, sby + ml.y1 * pu; size: ml.pr - ml.pl, 32 * pu; corner: 12 * pu * (1 - 0.85 * dd_k); color: ink; opacity: 8% }
             box { at: (ml.pl + ml.pr) / 2, sby + ml.y1 * pu; size: ml.pr - ml.pl, 32 * pu; corner: 12 * pu * (1 - 0.85 * dd_k); stroke: 1.2 * pu; color: mint; opacity: 35% }
             input mail_pass { at: floor(ml.pl + 10 * pw + 0.5), floor(sby + ml.y1 * pu - 10 + 0.5); width: ml.pr - ml.pl - 20 * pw; size: 15; color: ink; family: "Space Grotesk"; placeholder: "App password"; secret: true; label: "Mail account's password"; agent: hidden }
-            box { at: spx + 424 * pw - 35 * pu, sby + ml.y1 * pu; size: 70 * pu, 32 * pu; corner: (16 * pu) * (1 - 0.85 * dd_k); color: mint; opacity: if(mail_busy or not mail_have, 30%, 80% + 20% * mail_add_hit.hover) }
-            group { scale: rs; pivot: floor(spx + 424 * pw - 35 * pu + 0.5), floor(sby + ml.y1 * pu + 0.5); text "Add" { at: floor(spx + 424 * pw - 35 * pu + 0.5), floor(sby + ml.y1 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 700; color: onmint; family: "Space Grotesk"; show: not mail_busy } }
+            box { at: spx + 424 * pw - 35 * pu, sby + ml.y1 * pu; size: 70 * pu, 32 * pu; corner: (16 * pu) * (1 - 0.85 * dd_k); color: mint; opacity: if(mail_busy, 30%, 80% + 20% * mail_add_hit.hover) }
+            group { scale: rs; pivot: floor(spx + 424 * pw - 35 * pu + 0.5), floor(sby + ml.y1 * pu + 0.5); text "Add" { at: floor(spx + 424 * pw - 35 * pu + 0.5), floor(sby + ml.y1 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 700; color: onmint; family: "Space Grotesk"; show: not mail_busy and mail_have } }
+            group { scale: rs; pivot: floor(spx + 424 * pw - 35 * pu + 0.5), floor(sby + ml.y1 * pu + 0.5); text "Build it" { at: floor(spx + 424 * pw - 35 * pu + 0.5), floor(sby + ml.y1 * pu + 0.5); anchor: center; align: center; size: 14.5; weight: 700; color: onmint; family: "Space Grotesk"; show: not mail_busy and not mail_have } }
             group { scale: rs; pivot: floor(spx + 424 * pw - 35 * pu + 0.5), floor(sby + ml.y1 * pu + 0.5); text "…" { at: floor(spx + 424 * pw - 35 * pu + 0.5), floor(sby + ml.y1 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 700; color: onmint; family: "Space Grotesk"; show: mail_busy } }
-            zone box mail_add_hit { at: spx + 424 * pw - 35 * pu, sby + ml.y1 * pu; size: 72 * pu, 34 * pu; corner: 16 * pu; cursor: pointer; active: mail_have and not mail_busy; label: "Add the mail account"; agent: no }
-            on press mail_add_hit { emit mail_add }
+            zone box mail_add_hit { at: spx + 424 * pw - 35 * pu, sby + ml.y1 * pu; size: 72 * pu, 34 * pu; corner: 16 * pu; cursor: pointer; active: not mail_busy; label: if(mail_have, "Add the mail account", "Build vitreus-mail"); agent: no }
+            on press mail_add_hit while mail_have { emit mail_add }
+            on press mail_add_hit while not mail_have { emit mail_build }
             //  What happened: checking, added, or what went wrong.
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (ml.t + 101) * pu + 0.5); text mail_status { at: floor(spx + 14 * pw + 0.5), floor(sby + (ml.t + 101) * pu + 0.5); anchor: left center; size: 14.5; width: (410 * pw) / rs; lines: 1; color: if(mail_err, alert, if(mail_busy, faint, mint)); family: "Space Grotesk"; show: mail_st } }
             //  The accounts: the address, what it is, and Remove.

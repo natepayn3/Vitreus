@@ -8756,7 +8756,7 @@ require("logic/theme_wallpaper")({
 -- how big a notification is (Settings > Notifications): see logic/notif_size.luau
 require("logic/notif_size")()
 -- Settings > Notifications > Mail: the accounts vitreus-mail watches, and adding one without a terminal: see logic/mail.luau
-require("logic/mail")()
+require("logic/mail")(with_dirs)
 
 -- Settings > Keybinds.
 require("logic/keybinds")()
