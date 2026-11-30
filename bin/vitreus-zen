@@ -9,7 +9,12 @@
 A profile wears Vitreus when its chrome/ folder has vitreus.css. Into it go vitreus.css (browser/zen/userChrome.css), vitreus-palette.css (the palette from
 DATA/palette.json, the theme's font and corners from DATA/themes.json, by iris.json's `theme`), an @import line at the top of chrome/userChrome.css
 (the rest of that file is left as it is), and browser/zen/user.js's prefs between markers in the profile's user.js. Zen reads userChrome.css when it starts:
-a palette change (colours, and the light or dark scheme) shows when Zen is restarted (live recolouring is a later step)."""
+a palette change (colours, and the light or dark scheme) shows when Zen is restarted (live recolouring is a later step).
+
+What those prefs were before (as prefs.js had them at the first install) is kept in a comment line of the block. `remove` turns the block into one that
+puts them back; Zen reads it at its next start, and the first status, json or sync after that finds prefs.js as it was and deletes the block, so that
+Zen's own settings are Zen's again. A userChrome.css or user.js that is a link (a dotfiles folder) is written through, never replaced by a file, and one
+that was there before Vitreus is copied once to <name>.vitreus-bak."""
 import configparser, json, os, re, shutil, sys
 
 HOME = os.path.expanduser("~")
@@ -20,6 +25,12 @@ ROOTS = [os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".
          os.path.join(HOME, ".var", "app", "app.zen_browser.zen", ".zen")]
 IMPORT = '@import url("vitreus.css");   /* Vitreus (bin/vitreus-zen): keep this the first line */\n'
 BEGIN, END = "// >>> vitreus (bin/vitreus-zen) >>>", "// <<< vitreus <<<"
+BEFORE = "// before: "                        # in the block: {pref: its value in prefs.js before Vitreus, null when it had none}
+RESTORE = "// leaving: these put Zen back as it was; the block goes once Zen has started with them"
+BAK = ".vitreus-bak"
+PREF = re.compile(r'^\s*user_pref\("((?:[^"\\]|\\.)*)"\s*,\s*(.*?)\s*\)\s*;')
+# What Zen has when a pref was never set (user.js can set a pref, not unset one): only where it is known.
+ZEN_OWN = {"zen.widget.linux.transparency": "false", "zen.view.window.scheme": "2"}
 STOCK = {"ink": "#f5f7f5", "faint": "#c2c7cc", "mint": "#9ed6bd", "mintlo": "#6cbc9c", "minthi": "#dcf8ec", "onmint": "#10161a",
          "tint": "#1b2127", "panel": "#161a1f", "deep": "#0b0e11", "off": "#3a4048", "alert": "#ef4444"}
 
@@ -105,18 +116,68 @@ def palette_css(pal):
     return "\n".join(lines)
 
 
-def write_if_changed(path, text):
+def write_if_changed(path, text, marker=None):
+    """`marker`: what Vitreus leaves in this file. One that has text and not the marker was the user's own before us: it is copied once to
+    path.vitreus-bak. A link is followed (the file it points to is written, the link stays a link)."""
+    real = os.path.realpath(path)
     try:
-        with open(path) as f:
-            if f.read() == text:
-                return False
+        with open(real) as f:
+            old = f.read()
     except OSError:
-        pass
-    tmp = path + ".tmp"
+        old = None
+    if old == text:
+        return False
+    if marker and old and old.strip() and marker not in old and not os.path.lexists(path + BAK):
+        shutil.copy2(real, path + BAK)
+    os.makedirs(os.path.dirname(real), exist_ok=True)
+    tmp = real + ".tmp"
     with open(tmp, "w") as f:
         f.write(text)
-    os.replace(tmp, path)
+    if old is not None:
+        shutil.copymode(real, tmp)
+    os.replace(tmp, real)
     return True
+
+
+def read_prefs(lines):
+    """{pref: its value as written ('true', '2', '"text"')} from user_pref lines"""
+    out = {}
+    for l in lines:
+        m = PREF.match(l)
+        if m:
+            out[m.group(1)] = m.group(2)
+    return out
+
+
+def saved_prefs(path):
+    """what Zen itself keeps (prefs.js: written by Zen, only read here)"""
+    try:
+        with open(os.path.join(path, "prefs.js"), errors="replace") as f:
+            return read_prefs(f)
+    except OSError:
+        return {}
+
+
+def userjs_block(path):
+    """-> (our block's lines in the profile's user.js, or None when it has none)"""
+    try:
+        with open(os.path.join(path, "user.js")) as f:
+            m = re.search(re.escape(BEGIN) + r"\n?(.*?)" + re.escape(END), f.read(), flags=re.S)
+    except OSError:
+        return None
+    return m.group(1).splitlines() if m else None
+
+
+def before_of(lines):
+    """the values kept in a block's `// before:` line; None when it has no such line"""
+    for l in lines or []:
+        if l.startswith(BEFORE):
+            try:
+                got = json.loads(l[len(BEFORE):])
+                return got if isinstance(got, dict) else None
+            except ValueError:
+                return None
+    return None
 
 
 def set_userjs(path, block):
@@ -129,7 +190,40 @@ def set_userjs(path, block):
     text = re.sub(r"\n?" + re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n?", "\n", text, flags=re.S).strip("\n")
     if block:
         text = (text + "\n\n" if text else "") + BEGIN + "\n" + block.strip("\n") + "\n" + END
-    write_if_changed(uj, text + "\n" if text else "")
+    write_if_changed(uj, text + "\n" if text else "", BEGIN)
+
+
+def wear_userjs(path, prefs):
+    """Our prefs into user.js, with what they were before in the block's first line. That is read from prefs.js only when the profile has no block
+    of ours yet: afterwards prefs.js holds our own values. (A block from before this was kept has no such line: nothing is known then.)"""
+    old = userjs_block(path)
+    before = before_of(old)
+    if before is None:
+        before = {}
+        if old is None:
+            had = saved_prefs(path)
+            before = {name: had.get(name) for name in read_prefs(prefs.splitlines())}
+    set_userjs(path, BEFORE + json.dumps(before, sort_keys=True) + "\n" + prefs)
+
+
+def settle(path):
+    """A block that is putting Zen back (after `remove`) has done its work once prefs.js shows its values: Zen has started with it. It is deleted
+    then, so that what is changed in Zen's own settings afterwards stays changed. -> True while it is still waiting for that start."""
+    lines = userjs_block(path)
+    if lines is None:
+        return False
+    if RESTORE not in lines:
+        # A block in a profile that does not wear Vitreus is what `remove` used to leave for good (Zen's own values, forced at every start).
+        if not wears(path):
+            set_userjs(path, None)
+        return False
+    before, now = before_of(lines) or {}, saved_prefs(path)
+    for name, want in read_prefs(lines).items():
+        # (a pref put back to what Zen has by itself is dropped from prefs.js, not written there)
+        if not (now.get(name) == want or (name not in now and before.get(name) is None)):
+            return True
+    set_userjs(path, None)
+    return False
 
 
 def install(path):
@@ -145,8 +239,8 @@ def install(path):
     except OSError:
         own = ""
     if IMPORT not in own:
-        write_if_changed(uc, IMPORT + own)
-    set_userjs(path, prefs_block(pal))
+        write_if_changed(uc, IMPORT + own, IMPORT)
+    wear_userjs(path, prefs_block(pal))
 
 
 def remove(path):
@@ -161,14 +255,25 @@ def remove(path):
         with open(uc) as f:
             own = f.read()
         own = own.replace(IMPORT, "")
-        if own.strip():
-            write_if_changed(uc, own)
+        if own.strip() or os.path.islink(uc):
+            write_if_changed(uc, own)            # (a link is somebody's file: emptied of us, not deleted)
         else:
             os.remove(uc)
     except OSError:
         pass
-    # user.js values stay in prefs.js once read, so the block is turned back to Zen's own value rather than only deleted.
-    set_userjs(path, 'user_pref("zen.widget.linux.transparency", false);\nuser_pref("zen.view.window.scheme", 2);')
+    # user.js values stay in prefs.js once read, so deleting the block alone would leave Zen as Vitreus set it. The block is turned into one that
+    # puts each pref back to what it was before (or to Zen's own value, where that is known and nothing else is), and settle() deletes it once
+    # Zen has read it: left there, it would undo Zen's own settings at every start. -> True while it waits for that start.
+    lines = userjs_block(path)
+    if lines is None:
+        return False
+    before, back = before_of(lines) or {}, []
+    for name in read_prefs(lines):
+        want = before.get(name) if isinstance(before.get(name), str) else ZEN_OWN.get(name)
+        if want is not None:
+            back.append('user_pref("%s", %s);' % (name, want))
+    set_userjs(path, "\n".join([RESTORE, BEFORE + json.dumps(before, sort_keys=True)] + back) if back else None)
+    return settle(path)
 
 
 def targets(arg):
@@ -186,6 +291,10 @@ def targets(arg):
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
     arg = sys.argv[2] if len(sys.argv) > 2 else None
+    if cmd in ("status", "json", "sync"):
+        for p, _, _ in profiles():
+            if not wears(p):
+                settle(p)
     if cmd == "status":
         ps = profiles()
         if not ps:
@@ -204,8 +313,10 @@ def main():
             print("Vitreus is in " + p + "; restart Zen to see it")
     elif cmd == "remove":
         for p in targets(arg):
-            remove(p)
-            print("Vitreus is out of " + p + "; restart Zen")
+            if remove(p):
+                print("Vitreus is out of " + p + "; restart Zen (that start puts its window settings back as they were)")
+            else:
+                print("Vitreus is out of " + p + "; restart Zen")
     elif cmd == "sync":
         pal = css = None
         for p, _, _ in profiles():
@@ -213,7 +324,7 @@ def main():
                 pal = pal or palette()
                 css = css or palette_css(pal)
                 write_if_changed(os.path.join(p, "chrome", "vitreus-palette.css"), css)
-                set_userjs(p, prefs_block(pal))
+                wear_userjs(p, prefs_block(pal))
                 shutil.copyfile(os.path.join(SRC, "userChrome.css"), os.path.join(p, "chrome", "vitreus.css"))
     else:
         sys.exit(__doc__)

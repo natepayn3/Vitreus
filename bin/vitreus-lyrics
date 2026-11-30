@@ -63,6 +63,9 @@ def candidates(artist, title):
     # "Artist - Song" in the title (a video, or a player that puts it all there)
     m = re.match(r"^(.+?)\s+[-–—]\s+(.+)$", t)
     if m:
+        # (with the artist known, what follows the dash may only be a note, "Song - Remastered 2011": that artist's "Song" is tried first)
+        if a and m.group(1).strip().lower() != a.lower():
+            add(a, m.group(1))
         add(m.group(1), m.group(2))
         add(m.group(1), FEAT.sub("", m.group(2)))
     add(a, t)
@@ -114,11 +117,16 @@ def lookup(artist, title, dur):
 
 def parse_lrc(text):
     lines = []
+    # "[offset:+250]": every line 250 ms sooner (minus: later)
+    off = re.search(r"\[offset:\s*([+-]?\d+)\s*\]", text, re.I)
+    shift = int(off.group(1)) / 1000 if off else 0.0
     for raw in text.splitlines():
-        stamps = re.findall(r"\[(\d+):(\d+(?:\.\d+)?)\]", raw)
+        # "[01:02.50]", and "[01:02:50]" as some editors write the hundredths
+        stamps = re.findall(r"\[(\d+):(\d+)(?:[.:](\d+))?\]", raw)
         words = re.sub(r"\[[^\]]*\]", "", raw).strip()
-        for m, s in stamps:
-            lines.append([round(int(m) * 60 + float(s), 2), words or "♪"])
+        for m, s, f in stamps:
+            at = int(m) * 60 + int(s) + (float("0." + f) if f else 0.0) - shift
+            lines.append([round(max(0.0, at), 2), words or "♪"])
     lines.sort(key=lambda x: x[0])
     return lines
 

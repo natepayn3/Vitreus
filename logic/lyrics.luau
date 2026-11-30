@@ -108,10 +108,10 @@ return function()
             end)
         end
         if S.cache then go() return end
-        run("printenv", { "HOME" }, function(h)
+        run("sh", { "-c", 'printf %s "${XDG_CACHE_HOME:-$HOME/.cache}"' }, function(h)
             h = (h or ""):gsub("%s+$", "")
             if h == "" then set_mode(8) return end
-            S.cache = h .. "/.cache/pleamar/vitreus/lyrics"
+            S.cache = h .. "/pleamar/vitreus/lyrics"
             go()
         end)
     end

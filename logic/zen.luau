@@ -29,7 +29,8 @@ return function(with_dirs)
         end)
     end
 
-    on("fact:set_page", function(v) if v == "pg_theme" then refresh(true) end end)
+    -- (`ui_gen`, vitreus.plm: the panel or the page changed, whoever changed it; `fact:set_page` is not told of a page the logic opened, nor of Settings opened again on the same page)
+    on("fact:ui_gen", function() if fact.panel == "settings" and fact.set_page == "pg_theme" then refresh(true) end end)
     on("zen_toggle", function(k)
         local p = list[(tonumber(k) or -1) + 1]
         if not p or busy then return end
