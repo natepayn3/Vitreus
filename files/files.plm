@@ -68,7 +68,7 @@ scene Files {
     text here.name = ""              // the folder's name, big, over it
     fact picked.n = 0                // how many things are chosen
     model disks max 16 { at: number; name: text; sub: text; used: text; free: text; use: number; mounted: bool; eject: bool; pk: number }
-    model srows max 40 { at: number; name: text; ik: number; sub: text; carry: text; hidden: bool; dir: bool }
+    model srows max 72 { at: number; name: text; ik: number; sub: text; carry: text; hidden: bool; dir: bool }
     fact menu.on = false             // the right-click menu
     fact menu.x = 0
     fact menu.y = 0
@@ -1450,7 +1450,8 @@ scene Files {
         text "Trash" { at: 68, trw.y + 22; anchor: left center; size: 14; weight: if(in.trash, 600, 500); color: mix(faint, ink, if(in.trash, 1, 0.55 + 0.45 * hv)); show: not slim; family: "Space Grotesk" }
         zone box trz { from: 16, trw.y; size: side - 28, 44; corner: 22 * rr; cursor: pointer; label: "Trash"; role: item; selected: in.trash }
         on press trz { emit act(77) }
-        on drop trz { emit dropped(-700) }
+        on press right trz { menu.x = pointer.x; menu.y = pointer.y; emit place_menu(-2) }
+        on drop trz { emit dropped(-99999) }
         on leave trz { pen = 0 }
         on enter trz { pen = 1 }
     }

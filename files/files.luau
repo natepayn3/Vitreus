@@ -333,6 +333,7 @@ end
 -- The place something is "in" when it is in a list made of places (a search, the recent files): the folder it is in, as a line under the count.
 function F.set_status()
     if s.ch then F.ch_hint() end
+    fact["picked.n"] = #picked_list()
     if s.tick < s.flash_until and s.flash_msg then text.status = s.flash_msg return end
     if s.list == "pc" then text.status = s.pc_sum or "" return end
     local n = #s.items
@@ -855,7 +856,7 @@ end
 -- ── two folders side by side (F3) ──
 -- The panes are two tabs. The one with the keyboard is the whole folder view, on its side; the other is a plain list of its folder (`srows`, a window of SIDE_ROWS from `sp.first`).
 -- A press on it gives it the keyboard (with what was pressed chosen there); what is dropped on it goes into its folder, or into the folder of the row it was dropped on.
-local SIDE_ROWS = 40
+local SIDE_ROWS = 72          -- (8 above where it is slid to and 64 below: a pane 2000 high is filled)
 local SIDE_H = 32
 function F.tab_index(t) for i, x in ipairs(s.tabs) do if x == t then return i end end return nil end
 function F.split_other()
@@ -889,9 +890,11 @@ end
 function F.side_load(path, keep)
     s.side_path = path
     s.side_seq = (s.side_seq or 0) + 1
+    s.side_wait = os.time()
     local mine = s.side_seq
     local function got(items)
         if mine ~= s.side_seq or not s.split then return end
+        s.side_wait = nil
         local list = {}
         for _, e in ipairs(items or {}) do if s.hidden or not e.hidden or path:sub(1, 1) ~= "/" then list[#list + 1] = e end end
         local was_list, was_mode = s.list, s.mode
@@ -931,11 +934,12 @@ on("side_go", function(k)
     if not other then return end
     k = math.floor(tonumber(k) or -1)
     local e = k >= 0 and s.side_items and s.side_items[k + 1] or nil
+    F.remember_place()          -- (before the row pressed is written: both panes on one folder share its place)
     if e and other.path:sub(1, 1) == "/" then
         s.seen[other.path] = { scroll = 0, picked = { [e.path] = true }, cur = e.path, view = s.view, reveal = true }
     end
     local i = F.tab_index(other)
-    if i then F.tab_go(i) end
+    if i then F.tab_go(i, nil, true) end
 end)
 
 -- ── listing a folder ──
@@ -1043,6 +1047,7 @@ end
 -- Where you were in each folder you have left (how far down, and what was chosen): Back, Forward and a tab put you there again.
 s.seen = {}
 function F.remember_place()
+    if s.away then return end          -- (a tab being left was remembered as it was left: what is chosen is put down until the next one arrives)
     if s.path == "" then return end
     local names = {}
     for _, e in ipairs(s.items) do if s.picked[e.path] then names[e.path] = true end end
@@ -1050,6 +1055,7 @@ function F.remember_place()
     s.seen[s.path] = { scroll = s.scroll, picked = names, cur = cur and cur.path, view = s.view }
 end
 function F.after_list(path, how, then_pick)
+    s.away = nil
     s.items = visible()
     s.picked = {}
     s.anchor, s.cursor = nil, nil
@@ -1099,6 +1105,7 @@ function F.go(path, how, then_pick, on_fail)
     F.list_dir(path, function(items)
         if mine ~= go_seq then return end
         if not items then
+            s.away = nil
             say("Can't open " .. basename(path))
             if on_fail then on_fail() end
             return
@@ -1262,7 +1269,8 @@ end)
 
 function F.refresh(then_pick, cb)
     local here = s.path
-    if s.split and s.side_path then F.side_load(s.side_path, true) end
+    -- (not while one is on its way: a folder slower to list than this one's changes come would never arrive, each asking dropping the one before)
+    if s.split and s.side_path and not (s.side_wait and os.time() - s.side_wait < 5) then F.side_load(s.side_path, true) end
     if s.list == "pc" then F.poll_devices(); F.pc_poll(); if cb then cb() end return end
     if s.list then
         local which = s.path
@@ -1821,12 +1829,17 @@ function F.tab_new(path, background)
     end
     F.tab_go(s.tab + 1, true)
 end
-function F.tab_go(i, fresh)
+function F.tab_go(i, fresh, kept)
     if i < 1 or i > #s.tabs or (i == s.tab and not fresh) then return end
     -- (its path is not copied from s.path: a folder still being listed has not arrived, and a quick second switch wrote the folder of the tab being left into this one;
     -- every arrival writes the path of its own tab)
     local cur = s.tabs[s.tab]
     if cur then cur.back = s.back; cur.fwd = s.fwd end
+    -- What is chosen here stays here: remembered now, and put down until the other tab's folder has arrived (a key pressed meanwhile, Delete on a
+    -- slow share, acted on this tab's files under the other's name).
+    if not kept then F.remember_place() end
+    s.away = true
+    s.picked, s.anchor, s.cursor = {}, nil, nil
     s.tab = i
     local t = s.tabs[i]
     -- split: a tab that is in neither pane takes the place of the one that had the keyboard
@@ -2381,6 +2394,7 @@ end)
 on("bg_menu", function() F.open_menu("bg") end)
 on("place_menu", function(i)
     local p = s.places[(tonumber(i) or -1) + 1]
+    if tonumber(i) == -2 then p = { name = "Trash", path = s.data .. "/Trash/files", pk = 2 } end        -- the Trash at the foot of the places
     if not p or not p.path then return end
     s.menu_place = p
     local rows = {}
@@ -3372,10 +3386,13 @@ function F.finish_job(job)
         say(msg, 8)
     end
     if job.unsupported then
-        local left = job.unsupported
-        F.confirm("Cannot go to the Trash", string.format("%s cannot be put in the Trash here (this disk has none). Delete %s for good?", #left == 1 and ("\"" .. basename(left[1]) .. "\"") or (#left .. " items"), #left == 1 and "it" or "them"), "Delete", function()
+        -- (the root, Home and the places are never deleted, whichever way it was asked: here too, a drop on the Trash reaches it)
+        local left = {}
+        for _, p in ipairs(job.unsupported) do if not F.protected(p) then left[#left + 1] = p end end
+        if #left < #job.unsupported then say("That one is not to be deleted") end
+        if #left > 0 then F.confirm("Cannot go to the Trash", string.format("%s cannot be put in the Trash here (this disk has none). Delete %s for good?", #left == 1 and ("\"" .. basename(left[1]) .. "\"") or (#left .. " items"), #left == 1 and "it" or "them"), "Delete", function()
             F.run_job({ title = "Deleting", tasks = { { kind = "delete", srcs = left } } })
-        end)
+        end) end
     end
     local entry = job.spec.undo and #job.results > 0 and job.spec.undo(job) or nil
     if entry then F.push_undo(entry) end
@@ -3565,6 +3582,7 @@ local function protected(path)
     local _, depth = path:gsub("/", "")
     return depth < 2
 end
+F.protected = protected
 function F.delete_for_good()
     local list = picked_list()
     if #list == 0 then return end
@@ -3895,7 +3913,8 @@ function F.open_terminal(dir)
     end)
 end
 function F.new_window(path)
-    spawn("vitreus-files", { path or s.path }, function() end, function() end)
+    path = path or s.path
+    spawn("vitreus-files", path:sub(1, 1) == "/" and { path } or {}, function() end, function() end)       -- (This Computer, Recent and Starred are not paths: Home)
 end
 
 -- a folder pinned to the places
@@ -4165,7 +4184,7 @@ local function do_drop(data, k)
     local paths = F.paths_of(data)
     if #paths == 0 then return end
     if k == -400 then F.pin_folders(paths) return end
-    if k == -700 then F.trash_paths(paths) return end
+    if k == -99999 then F.trash_paths(paths) return end        -- (a number no row of the other pane reaches: -700 was its 101st)
     local dest = s.path
     if k >= 0 then
         local e = s.items[k + 1]
@@ -4367,6 +4386,7 @@ function F.apply_sort()
     F.save()
     s.items = F.visible()
     F.show_rows()
+    if s.split and s.side_path then F.side_load(s.side_path, true) end
 end
 on("sort_by", function(k)
     k = math.floor(tonumber(k) or 0)
@@ -4457,6 +4477,7 @@ ACT[14] = function()
     s.items = F.visible()
     s.picked = {}
     F.show_rows()
+    if s.split and s.side_path then F.side_load(s.side_path, true) end
 end
 ACT[15] = function() F.open_menu("sort") end
 ACT[16] = function() F.show_props() end
