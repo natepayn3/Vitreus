@@ -117,12 +117,19 @@ return function(w)
     -- Not Hyprland: pleamar-wm keeps a file that says which monitors there are, where and turned how. bin/vitreus-watch (the shell's watcher)
     -- reads it and says a line when that changes, which is when `hyprctl monitors` is worth asking; a line with nothing after its name is no
     -- such file (another desktop, where the timer asks as before). `stale`: it changed, and has not been looked at yet (a drag was on).
-    local stale, watcher = false, nil
+    -- Such a line is not taken as the answer at once: pleamar-wm writes the file anew by emptying it first, and a read in between finds nothing.
+    -- The watcher says a line only when what it reads changes (it looks twice a second), so it is given three seconds to say that the file is back.
+    local stale, watcher, said_n = false, nil, 0
     local function watch_file()
         local ok, id = pcall(spawn, "vitreus-watch", {}, function(line)
+            said_n = said_n + 1
             if not line:find("\t", 1, true) then
-                events = false
-                if watcher then kill(watcher, "term") end
+                local mine = said_n
+                after(3000, function()
+                    if mine ~= said_n then return end
+                    events = false
+                    if watcher then kill(watcher, "term") end
+                end)
                 return
             end
             events, stale = true, true

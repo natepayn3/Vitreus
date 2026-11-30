@@ -19,7 +19,7 @@ fn shade(s: Shader) -> vec4<f32> {
     let elev = asin(clamp(c, -1.0, 1.0)) * 57.29577951308232;     // the sun's height here, in degrees
 
     // 0 in daylight, rising through the twilights to 1 at 12° below the horizon.
-    let dark = smoothstep(0.8, -12.0, elev);
+    let dark = 1.0 - smoothstep(-12.0, 0.8, elev);
 
     // The pencil: diagonal strokes, a hair crooked, moving with the frame (`fr`, 0 at rest), denser as night deepens.
     let fr = s.a.w;

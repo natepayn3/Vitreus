@@ -157,7 +157,8 @@ return function()
         say_su("fact shown " .. tostring(b), function(_, code)
             if code ~= 0 and b then
                 exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopsun/desktopsun.plm"')
-                after(2500, function() say_su("fact shown true"); refresh_su() end)
+                scene_say_when_up("desktopsun", { "fact shown true" })       -- (asked until it answers, not after a fixed wait)
+                after(3000, refresh_su)
             else
                 refresh_su()
             end

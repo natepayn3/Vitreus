@@ -86,17 +86,28 @@ local function idle_check()
 end
 idle_check()
 
+-- pleamar-wm numbers the monitors otherwise than this scene's copies: it says the name too (`emon_name`), and the copy on that monitor is the one.
+-- The name is kept while the editor is open and looked up whenever any part of what was said arrives: `open` does not change when a right press on
+-- another monitor comes with the editor already open, the number said after the name would undo the one found from it, and on a cold start the
+-- copies' own names may come after all of it.
+local function find_mon()
+    local nm = text.emon_name or ""
+    if nm == "" then return end
+    for k = 0, 3 do
+        if text["screen." .. k .. ".name"] == nm then
+            if fact.emon ~= k then fact.emon = k end
+            return
+        end
+    end
+end
+on("text:emon_name", find_mon)
+on("fact:emon", find_mon)
+for k = 0, 3 do on("text:screen." .. k .. ".name", find_mon) end
+
 -- It fires for what the scene sets (Done, Escape) and for what is said from outside (the menu, the key): the widgets are told either way.
 on("fact:open", function(v)
     local opened = v and true or false
-    -- (pleamar-wm numbers the monitors otherwise than this scene's copies: it says the name too, and the copy on that monitor is the one)
-    local nm = text.emon_name or ""
-    if opened and nm ~= "" then
-        for k = 0, 3 do
-            if text["screen." .. k .. ".name"] == nm then fact.emon = k end
-        end
-        text.emon_name = ""
-    end
+    if opened then find_mon() else text.emon_name = "" end
     idle_check()
     edit_widgets(opened)
     if opened then aw_load(function() edit_addons(true) end) else edit_addons(false) end        -- (the add-ons' list first, so the ones that came since are told too)

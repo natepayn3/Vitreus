@@ -45,7 +45,7 @@ require("widget_place")({
 fact.shown = cfg.shown
 
 local place_of = { ok = false, lat = 0, lon = 0, name = "", h12 = true }      -- the shell's place and clock, as last asked
-local line = { place = "", status = "" }
+local line = { place = "", status = "", lost = false }                           -- (`lost`: the look by IP failed, and there is no place yet)
 local state = cfg                                                              -- (the IP guess is kept with the settings)
 
 local RAD = math.pi / 180
@@ -81,7 +81,7 @@ local function clock(t)
 end
 
 local function span(sec)
-    local m = math.floor(sec / 60 + 0.5)
+    local m = math.floor(math.max(0, sec) / 60 + 0.5)
     local h = math.floor(m / 60)
     m = m % 60
     if h == 0 then return m .. " min" end
@@ -89,16 +89,19 @@ local function span(sec)
     return h .. " h " .. m .. " min"
 end
 
--- Sunrise and sunset (seconds) of the local day that holds t, at lat, lon; or nil and why (the sun never sets, or never rises).
-local function rise_set(t, lat, lon)
-    local l = os.date("*t", t)
-    local noon_local = os.time({ year = l.year, month = l.month, day = l.day, hour = 12, min = 0, sec = 0 })
-    local dec, eot = sun_at(noon_local)
-    -- the sun crosses the meridian when the local apparent time is noon: 12 - lon/15 - eot/15 hours UTC, on the day nearest to local noon
-    local want = 12 - lon / 15 - eot / 15
-    local diff = (want - utc_hours(noon_local)) % 24
+-- The solar noon (seconds) nearest to t at longitude lon: the sun crosses the meridian when the local apparent time is noon, 12 - lon/15 - eot/15
+-- hours UTC. It is taken from the instant and the place alone, not from the computer's calendar day: the place may be far from the computer's time
+-- zone, or across the date line from it, and its noon is then on another date.
+local function noon_near(t, lon)
+    local _, eot = sun_at(t)
+    local diff = (12 - lon / 15 - eot / 15 - utc_hours(t)) % 24
     if diff > 12 then diff = diff - 24 end
-    local noon = noon_local + diff * 3600
+    return t + diff * 3600
+end
+
+-- Sunrise and sunset (seconds) of the solar day around that noon, at latitude lat; or nil and why (the sun never sets, or never rises).
+local function rise_set(noon, lat)
+    local dec = sun_at(noon)
     local c = (math.sin(-0.833 * RAD) - math.sin(lat * RAD) * math.sin(dec * RAD)) / (math.cos(lat * RAD) * math.cos(dec * RAD))
     if c > 1 then return nil, nil, "night" end
     if c < -1 then return nil, nil, "day" end
@@ -127,7 +130,7 @@ local function update()
     local lat, lon, city = place()
     if not lat or not lon then
         fact.me_ok = false
-        line.place = "Finding where you are…"
+        line.place = line.lost and "Place not found: set one in the weather settings" or "Finding where you are…"
         line.status = ""
         text.t_rise, text.t_set, text.t_len = "–", "–", "–"
         update_line()
@@ -138,7 +141,10 @@ local function update()
     if not place_of.ok or name == "" then name = city or "Here" end
     line.place = name
 
-    local rise, set, polar = rise_set(t, lat, lon)
+    -- The solar day whose noon is nearest to now (it is "today" at the place), and the ones before and after it: in a northern summer the sun of
+    -- the day before may still be up after midnight, and after sunset the next sunrise is the following day's.
+    local noon = noon_near(t, lon)
+    local rise, set, polar = rise_set(noon, lat)
     if polar == "day" then
         text.t_rise, text.t_set, text.t_len = "–", "–", "24 h"
         line.status = "The sun does not set today"
@@ -149,36 +155,54 @@ local function update()
         fact.is_day = false
     else
         text.t_rise, text.t_set, text.t_len = clock(rise), clock(set), span(set - rise)
-        if t < rise then
+        local _, set0 = rise_set(noon_near(noon - 86400, lon), lat)
+        local rise2, set2 = rise_set(noon_near(noon + 86400, lon), lat)
+        if set0 and t < set0 then
+            line.status = "Sunset in " .. span(set0 - t)
+            fact.is_day = true
+        elseif t < rise then
             line.status = "Sunrise in " .. span(rise - t)
             fact.is_day = false
         elseif t < set then
             line.status = "Sunset in " .. span(set - t)
             fact.is_day = true
+        elseif rise2 and t >= rise2 then
+            line.status = "Sunset in " .. span(set2 - t)
+            fact.is_day = true
         else
-            local r2 = rise_set(t + 86400, lat, lon)
-            line.status = r2 and ("Sunrise in " .. span(r2 - t)) or "Night"
+            line.status = rise2 and ("Sunrise in " .. span(rise2 - t)) or "Night"
             fact.is_day = false
         end
     end
     update_line()
 end
 
--- The place by IP, only when the shell has none to give (the weather never ran, or found nothing). Once a day at most.
+-- The place by IP, only when the shell has none to give (the weather never ran, or found nothing). Once a day at most. When it fails (offline, or
+-- the service has no answer) the card says so instead of "Finding…" for good, and it is tried again every five minutes while the card is shown.
+local guessing, again = false, false
 local function guess_place()
-    if place_of.ok then return end
+    if place_of.ok or guessing then return end
     if state.ip and os.time() - state.ip_at < 86400 then return end
     local okf, folder = pcall(sys.ask, "files.folder")
     if not okf or type(folder) ~= "string" then return end
+    guessing = true
     run("curl", { "-s", "-L", "--max-time", "10", "-o", folder .. "/ip.json", "https://ipwho.is/" }, function(_, code)
-        if code ~= 0 then return end
-        local okr, r = pcall(sys.ask, "files.read", "ip.json", "json")
+        guessing = false
+        local okr, r
+        if code == 0 then okr, r = pcall(sys.ask, "files.read", "ip.json", "json") end
         if okr and type(r) == "table" and r.success and tonumber(r.latitude) and tonumber(r.longitude) then
             state.ip = { lat = tonumber(r.latitude), lon = tonumber(r.longitude), city = tostring(r.city or "Here") }
             state.ip_at = os.time()
+            line.lost = false
             save()
             update()
+            return
         end
+        line.lost = true
+        update()
+        if again then return end
+        again = true
+        after(300000, function() again = false; if fact.shown then guess_place() end end)
     end)
 end
 

@@ -163,7 +163,7 @@ return function(w)
                             end)
                         elseif want and not wd.addon then
                             w.start(wd.scene)
-                            after(2500, function() say(wd.scene, cmds) end)
+                            scene_say_when_up(wd.scene, cmds)       -- (asked until it answers, not after a fixed wait)
                         end
                     end)
                 end

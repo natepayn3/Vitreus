@@ -7885,7 +7885,7 @@ end
         run("pleamar", { "--say", name, "get shown" }, function(out, code)
             if code ~= 0 then
                 exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/' .. dir .. '/' .. dir .. '.plm"')
-                after(2500, function() run("pleamar", { "--say", name, "fact shown true" }, function() end) end)
+                scene_say_when_up(name, { "fact shown true" })       -- (asked until it answers: a fixed 2.5 s was too short for a slow start, and the widget ran unseen)
                 return
             end
             local on = (out or ""):match("true") ~= nil
