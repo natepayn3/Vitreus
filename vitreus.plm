@@ -2929,6 +2929,9 @@ scene Vitreus {
     prop aup_k = 0 ~calm
     follow aup_k = if(aup_open, 1, 0)
     fact aup_run = false                                    // the panel's terminal lives (`run:`)
+    fact aup_scr = -1                                       // the monitor whose copy holds it (the one Update was pressed on): a panel opened on another does not end it
+    fact aup_busy = false                                   // what was typed into it is still running (logic/aur.luau)
+    event aup_done ->                                       // it has finished (said by the typed line itself)
     event aup_go ->                                         // Update all: the logic types the update into it
     event aup_install ->                                    // no AUR helper: the logic types paru's own install into it
     text aur_cmd = "paru -Sua"                              // what it types (the helper logic/aur.luau found)
@@ -2942,7 +2945,7 @@ scene Vitreus {
     on aup_go while pown > 0.5 { focus aurt.$screen }
     on aup_install { aup_run = true }
     on aup_install while pown > 0.5 { focus aurt.$screen }
-    on change aurt.$screen.alive while aurt.$screen.alive == 0 and pown > 0.5 { aup_run = false }      // the shell ended (`exit`): back to the button
+    on change aurt.$screen.alive while aurt.$screen.alive == 0 and aup_scr == screen.index { aup_run = false }      // the shell ended (`exit`): back to the button
     on key Escape while aup_open and aurt.$screen.focus == 0 { aup_open = false }
     //  Settings > VPN (see "Settings > VPN" in vitreus.luau): the profiles NetworkManager holds, and a form to add one.
     fact vpn_scroll_to = 0

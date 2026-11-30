@@ -59,18 +59,28 @@ return function()
     function desk_aur_cmd() return (helper or "paru") .. " -Sua" end
     -- The System tab's updater (pages/systab.plm): the same update, typed into the panel's own terminal (`aurt.<monitor>`), which the scene starts
     -- on the press (`aup_run`); a fresh one is given a moment for its prompt. When it ends, whatever way, the AUR is asked again.
+    local function term_name()
+        local i = tonumber(fact.aup_scr) or -1
+        if i < 0 then i = tonumber(fact.panel_scr) or 0 end
+        return "aurt." .. tostring(math.floor(i))
+    end
+    -- (`aup_busy` until the typed line has run to its end, however it ended: the scene's Update again is only there for a shell at its prompt)
+    on("aup_done", function() fact.aup_busy = false; if helper then check(true) else detect(true) end end)
     on("aup_go", function()
-        local name = "aurt." .. tostring(math.floor(tonumber(fact.panel_scr) or 0))
+        local name = term_name()
         local fresh = fact[name .. ".alive"] ~= 1
-        local typed = desk_aur_cmd() .. "; pleamar --say vitreus \"emit aur_check\" >/dev/null"
+        local typed = desk_aur_cmd() .. "; pleamar --say vitreus \"emit aup_done\" >/dev/null"
+        fact.aup_busy = true
         after(fresh and 900 or 0, function() sys.call("terminal.write", name, typed .. "\r") end)
     end)
     -- No helper: paru's own way in, from the AUR (its prebuilt package, `paru-bin`), in a folder of its own that goes when it is done. pacman asks
     -- for the password for git and base-devel, makepkg to install it; then the AUR is asked again, which finds paru.
     on("aup_install", function()
-        local name = "aurt." .. tostring(math.floor(tonumber(fact.panel_scr) or 0))
+        local name = term_name()
         local fresh = fact[name .. ".alive"] ~= 1
-        local typed = 'sudo pacman -S --needed git base-devel && d=$(mktemp -d) && git clone https://aur.archlinux.org/paru-bin.git "$d/paru-bin" && (cd "$d/paru-bin" && makepkg -si); rm -rf "$d"; pleamar --say vitreus "emit aur_check" >/dev/null'
+        -- (run by sh: the login shell it is typed into may be fish, which reads `d=$(…)` and `( … )` as mistakes)
+        local typed = [[sh -c 'sudo pacman -S --needed git base-devel && d=$(mktemp -d) && git clone https://aur.archlinux.org/paru-bin.git "$d/paru-bin" && (cd "$d/paru-bin" && makepkg -si); rm -rf "$d"'; pleamar --say vitreus "emit aup_done" >/dev/null]]
+        fact.aup_busy = true
         after(fresh and 900 or 0, function() sys.call("terminal.write", name, typed .. "\r") end)
     end)
 end
