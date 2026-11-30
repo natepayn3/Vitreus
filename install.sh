@@ -41,7 +41,7 @@
 #                                      look as an SDDM theme, with sudo, asked for; where SDDM already has a theme it asks
 #                                      before it is replaced. ./sddm/install.sh [IMAGE] does it again with another picture)
 #
-#   9. the terminal                   (terminal/: Ghostty in the Vitreus look, Space Mono, frosted, a cursor trail, by one config-file line in ~/.config/ghostty/config;
+#   9. the terminal                   (terminal/: Ghostty in the Vitreus look, Space Mono, frosted, a cursor trail, by one config-file line in ~/.config/ghostty/config.ghostty;
 #                                      and vitfetch, the fetch, when a terminal opens: a line in your shell's rc file, with Ghostty or kitty installed. Both asked)
 #
 # It never installs a compositor: Vitreus is developed on Hyprland, and needs one that has layer-shell.
@@ -75,7 +75,9 @@ kalam_url="https://github.com/google/fonts/raw/main/ofl/kalam"
 
 conf="${XDG_CONFIG_HOME:-$HOME/.config}"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
-ghostty_conf="$conf/ghostty/config"
+# Ghostty's config: config.ghostty (its name since 1.2, and what it makes itself), or the older plain `config` when only that one is there.
+ghostty_conf="$conf/ghostty/config.ghostty"
+[ ! -f "$ghostty_conf" ] && [ -f "$conf/ghostty/config" ] && ghostty_conf="$conf/ghostty/config"
 dest="$conf/pleamar/shells/vitreus"
 autostart="$conf/pleamar/autostart"
 fonts="$data/fonts/SpaceGrotesk"
@@ -519,10 +521,11 @@ if [ "$action" = uninstall ]; then
     if [ -f "$HOME/.local/bin/vitreus-mail" ]; then run rm -f "$HOME/.local/bin/vitreus-mail"; fi
     if [ -L "$HOME/.local/bin/vitfetch" ]; then run rm -f "$HOME/.local/bin/vitfetch"; fi
     # the terminal: the include line in Ghostty's config, and vitfetch's line in the shell's rc files (both marked)
-    if [ -f "$ghostty_conf" ] && grep -q 'vitreus/terminal/ghostty.conf' "$ghostty_conf"; then
-        run sed -i '/^# Vitreus: the terminal look/d; /vitreus\/terminal\/ghostty\.conf/d' "$ghostty_conf"
-        say "took the Vitreus look out of $ghostty_conf"
-    fi
+    for gc in "$conf/ghostty/config.ghostty" "$conf/ghostty/config"; do   # both: an older install wrote to the plain one
+        [ -f "$gc" ] && grep -q 'vitreus/terminal/ghostty.conf' "$gc" || continue
+        run sed -i '/^# Vitreus: the terminal look/d; /vitreus\/terminal\/ghostty\.conf/d' "$gc"
+        say "took the Vitreus look out of $gc"
+    done
     for rc in "$HOME/.bashrc" "$HOME/.zshrc" "$conf/fish/config.fish"; do
         if [ -f "$rc" ] && grep -q '# vitreus: vitfetch' "$rc"; then run sed -i '/# vitreus: vitfetch/d' "$rc"; say "took vitfetch out of $rc"; fi
     done

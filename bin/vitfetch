@@ -131,6 +131,8 @@ def show():
     C, Rows = math.ceil(w / cw), math.ceil(h / ch)
 
     pairs = info_lines()
+    if not pairs and not shutil.which("fastfetch"):     # (the details all come from fastfetch: say so, not an empty box)
+        pairs = [("info", "needs fastfetch")]
     title = f"{os.environ.get('USER', '?')}@{run('uname', '-n')}"
     kw = max([len(a) for a, _ in pairs] + [0])
     bw = max([len(title)] + [kw + 3 + len(v) for _, v in pairs])
