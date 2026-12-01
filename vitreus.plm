@@ -6873,13 +6873,14 @@ scene Vitreus {
     let at_y = aw_g + aw_h + 14                     // the tray apps' header
     let at_g = at_y + 28                            // and their row
     let panel_bot = if(trays.count < 1, aw_g + aw_h, at_g + 34)
-    //  The Media tab: the player's card made larger (148 by 1.48).
-    let md_ch = 219
     let dm_foot = 11.5                              // the room under the last row: the same as at its sides (about 19.5), not 16, which came out a few more
     //  The dashboard's tabs are one size, the widest word's (see the tab row in pages/panel_frame.plm), and the dashboard is never narrower than their rail.
     let dtb_pill_u = max(max(max(dtw.0.width, dtw.1.width), max(dtw.2.width, dtw.3.width)), dtw.4.width) / cu + 42
     let dtb_rail_u = 5 * dtb_pill_u + 4 * 4 + 6
     let ni_wd = max(426, dtb_rail_u)                  // the Notifications tab is as wide as the others (the Calendar's)
+    //  The Media tab: the player's card (288 by 148) made as wide as the dashboard, 1.48 at its narrowest.
+    let md_k = ni_wd / 288
+    let md_ch = 148 * md_k
     let ni_lw = clamp(floor(ni_wd * 0.42), 188, 236)   // and its list takes about two fifths of it, the reader the rest
     follow dc_wu = max(426, dtb_rail_u)
     //  the inbox: short with nothing in it, else as tall as its rows (58 each) between room for the reader (300) and the Calendar's height (392)
@@ -7818,8 +7819,8 @@ scene Vitreus {
     //  panel is laid out, so the card starts from there and does not jump when it is picked up.
     let mf.mine = if(mf_scr == screen.index, 1, 0)             // this copy is the monitor the floating card is on
     let mf.cx = mix(mdx + rt * (screen.width - 2 * pcx), mf_px, mfl)
-    let mf.cy = mix(ck + (44 + 8 + 74 * 1.48) * cu + bt * (yo + vb - 2 * (th.t + lp.hd / 2)), mf_py, mfl)
-    let mf.k  = mix(1.48, mf_s, clamp(mfl, 0, 1))                  // its scale
+    let mf.cy = mix(ck + (44 + 8 + 74 * md_k) * cu + bt * (yo + vb - 2 * (th.t + lp.hd / 2)), mf_py, mfl)
+    let mf.k  = mix(md_k, mf_s, clamp(mfl, 0, 1))                  // its scale
     //  A zone that is the whole screen once the card is scaled about its middle (while it is held, so the drag is not lost where there is no zone).
     let mf.zx = mf.cx + (screen.width / 2 - mf.cx) / mf.k
     let mf.zy = mf.cy + (vc - mf.cy) / mf.k
