@@ -54,11 +54,11 @@ part Systab {
 
         //  ── The rings: one card, four gauges of three quarters, each with what it is and one line of detail ──
         let r1y = 100
-        let r1h = 150
+        let r1h = 128
         DmPlate(pcx, ck + (r1y + r1h / 2) * cu, syw * cu, r1h * cu, 811.5)
         repeat g in 0..4 {
             let rgx = sys_x0 + syw * (g + 0.5) / 4 * cu
-            let rgy = ck + (r1y + 62) * cu
+            let rgy = ck + (r1y + 54) * cu
             let rnog = g == 2 and not sm_gpu_on                // no GPU: that ring is swap
             let rv = clamp(pick(g, sm_cpu_p, sm_mem_p, if(sm_gpu_on, sm_gpu_p, sm_swap_p), sm_mnt.0.pct), 0.004, 1)
             let rhot = pick(g, 0.75, 0.85, 0.8, 0.85)
@@ -73,7 +73,7 @@ part Systab {
             text "DISK" { at: floor(rgx + 0.5), floor(rgy + 16 * cu + 0.5); anchor: center; align: center; size: 9; weight: 700; color: faint; family: "Space Grotesk"; show: g == 3 }
             //  one line under each ring
             let rlw = (syw / 4 - 12) * cu
-            let rly = floor(ck + (r1y + r1h - 24) * cu + 0.5)
+            let rly = floor(ck + (r1y + r1h - 20) * cu + 0.5)
             text sm_cpu_meta { at: floor(rgx + 0.5), rly; anchor: center; align: center; size: 12; weight: 600; width: rlw; lines: 1; color: ink; family: "Space Grotesk"; show: g == 0 }
             text "{sm_mem_used} used" { at: floor(rgx + 0.5), rly; anchor: center; align: center; size: 12; weight: 600; width: rlw; lines: 1; color: ink; family: "Space Grotesk"; show: g == 1 }
             text "{sm_gpu_temp}  ·  {sm_gpu_vram}" { at: floor(rgx + 0.5), rly; anchor: center; align: center; size: 12; weight: 600; width: rlw; lines: 1; color: ink; family: "Space Grotesk"; show: g == 2 and sm_gpu_on }
@@ -85,16 +85,16 @@ part Systab {
 
         //  ── Temperatures: a tile for each sensor (up to six) in one row ──
         let r2y = r1y + r1h + sy_g
-        let r2h = 112
+        let r2h = 104
         DmPlate(pcx, ck + (r2y + r2h / 2) * cu, syw * cu, r2h * cu, 377.5)
         text "TEMPERATURES" { at: floor(sys_x0 + 18 * cu + 0.5), floor(ck + (r2y + 22) * cu + 0.5); anchor: left center; size: 10.5; weight: 700; color: faint; family: "Space Grotesk" }
         text sm_fans { at: floor(sys_x0 + (syw - 18) * cu + 0.5), floor(ck + (r2y + 22) * cu + 0.5); anchor: right center; align: right; size: 10.5; width: (syw - 150) * cu; lines: 1; color: faint; family: "Space Grotesk" }
         let sy_tn = max(min(sm_tmp.count, 6), 1)
         let tlw = (syw - 24 - (sy_tn - 1) * 6) / sy_tn
-        let tlh = r2h - 48
+        let tlh = r2h - 46
         repeat t in 0..6 {
             let tlx = sys_x0 + (12 + t * (tlw + 6)) * cu
-            let tly = ck + (r2y + 38) * cu
+            let tly = ck + (r2y + 36) * cu
             let th = clamp(sm_tmp.$t.heat, 0, 1)
             group {
                 show: t < sm_tmp.count
@@ -121,7 +121,7 @@ part Systab {
         text "CPU" { at: floor(px3 + (pw3 - 66) * cu + 0.5), floor(ck + (r3y + 22) * cu + 0.5); anchor: right center; align: right; size: 9.5; weight: 700; color: faint; family: "Space Grotesk" }
         text "MEM" { at: floor(px3 + (pw3 - 18) * cu + 0.5), floor(ck + (r3y + 22) * cu + 0.5); anchor: right center; align: right; size: 9.5; weight: 700; color: faint; family: "Space Grotesk" }
         repeat r in 0..6 {
-            let py = ck + (r3y + 50 + r * 26) * cu
+            let py = ck + (r3y + 46 + r * 24) * cu
             let pc = clamp(sm_proc.$r.cpu, 0, 1)
             group {
                 show: r < sm_proc.count
@@ -148,11 +148,11 @@ part Systab {
         repeat c in 0..32 {
             let ccp = clamp(sm_core.$c.pct, 0, 1)
             let ccx = cx3 + (18 + c * cs_p + cs_p / 2) * cu
-            box { at: ccx, ck + (r3y + 106) * cu; size: max(2, cs_p - 3) * cu, 30 * cu; corner: min(3, (cs_p - 3) / 2) * cu; color: ink; opacity: 7%; show: c < sm_core.count }
-            box { at: ccx, ck + (r3y + 121 - max(2, 30 * ccp) / 2) * cu; size: max(2, cs_p - 3) * cu, max(2, 30 * ccp) * cu; corner: min(3, (cs_p - 3) / 2) * cu; color: mix(mint, alert, clamp((ccp - 0.7) / 0.3, 0, 1)); opacity: 55% + 45% * ccp; show: c < sm_core.count }
+            box { at: ccx, ck + (r3y + 100) * cu; size: max(2, cs_p - 3) * cu, 30 * cu; corner: min(3, (cs_p - 3) / 2) * cu; color: ink; opacity: 7%; show: c < sm_core.count }
+            box { at: ccx, ck + (r3y + 115 - max(2, 30 * ccp) / 2) * cu; size: max(2, cs_p - 3) * cu, max(2, 30 * ccp) * cu; corner: min(3, (cs_p - 3) / 2) * cu; color: mix(mint, alert, clamp((ccp - 0.7) / 0.3, 0, 1)); opacity: 55% + 45% * ccp; show: c < sm_core.count }
         }
-        text "CORES" { at: floor(cx3 + 18 * cu + 0.5), floor(ck + (r3y + 82) * cu + 0.5); anchor: left center; size: 9; weight: 700; color: faint; family: "Space Grotesk" }
-        text "LAST MINUTE" { at: floor(cx3 + 18 * cu + 0.5), floor(ck + (r3y + 136) * cu + 0.5); anchor: left center; size: 9; weight: 700; color: faint; family: "Space Grotesk" }
+        text "CORES" { at: floor(cx3 + 18 * cu + 0.5), floor(ck + (r3y + 78) * cu + 0.5); anchor: left center; size: 9; weight: 700; color: faint; family: "Space Grotesk" }
+        text "LAST MINUTE" { at: floor(cx3 + 18 * cu + 0.5), floor(ck + (r3y + 128) * cu + 0.5); anchor: left center; size: 9; weight: 700; color: faint; family: "Space Grotesk" }
         box { from: cx3 + 18 * cu, ck + (r3y + r3h - 14) * cu; size: (cw3 - 36) * cu, 0.8 * cu; color: ink; opacity: 10% }
         SyChart(cx3 + 18 * cu, ck + (r3y + r3h - 14) * cu, (cw3 - 36) * cu, 34 * cu, 0, mint, 1, 0.22)
 
