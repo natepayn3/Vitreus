@@ -11,6 +11,8 @@
 here=$(dirname "$(readlink -f "$0")")
 scene="$here/../files/files.plm"
 export PATH="$HOME/.local/bin:$PATH"
+picker=${VIEW_PICKER:-}
+unset VIEW_PICKER
 # `vitreus-files --close`, run by a Files window: closes that window and no other. The first window to start is the scene `files`, a second one `files-<its pid>`, and the program that
 # runs this is the window itself ($PPID), so the name that answers with that pid is the window's.
 if [ "${1:-}" = --close ]; then
@@ -77,6 +79,10 @@ for arg in "$@"; do
     $start_pc && start="computer:"
     if [ -f "$scene" ] && command -v pleamar > /dev/null 2>&1; then
         FILES_START="$start" FILES_PICK="$pick" setsid pleamar --scene "$scene" --no-hud > /dev/null 2>&1 &
+        # opened by an empty View to find a picture or a video in (its button; VIEW_PICKER is View's `waiting` note): this window's pid goes in the note,
+        # so that bin/vitreus-view can close this window once what was chosen has gone to that View
+        [ -n "$picker" ] && [ -f "$picker" ] && printf '%s\n' "$!" >> "$picker"
+        picker=""
     else
         fallback "$folder" || status=1
     fi

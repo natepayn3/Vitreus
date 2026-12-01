@@ -28,12 +28,10 @@ player_opts() {
     printf 'vitreus-player-look=%s%s' "$look" "$o"
 }
 
-# Handed over by View itself (its Play, on a video or a link): the player takes View's place, and View comes back when the player closes.
-# $VIEW_AT is where View's window was ("floating x y w h", from Hyprland), $VIEW_BACK what View showed (it is opened on that again). Neither is kept
-# for the View that comes back, which hands over its own when it plays something.
+# Handed over by View itself (its Play, on a video or a link): the player takes View's place, and closing the player closes it: View does not come
+# back. $VIEW_AT is where View's window was ("floating x y w h", from Hyprland).
 at=${VIEW_AT:-}
-back=${VIEW_BACK:-}
-stay=${VIEW_STAY:-}                  # View coming back after the player: View itself, even on a video (not the player again)
+stay=${VIEW_STAY:-}                  # View itself, even on a video (not the player)
 from=${VIEW_FROM:-}                  # the View window handing over (its name for `pleamar --say`): it closes once the player's window is up
 unset VIEW_AT VIEW_BACK VIEW_STAY VIEW_FROM
 
@@ -60,7 +58,7 @@ place() {
     return 0
 }
 
-# player ARGS...: View's player (mpv, view/player as its config folder) with these, put where View was; when it closes, View again on what it showed.
+# player ARGS...: View's player (mpv, view/player as its config folder) with these, put where View was.
 player() {
     so=$(player_opts)
     (
@@ -70,7 +68,6 @@ player() {
         pl=$!
         wait "$mp"
         kill "$pl" 2> /dev/null
-        [ -n "$back" ] && VIEW_AT="$at" VIEW_STAY=1 exec "$here/vitreus-view" "$back"
     ) > /dev/null 2>&1 &
 }
 
@@ -81,7 +78,7 @@ p=${1:-.}
 case $p in
     http://*|https://*)
         if [ -n "$stay" ]; then
-            p=.                          # (never: View comes back on a file or a folder; but not on the link again)
+            p=.                          # (View itself shows a file or a folder, never a link)
         elif command -v mpv > /dev/null 2>&1; then
             player -- "$p"
             exit 0
@@ -105,13 +102,22 @@ esac
 case $p in /*) ;; *) p="$(pwd)/$p" ;; esac
 
 # An empty View that sent the person to Files to find a picture (its button under the cat) waits for it: the picture chosen there goes to that window,
-# not to a new one, and so does a video (that View hands it to the player in its own place, as its Play does). It leaves its name in the runtime folder (`waiting`); it is asked whether it is still empty, and then told which picture to open.
+# not to a new one, and so does a video (that View hands it to the player in its own place, as its Play does). It leaves its name in the runtime folder (`waiting`); it is asked whether it is still empty, and then told which picture to open. The Files window it opened (bin/vitreus-files writes its pid as the second line) closes once the picture is handed over.
 w="${XDG_RUNTIME_DIR:-/tmp}/vitreus-view/waiting"
 if [ -z "$stay" ] && [ -f "$p" ] && [ -r "$w" ] && command -v pleamar > /dev/null 2>&1; then
     n=$(head -n 1 "$w")
+    fp=$(sed -n 2p "$w")
     rm -f "$w"
     if [ -n "$n" ] && [ "$(pleamar --say "$n" "get ready" 2> /dev/null)" = false ]; then
-        pleamar --say "$n" "text open_req $p" > /dev/null 2>&1 && exit 0
+        if pleamar --say "$n" "text open_req $p" > /dev/null 2>&1; then
+            # the Files window that View opened for this has done its work: it closes (the scene that answers with its pid, as `vitreus-files --close` finds it)
+            case $fp in *[!0-9]*|"") ;; *)
+                for f in files "files-$fp"; do
+                    pleamar --say "$f" hello 2> /dev/null | grep -q "pid $fp " && { pleamar --say "$f" quit > /dev/null 2>&1; break; }
+                done ;;
+            esac
+            exit 0
+        fi
     fi
 fi
 
@@ -122,7 +128,9 @@ is_video() {
     for v in $VIDEOS; do [ "$e" = "$v" ] && return 0; done
     return 1
 }
-if [ -z "$stay" ] && [ -f "$p" ] && is_video "$p" && command -v mpv > /dev/null 2>&1; then
+# A pleamar that plays videos itself (its `video` service) shows them in View, in place: View's player is only for an older one.
+plays_here() { pleamar --grammar 2> /dev/null | grep -q '^services.video:'; }
+if [ -z "$stay" ] && [ -f "$p" ] && is_video "$p" && ! plays_here && command -v mpv > /dev/null 2>&1; then
     dir=$(dirname "$p")
     list=$(cd "$dir" 2> /dev/null && for f in *; do [ -f "$f" ] && is_video "$f" && printf '%s\n' "$f"; done | LC_ALL=C sort -f -V)
     start=$(printf '%s\n' "$list" | grep -n -x -F -- "$(basename "$p")" | head -n 1 | cut -d: -f1)

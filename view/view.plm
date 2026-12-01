@@ -30,8 +30,53 @@ scene View {
     lens = image "~/.cache/pleamar/vitreus/lens.png"
 
     permissions {
-        run: "sh", "pleamar", "printenv", "magick", "gio", "wl-copy", "hyprctl", "vitreus-files", "notify-send", "awww"
+        run: "sh", "pleamar", "printenv", "magick", "gio", "wl-copy", "hyprctl", "vitreus-files", "notify-send", "awww", "ffmpeg", "ffprobe"
+        services: "video", "video.*"
     }
+    //  A video plays here, in the picture's place (pleamar's `video`); `inplay` while one is open. Where pleamar has no `video`, the logic
+    //  hands it to View's player (mpv) instead, as before.
+    service video as vid { picture: text; playing: bool; position: number; duration: number; ended: bool; volume: number; muted: bool; looping: bool; speed: number; subtitles: number; subtitle: number; audio_tracks: number }
+    fact inplay = false
+    //  The window fills the screen (Hyprland says so to the logic): a video playing here then fills it too, on black, and its controls go
+    //  after a moment without the mouse moving (`calm`), and come back with it.
+    fact vfull = false
+    //  The shell's pencil (Settings > Style), asked of Vitreus by the logic, for its slider: how it boils, wobbles, echoes, shades and fills. And
+    //  what else the slider reads of the shell: Doodle's fill (`dd_k`, `dd_cream`) and its unit (`cu`, 1 here).
+    shader pencilhatch = file "../pencilhatch.wgsl"
+    shader fillstyle = file "../fillstyle.wgsl"
+    fact pn_boil_i = 2
+    fact pn_wob_i = 2
+    fact pn_echo_i = 2
+    fact pn_shade_i = 2
+    fact pn_fill_i = 0
+    let pn_rate = pick(pn_boil_i, 0, 0.5, 1, 1.6)
+    prop pn_wob = 1 ~calm
+    follow pn_wob = pick(pn_wob_i, 0, 0.4, 1, 1.8)
+    prop pn_echo = 1 ~calm
+    follow pn_echo = pick(pn_echo_i, 0, 0.5, 1, 1.6)
+    prop pn_hatch = 1 ~calm
+    follow pn_hatch = pick(pn_shade_i, 0, 0.5, 1, 1.5)
+    prop dd_k = 0 ~calm
+    follow dd_k = if(look == 4, 1, 0)
+    let dd_cream = #fffdf6
+    let cu = 1
+    fact calm = false
+    event vseek ->                   // a click on the timeline, or the drag let go: the second it goes to
+    event vscrub ->                  // the timeline dragged: where it is now (the logic seeks there a few times a second)
+    event vtoggle ->
+    event vmute ->
+    event vvol ->                    // how loud, 0 to 1
+    event vloop ->
+    event vfaster ->                 // [ and ]: the next speed down or up (the logic keeps the steps)
+    event vslower ->
+    event vsubs ->                   // C: the next subtitles (then none)
+    event vaudio ->                  // A: the next sound track
+    event vspeed_round ->            // the speed in the pill pressed: the next one up, and round to the slowest
+    //  The film: pictures of the video from its start to its end, made by the logic (ffmpeg, a few at a time), drawn along the timeline.
+    model reel max 16 { pic: image 128, 72 }
+    fact reel_n = 0                  // how many it is made of (the logic says, before they come)
+    fact scrubbing = false           // the timeline held: the playhead follows the pointer (`sk`, 0 to 1)
+    fact sk = 0
 
     // ── what the logic says ──
     text src = ""                    // the picture to show: its file (or the copy made of it), `?` and a number, so a new one is always read again
@@ -39,7 +84,7 @@ scene View {
     text sub = ""
     text msg = ""                    // why there is nothing to show, a softer line under it, and whether something went wrong (Peek looks surprised)
     text hint = ""
-    text browse = "Find pictures in Files"   // the button under it: what it says (the logic keeps where it goes)
+    text browse = "Open image or video"   // the button under it: what it says (the logic keeps where it goes)
     text link = ""                   // a video's link, written under Peek's button (the `input` of that name)
     text open_req = ""               // a picture handed over by bin/vitreus-view (`pleamar --say`): open this one
     fact sad = false
@@ -137,16 +182,18 @@ scene View {
     //  the window's corners: the compositor's own (Hyprland's rounding, which Vitreus sets from the theme), so the glass meets the window's border;
     //  without Hyprland to ask (`wr` -1), the theme's: squarer on Retro, Cyber and Doodle
     let wc = if(wr >= 0, wr, 22 * pick(look, 1, 0.32, 1, 0.27, 0.15))
-    let top = 60                                             // the name's chip over the picture, and the pill under it
-    let bot = 88
-    let AW = W - 32                                          // the room the picture is fitted into
+    let fs = vfull and inplay                                // a video, full screen: all of it is the video's
+    let top = if(fs, 0, 60)                                  // the name's chip over the picture, and the pill under it
+    let bot = if(fs, 0, 88)
+    let AW = W - if(fs, 0, 32)                               // the room the picture is fitted into
     let AH = H - top - bot
     let cx = W / 2
     let cy = top + AH / 2
     //  the picture's size as it is turned, how much it is made smaller to fit (never bigger than its real size), and what it is drawn at
     let rw = max(if(mod(rot, 2) == 1, ih, iw), 1)
     let rh = max(if(mod(rot, 2) == 1, iw, ih), 1)
-    let fk = min(min(AW / rw, AH / rh), 1 / dpr)
+    //  (a video playing here is made as big as the room, as a player does: a picture never past its real size)
+    let fk = min(min(AW / rw, AH / rh), if(inplay, 1000, 1 / dpr))
     let k = fk * zk
     let px = cx + oxk
     let py = cy + oyk
@@ -333,11 +380,125 @@ scene View {
             path { at: x, y; stroke: 2; color: ink; show: g == 14; move -9.5, 2.5; curve -5, 7 via -5, 2.5 }
             path { at: x, y; stroke: 2; color: ink; show: g == 14; move -9.5, -1.5; curve -1, 7 via -1, -1.5 }
             ellipse { at: x - 9.5, y + 7; radius: 1.4; color: ink; show: g == 14 }
+            //  15 subtitles: a screen with two lines of words low on it
+            box { at: x, y; size: 20, 15; corner: 2.5; stroke: 2; color: ink; show: g == 15 }
+            line { from: x - 5.5, y + 1; to: x + 2.5, y + 1; width: 2; color: ink; show: g == 15 }
+            line { from: x - 5.5, y + 4.5; to: x + 5.5, y + 4.5; width: 2; color: ink; show: g == 15 }
+            //  16 the sound track: a note
+            ellipse { at: x - 3, y + 5.5; radius: 3; color: ink; show: g == 16 }
+            line { from: x - 0.2, y + 5.5; to: x - 0.2, y - 8; width: 2.2; color: ink; show: g == 16 }
+            path { at: x, y; stroke: 2.2; color: ink; show: g == 16; move -0.2, -8; curve 6.5, -3.5 via 5, -7.5 }
+            //  17 loop: a round trip, an arrow at each end
+            path { at: x, y; stroke: 2.1; color: ink; show: g == 17; move -7, 1; line -7, -2; curve -4, -5 via -7, -5; line 7, -5 }
+            path { at: x, y; stroke: 2.1; color: ink; show: g == 17; move 4, -8; line 7, -5; line 4, -2 }
+            path { at: x, y; stroke: 2.1; color: ink; show: g == 17; move 7, -1; line 7, 2; curve 4, 5 via 7, 5; line -7, 5 }
+            path { at: x, y; stroke: 2.1; color: ink; show: g == 17; move -4, 8; line -7, 5; line -4, 2 }
+            //  19 the sound on: a speaker and its waves; 20 off: the speaker and a cross
+            path { at: x, y; stroke: 2; color: ink; show: g == 19 or g == 20; move -8, -3.5; line -4, -3.5; line 1, -8; line 1, 8; line -4, 3.5; line -8, 3.5; close }
+            path { at: x, y; stroke: 2; color: ink; show: g == 19; move 4.5, -4; curve 4.5, 4 via 7, 0 }
+            path { at: x, y; stroke: 2; color: ink; show: g == 19; move 7.5, -7; curve 7.5, 7 via 11.5, 0 }
+            line { from: x + 4.5, y - 4; to: x + 10.5, y + 4; width: 2; color: ink; show: g == 20 }
+            line { from: x + 10.5, y - 4; to: x + 4.5, y + 4; width: 2; color: ink; show: g == 20 }
+            //  18 full screen: four corners pointing out
+            repeat c in 0..4 {
+                let fx_ = if(mod(c, 2) == 0, -1, 1)
+                let fy_ = if(c < 2, -1, 1)
+                path { at: x + fx_ * 8, y + fy_ * 8; stroke: 2.2; color: ink; show: g == 18; move 0, -fy_ * 5; line 0, 0; line -fx_ * 5, 0 }
+            }
         }
         zone box tz { at: x, y; size: 38, 38; corner: 13; cursor: pointer; label: lbl; active: en > 0.5 }
         on press tz { emit ev(arg) }
         on leave tz { tip = 0 }
         on hover tz for 450ms { tip = n }
+    }
+
+    //  The shell's pencil slider and the piece it is made of, copied from vitreus.plm as they are (View draws its sound with the shell's own slider).
+    //  The pencil slider (the volume and brightness, in the control center and in the banners, and every slider in Settings): a boiling crooked double outline, the
+    //  level coloured in with up-and-down pencil columns, and the track pinched in two round the knob, so the level and what is left read as two shapes, each with
+    //  round outer ends and tighter corners at the cut. The knob is a pencil ring squeezed into a rounded upright bar. `x0`, `y` the track's left end and middle, `w`
+    //  its length, `lv` the level (0 to 1), `k` the unit (`cu` or `u`), `h` the track's thickness, `mute` 1 when silenced (the shading goes grey). `hot` (hover)
+    //  redraws it about five times a second.
+    component PSlider(x0: number, y: number, w: number, lv: number, hot: number, k: number, h: number, mute: number) {
+        prop a = 0 ~calm
+        follow a = hot
+        //  The knob morphs into place: its leading edge goes to the new level quickly (`ld`) and its trailing edge follows (`tl`), so while the level moves the bar
+        //  is stretched from where it was to where it goes and squashed flatter for it, then gathers back into the upright bar as the trailing edge arrives.
+        //  Give it the level itself (not one already on a spring), or the leading edge lags too.
+        prop ld = 0 ~76ms
+        follow ld = lv
+        prop tl = 0 ~238ms
+        follow tl = lv
+        let fr = if(a > 0.02, floor(time * 5 * pn_rate), 0)
+        let jt = (0.18 + 0.25 * a) * pn_wob * cu * (1 - dd_k)
+        let kmin = x0 + h * 0.6
+        let kmax = x0 + w - h * 0.6
+        let kx = clamp(x0 + w * ld, kmin, kmax)              // where the level is drawn to
+        let kt = clamp(x0 + w * tl, kmin, kmax)              // where the knob's tail still is
+        let kw = h * 0.78                                     // the knob: a rounded upright bar, a ring squeezed from the sides
+        let sq = clamp(abs(kx - kt) / (1.4 * h), 0, 1)       // how stretched it is (a single 5% key step flattens it most of the way)
+        let kh = h * (2.0 - 0.95 * sq)                        // flatter the further it is stretched
+        let kl = min(kx, kt) - kw / 2
+        let kq = max(kx, kt) + kw / 2
+        let g = (3 + 2 * sq) * k                              // the cut either side of it, a little wider while it moves
+        let lb = kl - g                                       // the level's piece ends here
+        let ra = kq + g                                       // and the rest starts here
+        let ri = h * 0.26                                     // the corners at the cut
+        let lon = lb - x0 > h * 0.6
+        let ron = x0 + w - ra > h * 0.6
+        let sp = max(2.5 * k, (w - h) / 86)
+        //  Doodle fills the two pieces: the cream track and the level.
+        //  The outlines: each piece in the crooked double line, the second pass fainter and a hair off.
+        PPinchSeg(x0, lb, y, h, h / 2, min(ri, (lb - x0) / 2), fr, jt, k, 15900, lon, 1, mix(mint, faint, mute), dd_k)
+        PPinchSeg(ra, x0 + w, y, h, min(ri, (x0 + w - ra) / 2), h / 2, fr, jt, k, 24100, ron, 1, dd_cream, dd_k)
+        //  The level's shading, stopped short of the cut.
+        let xs = x0 + h * 0.5
+        let xe = max(min(x0 + w * ld - h * 0.1, lb - h * 0.2), xs)
+        let sv = clamp(ld * 40, 0, 1) * if(lon, 1, 0)
+        shader pencilhatch { at: x0 - 6, y - h; size: w + 12, 2 * h; values: xs - (x0 - 6), xe - (x0 - 6), sp, h, jt, fr, 1.1 * k, 0; colors: mix(mint, faint, mute); opacity: pn_hatch * (0.5 * (1 - 0.55 * mute) * sv * (1 - dd_k)); show: pn_fill_i == 0 and ((1 - dd_k) * sv > 0.002) }
+        shader fillstyle { at: x0 - 6, y - h; size: w + 12, 2 * h; values: x0 + 0.13 * h - (x0 - 6), xe + 0.12 * h - (x0 - 6), 0.74 * h, 0.37 * h, pn_fill_i, fr, jt, k; colors: mix(mint, faint, mute); opacity: pn_hatch * 0.6 * (1 - 0.55 * mute) * sv * (1 - dd_k); show: pn_fill_i > 0 and (1 - dd_k) * sv > 0.002 }
+        shader pencilhatch { at: x0 - 6 + 0.3 * cu, y - h + 0.25 * cu; size: w + 12, 2 * h; values: xs - (x0 - 6), xe - (x0 - 6), sp, h, jt, fr, 0.8 * k, 1; colors: mix(mint, faint, mute); opacity: pn_hatch * (0.22 * (1 - 0.55 * mute) * sv * (1 - dd_k)); show: pn_fill_i == 0 and ((1 - dd_k) * sv > 0.002) }
+        //  The knob: a pencil ring squeezed into a rounded upright bar, in the cut, stretched out behind it while it moves.
+        box { from: kl, y - kh / 2; size: kq - kl, kh; corner: kw * 0.45; color: mix(ink, dd_cream, dd_k); opacity: 0.14 + 0.86 * dd_k }
+        PPinchSeg(kl, kq, y, kh, kw * 0.45, kw * 0.45, fr, jt, k, 31700, true, 1.5, ink, 0)
+    }
+
+    //  One piece of PSlider's track in pencil: a rounded box from `xa` to `xb` round `y`, `h` tall, corner `rl` on its left and `rr` on its right, drawn twice (the second
+    //  pass fainter and a hair off) with PSlider's wobble (`fr`, `jt`); `sd` keeps two pieces from wobbling alike, `o` scales how dark it is (the knob is drawn darker).
+    //  `fc`, `fo` fill it (Doodle's cream track and level); `fo` 0 for none. `p2` 0 leaves out the faint second pass (one clean line, on glass).
+    component PPinchSeg(xa: number, xb: number, y: number, h: number, rl: number, rr: number, fr: number, jt: number, k: number, sd: number, on: bool, o: number, fc: color, fo: number, p2: number = 1) {
+        let t = y - h / 2
+        let bt = y + h / 2
+        path { at: 0, 0; color: fc; opacity: fo; show: on and fo > 0.004
+               move xa + rl, t
+               line xb - rr, t
+               curve xb, t + rr via xb, t
+               line xb, bt - rr
+               curve xb - rr, bt via xb, bt
+               line xa + rl, bt
+               curve xa, bt - rl via xa, bt
+               line xa, t + rl
+               curve xa + rl, t via xa, t
+               close }
+        path { at: 0, 0; stroke: (1.5 + 2.7 * dd_k) * k; color: ink; opacity: min((0.6 + 0.4 * dd_k) * o, 1); show: on
+               move xa + rl + jt * sin(fr * 47 + sd + 0), t + jt * sin(fr * 54 + sd + 61)
+               line xb - rr + jt * sin(fr * 61 + sd + 122), t + jt * sin(fr * 68 + sd + 183)
+               curve xb + jt * sin(fr * 75 + sd + 244), t + rr + jt * sin(fr * 52 + sd + 305) via xb, t
+               line xb + jt * sin(fr * 59 + sd + 366), bt - rr + jt * sin(fr * 66 + sd + 427)
+               curve xb - rr + jt * sin(fr * 73 + sd + 488), bt + jt * sin(fr * 50 + sd + 549) via xb, bt
+               line xa + rl + jt * sin(fr * 57 + sd + 610), bt + jt * sin(fr * 64 + sd + 671)
+               curve xa + jt * sin(fr * 71 + sd + 732), bt - rl + jt * sin(fr * 48 + sd + 793) via xa, bt
+               line xa + jt * sin(fr * 55 + sd + 854), t + rl + jt * sin(fr * 62 + sd + 915)
+               curve xa + rl + jt * sin(fr * 47 + sd + 0), t + jt * sin(fr * 54 + sd + 61) via xa, t }
+        path { at: 0.35 * cu, 0.28 * cu; stroke: 1.05 * k; color: ink; opacity: 0.2 * (1 - dd_k) * o * p2 * pn_echo; show: on and p2 > 0
+               move xa + rl + jt * sin(fr * 57 + sd + 2440), t + jt * sin(fr * 64 + sd + 2501)
+               line xb - rr + jt * sin(fr * 71 + sd + 2562), t + jt * sin(fr * 48 + sd + 2623)
+               curve xb + jt * sin(fr * 55 + sd + 2684), t + rr + jt * sin(fr * 62 + sd + 2745) via xb, t
+               line xb + jt * sin(fr * 69 + sd + 2806), bt - rr + jt * sin(fr * 76 + sd + 2867)
+               curve xb - rr + jt * sin(fr * 53 + sd + 2928), bt + jt * sin(fr * 60 + sd + 2989) via xb, bt
+               line xa + rl + jt * sin(fr * 67 + sd + 3050), bt + jt * sin(fr * 74 + sd + 3111)
+               curve xa + jt * sin(fr * 51 + sd + 3172), bt - rl + jt * sin(fr * 58 + sd + 3233) via xa, bt
+               line xa + jt * sin(fr * 65 + sd + 3294), t + rl + jt * sin(fr * 72 + sd + 3355)
+               curve xa + rl + jt * sin(fr * 57 + sd + 2440), t + jt * sin(fr * 64 + sd + 2501) via xa, t }
     }
 
     //  A TV in Cast's list: its name, what it is under it, a dot of the accent by the one used last.
@@ -403,8 +564,12 @@ scene View {
     //  where the picture lies: a hollow a little darker than the glass, so a photo reads on any wallpaper
     box { from: 8, 8; size: W - 16, H - 16; corner: max(wc - 6, 2); color: if(look == 3, #000000, deep); opacity: pick(look, 38%, 0, 0, 45%, 0) }
 
+    //  a video full screen: black round it, as a player's
+    box { from: 0, 0; size: W, H; color: #000000; opacity: if(fs, 100%, 0); show: fs }
+
     // ── the picture ──
     image pic = from src, 0, 0
+    image mov = from vid.picture, 0, 0
     //  The neighbours, decoded in advance: drawn at the size they will be shown, inside a clip of one pixel in the corner (under the window's rounding).
     image pa = from pre_a, 0, 0
     image pb = from pre_b, 0, 0
@@ -431,6 +596,10 @@ scene View {
         }
         clip box { at: px, py; size: dw, dh; corner: if(look == 2 and not big, 14, 0) }
         image pic { at: px - dw / 2, py - dh / 2; size: dw, dh }
+        group {
+            show: inplay
+            image mov { at: px - dw / 2, py - dh / 2; size: dw, dh }
+        }
     }
     group {
         pivot: px, py
@@ -622,12 +791,12 @@ scene View {
     follow vh = vplay.hover
     group {
         opacity: ap
-        show: has and is_video
+        show: has and is_video and not (inplay and vid.playing)
         ellipse { at: px, py; radius: 40 + 4 * vh; color: if(look == 3, #000000, deep); opacity: 62% + 18% * vh }
         ellipse { at: px, py; radius: 40 + 4 * vh; stroke: pick(look, 0, 2.5, 3, 1.4, 2.6); color: pick(look, deep, deep, deep, mint, ink); opacity: if(look == 0, 0, 100%) }
         path { at: px + 4, py; color: peek_eye; move -11, -16; line 17, 0; line -11, 16; close }
     }
-    zone box vplay { at: px, py; size: 96, 96; corner: 48; cursor: pointer; active: has and is_video; label: "Play the video"; role: button }
+    zone box vplay { at: px, py; size: 96, 96; corner: 48; cursor: pointer; active: has and is_video and not (inplay and vid.playing); label: "Play the video"; role: button }
     on press vplay { ripple vplay; emit do_play }
     //  a double click: fitted to its real size (twice the size, if that is what it is already), about the pointer; and back
     on dbl while not zoomed {
@@ -660,7 +829,11 @@ scene View {
     // ── the chip, the pill, the details: they make way for the pictures during a slideshow, and come back while the pointer is over the pill ──
     zone box pillarea { from: cx - 400, H - 96; size: 800, 96; label: "Buttons"; role: region }
     prop ck = 1 ~quick
-    follow ck = if(playing and not pillarea.hover, 0, 1)
+    follow ck = if((playing and not pillarea.hover) or (fs and calm and not pillarea.hover), 0, 1)
+    on idle for 2.5s while fs { calm = true }
+    on change pointer.x { calm = false }
+    on change pointer.y { calm = false }
+    on change fs { calm = false }
     every 4s while playing and count > 1 { emit nav(1) }
     on change count while count < 2 { playing = false }
 
@@ -724,6 +897,61 @@ scene View {
     let pby = H - 70
     let by_ = pby + 26
     let b0 = pbx + 30
+    //  a video playing here: a card over the pill, as wide as it. Where it is (big) and how long it is; between them the timeline as film, the
+    //  video's own pictures from its start to its end between two rows of sprocket holes, lit as far as it has got; and the sound, at the right.
+    //  A click on the film goes there; held, it scrubs (the playhead follows the pointer, the picture follows a few times a second, and it goes exactly
+    //  where it is let go).
+    let tlx = pbx + 84
+    let tlw = pw - 330
+    let vx = pbx + pw - 150                                 // the sound: its button (as the pill's), then the shell's slider to the card's end
+    let vsx = vx + 26
+    let vsw = pbx + pw - 20 - vsx
+    let tly = pby - 42
+    let tlk = if(scrubbing, sk, clamp(vid.position / max(vid.duration, 0.01), 0, 1))
+    let fh_ = 44                                             // the film's height: the pictures, and the holes over and under them
+    let rn = max(reel_n, 1)
+    let rcw = tlw / rn
+    prop tlh = 0 ~quick
+    follow tlh = if(timeline.hover or scrubbing, 1, 0)
+    prop vlh = 0 ~quick
+    follow vlh = vol.hover
+    group {
+        show: inplay
+        opacity: ck
+        Mat(pbx, tly - 32, pw, 64, 22, 9.7, 1)
+        //  where it is, big; how long, smaller
+        text "{if(scrubbing, sk * vid.duration, vid.position), time}" { at: pbx + 72, tly; anchor: right center; size: 22; weight: 700; color: ink; family: "Space Grotesk" }
+        text "{vid.duration, time}" { at: tlx + tlw + 10, tly - if(vid.speed == 1, 0, 8); anchor: left center; size: 15; weight: 700; color: ink; opacity: 60%; family: "Space Grotesk" }
+        //  how fast, under it, when it is not as it was made
+        text number(vid.speed, 2, "×") { at: tlx + tlw + 10, tly + 10; anchor: left center; size: 12; weight: 700; color: mint; family: "Space Grotesk"; show: vid.speed != 1 }
+        //  the film: its dark strip, the pictures (a frame waiting for those still being made), the holes
+        box { from: tlx - 4, tly - fh_ / 2 - 6; size: tlw + 8, fh_ + 12; corner: 5; color: #000000; opacity: 70% }
+        group {
+            clip box { from: tlx, tly - fh_ / 2 + 4; size: tlw, fh_ - 8 }
+            box { from: tlx, tly - fh_ / 2 + 4; size: tlw, fh_ - 8; color: deep; opacity: 80% }
+            for r in reel {
+                image r.pic { at: tlx + r.index * rcw + 1, tly - fh_ / 2 + 4; size: rcw - 2, fh_ - 8; fit: cover }
+            }
+        }
+        repeat h in 0..48 {
+            let hx = tlx + 2 + h * (tlw - 4) / 47
+            box { at: hx, tly - fh_ / 2 - 1; size: 4, 3; corner: 0.5; color: if(hx <= tlx + tlw * tlk, mint, ink); opacity: if(hx <= tlx + tlw * tlk, 95%, 30%) }
+            box { at: hx, tly + fh_ / 2 + 1; size: 4, 3; corner: 0.5; color: if(hx <= tlx + tlw * tlk, mint, ink); opacity: if(hx <= tlx + tlw * tlk, 95%, 30%) }
+        }
+        //  the playhead
+        box { at: tlx + tlw * tlk, tly; size: 3 + tlh, fh_ + 14; corner: 1.5; color: minthi }
+        box { at: tlx + tlw * tlk, tly; size: 5 + tlh, fh_ + 16; corner: 2; stroke: 1; color: deep; opacity: 60% }
+        Tb(vx, tly, 28, if(vid.muted, 20, 19), if(vid.muted, "Sound on", "Mute"), vmute, 0, 1, if(vid.muted, 1, 0))
+        PSlider(vsx, tly, vsw, clamp(if(vid.muted, 0, vid.volume), 0, 1), vlh, 1, 11, if(vid.muted, 1, 0))
+        Tip(28, vx, tly - 32, if(vid.muted, "Sound on  M", "Mute  M"))
+    }
+    zone box timeline { from: tlx - 4, tly - fh_ / 2 - 8; size: tlw + 8, fh_ + 16; cursor: pointer; active: inplay; label: "Timeline"; role: slider }
+    on press timeline { scrubbing = true; sk = clamp((pointer.x - tlx) / tlw, 0, 1); emit vscrub(sk * vid.duration) }
+    on drag timeline { sk = clamp((pointer.x - tlx) / tlw, 0, 1); emit vscrub(sk * vid.duration) }
+    on release timeline { scrubbing = false; emit vseek(sk * vid.duration) }
+    zone box vol { from: vsx - 6, tly - 14; size: vsw + 12, 28; cursor: pointer; active: inplay; label: "Volume"; role: slider }
+    on press vol { emit vvol(clamp((pointer.x - vsx) / vsw, 0, 1)) }
+    on drag vol { emit vvol(clamp((pointer.x - vsx) / vsw, 0, 1)) }
     Mat(pbx, pby, pw, 52, 26, 9.5, 1)
     //  UwU's ears at its two ends, Retro's accent tab, Doodle's tape
     repeat side in 0..2 {
@@ -745,41 +973,82 @@ scene View {
     event zfit
     event turn
     event play
-    Tb(b0, by_, 1, 0, "Previous picture", nav, -1, if(count > 1, 1, 0))
-    Tb(b0 + 44, by_, 2, 1, "Next picture", nav, 1, if(count > 1, 1, 0))
-    Tb(b0 + 88, by_, 3, 11, if(playing, "Stop the slideshow", "Slideshow"), play, 0, if(count > 1, 1, 0), if(playing, 1, 0))
-    box { at: b0 + 110, by_; size: 1, 24; color: ink; opacity: 22% }
-    Tb(b0 + 132, by_, 4, 2, "Zoom out", zstep, -1, if(has and zoomed, 1, 0))
-    text number(fk * zk * dpr * 100, 0, "%") { at: b0 + 180, by_; anchor: center; size: 13; weight: 700; color: ink; opacity: if(has, 100%, 35%); family: "Space Grotesk" }
-    Tb(b0 + 228, by_, 5, 3, "Zoom in", zstep, 1, if(has and z < zmax - 0.01, 1, 0))
-    Tb(b0 + 272, by_, 6, 4, if(zoomed, "Fit to the window", "Real size"), zfit, 0, if(has, 1, 0))
-    box { at: b0 + 294, by_; size: 1, 24; color: ink; opacity: 22% }
-    Tb(b0 + 316, by_, 7, 5, "Turn left", turn, -1, if(has, 1, 0))
-    Tb(b0 + 360, by_, 8, 6, "Turn right", turn, 1, if(has, 1, 0))
-    box { at: b0 + 382, by_; size: 1, 24; color: ink; opacity: 22% }
-    Tb(b0 + 404, by_, 9, 7, "Draw on it in Snap", do_edit, 0, if(has and not is_video, 1, 0))
-    Tb(b0 + 448, by_, 10, 8, "Show in Files", do_reveal, 0, if(has_name, 1, 0))
-    Tb(b0 + 492, by_, 11, 9, "Copy the picture", do_copy, 0, if(has and not is_video, 1, 0))
-    Tb(b0 + 536, by_, 12, 13, "Make it the wallpaper", do_wall, 0, if(has and not is_video, 1, 0))
-    Tb(b0 + 580, by_, 13, 12, "Details", do_info, 0, if(has_name, 1, 0), if(info_on, 1, 0))
-    Tb(b0 + 624, by_, 14, 10, "Move to the trash", do_trash, 0, if(has_name, 1, 0))
-    Tb(b0 + 668, by_, 15, 14, if(casting, "Stop playing on the TV", "Play on the TV"), do_cast, 0, if(has or casting, 1, 0), if(casting, 1, 0))
+    group {
+        show: not inplay
+        Tb(b0, by_, 1, 0, "Previous picture", nav, -1, if(count > 1, 1, 0))
+        Tb(b0 + 44, by_, 2, 1, "Next picture", nav, 1, if(count > 1, 1, 0))
+        Tb(b0 + 88, by_, 3, 11, if(playing, "Stop the slideshow", "Slideshow"), play, 0, if(count > 1, 1, 0), if(playing, 1, 0))
+        box { at: b0 + 110, by_; size: 1, 24; color: ink; opacity: 22% }
+        Tb(b0 + 132, by_, 4, 2, "Zoom out", zstep, -1, if(has and zoomed, 1, 0))
+        text number(fk * zk * dpr * 100, 0, "%") { at: b0 + 180, by_; anchor: center; size: 13; weight: 700; color: ink; opacity: if(has, 100%, 35%); family: "Space Grotesk" }
+        Tb(b0 + 228, by_, 5, 3, "Zoom in", zstep, 1, if(has and z < zmax - 0.01, 1, 0))
+        Tb(b0 + 272, by_, 6, 4, if(zoomed, "Fit to the window", "Real size"), zfit, 0, if(has, 1, 0))
+        box { at: b0 + 294, by_; size: 1, 24; color: ink; opacity: 22% }
+        Tb(b0 + 316, by_, 7, 5, "Turn left", turn, -1, if(has, 1, 0))
+        Tb(b0 + 360, by_, 8, 6, "Turn right", turn, 1, if(has, 1, 0))
+        box { at: b0 + 382, by_; size: 1, 24; color: ink; opacity: 22% }
+        Tb(b0 + 404, by_, 9, 7, "Draw on it in Snap", do_edit, 0, if(has and not is_video, 1, 0))
+        Tb(b0 + 448, by_, 10, 8, "Show in Files", do_reveal, 0, if(has_name, 1, 0))
+        Tb(b0 + 492, by_, 11, 9, "Copy the picture", do_copy, 0, if(has and not is_video, 1, 0))
+        Tb(b0 + 536, by_, 12, 13, "Make it the wallpaper", do_wall, 0, if(has and not is_video, 1, 0))
+        Tb(b0 + 580, by_, 13, 12, "Details", do_info, 0, if(has_name, 1, 0), if(info_on, 1, 0))
+        Tb(b0 + 624, by_, 14, 10, "Move to the trash", do_trash, 0, if(has_name, 1, 0))
+        Tb(b0 + 668, by_, 15, 14, if(casting, "Stop playing on the TV", "Play on the TV"), do_cast, 0, if(has or casting, 1, 0), if(casting, 1, 0))
 
-    Tip(1, b0, pby - 22, "Previous  ←")
-    Tip(2, b0 + 44, pby - 22, "Next  →")
-    Tip(3, b0 + 88, pby - 22, if(playing, "Stop  S", "Slideshow  S"))
-    Tip(4, b0 + 132, pby - 22, "Zoom out  −")
-    Tip(5, b0 + 228, pby - 22, "Zoom in  +")
-    Tip(6, b0 + 272, pby - 22, if(zoomed, "Fit to the window  keypad 0", "Real size  keypad 1"))
-    Tip(7, b0 + 316, pby - 22, "Turn left  Shift+R")
-    Tip(8, b0 + 360, pby - 22, "Turn right  R")
-    Tip(9, b0 + 404, pby - 22, "Draw on it in Snap  E")
-    Tip(10, b0 + 448, pby - 22, "Show in Files")
-    Tip(11, b0 + 492, pby - 22, "Copy  Ctrl+C")
-    Tip(12, b0 + 536, pby - 22, "Make it the wallpaper  W")
-    Tip(13, b0 + 580, pby - 22, "Details  I")
-    Tip(14, b0 + 624, pby - 22, "Move to the trash  Delete")
-    Tip(15, b0 + 668, pby - 22, if(casting, "Stop playing on the TV  T", "Play on the TV  T"))
+        Tip(1, b0, pby - 22, "Previous  ←")
+        Tip(2, b0 + 44, pby - 22, "Next  →")
+        Tip(3, b0 + 88, pby - 22, if(playing, "Stop  S", "Slideshow  S"))
+        Tip(4, b0 + 132, pby - 22, "Zoom out  −")
+        Tip(5, b0 + 228, pby - 22, "Zoom in  +")
+        Tip(6, b0 + 272, pby - 22, if(zoomed, "Fit to the window  keypad 0", "Real size  keypad 1"))
+        Tip(7, b0 + 316, pby - 22, "Turn left  Shift+R")
+        Tip(8, b0 + 360, pby - 22, "Turn right  R")
+        Tip(9, b0 + 404, pby - 22, "Draw on it in Snap  E")
+        Tip(10, b0 + 448, pby - 22, "Show in Files")
+        Tip(11, b0 + 492, pby - 22, "Copy  Ctrl+C")
+        Tip(12, b0 + 536, pby - 22, "Make it the wallpaper  W")
+        Tip(13, b0 + 580, pby - 22, "Details  I")
+        Tip(14, b0 + 624, pby - 22, "Move to the trash  Delete")
+        Tip(15, b0 + 668, pby - 22, if(casting, "Stop playing on the TV  T", "Play on the TV  T"))
+    }
+    //  A video playing here: its own buttons in the pill, in the middle of it (the picture's tools mean nothing to it): the one before, play or pause,
+    //  the one after; subtitles, the sound track, how fast, looping; full screen, the details; and its file: Files, the trash, the TV.
+    let vb = b0 + 88
+    group {
+        show: inplay
+        Tb(vb, by_, 16, 0, "Previous", nav, -1, if(count > 1, 1, 0))
+        Tb(vb + 44, by_, 17, 11, if(vid.playing, "Pause", "Play"), vtoggle, 0, 1, if(vid.playing, 1, 0))
+        Tb(vb + 88, by_, 18, 1, "Next", nav, 1, if(count > 1, 1, 0))
+        box { at: vb + 110, by_; size: 1, 24; color: ink; opacity: 22% }
+        Tb(vb + 132, by_, 19, 15, "Subtitles", vsubs, 0, if(vid.subtitles > 0, 1, 0), if(vid.subtitle >= 0, 1, 0))
+        Tb(vb + 176, by_, 20, 16, "Sound track", vaudio, 0, if(vid.audio_tracks > 1, 1, 0))
+        //  how fast, as words (as the zoom is for a picture); a press is the next speed, round to the slowest after the fastest
+        text number(vid.speed, 2, "×") { at: vb + 224, by_; anchor: center; size: 13; weight: 700; color: if(vid.speed == 1, ink, mint); family: "Space Grotesk" }
+        zone box spdz { at: vb + 224, by_; size: 44, 38; corner: 13; cursor: pointer; label: "Speed"; role: button; active: inplay }
+        on press spdz { emit vspeed_round }
+        on hover spdz for 450ms { tip = 21 }
+        on leave spdz { tip = 0 }
+        Tb(vb + 272, by_, 22, 17, "Loop", vloop, 0, 1, if(vid.looping, 1, 0))
+        box { at: vb + 294, by_; size: 1, 24; color: ink; opacity: 22% }
+        Tb(vb + 316, by_, 23, 18, "Full screen", do_full, 0, 1)
+        Tb(vb + 360, by_, 24, 12, "Details", do_info, 0, if(has_name, 1, 0), if(info_on, 1, 0))
+        box { at: vb + 382, by_; size: 1, 24; color: ink; opacity: 22% }
+        Tb(vb + 404, by_, 25, 8, "Show in Files", do_reveal, 0, if(has_name, 1, 0))
+        Tb(vb + 448, by_, 26, 10, "Move to the trash", do_trash, 0, if(has_name, 1, 0))
+        Tb(vb + 492, by_, 27, 14, if(casting, "Stop playing on the TV", "Play on the TV"), do_cast, 0, 1, if(casting, 1, 0))
+        Tip(16, vb, pby - 22, "Previous  Page Up")
+        Tip(17, vb + 44, pby - 22, if(vid.playing, "Pause  Space", "Play  Space"))
+        Tip(18, vb + 88, pby - 22, "Next  Page Down")
+        Tip(19, vb + 132, pby - 22, if(vid.subtitles > 0, "Subtitles  C", "No subtitles"))
+        Tip(20, vb + 176, pby - 22, if(vid.audio_tracks > 1, "Sound track  A", "One sound track"))
+        Tip(21, vb + 224, pby - 22, "Speed  [ and ]")
+        Tip(22, vb + 272, pby - 22, "Loop  L")
+        Tip(23, vb + 316, pby - 22, "Full screen  F")
+        Tip(24, vb + 360, pby - 22, "Details  I")
+        Tip(25, vb + 404, pby - 22, "Show in Files")
+        Tip(26, vb + 448, pby - 22, "Move to the trash  Delete")
+        Tip(27, vb + 492, pby - 22, if(casting, "Stop playing on the TV  T", "Play on the TV  T"))
+    }
 
     // ── Cast's list: which TV to play it on, over the pill by the Cast button. A press anywhere else closes it. ──
     prop cpk = 0 ~quick
@@ -828,18 +1097,33 @@ scene View {
     group {
         opacity: toast_k
         show: toast_k > 0.01
-        move: 0, 10 * (1 - toast_k)
+        //  (over the video's timeline too, while one plays here)
+        move: 0, 10 * (1 - toast_k) - if(inplay, 76, 0)
         Mat(cx - tt.width / 2 - 18, pby - 62, tt.width + 36, 34, 17, 5.5, 1)
         text toast { at: cx, pby - 45; anchor: center; size: 13; weight: 700; color: ink; family: "Space Grotesk"; measure: tt }
     }
 
     // ── keys ──
-    on key Left { emit nav(-1) }
-    on key Right { emit nav(1) }
+    on key Left while not inplay { emit nav(-1) }
+    on key Right while not inplay { emit nav(1) }
+    //  a video playing here: the arrows go through it (Shift: further), Up and Down are how loud, M is the sound, L loops it
+    on key Left while inplay { emit vseek(clamp(vid.position - 5, 0, vid.duration)) }
+    on key Right while inplay { emit vseek(clamp(vid.position + 5, 0, vid.duration)) }
+    on key Shift+Left while inplay { emit vseek(clamp(vid.position - 30, 0, vid.duration)) }
+    on key Shift+Right while inplay { emit vseek(clamp(vid.position + 30, 0, vid.duration)) }
+    on key Up while inplay { emit vvol(clamp(vid.volume + 0.05, 0, 1)) }
+    on key Down while inplay { emit vvol(clamp(vid.volume - 0.05, 0, 1)) }
+    on key m while inplay { emit vmute }
+    on key l while inplay { emit vloop }
+    on key bracketleft while inplay { emit vslower }
+    on key bracketright while inplay { emit vfaster }
+    on key c while inplay { emit vsubs }
+    on key a while inplay { emit vaudio }
     on key Page_Up { emit nav(-1) }
     on key Page_Down { emit nav(1) }
     on key BackSpace { emit nav(-1) }
-    on key space { emit nav(1) }
+    on key space while not inplay { emit nav(1) }
+    on key space while inplay { emit vtoggle }
     on key Home { emit nav(-2) }
     on key End { emit nav(2) }
     on key plus { emit zstep(1) }

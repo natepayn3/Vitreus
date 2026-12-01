@@ -6,7 +6,9 @@
 -- outline, a solid ink shadow).
 --
 -- What it draws: the name's chip at the top left (which of how many, the size, how long), and the pill at the bottom: the one before, play/pause,
--- the one after, the time and the bar to seek on, the sound and its slider, subtitles, the speed, looping, the details and full screen. They show
+-- the timeline along its top, as long as the pill (a click goes there, a drag scrubs): a strip of film, the video's own pictures from its start to
+-- its end between two rows of sprocket holes (a file on this computer; a link keeps the pencil slider), and under it the one before, play/pause,
+-- the one after, the time, the sound and its slider, subtitles, the speed, looping, the details and full screen. They show
 -- while the pointer moves, while it is over them and while the video is paused, and fade out after a moment of stillness.
 -- A click on the video plays or pauses it, a double click fills the screen; the wheel seeks (over the sound, it is the volume).
 
@@ -310,6 +312,7 @@ local function icon(out, name, x, y, colour, o)
         ring(-9.5, 7, 4.5, 2, -90, 0)
         ring(-9.5, 7, 8.5, 2, -90, 0)
         out[#out + 1] = shape(rr(x - 10.5 * s, y + 6 * s, 2.2 * s, 2.2 * s, 1.1 * s), colour, o)
+    elseif name == "close" then line(2.6, { -6, -6 }, { 6, 6 }); line(2.6, { 6, -6 }, { -6, 6 })
     elseif name == "info" then                                     -- an i in a ring
         ring(0, 0, 8.5, 2)
         bar(0, 2, 2.4, 7, 1)
@@ -358,6 +361,109 @@ local function tv_now()                                   -- where the TV is now
     return math.min(tv.dur, (tv.pos or 0) + (now() - (tv.at or now())))
 end
 
+-- ── the film: the video's own pictures along the timeline ──
+-- ASS cannot draw a picture, so each one is made by ffmpeg (the frame at its place in the video, already the size it is drawn, as raw BGRA in the
+-- runtime folder) and laid over the controls with mpv's overlay-add; so is the playhead, which has to lie over them. Three are made at a time, and
+-- again when the room for them changes (another video, another window size). They cannot fade: they come and go with the controls half shown.
+local mu = require "mp.utils"
+local strip = { gen = 0, ready = {}, at = {}, queue = {}, busy = 0 }
+local HEAD_ID, STRIP_MAX = 62, 40
+local function strip_dir()
+    if not strip.dir then
+        strip.dir = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/vitreus-view/strip-" .. tostring(mu.getpid())
+        -- (and what a player that was killed left behind goes: the folders of players that are no longer running)
+        mp.command_native({ name = "subprocess", playback_only = false, args = { "sh", "-c",
+            'mkdir -p "$1"; for d in "${1%/*}"/strip-*; do [ -d "/proc/${d##*strip-}" ] || rm -rf "$d"; done', "sh", strip.dir } })
+    end
+    return strip.dir
+end
+local function strip_hide()
+    for id in pairs(strip.at) do mp.commandv("overlay-remove", tostring(id)) end
+    strip.at = {}
+end
+local function strip_pump()
+    while strip.busy < 3 and #strip.queue > 0 do
+        local j = table.remove(strip.queue, 1)
+        strip.busy = strip.busy + 1
+        mp.command_native_async({ name = "subprocess", playback_only = false, capture_stderr = true, args = {
+            "ffmpeg", "-v", "error", "-nostdin", "-ss", string.format("%.3f", j.t), "-noaccurate_seek", "-i", j.path, "-frames:v", "1", "-an", "-sn",
+            "-vf", string.format("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d", j.w, j.h, j.w, j.h),
+            "-f", "rawvideo", "-pix_fmt", "bgra", "-y", j.file } },
+            function(ok, r)
+                strip.busy = strip.busy - 1
+                local info = ok and r and r.status == 0 and mu.file_info(j.file)
+                if j.gen == strip.gen and info and info.size == j.w * j.h * 4 then
+                    strip.ready[j.i] = j.file
+                    if strip.wake then strip.wake() end
+                else
+                    os.remove(j.file)
+                end
+                strip_pump()
+            end)
+    end
+end
+-- what is wanted now: `count` pictures of `path`, each tw by th; made again only when that changes (a moment after, so a window being resized settles)
+local function strip_plan(path, dur, count, tw, th)
+    local key = table.concat({ path, count, tw, th, math.floor(dur) }, "|")
+    if key == strip.key then return end
+    strip.key, strip.gen = key, strip.gen + 1
+    strip_hide()
+    for _, f in pairs(strip.ready) do os.remove(f) end
+    strip.ready, strip.queue = {}, {}
+    if strip.timer then strip.timer:kill() end
+    local gen = strip.gen
+    strip.timer = mp.add_timeout(0.3, function()
+        local d = strip_dir()
+        for i = 0, count - 1 do
+            strip.queue[#strip.queue + 1] = { i = i, gen = gen, path = path, t = (i + 0.5) / count * dur, w = tw, h = th,
+                file = string.format("%s/%d-%d.bgra", d, gen, i) }
+        end
+        strip_pump()
+    end)
+end
+-- the playhead: a bar of the theme's bright colour with a dark edge, as a picture
+local function strip_head(w, h, colour)
+    local key = w .. "x" .. h .. "-" .. colour
+    if strip.head_key == key then return strip.head_file end
+    if strip.head_file then os.remove(strip.head_file) end
+    local r, g, b = rgb(colour)
+    local dark, lit = string.char(0, 0, 0, 255), string.char(b, g, r, 255)
+    local file = strip_dir() .. "/head-" .. key .. ".bgra"
+    local f = io.open(file, "wb")
+    if not f then return nil end
+    f:write((dark .. lit:rep(w - 2) .. dark):rep(h))
+    f:close()
+    strip.head_key, strip.head_file = key, file
+    return file
+end
+local function strip_put(id, x, y, file, w, h)
+    local pos = x .. "," .. y .. "," .. file
+    if strip.at[id] == pos then return end
+    mp.command_native({ name = "overlay-add", id = id, x = x, y = y, file = file, offset = 0, fmt = "bgra", w = w, h = h, stride = w * 4 })
+    strip.at[id] = pos
+end
+-- after each drawing: the pictures and the playhead where the film was drawn (st.film), or away
+local function strip_sync()
+    local g = st.film
+    if not g or st.shown < 0.5 then strip_hide(); return end
+    for i, f in pairs(strip.ready) do
+        if i < g.count then strip_put(i, g.x + i * (g.tw + g.gap), g.y, f, g.tw, g.th) end
+    end
+    local hf = strip_head(g.hw, g.hh, C.minthi)
+    if hf then strip_put(HEAD_ID, g.hx, g.hy, hf, g.hw, g.hh) end
+end
+mp.register_event("shutdown", function()
+    strip.gen = strip.gen + 1
+    if strip.dir then mp.command_native({ name = "subprocess", args = { "rm", "-rf", strip.dir }, playback_only = false }) end
+end)
+-- the video as a file ffmpeg can read: one on this computer (a link's pictures would each be a download)
+local function strip_path()
+    local p = prop("path", "")
+    if p == "" or p:find("^%a[%w+.-]*://") then return nil end
+    if p:sub(1, 1) ~= "/" then p = mu.join_path(prop("working-directory", ""), p) end
+    return p
+end
+
 local function draw_controls(out)
     local s, w, h = st.s, st.w, st.h
     local pos, dur = prop("time-pos", 0), prop("duration", 0)
@@ -379,15 +485,56 @@ local function draw_controls(out)
     if dur > 0 then sub[#sub + 1] = clock(dur) end
     local subline = table.concat(sub, "  ·  ")
     if name ~= "" and not st.err then
-        local cw = math.min(w - 32 * s, math.max(#name * 8.4, #subline * 6.6) * s + 32 * s)
+        local cw = math.min(w - 88 * s, math.max(#name * 8.4, #subline * 6.6) * s + 32 * s)
         card(out, 16 * s, 16 * s, cw, 50 * s, corner(16 * s))
         out[#out + 1] = text(32 * s, 23 * s, 7, 16 * s, C.ink, 1, name, true)
         out[#out + 1] = text(32 * s, 43 * s, 7, 12 * s, C.faint, 0.75, subline)
     end
 
-    -- the pill: View's (52 high, round ends), with its trims: UwU's ears at the two ends, Retro's accent tab, Doodle's tape
-    local ph = 52 * s
-    local pw = math.min(w - 32 * s, 900 * s)
+    -- paused (or at its end): a big Play in the middle of the video, on a round card; a click on it plays on, as the pill's small one does
+    if (paused or ended) and not tv.on and not st.err and not prop("idle-active", false) and st.drag ~= "seek" then
+        local d = 104 * s
+        local x, y = (w - d) / 2, (h - d) / 2
+        card(out, x, y, d, d, corner(d / 2))
+        if st.hover == "bigplay" then out[#out + 1] = shape(rr(x, y, d, d, corner(d / 2)), C.mint, 0.24) end
+        local cx, cy0 = w / 2, h / 2
+        if ended then
+            out[#out + 1] = stroke(arc(cx, cy0, 20 * s, -60, 210, 24), 5 * s, C.ink, 1)        -- again: most of a circle, and its arrowhead
+            local ax, ay = cx + 20 * s * math.cos(math.rad(-60)), cy0 + 20 * s * math.sin(math.rad(-60))
+            out[#out + 1] = shape(table.concat({ "m", n(ax - 11 * s), n(ay - 9 * s), "l", n(ax + 5 * s), n(ay + 3 * s), "l", n(ax - 11 * s), n(ay + 11 * s) }, " "), C.ink, 1)
+        else
+            out[#out + 1] = shape(table.concat({ "m", n(cx - 13 * s), n(cy0 - 22 * s), "l", n(cx + 23 * s), n(cy0), "l", n(cx - 13 * s), n(cy0 + 22 * s) }, " "),
+                C.ink, 1, 2 * s, C.ink, 1)
+        end
+        hit(x, y, d, d, "bigplay")
+    end
+
+    -- the way out, in the other top corner: an X on a round card of its own (as Q and Esc: the player closes)
+    do
+        local d = 40 * s
+        local x, y = w - 16 * s - d, 16 * s
+        local hv = st.hover == "close"
+        card(out, x, y, d, d, corner(d / 2))
+        if hv then out[#out + 1] = shape(rr(x, y, d, d, corner(d / 2)), C.alert, 0.5) end
+        icon(out, "close", x + d / 2, y + d / 2, C.ink, 1)
+        hit(x, y, d, d, "close")
+    end
+
+    -- the pill: View's (round ends), two rows high: the timeline, and the buttons under it; with its trims: UwU's ears at the two ends, Retro's
+    -- accent tab, Doodle's tape
+    local pw = math.min(w - 32 * s, 800 * s)
+    -- the film: as many pictures as fit, 40 high and as wide as the video is, stretched a hair so that they fill the strip
+    local film
+    local fpath = strip_path()
+    if fpath and dur > 0 and vw > 0 and vh > 0 and pw > 300 * s then
+        local th, gap = math.floor(40 * s + 0.5), math.max(1, math.floor(2 * s + 0.5))
+        local room = math.floor(pw - 40 * s)
+        local count = math.max(1, math.min(STRIP_MAX, math.floor((room + gap) / (th * math.max(0.5, math.min(2.4, vw / vh)) + gap))))
+        local tw = math.floor((room + gap) / count) - gap
+        film = { count = count, tw = tw, th = th, gap = gap, sw = count * (tw + gap) - gap }
+        strip_plan(fpath, dur, count, tw, th)
+    end
+    local ph = (film and 112 or 80) * s
     local px, py = (w - pw) / 2, h - 18 * s - ph
     card(out, px, py, pw, ph, corner(26 * s))
     if look == 2 then
@@ -411,7 +558,8 @@ local function draw_controls(out)
         out[#out + 1] = shape(table.concat({ "m", x1, y1, "l", x2, y2, "l", x3, y3, "l", x4, y4 }, " "), "f7a8c4", 0.78)
     end
     hit(px, py, pw, ph, "pill")
-    local cy = py + ph / 2
+    local ty = py + 20 * s                                -- the timeline's row, and the buttons'
+    local cy = py + ph - 28 * s
     local B = 38 * s
     local function sep(x)
         out[#out + 1] = shape(rr(x - 0.5 * s, cy - 12 * s, 1 * s, 24 * s, 0), C.ink, 0.22)
@@ -450,7 +598,7 @@ local function draw_controls(out)
     -- the speed, as words (as View's zoom: 13, bold)
     local sp = prop("speed", 1)
     hover_box(r, B, "speed")
-    out[#out + 1] = text(r + B / 2, cy, 5, 13 * s, C.ink, 1, (string.format("%g", sp)) .. "×", true)
+    out[#out + 1] = text(r + B / 2, cy, 5, (({ 24, 24, 19, 16 })[#string.format("%g", sp)] or 16) * s, C.ink, 1, (string.format("%g", sp)) .. "×", true)
     hit(r, cy - B / 2, B, B, "speed")
     if st.hover == "speed" then st.tip = { x = r + B / 2, y = py - 10 * s, words = "Speed ([ and ])" } end
     r = r - G
@@ -474,21 +622,79 @@ local function draw_controls(out)
     sep(r)
     r = r - 12 * s
 
-    -- the time and the bar to seek on
+    -- the time, in the room left between the buttons: where it is, big, and of how long, small beside it (both on one baseline)
     local tl = clock(pos)
-    local tr = dur > 0 and clock(dur) or "--:--"
-    local tw = (dur >= 3600 and 62 or 44) * s
-    out[#out + 1] = text(left + tw, cy, 6, 13 * s, C.ink, 1, tl, true)
-    out[#out + 1] = text(r, cy, 6, 13 * s, C.ink, 0.6, tr, true)
-    local bx, bw = left + tw + 12 * s, (r - tw) - (left + tw + 12 * s) - 12 * s
-    if bw > 40 * s then
-        local k = (dur > 0) and math.max(0, math.min(1, pos / dur)) or 0
-        local hv = st.hover == "seek" or st.drag == "seek"
-        pslider(out, bx, cy, bw, k, hv, false, 5000)
-        if hv and dur > 0 and st.mx >= bx and st.mx <= bx + bw then
-            st.tip = { x = st.mx, y = py - 10 * s, words = clock((st.mx - bx) / bw * dur) }
+    local tr = "/ " .. (dur > 0 and clock(dur) or "--:--")
+    local function wide(words, size)                      -- about how wide the digits come out (a colon, a stroke and a space are narrower)
+        local c = select(2, words:gsub("[:/ ]", ""))
+        return ((#words - c) * 0.47 + c * 0.22) * size
+    end
+    local big, small = 30 * s, 21 * s
+    local wl, wr = wide(tl, big), wide(tr, small)
+    if r - left >= wl + wr + 16 * s then
+        local x0 = (left + r) / 2 - (wl + 5 * s + wr) / 2
+        out[#out + 1] = text(x0, cy + big * 0.52, 1, big, C.ink, 1, tl, true)
+        out[#out + 1] = text(x0 + wl + 5 * s, cy + big * 0.52 - (big - small) * 0.3, 1, small, C.ink, 0.6, tr, true)
+    elseif r - left >= wl + 10 * s then
+        out[#out + 1] = text((left + r) / 2, cy, 5, big, C.ink, 1, tl, true)
+    end
+
+    local k = (dur > 0) and math.max(0, math.min(1, pos / dur)) or 0
+    local hv = st.hover == "seek" or st.drag == "seek"
+    if film then
+        -- the timeline as film: a dark strip, sprocket holes over and under the pictures (lit as far as the video has got), and a frame waiting for
+        -- each picture that is still being made; the pictures themselves and the playhead are laid over it (strip_sync)
+        local fh = film.th + 12 * s
+        local fx, fy, fw = px + 14 * s, py + 9 * s, pw - 28 * s
+        local x0 = math.floor(fx + (fw - film.sw) / 2 + 0.5)
+        local y0 = math.floor(fy + 6 * s + 0.5)
+        out[#out + 1] = shape(rr(fx, fy, fw, fh, 5 * s), mix(C.deep, C.black, 0.6), 0.92, look == 4 and 1.6 * s or 0, C.ink, look == 4 and 1 or 0)
+        local kx = x0 + film.sw * k
+        local lit, dim = {}, {}
+        local pitch, hw_, hh_ = 10 * s, 5 * s, 2.6 * s
+        local holes = math.floor((fw - 10 * s) / pitch)
+        local hx0 = fx + (fw - (holes - 1) * pitch - hw_) / 2
+        for i = 0, holes - 1 do
+            local hx = hx0 + i * pitch
+            local into = (hx + hw_ / 2 <= kx) and lit or dim
+            for row = 0, 1 do
+                local hy = (row == 0) and fy + 1.7 * s or fy + fh - 1.7 * s - hh_
+                into[#into + 1] = table.concat({ "m", n(hx), n(hy), "l", n(hx + hw_), n(hy), "l", n(hx + hw_), n(hy + hh_), "l", n(hx), n(hy + hh_) }, " ")
+            end
         end
-        hit(bx - 6 * s, cy - B / 2, bw + 12 * s, B, "seek")
+        if #lit > 0 then out[#out + 1] = shape(table.concat(lit, " "), C.mint, 0.95) end
+        if #dim > 0 then out[#out + 1] = shape(table.concat(dim, " "), C.ink, 0.3) end
+        local wait = {}
+        for i = 0, film.count - 1 do
+            if not strip.ready[i] then
+                local cx = x0 + i * (film.tw + film.gap)
+                wait[#wait + 1] = table.concat({ "m", n(cx), n(y0), "l", n(cx + film.tw), n(y0), "l", n(cx + film.tw), n(y0 + film.th), "l", n(cx), n(y0 + film.th) }, " ")
+            end
+        end
+        if #wait > 0 then out[#out + 1] = shape(table.concat(wait, " "), C.panel, 0.55) end
+        local hw = math.max(3, math.floor(4 * s + 0.5))
+        film.x, film.y = x0, y0
+        film.hw, film.hh = hw, math.floor(fh + 6 * s + 0.5)
+        film.hx, film.hy = math.floor(kx - hw / 2 + 0.5), math.floor(fy - 3 * s + 0.5)
+        st.film = film
+        if hv then
+            local mx = math.max(x0, math.min(x0 + film.sw, st.mx))
+            st.tip = { x = mx, y = py - 10 * s, words = clock((mx - x0) / film.sw * dur) }
+        end
+        hit(fx, fy - 3 * s, fw, fh + 6 * s, "seek")
+        st.seek_x, st.seek_w = x0, film.sw
+        return
+    end
+
+    -- the timeline as the pencil slider (a link, or sound alone): the pill's whole length, over the buttons
+    local bx, bw = px + 26 * s, pw - 52 * s
+    if bw > 40 * s then
+        pslider(out, bx, ty, bw, k, hv, false, 5000)
+        if hv and dur > 0 then
+            local mx = math.max(bx, math.min(bx + bw, st.mx))
+            st.tip = { x = mx, y = py - 10 * s, words = clock((mx - bx) / bw * dur) }
+        end
+        hit(bx - 6 * s, ty - 14 * s, bw + 12 * s, 28 * s, "seek")
         st.seek_x, st.seek_w = bx, bw
     else
         st.seek_x, st.seek_w = nil, nil
@@ -750,7 +956,7 @@ end
 render = function()
     if st.w <= 0 then return end
     local keep = st.shown
-    st.hits, st.tip = {}, nil
+    st.hits, st.tip, st.film = {}, nil, nil
     local out = {}
     draw_remote(out)
     if st.shown > 0.01 then
@@ -766,6 +972,7 @@ render = function()
     overlay.res_x, overlay.res_y = st.w, st.h
     overlay.data = table.concat(out, "\n")
     overlay:update()
+    strip_sync()
 end
 
 -- ── showing and hiding ──
@@ -798,6 +1005,7 @@ end)
 local function wake()
     if not ticker:is_enabled() then ticker:resume() end
 end
+strip.wake = wake
 
 -- ── the pointer ──
 local function under(x, y)
@@ -1048,14 +1256,15 @@ local function cast_stop()
     remote_stop("Stopped the TV")
 end
 local function press(id)
-    if id == "play" and tv.on then tv_toggle()
+    if (id == "play" or id == "bigplay") and tv.on then tv_toggle()
     elseif id == "mute" and tv.on then tv_mute()
-    elseif id == "play" then
+    elseif id == "play" or id == "bigplay" then
         if prop("eof-reached", false) then mp.commandv("seek", "0", "absolute"); mp.set_property_bool("pause", false)
         else mp.command("cycle pause") end
     elseif id == "prev" then mp.command("playlist-prev")
     elseif id == "next" then mp.command("playlist-next")
     elseif id == "full" then mp.command("cycle fullscreen")
+    elseif id == "close" then mp.command("quit")
     elseif id == "info" then st.info = not st.info
     elseif id == "loop" then toggle_loop()
     elseif id == "speed" then if prop("speed", 1) >= SPEEDS[#SPEEDS] then mp.set_property_number("speed", 1); say("Speed 1×") else cycle_speed(true) end

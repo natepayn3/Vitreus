@@ -71,7 +71,7 @@ local function nothing(why, hint, sad, label, where)
     fact.has_why = (why or "") ~= ""
     text.hint = hint or ""
     fact.has_hint = (hint or "") ~= ""
-    text.browse = label or "Find pictures in Files"
+    text.browse = label or "Open image or video"
     st.browse = where
 end
 
@@ -185,7 +185,75 @@ end
 
 local fill_info
 
+-- A video, here: pleamar's `video` plays it in the picture's place (the scene draws `vid.picture` there). `inplay` while one is open;
+-- moving to another file closes it. Where pleamar has no `video` (an older one), Play hands it to View's player (mpv), as it always did.
+local reel = { gen = 0 }        -- (the film along the timeline: `make_reel`, below)
+local REEL_N = 10
+local function stop_video()
+    if fact.inplay then
+        pcall(sys.call, "video.close")
+        fact.inplay = false
+        reel.gen = reel.gen + 1
+        model.reel = {}
+        fact.reel_n = 0
+    end
+end
+-- The film along the timeline: pictures of the video from its start to its end (`reel`), one from the middle of each tenth, made by ffmpeg into the
+-- runtime folder three at a time, each shown as it comes. Another video, or none, and what is still being made for this one is not shown.
+local function make_reel(path)
+    reel.gen = reel.gen + 1
+    local gen = reel.gen
+    model.reel = {}
+    fact.reel_n = 0
+    if not st.tmp or not path then return end
+    run("ffprobe", { "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", path }, function(out, code)
+        local dur = tonumber(trim(out or ""))
+        if gen ~= reel.gen or code ~= 0 or not dur or dur <= 0 then return end
+        local rows = {}
+        for i = 1, REEL_N do rows[i] = { pic = "" } end
+        fact.reel_n = REEL_N
+        model.reel = rows
+        local dir = st.tmp .. "/reel" .. gen
+        run("sh", { "-c", 'rm -rf "$1"/reel*; mkdir -p "$2"', "sh", st.tmp, dir }, function()
+            local nexti, busy = 1, 0
+            local function pump()
+                while busy < 3 and nexti <= REEL_N and gen == reel.gen do
+                    local i = nexti
+                    nexti = nexti + 1
+                    busy = busy + 1
+                    local file = string.format("%s/%02d.png", dir, i)
+                    run("ffmpeg", { "-nostdin", "-v", "error", "-ss", string.format("%.3f", (i - 0.5) / REEL_N * dur), "-i", path, "-frames:v", "1", "-an", "-vf", "scale=256:-2", "-y", file }, function(_, c)
+                        busy = busy - 1
+                        if gen ~= reel.gen then return end
+                        if c == 0 then rows[i].pic = file; model.reel = rows end
+                        pump()
+                    end)
+                end
+            end
+            pump()
+        end)
+    end)
+end
+
+local function play_here(path)
+    -- decoded at the size it can be shown at, at most: the monitor's (2560 × 1440 covers what View opens on)
+    local ok = pcall(sys.call, "video.open", path, 2560, 1440)
+    if not ok then return false end
+    fact.inplay = true
+    fact.playing = false
+    make_reel(path)
+    return true
+end
+
 show = function(i)
+    -- going on from a video playing here to another video: that one plays too, as a playlist would
+    if fact.inplay and #st.names > 0 then
+        local n = #st.names
+        local j = (i < 1) and n or ((i > n) and 1 or i)
+        local next_name = st.names[j]
+        if next_name and IS_VIDEO[ext_of(next_name)] then st.autoplay = next_name end
+    end
+    stop_video()
     local count = #st.names
     fact.count = count
     if count == 0 then
@@ -233,6 +301,8 @@ show = function(i)
         st.rest = m.rest
         fact.is_video = m.video and true or false
         st.shown = st.shown + 1
+        -- a video asked for (opened from Files, or started with one) plays at once
+        if m.video and st.autoplay and base_of(st.autoplay) == base_of(path) then st.autoplay = nil; play_here(path) end
         fact.iw = m.w
         fact.ih = m.h
         text.src = m.src
@@ -312,7 +382,13 @@ on("tap", function(still)
     st.tap_at = true
     local mine = {}
     st.tap_token = mine
-    after(350, function() if st.tap_token == mine then st.tap_at = false end end)
+    -- one click alone, on a video playing here: pause it, or play it on
+    after(350, function()
+        if st.tap_token == mine then
+            st.tap_at = false
+            if fact.inplay then pcall(sys.call, "video.toggle") end
+        end
+    end)
 end)
 
 -- Edit: Snap opens the picture to draw on, as the Capture window's recent screenshots do (SNAP_FILE, the whole-screen layout), on the monitor that has
@@ -333,7 +409,7 @@ on("do_edit", function()
 end)
 
 -- The button under Peek: Files, at the folder `nothing` said (the file itself is shown selected, as Show in Files does), or else at the Pictures folder
--- (the home folder, without one). The picture chosen there comes back to this window (`open_req`).
+-- (the home folder, without one). The picture chosen there comes back to this window (`open_req`), and that Files window closes.
 on("do_browse", function()
     -- the button says «Opening Files» for a while (the scene set `opening`): long enough for Files to come up, then it is a button again
     st.open_n = (st.open_n or 0) + 1
@@ -343,7 +419,7 @@ on("do_browse", function()
     local wait = 'n=$VIEW_NAME; if [ -n "$n" ]; then d="${XDG_RUNTIME_DIR:-/tmp}/vitreus-view"; mkdir -p "$d" && printf "%s\\n" "$n" > "$d/waiting"; fi; '
     local script = wait .. 'v="${VIEW_SHELL:-$HOME/.config/pleamar/shells/vitreus}"; p=$1; '
         .. 'if [ -z "$p" ] || [ ! -e "$p" ]; then p=$(xdg-user-dir PICTURES 2> /dev/null); [ -n "$p" ] && [ -d "$p" ] || p=$HOME; fi; '
-        .. 'setsid "$v/bin/vitreus-files" "$p" > /dev/null 2>&1 &'
+        .. 'VIEW_PICKER="${XDG_RUNTIME_DIR:-/tmp}/vitreus-view/waiting" setsid "$v/bin/vitreus-files" "$p" > /dev/null 2>&1 &'
     run("sh", { "-c", script, "sh", st.browse or "" }, function() end)
 end)
 
@@ -354,9 +430,9 @@ on("text:open_req", function(p)
     p = trim(p or "")
     if p == "" then return end
     fact.opening = false
+    -- a video: it plays at once, here
+    if IS_VIDEO[ext_of(p)] then st.autoplay = p end
     open(p)
-    -- a video: it plays at once, the player taking this window's place (View comes back on it when the player closes)
-    if IS_VIDEO[ext_of(p)] then say("Opening it in the player…"); to_player(p, p) return end
     run("sh", { "-c", 'hyprctl dispatch focuswindow "pid:$PPID" > /dev/null 2>&1' }, function() end)
 end)
 
@@ -413,8 +489,8 @@ on("do_wall", function()
 end)
 
 -- Play: the video shown, in View's player (bin/vitreus-view: mpv, with the others of its folder after it). pleamar cannot draw a video itself, so the
--- player takes this window's place: it is put where this window is (Hyprland: `VIEW_AT`, floating or not and where), this window closes, and once the
--- player closes View comes back there on `back` (`VIEW_BACK`: the video, or the folder that was shown). The slideshow stops.
+-- player takes this window's place: it is put where this window is (Hyprland: `VIEW_AT`, floating or not and where), this window closes, and closing
+-- the player closes it for good (View does not come back; `back` is no longer used by bin/vitreus-view). The slideshow stops.
 to_player = function(what, back)
     local script = 'g=$(hyprctl -j clients 2> /dev/null | jq -r --argjson p "$PPID" \'.[] | select(.pid == $p) | "\\(if .floating then 1 else 0 end) \\(.at[0]) \\(.at[1]) \\(.size[0]) \\(.size[1])"\' 2> /dev/null | head -n 1); '
         .. 'v="${VIEW_SHELL:-$HOME/.config/pleamar/shells/vitreus}"; VIEW_AT="$g" VIEW_BACK="$2" VIEW_FROM="$VIEW_NAME" setsid "$v/bin/vitreus-view" "$1" > /dev/null 2>&1 < /dev/null & '
@@ -424,10 +500,81 @@ to_player = function(what, back)
         if code == 9 then after(900, function() emit("bye") end) end
     end)
 end
+on("vtoggle", function() if fact.inplay then pcall(sys.call, "video.toggle") end end)
+on("vseek", function(t)
+    st.scrub_to = nil
+    if fact.inplay then pcall(sys.call, "video.seek", tonumber(t) or 0) end
+end)
+-- The timeline held and dragged: the picture follows, at most five times a second (each seek starts the decoders again); where it is let go is `vseek`.
+on("vscrub", function(t)
+    if not fact.inplay then return end
+    st.scrub_to = tonumber(t) or 0
+    if st.scrub_wait then return end
+    local function go()
+        if st.scrub_to then
+            pcall(sys.call, "video.seek", st.scrub_to)
+            st.scrub_to = nil
+            st.scrub_wait = true
+            after(200, function() st.scrub_wait = false; go() end)
+        end
+    end
+    go()
+end)
+-- What the video says of itself, kept for the words below (its tracks' names, how fast it goes): reported with each picture, kept, nothing more.
+local vrep = {}
+pcall(sys.watch, "video", function(r) if type(r) == "table" then vrep = r end end)
+local SPEEDS = { 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3 }
+local function speed_step(d)
+    if not fact.inplay then return end
+    local cur, at = tonumber(vrep.speed) or 1, 4
+    for i, s in ipairs(SPEEDS) do if math.abs(s - cur) < 0.01 then at = i end end
+    local to = SPEEDS[math.max(1, math.min(#SPEEDS, at + d))]
+    pcall(sys.call, "video.speed", to)
+    say(string.format("Speed %g×", to))
+end
+on("vfaster", function() speed_step(1) end)
+on("vspeed_round", function()
+    local cur = tonumber(vrep.speed) or 1
+    if cur >= SPEEDS[#SPEEDS] - 0.01 then
+        if fact.inplay then pcall(sys.call, "video.speed", 1) say("Speed 1×") end
+    else speed_step(1) end
+end)
+on("vslower", function() speed_step(-1) end)
+on("vsubs", function()
+    if not fact.inplay then return end
+    local n, cur = tonumber(vrep.subtitles) or 0, tonumber(vrep.subtitle) or -1
+    if n == 0 then say("No subtitles") return end
+    local to = (cur + 1 >= n) and -1 or (cur + 1)
+    pcall(sys.call, "video.subtitle", to)
+    -- (its name comes with the next report)
+    after(150, function() say(to < 0 and "Subtitles off" or ("Subtitles: " .. (vrep.subtitle_name ~= "" and vrep.subtitle_name or tostring(to + 1)))) end)
+end)
+on("vaudio", function()
+    if not fact.inplay then return end
+    local n, cur = tonumber(vrep.audio_tracks) or 0, tonumber(vrep.audio_track) or 0
+    if n < 2 then say(n == 0 and "No sound" or "Only one sound track") return end
+    pcall(sys.call, "video.audio", (cur + 1) % n)
+    after(150, function() say("Sound: " .. (vrep.audio_name or "")) end)
+end)
+on("vmute", function() if fact.inplay then pcall(sys.call, "video.mute") end end)
+on("vvol", function(v)
+    if not fact.inplay then return end
+    pcall(sys.call, "video.volume", tonumber(v) or 1)
+    pcall(sys.call, "video.mute", false)
+end)
+on("vloop", function()
+    if not fact.inplay then return end
+    -- (the report says whether it is on now: told once it has come)
+    pcall(sys.call, "video.loop")
+    after(120, function() say(st.vloop and "Loop off" or "Loop on"); st.vloop = not st.vloop end)
+end)
+
 on("do_play", function()
     local path = current()
     local m = path and st.meta[path]
     if not m or not m.video then return end
+    if fact.inplay then pcall(sys.call, "video.toggle") return end
+    if play_here(path) then return end
     fact.playing = false
     say("Opening it in the player…")
     to_player(path, path)
@@ -534,6 +681,8 @@ on("do_cast", function()
     scan()
 end)
 on("pick_tv", function(i)
+    -- a video playing here goes on on the TV: here it waits
+    if fact.inplay then pcall(sys.call, "video.pause") end
     local tv = cast_tvs[(tonumber(i) or -1) + 1]
     fact.cast_pick = false
     if tv then cast_to(tv) end
@@ -541,11 +690,76 @@ end)
 
 -- The details card: what the file is, where, and what the camera wrote in it (EXIF), when it did. Filled again for each picture while it is open.
 local function cut(v, n) if #v > n then return v:sub(1, n - 1) .. "…" end return v end
+-- A video's details, from ffprobe (ImageMagick would decode every one of its pictures to count them, and the details never came).
+local function fill_video_info(path, m, i)
+    run("ffprobe", { "-v", "error", "-show_entries", "format=duration,bit_rate,format_long_name:stream=codec_type,codec_name,width,height,avg_frame_rate,channels,sample_rate:stream_tags=language,title", "-of", "json", path }, function(out, code)
+        if st.i ~= i then return end
+        local ok, j = pcall(json.decode, out or "")
+        if code ~= 0 or not ok or type(j) ~= "table" then j = {} end
+        local fmt, streams = j.format or {}, j.streams or {}
+        local rows = {}
+        local function add(k, v) if v and v ~= "" then rows[#rows + 1] = { k = k, v = v } end end
+        add("Name", cut(st.names[i] or "", 44))
+        local folder = st.dir or ""
+        if st.home and st.home ~= "" and (folder == st.home or folder:sub(1, #st.home + 1) == st.home .. "/") then folder = "~" .. folder:sub(#st.home + 1) end
+        if #folder > 44 then folder = "…" .. folder:sub(-43) end
+        add("Folder", folder)
+        local dur = tonumber(fmt.duration or "")
+        if dur then
+            local s = math.floor(dur + 0.5)
+            add("Length", s >= 3600 and string.format("%d:%02d:%02d", s // 3600, (s // 60) % 60, s % 60) or string.format("%d:%02d", s // 60, s % 60))
+        end
+        local video, sounds, subs = nil, {}, {}
+        for _, s in ipairs(streams) do
+            if s.codec_type == "video" and not video and (tonumber(s.width) or 0) > 0 then video = s
+            elseif s.codec_type == "audio" then sounds[#sounds + 1] = s
+            elseif s.codec_type == "subtitle" then subs[#subs + 1] = s end
+        end
+        local function lang(s) local t = s.tags or {} return t.title or t.language end
+        if video then
+            add("Size", string.format("%d × %d px", video.width, video.height))
+            local a, b = tostring(video.avg_frame_rate or ""):match("^(%d+)/(%d+)$")
+            local fps = a and tonumber(b) > 0 and tonumber(a) / tonumber(b)
+            add("Pictures", (string.upper(video.codec_name or "")) .. (fps and string.format("  ·  %g a second", math.floor(fps * 100 + 0.5) / 100) or ""))
+        end
+        if #sounds > 0 then
+            local s = sounds[1]
+            local ch = tonumber(s.channels or 0) or 0
+            local say_ch = ({ [1] = "mono", [2] = "stereo", [6] = "5.1", [8] = "7.1" })[ch] or (ch > 0 and (ch .. " channels") or "")
+            add("Sound", string.upper(s.codec_name or "") .. (say_ch ~= "" and ("  ·  " .. say_ch) or "") .. (#sounds > 1 and string.format("  ·  %d tracks", #sounds) or ""))
+            if #sounds > 1 then
+                local names = {}
+                for k, x in ipairs(sounds) do names[#names + 1] = lang(x) or tostring(k) end
+                add("Tracks", cut(table.concat(names, ", "), 44))
+            end
+        else
+            add("Sound", "none")
+        end
+        if #subs > 0 then
+            local names = {}
+            for k, x in ipairs(subs) do names[#names + 1] = lang(x) or tostring(k) end
+            add("Subtitles", cut(table.concat(names, ", "), 44))
+        end
+        local br = tonumber(fmt.bit_rate or "")
+        if br then add("Bit rate", br >= 1e6 and string.format("%.1f Mb/s", br / 1e6) or string.format("%d kb/s", math.floor(br / 1000 + 0.5))) end
+        add("Format", cut(fmt.format_long_name or "", 44))
+        run("sh", { "-c", 'stat -c "%s|%y" "$1" 2> /dev/null', "sh", path }, function(o)
+            if st.i ~= i then return end
+            local size, when = (o or ""):match("^(%d+)|(%S+ %d+:%d+)")
+            add("File", size and human(size) or nil)
+            add("Modified", when)
+            model.info = rows
+            fact.info_n = #rows
+        end)
+    end)
+end
+
 fill_info = function()
     local path = current()
     local m = path and st.meta[path]
     if not path then model.info = {} fact.info_n = 0 return end
     local i = st.i
+    if m and m.video then fill_video_info(path, m, i) return end
     local fmt = '%m|%w|%h|%[colorspace]|%z|%n|%[EXIF:Make]|%[EXIF:Model]|%[EXIF:LensModel]|%[EXIF:DateTimeOriginal]|%[EXIF:ExposureTime]|%[EXIF:FNumber]|%[EXIF:PhotographicSensitivity]|%[EXIF:ISOSpeedRatings]|%[EXIF:FocalLength]\\n'
     -- (the frame count is not asked of a video: magick decodes every frame of one to count them, -ping or not, and a 15 s 1080p clip
     -- took 15+ GB; a few videos stepped through with this card open ran the machine out of memory and froze it)
@@ -600,14 +814,36 @@ on("do_info", function()
     if fact.info_on then fill_info() end
 end)
 
--- The whole screen: Hyprland's fullscreen for this window (it has the keyboard, so it is the active one).
+-- Whether this window fills the screen, as Hyprland has it (`vfull`): asked after Full screen, and when the window comes back to the front (a key
+-- of Hyprland's may have changed it meanwhile).
+local function ask_full()
+    run("sh", { "-c", [[hyprctl -j clients 2> /dev/null | jq -r --argjson p "$PPID" '.[] | select(.pid == $p) | .fullscreen' 2> /dev/null | head -n 1]] }, function(out)
+        local n = tonumber(trim(out or ""))
+        if n then fact.vfull = n > 0 end
+    end)
+end
+
+-- The whole screen: Hyprland's fullscreen for this window, named by its process ($PPID of the shell run here), so it is this one whichever is active.
+-- Hyprland 0.5x configured in Lua takes its dispatchers as Lua (`hl.dsp.window.fullscreen`), and answers anything else with an error: then the older words.
 on("do_full", function()
-    run("hyprctl", { "dispatch", "fullscreen", "0" }, function() end)
+    -- (the Lua is made by printf from a format in single quotes, so its own double quotes reach Hyprland as they are: inside the shell's double
+    -- quotes they were taken for the shell's, and Hyprland got `mode = fullscreen`, a name it does not know)
+    run("sh", { "-c", [[o=$(hyprctl dispatch "$(printf 'hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle", window = "pid:%s" })' "$PPID")" 2>&1); ]]
+        .. [[case $o in ok*) ;; *) hyprctl dispatch focuswindow "pid:$PPID" > /dev/null 2>&1; hyprctl dispatch fullscreen 0 > /dev/null 2>&1 ;; esac]] }, function()
+        after(150, function() ask_full() end)
+    end)
 end)
 
 -- ── the theme, asked of Vitreus ──
 local GLASS_FACTS = { gop = "glass_op", gbend = "files_bend", grefr = "glass_refr", gdisp = "glass_disp", gclear = "glass_clear", gdome = "glass_dome", gmilk = "glass_milk", gsmoke = "glass_smoke", grim = "glass_rim" }
 local function ask_theme()
+    -- the shell's pencil (Settings > Style), for its slider drawn here
+    for _, n in ipairs({ "pn_boil_i", "pn_wob_i", "pn_echo_i", "pn_shade_i", "pn_fill_i" }) do
+        run("pleamar", { "--say", "vitreus", "get " .. n }, function(out, code)
+            local v = code == 0 and out and tonumber(out:match("%-?%d+"))
+            if v then fact[n] = v end
+        end)
+    end
     if not st.look_fixed then
         run("pleamar", { "--say", "vitreus", "get look_v" }, function(out, code)
             if code ~= 0 or not out then return end
@@ -653,12 +889,15 @@ end
 
 -- Back at the window: the theme may have changed, and so may the folder (a picture added or taken away elsewhere).
 on("focused", function()
+    ask_full()
     ask_theme()
     ask_round()
     -- The picture shown, changed meanwhile (the Edit button, another editor): read again. (The comment above `prepare` said so; nothing did.)
     local path = st.dir and st.names[st.i] and current() or nil
     local m = path and st.meta[path]
-    if m and m.src then
+    -- (not a video: what is drawn of one is its first picture, a copy whose version is not the file's time, so it always looked changed, and the
+    -- video playing here started again from its beginning every time the window came back to the front)
+    if m and m.src and not m.video then
         run("sh", { "-c", 'stat -c %Y -- "$1"', "sh", path }, function(out)
             local v = trim(out)
             if v ~= "" and current() == path and not (m.src:sub(-#v - 1) == "?" .. v) then
@@ -704,6 +943,7 @@ run("sh", { "-c", 'for o in "${XDG_RUNTIME_DIR:-/tmp}"/vitreus-view/*/; do p=$(b
     run("printenv", { "VIEW_START" }, function(o, c)
         local p = trim(o)
         if c ~= 0 or p == "" then p = "." end
+        if IS_VIDEO[ext_of(p)] then st.autoplay = p end
         open(p)
     end)
 end)

@@ -826,8 +826,8 @@ LIST
                 fi
             fi
         fi
-        # 0.5.0 is where the facts motion.reduced and color.scheme exist; older pleamar stops at "there is nothing called 'motion.reduced'" and the shell does not load.
-        pleamar_min="0.5.0"
+        # 0.8.2 is where the video service exists (View plays videos with it); older pleamar stops at View's video element and View does not load.
+        pleamar_min="0.8.2"
         if [ -n "$pv" ] && [ "$(printf '%s\n%s\n' "$pleamar_min" "$pv" | sort -V | head -1)" != "$pleamar_min" ]; then
             warn "Vitreus needs pleamar $pleamar_min or newer (this is $pv): older ones fail to load the scene with \"there is nothing called 'motion.reduced'\""
             if have pleamar-update; then
