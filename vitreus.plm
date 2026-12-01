@@ -7860,14 +7860,14 @@ scene Vitreus {
     //  The Cyber's terminal readouts (bar_glass.plm) flicker and blink on this clock, so it runs while one of them can be seen: only while a drawer is out (`cy_on`).
     let cy_on = clamp(max(max(dk0, dc0), max(max(ds0, dl0), max(dm0, max(dz0, do0)))) * 50, 0, 1) * cy_k
     //  The player's card (docked in its panel or floating) has the same wavy progress line, so it runs the clock while a song plays in it.
-    //  The audio visualiser's columns (pages/bar_shapes.plm): up to 47 slots, each taking its height from the 24 sprung cava bars (`spec.s.*`), interpolated between the two nearest, bent by a curve that favours the peaks (`pow(…, 1.4)`) and scaled by
+    //  The audio visualiser's columns (pages/bar_shapes.plm): up to 47 slots along an edge, 64 in the corners, each taking its height from the 24 sprung cava bars (`spec.s.*`), interpolated between the two nearest, bent by a curve that favours the peaks (`pow(…, 1.4)`) and scaled by
     //  the sensitivity. `fw_lay` says where they stand: 0 along the bottom, 1 fanned out of the four corners, 2 along the top, 3 down the left, 4 down the right. Each slot works out where its base is
     //  (`fwbx_*, fwby_*`: a point on the frame's inner edge, or the screen's edge without the frame) and which way it grows (`fwdx_*, fwdy_*`, a unit vector); the box is then centred
     //  half its length from the base, turned to point along it. Along an edge the `fw.n` slots in use are spread along it and mirrored about the middle (the bass, bar 0, at the centre, the highs at both ends,
     //  tapering to nothing over the last 5%); in the corners slot j belongs to corner j mod 4 (bottom left, bottom right, top left, top right), column j div 4 round it, `fw.m` per corner, fanned from 0
-    //  (along the edge) to 90 degrees with the bass at the middle angle and the highs at both ends, each a spike narrowing to a round tip (`fw.tb`, `fw.tt`). The drawing is flipped about the middle when the bar is at the bottom (`bt`) or the right (`rt`), which the bases allow for. Written by a script.
+    //  (along the edge) to 90 degrees with the bass at the middle angle and the highs at both ends. The drawing is flipped about the middle when the bar is at the bottom (`bt`) or the right (`rt`), which the bases allow for. Written by a script.
     let fw.n = clamp(floor(fw_cols + 0.5), 6, 47)
-    let fw.m = clamp(floor(fw.n / 4), 2, 11)
+    let fw.m = clamp(floor(fw.n * 16 / 47 + 0.5), 2, 16)            // in the corners: the Columns slider (6 to 47) gives 2 to 16 a corner (slots 47 to 63 are the corners' only)
     //  On a monitor other than the one chosen in Settings > Widgets (`fw_sw`, `fw_sh`; 0: all) no column is in use, so that copy neither draws nor carries any.
     let fw.here = if(fw_sw < 1, 1, if(abs(screen.width - fw_sw) < 2 and abs(screen.height - fw_sh) < 2, 1, 0))
     let fw.nuse = if(fw_lay == 1, 4 * fw.m, fw.n) * fw.here
@@ -7880,10 +7880,8 @@ scene Vitreus {
     let fw.y1 = vb - th.b * fm
     let fw.Hv = fw.y1 - fw.y0
     let fw.al = if(fw_lay > 2.5, fw.Hv, fw.W)                         // how long the edge is that the columns stand along
-    let fw.bw = if(fw_lay == 1, 20 * u * fw.wf, fw.al / fw.n * fw.wf) // a column's width
+    let fw.bw = if(fw_lay == 1, 20 * u * fw.wf * min(1, sqrt(11 / fw.m)), fw.al / fw.n * fw.wf) // a column's width
     let fw.cl = 1.15                                                  // and sticks out this much further than along an edge, at the same Height
-    let fw.tb = fw.bw * 0.74                                          // in the corners a column is a spike: this wide (half) at its base,
-    let fw.tt = fw.bw * 0.2                                           // this at its rounded tip (pages/bar_waves*.plm)
     let fw.ey_b = mix(fw.y1, fw.y0, bt)                               // the real bottom and top edges, as drawn (flipped when the bar is at the bottom)
     let fw.ey_t = mix(fw.y0, fw.y1, bt)
     let fw.sy_b = mix(-1, 1, bt)
@@ -8362,8 +8360,178 @@ scene Vitreus {
     let fwdy_46 = pick(fw_lay, fw.sy_b, (fw.sy_t) * sin(fwa_46), fw.sy_t, 0, 0)
     let fwx_46 = fwbx_46 + fwdx_46 * (fwh_46 - 3 * u) / 2
     let fwy_46 = fwby_46 + fwdy_46 * (fwh_46 - 3 * u) / 2
+    let fwa_47 = ((11 + 0.5) / fw.m) * 90
+    let fwb_47 = if(fw_lay == 1, abs(2 * ((11 + 0.5) / fw.m) - 1) * 23, abs(2 * ((47 + 0.5) / fw.n) - 1) * 23)
+    let fwl_47 = clamp(floor(fwb_47), 0, 22)
+    let fwh_47 = if(47 < fw.nuse, min(1, pow(mix(pick(fwl_47, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_47, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_47 - fwl_47, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(47 + 0.5, fw.n - 47 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_47 = pick(fw_lay, th.l + ((47 + 0.5) / fw.n) * fw.W, screen.width - th.r, th.l + ((47 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_47 = pick(fw_lay, fw.ey_b, fw.ey_t, fw.ey_t, fw.y0 + ((47 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((47 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_47 = pick(fw_lay, 0, -1 * cos(fwa_47), 0, fw.sx_l, fw.sx_r)
+    let fwdy_47 = pick(fw_lay, fw.sy_b, (fw.sy_t) * sin(fwa_47), fw.sy_t, 0, 0)
+    let fwx_47 = fwbx_47 + fwdx_47 * (fwh_47 - 3 * u) / 2
+    let fwy_47 = fwby_47 + fwdy_47 * (fwh_47 - 3 * u) / 2
+    let fwa_48 = ((12 + 0.5) / fw.m) * 90
+    let fwb_48 = if(fw_lay == 1, abs(2 * ((12 + 0.5) / fw.m) - 1) * 23, abs(2 * ((48 + 0.5) / fw.n) - 1) * 23)
+    let fwl_48 = clamp(floor(fwb_48), 0, 22)
+    let fwh_48 = if(48 < fw.nuse, min(1, pow(mix(pick(fwl_48, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_48, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_48 - fwl_48, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(48 + 0.5, fw.n - 48 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_48 = pick(fw_lay, th.l + ((48 + 0.5) / fw.n) * fw.W, th.l, th.l + ((48 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_48 = pick(fw_lay, fw.ey_b, fw.ey_b, fw.ey_t, fw.y0 + ((48 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((48 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_48 = pick(fw_lay, 0, 1 * cos(fwa_48), 0, fw.sx_l, fw.sx_r)
+    let fwdy_48 = pick(fw_lay, fw.sy_b, (fw.sy_b) * sin(fwa_48), fw.sy_t, 0, 0)
+    let fwx_48 = fwbx_48 + fwdx_48 * (fwh_48 - 3 * u) / 2
+    let fwy_48 = fwby_48 + fwdy_48 * (fwh_48 - 3 * u) / 2
+    let fwa_49 = ((12 + 0.5) / fw.m) * 90
+    let fwb_49 = if(fw_lay == 1, abs(2 * ((12 + 0.5) / fw.m) - 1) * 23, abs(2 * ((49 + 0.5) / fw.n) - 1) * 23)
+    let fwl_49 = clamp(floor(fwb_49), 0, 22)
+    let fwh_49 = if(49 < fw.nuse, min(1, pow(mix(pick(fwl_49, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_49, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_49 - fwl_49, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(49 + 0.5, fw.n - 49 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_49 = pick(fw_lay, th.l + ((49 + 0.5) / fw.n) * fw.W, screen.width - th.r, th.l + ((49 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_49 = pick(fw_lay, fw.ey_b, fw.ey_b, fw.ey_t, fw.y0 + ((49 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((49 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_49 = pick(fw_lay, 0, -1 * cos(fwa_49), 0, fw.sx_l, fw.sx_r)
+    let fwdy_49 = pick(fw_lay, fw.sy_b, (fw.sy_b) * sin(fwa_49), fw.sy_t, 0, 0)
+    let fwx_49 = fwbx_49 + fwdx_49 * (fwh_49 - 3 * u) / 2
+    let fwy_49 = fwby_49 + fwdy_49 * (fwh_49 - 3 * u) / 2
+    let fwa_50 = ((12 + 0.5) / fw.m) * 90
+    let fwb_50 = if(fw_lay == 1, abs(2 * ((12 + 0.5) / fw.m) - 1) * 23, abs(2 * ((50 + 0.5) / fw.n) - 1) * 23)
+    let fwl_50 = clamp(floor(fwb_50), 0, 22)
+    let fwh_50 = if(50 < fw.nuse, min(1, pow(mix(pick(fwl_50, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_50, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_50 - fwl_50, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(50 + 0.5, fw.n - 50 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_50 = pick(fw_lay, th.l + ((50 + 0.5) / fw.n) * fw.W, th.l, th.l + ((50 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_50 = pick(fw_lay, fw.ey_b, fw.ey_t, fw.ey_t, fw.y0 + ((50 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((50 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_50 = pick(fw_lay, 0, 1 * cos(fwa_50), 0, fw.sx_l, fw.sx_r)
+    let fwdy_50 = pick(fw_lay, fw.sy_b, (fw.sy_t) * sin(fwa_50), fw.sy_t, 0, 0)
+    let fwx_50 = fwbx_50 + fwdx_50 * (fwh_50 - 3 * u) / 2
+    let fwy_50 = fwby_50 + fwdy_50 * (fwh_50 - 3 * u) / 2
+    let fwa_51 = ((12 + 0.5) / fw.m) * 90
+    let fwb_51 = if(fw_lay == 1, abs(2 * ((12 + 0.5) / fw.m) - 1) * 23, abs(2 * ((51 + 0.5) / fw.n) - 1) * 23)
+    let fwl_51 = clamp(floor(fwb_51), 0, 22)
+    let fwh_51 = if(51 < fw.nuse, min(1, pow(mix(pick(fwl_51, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_51, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_51 - fwl_51, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(51 + 0.5, fw.n - 51 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_51 = pick(fw_lay, th.l + ((51 + 0.5) / fw.n) * fw.W, screen.width - th.r, th.l + ((51 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_51 = pick(fw_lay, fw.ey_b, fw.ey_t, fw.ey_t, fw.y0 + ((51 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((51 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_51 = pick(fw_lay, 0, -1 * cos(fwa_51), 0, fw.sx_l, fw.sx_r)
+    let fwdy_51 = pick(fw_lay, fw.sy_b, (fw.sy_t) * sin(fwa_51), fw.sy_t, 0, 0)
+    let fwx_51 = fwbx_51 + fwdx_51 * (fwh_51 - 3 * u) / 2
+    let fwy_51 = fwby_51 + fwdy_51 * (fwh_51 - 3 * u) / 2
+    let fwa_52 = ((13 + 0.5) / fw.m) * 90
+    let fwb_52 = if(fw_lay == 1, abs(2 * ((13 + 0.5) / fw.m) - 1) * 23, abs(2 * ((52 + 0.5) / fw.n) - 1) * 23)
+    let fwl_52 = clamp(floor(fwb_52), 0, 22)
+    let fwh_52 = if(52 < fw.nuse, min(1, pow(mix(pick(fwl_52, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_52, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_52 - fwl_52, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(52 + 0.5, fw.n - 52 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_52 = pick(fw_lay, th.l + ((52 + 0.5) / fw.n) * fw.W, th.l, th.l + ((52 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_52 = pick(fw_lay, fw.ey_b, fw.ey_b, fw.ey_t, fw.y0 + ((52 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((52 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_52 = pick(fw_lay, 0, 1 * cos(fwa_52), 0, fw.sx_l, fw.sx_r)
+    let fwdy_52 = pick(fw_lay, fw.sy_b, (fw.sy_b) * sin(fwa_52), fw.sy_t, 0, 0)
+    let fwx_52 = fwbx_52 + fwdx_52 * (fwh_52 - 3 * u) / 2
+    let fwy_52 = fwby_52 + fwdy_52 * (fwh_52 - 3 * u) / 2
+    let fwa_53 = ((13 + 0.5) / fw.m) * 90
+    let fwb_53 = if(fw_lay == 1, abs(2 * ((13 + 0.5) / fw.m) - 1) * 23, abs(2 * ((53 + 0.5) / fw.n) - 1) * 23)
+    let fwl_53 = clamp(floor(fwb_53), 0, 22)
+    let fwh_53 = if(53 < fw.nuse, min(1, pow(mix(pick(fwl_53, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_53, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_53 - fwl_53, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(53 + 0.5, fw.n - 53 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_53 = pick(fw_lay, th.l + ((53 + 0.5) / fw.n) * fw.W, screen.width - th.r, th.l + ((53 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_53 = pick(fw_lay, fw.ey_b, fw.ey_b, fw.ey_t, fw.y0 + ((53 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((53 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_53 = pick(fw_lay, 0, -1 * cos(fwa_53), 0, fw.sx_l, fw.sx_r)
+    let fwdy_53 = pick(fw_lay, fw.sy_b, (fw.sy_b) * sin(fwa_53), fw.sy_t, 0, 0)
+    let fwx_53 = fwbx_53 + fwdx_53 * (fwh_53 - 3 * u) / 2
+    let fwy_53 = fwby_53 + fwdy_53 * (fwh_53 - 3 * u) / 2
+    let fwa_54 = ((13 + 0.5) / fw.m) * 90
+    let fwb_54 = if(fw_lay == 1, abs(2 * ((13 + 0.5) / fw.m) - 1) * 23, abs(2 * ((54 + 0.5) / fw.n) - 1) * 23)
+    let fwl_54 = clamp(floor(fwb_54), 0, 22)
+    let fwh_54 = if(54 < fw.nuse, min(1, pow(mix(pick(fwl_54, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_54, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_54 - fwl_54, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(54 + 0.5, fw.n - 54 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_54 = pick(fw_lay, th.l + ((54 + 0.5) / fw.n) * fw.W, th.l, th.l + ((54 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_54 = pick(fw_lay, fw.ey_b, fw.ey_t, fw.ey_t, fw.y0 + ((54 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((54 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_54 = pick(fw_lay, 0, 1 * cos(fwa_54), 0, fw.sx_l, fw.sx_r)
+    let fwdy_54 = pick(fw_lay, fw.sy_b, (fw.sy_t) * sin(fwa_54), fw.sy_t, 0, 0)
+    let fwx_54 = fwbx_54 + fwdx_54 * (fwh_54 - 3 * u) / 2
+    let fwy_54 = fwby_54 + fwdy_54 * (fwh_54 - 3 * u) / 2
+    let fwa_55 = ((13 + 0.5) / fw.m) * 90
+    let fwb_55 = if(fw_lay == 1, abs(2 * ((13 + 0.5) / fw.m) - 1) * 23, abs(2 * ((55 + 0.5) / fw.n) - 1) * 23)
+    let fwl_55 = clamp(floor(fwb_55), 0, 22)
+    let fwh_55 = if(55 < fw.nuse, min(1, pow(mix(pick(fwl_55, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_55, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_55 - fwl_55, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(55 + 0.5, fw.n - 55 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_55 = pick(fw_lay, th.l + ((55 + 0.5) / fw.n) * fw.W, screen.width - th.r, th.l + ((55 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_55 = pick(fw_lay, fw.ey_b, fw.ey_t, fw.ey_t, fw.y0 + ((55 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((55 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_55 = pick(fw_lay, 0, -1 * cos(fwa_55), 0, fw.sx_l, fw.sx_r)
+    let fwdy_55 = pick(fw_lay, fw.sy_b, (fw.sy_t) * sin(fwa_55), fw.sy_t, 0, 0)
+    let fwx_55 = fwbx_55 + fwdx_55 * (fwh_55 - 3 * u) / 2
+    let fwy_55 = fwby_55 + fwdy_55 * (fwh_55 - 3 * u) / 2
+    let fwa_56 = ((14 + 0.5) / fw.m) * 90
+    let fwb_56 = if(fw_lay == 1, abs(2 * ((14 + 0.5) / fw.m) - 1) * 23, abs(2 * ((56 + 0.5) / fw.n) - 1) * 23)
+    let fwl_56 = clamp(floor(fwb_56), 0, 22)
+    let fwh_56 = if(56 < fw.nuse, min(1, pow(mix(pick(fwl_56, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_56, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_56 - fwl_56, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(56 + 0.5, fw.n - 56 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_56 = pick(fw_lay, th.l + ((56 + 0.5) / fw.n) * fw.W, th.l, th.l + ((56 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_56 = pick(fw_lay, fw.ey_b, fw.ey_b, fw.ey_t, fw.y0 + ((56 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((56 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_56 = pick(fw_lay, 0, 1 * cos(fwa_56), 0, fw.sx_l, fw.sx_r)
+    let fwdy_56 = pick(fw_lay, fw.sy_b, (fw.sy_b) * sin(fwa_56), fw.sy_t, 0, 0)
+    let fwx_56 = fwbx_56 + fwdx_56 * (fwh_56 - 3 * u) / 2
+    let fwy_56 = fwby_56 + fwdy_56 * (fwh_56 - 3 * u) / 2
+    let fwa_57 = ((14 + 0.5) / fw.m) * 90
+    let fwb_57 = if(fw_lay == 1, abs(2 * ((14 + 0.5) / fw.m) - 1) * 23, abs(2 * ((57 + 0.5) / fw.n) - 1) * 23)
+    let fwl_57 = clamp(floor(fwb_57), 0, 22)
+    let fwh_57 = if(57 < fw.nuse, min(1, pow(mix(pick(fwl_57, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_57, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_57 - fwl_57, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(57 + 0.5, fw.n - 57 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_57 = pick(fw_lay, th.l + ((57 + 0.5) / fw.n) * fw.W, screen.width - th.r, th.l + ((57 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_57 = pick(fw_lay, fw.ey_b, fw.ey_b, fw.ey_t, fw.y0 + ((57 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((57 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_57 = pick(fw_lay, 0, -1 * cos(fwa_57), 0, fw.sx_l, fw.sx_r)
+    let fwdy_57 = pick(fw_lay, fw.sy_b, (fw.sy_b) * sin(fwa_57), fw.sy_t, 0, 0)
+    let fwx_57 = fwbx_57 + fwdx_57 * (fwh_57 - 3 * u) / 2
+    let fwy_57 = fwby_57 + fwdy_57 * (fwh_57 - 3 * u) / 2
+    let fwa_58 = ((14 + 0.5) / fw.m) * 90
+    let fwb_58 = if(fw_lay == 1, abs(2 * ((14 + 0.5) / fw.m) - 1) * 23, abs(2 * ((58 + 0.5) / fw.n) - 1) * 23)
+    let fwl_58 = clamp(floor(fwb_58), 0, 22)
+    let fwh_58 = if(58 < fw.nuse, min(1, pow(mix(pick(fwl_58, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_58, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_58 - fwl_58, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(58 + 0.5, fw.n - 58 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_58 = pick(fw_lay, th.l + ((58 + 0.5) / fw.n) * fw.W, th.l, th.l + ((58 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_58 = pick(fw_lay, fw.ey_b, fw.ey_t, fw.ey_t, fw.y0 + ((58 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((58 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_58 = pick(fw_lay, 0, 1 * cos(fwa_58), 0, fw.sx_l, fw.sx_r)
+    let fwdy_58 = pick(fw_lay, fw.sy_b, (fw.sy_t) * sin(fwa_58), fw.sy_t, 0, 0)
+    let fwx_58 = fwbx_58 + fwdx_58 * (fwh_58 - 3 * u) / 2
+    let fwy_58 = fwby_58 + fwdy_58 * (fwh_58 - 3 * u) / 2
+    let fwa_59 = ((14 + 0.5) / fw.m) * 90
+    let fwb_59 = if(fw_lay == 1, abs(2 * ((14 + 0.5) / fw.m) - 1) * 23, abs(2 * ((59 + 0.5) / fw.n) - 1) * 23)
+    let fwl_59 = clamp(floor(fwb_59), 0, 22)
+    let fwh_59 = if(59 < fw.nuse, min(1, pow(mix(pick(fwl_59, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_59, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_59 - fwl_59, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(59 + 0.5, fw.n - 59 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_59 = pick(fw_lay, th.l + ((59 + 0.5) / fw.n) * fw.W, screen.width - th.r, th.l + ((59 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_59 = pick(fw_lay, fw.ey_b, fw.ey_t, fw.ey_t, fw.y0 + ((59 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((59 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_59 = pick(fw_lay, 0, -1 * cos(fwa_59), 0, fw.sx_l, fw.sx_r)
+    let fwdy_59 = pick(fw_lay, fw.sy_b, (fw.sy_t) * sin(fwa_59), fw.sy_t, 0, 0)
+    let fwx_59 = fwbx_59 + fwdx_59 * (fwh_59 - 3 * u) / 2
+    let fwy_59 = fwby_59 + fwdy_59 * (fwh_59 - 3 * u) / 2
+    let fwa_60 = ((15 + 0.5) / fw.m) * 90
+    let fwb_60 = if(fw_lay == 1, abs(2 * ((15 + 0.5) / fw.m) - 1) * 23, abs(2 * ((60 + 0.5) / fw.n) - 1) * 23)
+    let fwl_60 = clamp(floor(fwb_60), 0, 22)
+    let fwh_60 = if(60 < fw.nuse, min(1, pow(mix(pick(fwl_60, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_60, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_60 - fwl_60, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(60 + 0.5, fw.n - 60 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_60 = pick(fw_lay, th.l + ((60 + 0.5) / fw.n) * fw.W, th.l, th.l + ((60 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_60 = pick(fw_lay, fw.ey_b, fw.ey_b, fw.ey_t, fw.y0 + ((60 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((60 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_60 = pick(fw_lay, 0, 1 * cos(fwa_60), 0, fw.sx_l, fw.sx_r)
+    let fwdy_60 = pick(fw_lay, fw.sy_b, (fw.sy_b) * sin(fwa_60), fw.sy_t, 0, 0)
+    let fwx_60 = fwbx_60 + fwdx_60 * (fwh_60 - 3 * u) / 2
+    let fwy_60 = fwby_60 + fwdy_60 * (fwh_60 - 3 * u) / 2
+    let fwa_61 = ((15 + 0.5) / fw.m) * 90
+    let fwb_61 = if(fw_lay == 1, abs(2 * ((15 + 0.5) / fw.m) - 1) * 23, abs(2 * ((61 + 0.5) / fw.n) - 1) * 23)
+    let fwl_61 = clamp(floor(fwb_61), 0, 22)
+    let fwh_61 = if(61 < fw.nuse, min(1, pow(mix(pick(fwl_61, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_61, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_61 - fwl_61, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(61 + 0.5, fw.n - 61 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_61 = pick(fw_lay, th.l + ((61 + 0.5) / fw.n) * fw.W, screen.width - th.r, th.l + ((61 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_61 = pick(fw_lay, fw.ey_b, fw.ey_b, fw.ey_t, fw.y0 + ((61 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((61 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_61 = pick(fw_lay, 0, -1 * cos(fwa_61), 0, fw.sx_l, fw.sx_r)
+    let fwdy_61 = pick(fw_lay, fw.sy_b, (fw.sy_b) * sin(fwa_61), fw.sy_t, 0, 0)
+    let fwx_61 = fwbx_61 + fwdx_61 * (fwh_61 - 3 * u) / 2
+    let fwy_61 = fwby_61 + fwdy_61 * (fwh_61 - 3 * u) / 2
+    let fwa_62 = ((15 + 0.5) / fw.m) * 90
+    let fwb_62 = if(fw_lay == 1, abs(2 * ((15 + 0.5) / fw.m) - 1) * 23, abs(2 * ((62 + 0.5) / fw.n) - 1) * 23)
+    let fwl_62 = clamp(floor(fwb_62), 0, 22)
+    let fwh_62 = if(62 < fw.nuse, min(1, pow(mix(pick(fwl_62, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_62, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_62 - fwl_62, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(62 + 0.5, fw.n - 62 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_62 = pick(fw_lay, th.l + ((62 + 0.5) / fw.n) * fw.W, th.l, th.l + ((62 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_62 = pick(fw_lay, fw.ey_b, fw.ey_t, fw.ey_t, fw.y0 + ((62 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((62 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_62 = pick(fw_lay, 0, 1 * cos(fwa_62), 0, fw.sx_l, fw.sx_r)
+    let fwdy_62 = pick(fw_lay, fw.sy_b, (fw.sy_t) * sin(fwa_62), fw.sy_t, 0, 0)
+    let fwx_62 = fwbx_62 + fwdx_62 * (fwh_62 - 3 * u) / 2
+    let fwy_62 = fwby_62 + fwdy_62 * (fwh_62 - 3 * u) / 2
+    let fwa_63 = ((15 + 0.5) / fw.m) * 90
+    let fwb_63 = if(fw_lay == 1, abs(2 * ((15 + 0.5) / fw.m) - 1) * 23, abs(2 * ((63 + 0.5) / fw.n) - 1) * 23)
+    let fwl_63 = clamp(floor(fwb_63), 0, 22)
+    let fwh_63 = if(63 < fw.nuse, min(1, pow(mix(pick(fwl_63, spec.s.0, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23), pick(fwl_63, spec.s.1, spec.s.2, spec.s.3, spec.s.4, spec.s.5, spec.s.6, spec.s.7, spec.s.8, spec.s.9, spec.s.10, spec.s.11, spec.s.12, spec.s.13, spec.s.14, spec.s.15, spec.s.16, spec.s.17, spec.s.18, spec.s.19, spec.s.20, spec.s.21, spec.s.22, spec.s.23, spec.s.23), clamp(fwb_63 - fwl_63, 0, 1)), 1.4) * fw.sm) * if(fw_lay == 1, fw.cl, clamp(min(63 + 0.5, fw.n - 63 - 0.5) / (0.05 * fw.n), 0, 1)) * fw.hm * u * fw_on, 0)
+    let fwbx_63 = pick(fw_lay, th.l + ((63 + 0.5) / fw.n) * fw.W, screen.width - th.r, th.l + ((63 + 0.5) / fw.n) * fw.W, fw.ex_l, fw.ex_r)
+    let fwby_63 = pick(fw_lay, fw.ey_b, fw.ey_t, fw.ey_t, fw.y0 + ((63 + 0.5) / fw.n) * fw.Hv, fw.y0 + ((63 + 0.5) / fw.n) * fw.Hv)
+    let fwdx_63 = pick(fw_lay, 0, -1 * cos(fwa_63), 0, fw.sx_l, fw.sx_r)
+    let fwdy_63 = pick(fw_lay, fw.sy_b, (fw.sy_t) * sin(fwa_63), fw.sy_t, 0, 0)
+    let fwx_63 = fwbx_63 + fwdx_63 * (fwh_63 - 3 * u) / 2
+    let fwy_63 = fwby_63 + fwdy_63 * (fwh_63 - 3 * u) / 2
     //  0 while no visualiser column is long enough to be seen; else 1, 2 or 3: how many columns the glass carries (12, 24 or 47: as many as `fw.nuse` needs, because every box in the glass costs ~0.3 ms a frame on an iGPU, used or not). Only then do the glass bodies that carry them (bar_waves*.plm) exist; without it the glass is as cheap as it was before them.
-    let fw_act = if(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(fwh_0, fwh_1), fwh_2), fwh_3), fwh_4), fwh_5), fwh_6), fwh_7), fwh_8), fwh_9), fwh_10), fwh_11), fwh_12), fwh_13), fwh_14), fwh_15), fwh_16), fwh_17), fwh_18), fwh_19), fwh_20), fwh_21), fwh_22), fwh_23), fwh_24), fwh_25), fwh_26), fwh_27), fwh_28), fwh_29), fwh_30), fwh_31), fwh_32), fwh_33), fwh_34), fwh_35), fwh_36), fwh_37), fwh_38), fwh_39), fwh_40), fwh_41), fwh_42), fwh_43), fwh_44), fwh_45), fwh_46) > 1, if(fw.nuse > 24, 3, if(fw.nuse > 12, 2, 1)), 0)
+    let fw_act = if(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(fwh_0, fwh_1), fwh_2), fwh_3), fwh_4), fwh_5), fwh_6), fwh_7), fwh_8), fwh_9), fwh_10), fwh_11), fwh_12), fwh_13), fwh_14), fwh_15), fwh_16), fwh_17), fwh_18), fwh_19), fwh_20), fwh_21), fwh_22), fwh_23), fwh_24), fwh_25), fwh_26), fwh_27), fwh_28), fwh_29), fwh_30), fwh_31), fwh_32), fwh_33), fwh_34), fwh_35), fwh_36), fwh_37), fwh_38), fwh_39), fwh_40), fwh_41), fwh_42), fwh_43), fwh_44), fwh_45), fwh_46), fwh_47), fwh_48), fwh_49), fwh_50), fwh_51), fwh_52), fwh_53), fwh_54), fwh_55), fwh_56), fwh_57), fwh_58), fwh_59), fwh_60), fwh_61), fwh_62), fwh_63) > 1, if(fw.nuse > 24, 3, if(fw.nuse > 12, 2, 1)), 0)
     group {
         pivot: screen.width / 2, screen.height / 2
         scale: 1 - 2 * rt, 1 - 2 * bt
