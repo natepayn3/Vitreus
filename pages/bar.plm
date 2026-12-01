@@ -57,53 +57,76 @@ part Bar {
 
             //  ── Where the bar is: along the top (the default), or down the left edge with a frame round the screen ──
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
-            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 221 * pu; size: 438 * pw, 110 * pu; corner: 14 * pu } }
-            DdCard(spx + 219 * pw, sby + 221 * pu, 438 * pw, 110 * pu, 502.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
-            box { at: spx + 219 * pw, sby + 221 * pu; size: 438 * pw, 110 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
-            box { at: spx + 219 * pw, sby + 221 * pu; size: 438 * pw, 110 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
-            box { at: spx + 219 * pw, sby + 221 * pu; size: 438 * pw, 110 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 233 * pu; size: 438 * pw, 134 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 233 * pu, 438 * pw, 134 * pu, 502.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 233 * pu; size: 438 * pw, 134 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 233 * pu; size: 438 * pw, 134 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 233 * pu; size: 438 * pw, 134 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 153 * pu + 0.5); text "BAR POSITION" { at: floor(spx + 14 * pw + 0.5), floor(sby + 153 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
-            repeat k in 0..6 {
-                let bpx = spx + (38 + k * 70) * pw
+            repeat k in 0..3 {
+                //  Three tiles: the Island, the Frame (one tile for its four edges: which edge is the row under them) and the Notches. `kk` is the drawing each one has
+                //  (by the position it stood for when there was a tile for each edge: 0 Island, 1 a frame down the left, 5 Notches).
+                let kk = pick(k, 0, 1, 5)
+                let bpx = spx + (79 + k * 140) * pw
                 let bpy = sby + 212 * pu
-                let bplit = if((k == 0 and bar_anchor == top and not bar_frame) or (k == 1 and bar_anchor == left) or (k == 2 and bar_anchor == right) or (k == 3 and bar_anchor == top and bar_frame and not bar_seg) or (k == 4 and bar_anchor == bottom) or (k == 5 and bar_anchor == top and bar_frame and bar_seg), 1, 0)
-                box { at: bpx, bpy; size: 66 * pu, 64 * pu; corner: 12 * pu; color: if(bplit > 0, mint, ink); opacity: if(bplit > 0, 24%, 6% + 10% * bar_pos_hit.$k.hover) }
-                box { at: bpx, bpy; size: 66 * pu, 64 * pu; corner: 12 * pu; stroke: 1.5 * pu; color: mint; opacity: bplit * 100% }
+                let bplit = if((kk == 0 and bar_anchor == top and not bar_frame) or (kk == 1 and bar_frame and not bar_seg) or (kk == 5 and bar_anchor == top and bar_frame and bar_seg), 1, 0)
+                box { at: bpx, bpy; size: 88 * pu, 64 * pu; corner: 12 * pu; color: if(bplit > 0, mint, ink); opacity: if(bplit > 0, 24%, 6% + 10% * bar_pos_hit.$k.hover) }
+                box { at: bpx, bpy; size: 88 * pu, 64 * pu; corner: 12 * pu; stroke: 1.5 * pu; color: mint; opacity: bplit * 100% }
                 //  A small screen. With the bar along the top: a bar across its top. Down the left: a strip, and the frame round the rest.
                 box { at: bpx, bpy - 12 * pu; size: 36 * pu, 24 * pu; corner: 3 * pu; stroke: 1.2 * pu; color: mix(ink, mint, bplit) }
-                box { at: bpx, bpy - 21 * pu; size: 28 * pu, 3.2 * pu; corner: 1.6 * pu; color: mix(ink, mint, bplit); show: k == 0 }
-                box { at: bpx - 15.6 * pu, bpy - 12 * pu; size: 3.6 * pu, 24 * pu; corner: 1.8 * pu; color: mix(ink, mint, bplit); show: k == 1 }
-                box { at: bpx + 1.8 * pu, bpy - 12 * pu; size: 28 * pu, 19.6 * pu; corner: 3 * pu; stroke: 0.9 * pu; color: mix(ink, mint, bplit); opacity: 60%; show: k == 1 }
-                box { at: bpx + 15.6 * pu, bpy - 12 * pu; size: 3.6 * pu, 24 * pu; corner: 1.8 * pu; color: mix(ink, mint, bplit); show: k == 2 }
-                box { at: bpx - 1.8 * pu, bpy - 12 * pu; size: 28 * pu, 19.6 * pu; corner: 3 * pu; stroke: 0.9 * pu; color: mix(ink, mint, bplit); opacity: 60%; show: k == 2 }
-                box { at: bpx, bpy - 21.6 * pu; size: 36 * pu, 3.6 * pu; corner: 1.8 * pu; color: mix(ink, mint, bplit); show: k == 3 }
-                box { at: bpx, bpy - 10.2 * pu; size: 28 * pu, 16 * pu; corner: 3 * pu; stroke: 0.9 * pu; color: mix(ink, mint, bplit); opacity: 60%; show: k == 3 }
-                box { at: bpx, bpy - 2.4 * pu; size: 36 * pu, 3.6 * pu; corner: 1.8 * pu; color: mix(ink, mint, bplit); show: k == 4 }
+                box { at: bpx, bpy - 21 * pu; size: 28 * pu, 3.2 * pu; corner: 1.6 * pu; color: mix(ink, mint, bplit); show: kk == 0 }
+                box { at: bpx - 15.6 * pu, bpy - 12 * pu; size: 3.6 * pu, 24 * pu; corner: 1.8 * pu; color: mix(ink, mint, bplit); show: kk == 1 }
+                box { at: bpx + 1.8 * pu, bpy - 12 * pu; size: 28 * pu, 19.6 * pu; corner: 3 * pu; stroke: 0.9 * pu; color: mix(ink, mint, bplit); opacity: 60%; show: kk == 1 }
+                box { at: bpx + 15.6 * pu, bpy - 12 * pu; size: 3.6 * pu, 24 * pu; corner: 1.8 * pu; color: mix(ink, mint, bplit); show: kk == 2 }
+                box { at: bpx - 1.8 * pu, bpy - 12 * pu; size: 28 * pu, 19.6 * pu; corner: 3 * pu; stroke: 0.9 * pu; color: mix(ink, mint, bplit); opacity: 60%; show: kk == 2 }
+                box { at: bpx, bpy - 21.6 * pu; size: 36 * pu, 3.6 * pu; corner: 1.8 * pu; color: mix(ink, mint, bplit); show: kk == 3 }
+                box { at: bpx, bpy - 10.2 * pu; size: 28 * pu, 16 * pu; corner: 3 * pu; stroke: 0.9 * pu; color: mix(ink, mint, bplit); opacity: 60%; show: kk == 3 }
+                box { at: bpx, bpy - 2.4 * pu; size: 36 * pu, 3.6 * pu; corner: 1.8 * pu; color: mix(ink, mint, bplit); show: kk == 4 }
                 //  Notches: the thin frame along the top, and three glass notches hanging from it (a wider one in the middle, and a smaller one in each of the four corners, all inside the screen's outline), well clear of the window below.
-                box { at: bpx, bpy - 22.8 * pu; size: 36 * pu, 2.4 * pu; corner: 1.2 * pu; color: mix(ink, mint, bplit); show: k == 5 }
-                box { at: bpx - 14.4 * pu, bpy - 21 * pu; size: 6 * pu, 4.8 * pu; corner: 2.4 * pu; color: mix(ink, mint, bplit); show: k == 5 }
-                box { at: bpx, bpy - 19.8 * pu; size: 14 * pu, 7.2 * pu; corner: 2.4 * pu; color: mix(ink, mint, bplit); show: k == 5 }
-                box { at: bpx + 14.4 * pu, bpy - 21 * pu; size: 6 * pu, 4.8 * pu; corner: 2.4 * pu; color: mix(ink, mint, bplit); show: k == 5 }
-                box { at: bpx + 14.4 * pu, bpy - 3 * pu; size: 6 * pu, 4.8 * pu; corner: 2.4 * pu; color: mix(ink, mint, bplit); show: k == 5 }
-                box { at: bpx - 14.4 * pu, bpy - 3 * pu; size: 6 * pu, 4.8 * pu; corner: 2.4 * pu; color: mix(ink, mint, bplit); show: k == 5 }
-                box { at: bpx, bpy - 8.6 * pu; size: 22 * pu, 12 * pu; corner: 3 * pu; stroke: 0.9 * pu; color: mix(ink, mint, bplit); opacity: 60%; show: k == 5 }
-                box { at: bpx, bpy - 13.8 * pu; size: 28 * pu, 16 * pu; corner: 3 * pu; stroke: 0.9 * pu; color: mix(ink, mint, bplit); opacity: 60%; show: k == 4 }
-                group { scale: rs; pivot: floor(bpx + 0.5), floor(bpy + 13 * pu + 0.5); text pick(k, "Island", "Frame", "Frame", "Frame", "Frame", "Notches") { at: floor(bpx + 0.5), floor(bpy + 13 * pu + 0.5); anchor: center; align: center; size: 16.5; weight: 700; width: (64 * pw) / rs; lines: 1; color: mix(ink, mint, bplit); family: "Space Grotesk" } }
-                group { scale: rs; pivot: floor(bpx + 0.5), floor(bpy + 26 * pu + 0.5); text pick(k, "along the top", "left edge", "right edge", "top edge", "bottom edge", "top, split") { at: floor(bpx + 0.5), floor(bpy + 26 * pu + 0.5); anchor: center; align: center; size: 13.5; width: (70 * pw) / rs; lines: 1; color: faint; family: "Space Grotesk" } }
-                zone box bar_pos_hit.$k { at: bpx, bpy; size: 66 * pu, 64 * pu; corner: 12 * pu; cursor: pointer }
+                box { at: bpx, bpy - 22.8 * pu; size: 36 * pu, 2.4 * pu; corner: 1.2 * pu; color: mix(ink, mint, bplit); show: kk == 5 }
+                box { at: bpx - 14.4 * pu, bpy - 21 * pu; size: 6 * pu, 4.8 * pu; corner: 2.4 * pu; color: mix(ink, mint, bplit); show: kk == 5 }
+                box { at: bpx, bpy - 19.8 * pu; size: 14 * pu, 7.2 * pu; corner: 2.4 * pu; color: mix(ink, mint, bplit); show: kk == 5 }
+                box { at: bpx + 14.4 * pu, bpy - 21 * pu; size: 6 * pu, 4.8 * pu; corner: 2.4 * pu; color: mix(ink, mint, bplit); show: kk == 5 }
+                box { at: bpx + 14.4 * pu, bpy - 3 * pu; size: 6 * pu, 4.8 * pu; corner: 2.4 * pu; color: mix(ink, mint, bplit); show: kk == 5 }
+                box { at: bpx - 14.4 * pu, bpy - 3 * pu; size: 6 * pu, 4.8 * pu; corner: 2.4 * pu; color: mix(ink, mint, bplit); show: kk == 5 }
+                box { at: bpx, bpy - 8.6 * pu; size: 22 * pu, 12 * pu; corner: 3 * pu; stroke: 0.9 * pu; color: mix(ink, mint, bplit); opacity: 60%; show: kk == 5 }
+                box { at: bpx, bpy - 13.8 * pu; size: 28 * pu, 16 * pu; corner: 3 * pu; stroke: 0.9 * pu; color: mix(ink, mint, bplit); opacity: 60%; show: kk == 4 }
+                group { scale: rs; pivot: floor(bpx + 0.5), floor(bpy + 13 * pu + 0.5); text pick(kk, "Island", "Frame", "Frame", "Frame", "Frame", "Notches") { at: floor(bpx + 0.5), floor(bpy + 13 * pu + 0.5); anchor: center; align: center; size: 16.5; weight: 700; width: (86 * pw) / rs; lines: 1; color: mix(ink, mint, bplit); family: "Space Grotesk" } }
+                group { scale: rs; pivot: floor(bpx + 0.5), floor(bpy + 26 * pu + 0.5); text pick(kk, "along the top", "any edge", "right edge", "top edge", "bottom edge", "top, split") { at: floor(bpx + 0.5), floor(bpy + 26 * pu + 0.5); anchor: center; align: center; size: 13.5; width: (92 * pw) / rs; lines: 1; color: faint; family: "Space Grotesk" } }
+                zone box bar_pos_hit.$k { at: bpx, bpy; size: 88 * pu, 64 * pu; corner: 12 * pu; cursor: pointer }
                 on scroll bar_pos_hit.$k { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
-                on press bar_pos_hit.$k { emit bar_pick_pos(k) }
+                on press bar_pos_hit.$k { emit bar_pick_pos(if(kk == 1, 7, kk)) }       // (7, the Frame's tile: the logic takes it back to the edge it was last on)
             }
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 256 * pu + 0.5); text "It moves at once; windows make room for the strip." { at: floor(spx + 14 * pw + 0.5), floor(sby + 256 * pu + 0.5); anchor: left center; size: 15; width: (410 * pw) / rs; lines: 1; color: faint; family: "Space Grotesk" } }
+            //  With a Frame chosen, which edge its strip is down takes the hint's place: left, right, top or bottom.
+            group {
+                show: bar_frame and not bar_seg
+                let fey = sby + 272 * pu
+                let fesel = if(bar_anchor == left, 0, if(bar_anchor == right, 1, if(bar_anchor == top, 2, 3)))
+                measure ldr_barfe
+                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(fey + 0.5); text "Edge" { at: floor(spx + 14 * pw + 0.5), floor(fey + 0.5); measure: ldr_barfe; anchor: left center; size: 16.5; color: faint; family: "Space Grotesk" } }
+                zone box bar_fe_sl { at: spx + 193 * pw + (4 - 1) * 66 * pw / 2, fey; size: 4 * 66 * pw, 24 * pu }
+                on scroll bar_fe_sl { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
+                SetPick(spx + 193 * pw, fey, 66 * pw, 4, 24 * pu, fesel, bar_fe_sl.hover, pu)
+                PLeader(spx + 14 * pw + ldr_barfe.width * rs + 8 * pu, spx + 193 * pw - 66 * pw / 2 - 6 * pu, fey, bar_fe_sl.hover, pu)
+                repeat i in 0..4 {
+                    let fx = spx + 193 * pw + i * 66 * pw
+                    box { at: fx, fey; size: 60 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * bar_fe_hit.$i.hover }
+                    group { scale: rs; pivot: floor(fx + 0.5), floor(fey + 0.5); text pick(i, "Left", "Right", "Top", "Bottom") { at: floor(fx + 0.5), floor(fey + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (56 * pw) / rs; lines: 1; color: if(fesel == i, mint, ink); family: "Space Grotesk" } }
+                    zone box bar_fe_hit.$i { at: fx, fey; size: 62 * pu, 26 * pu; corner: 13 * pu; cursor: pointer }
+                    on scroll bar_fe_hit.$i { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
+                    on press bar_fe_hit.$i { emit bar_pick_pos(i + 1) }
+                }
+            }
+            group { show: not (bar_frame and not bar_seg); scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 272 * pu + 0.5); text "It moves at once; windows make room for the strip." { at: floor(spx + 14 * pw + 0.5), floor(sby + 272 * pu + 0.5); anchor: left center; size: 15; width: (410 * pw) / rs; lines: 1; color: faint; family: "Space Grotesk" } }
             //  Which icons the bar shows: four buttons, one for each icon (click to show or hide it; a hidden one is greyed out). Kept by logic/bar_layout.luau.
-            let mscy = sby + 334 * pu
+            let mscy = sby + 358 * pu
             body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, mscy + 7 * pu; size: 438 * pw, 70 * pu; corner: 14 * pu } }
             DdCard(spx + 219 * pw, mscy + 7 * pu, 438 * pw, 70 * pu, 885.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
             box { at: spx + 219 * pw, mscy + 7 * pu; size: 438 * pw, 70 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
             box { at: spx + 219 * pw, mscy + 7 * pu; size: 438 * pw, 70 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
             box { at: spx + 219 * pw, mscy + 7 * pu; size: 438 * pw, 70 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 293 * pu + 0.5); text "ICONS ON THE BAR" { at: floor(spx + 14 * pw + 0.5), floor(sby + 293 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 293 * pu + 0.5); text "Click one to show or hide it" { at: floor(spx + 424 * pw + 0.5), floor(sby + 293 * pu + 0.5); anchor: right center; align: right; size: 13.5; width: (240 * pw) / rs; lines: 1; color: faint; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 317 * pu + 0.5); text "ICONS ON THE BAR" { at: floor(spx + 14 * pw + 0.5), floor(sby + 317 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 317 * pu + 0.5); text "Click one to show or hide it" { at: floor(spx + 424 * pw + 0.5), floor(sby + 317 * pu + 0.5); anchor: right center; align: right; size: 13.5; width: (240 * pw) / rs; lines: 1; color: faint; family: "Space Grotesk" } }
             //  myPad: a button, lit (mint outline) while the icon is on the bar, and greyed out while it is not
             let msx0 = spx + 47 * pw
             box { at: msx0, mscy + 7 * pu; size: 64 * pu, 42 * pu; corner: 11 * pu; color: mix(ink, mint, bsh_dsk_pill); opacity: 7% + 9% * bsh_dsk_pill + 8% * bsh_dsk_hit.hover }
@@ -171,13 +194,13 @@ part Bar {
             on scroll bsh_ctl_hit { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
             on press bsh_ctl_hit { emit bar_show_ctl }
             //  One card for the section's switches (rows 36 apart, 14 inside: 3 rows, 128 tall).
-            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 532 * pu; size: 438 * pw, 128 * pu; corner: 14 * pu } }
-            DdCard(spx + 219 * pw, sby + 532 * pu, 438 * pw, 128 * pu, 881.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
-            box { at: spx + 219 * pw, sby + 532 * pu; size: 438 * pw, 128 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
-            box { at: spx + 219 * pw, sby + 532 * pu; size: 438 * pw, 128 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
-            box { at: spx + 219 * pw, sby + 532 * pu; size: 438 * pw, 128 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 574 * pu; size: 438 * pw, 164 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 574 * pu, 438 * pw, 164 * pu, 881.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 574 * pu; size: 438 * pw, 164 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 574 * pu; size: 438 * pw, 164 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 574 * pu; size: 438 * pw, 164 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
             //  The Island moving to the music: it swells and sends a wave along itself on the bass (cava runs only while it is on). Only the Island does it, so on any other layout the row is dimmed and does nothing.
-            let bbz = sby + 496 * pu
+            let bbz = sby + 520 * pu
             group {
                 opacity: if(bar_frame, 0.45, 1)
                 measure ldr_barb2
@@ -189,7 +212,7 @@ part Bar {
                 on press bar_beat_hit { emit bar_beat_toggle }
             }
             //  The bulge: the bar's glass, and the docks', swells a little where the pointer is over it, and the swelling goes along with the pointer. On every layout (logic/bar_bulge.luau).
-            let bgz = sby + 532 * pu
+            let bgz = sby + 556 * pu
             group {
                 opacity: 1
                 measure ldr_barbg
@@ -201,7 +224,7 @@ part Bar {
                 on press bar_bulge_hit { emit bar_bulge_toggle }
             }
             //  Auto-hide (Island only): the bar slides up off the screen and the docks down, the windows get their room, and the pointer against the edge brings them back. Dimmed, and does nothing, with a frame.
-            let ahz = sby + 568 * pu
+            let ahz = sby + 592 * pu
             group {
                 opacity: if(bar_frame, 0.45, 1)
                 measure ldr_barb3
@@ -212,9 +235,21 @@ part Bar {
                 on scroll bar_ah_hit { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
                 on press bar_ah_hit { emit bar_ah_toggle }
             }
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 393 * pu + 0.5); text "SIZE AND MOTION" { at: floor(spx + 14 * pw + 0.5), floor(sby + 393 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            //  Soft edges: the bar's glass, its docks and its panels as the desktop widgets are, a soft shadow for an edge instead of the lit, bent rim. On every layout (logic/glass_soft.luau).
+            let gsz = sby + 628 * pu
+            group {
+                opacity: 1
+                measure ldr_bargs
+                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(gsz + 0.5); text "Soft edges" { at: floor(spx + 14 * pw + 0.5), floor(gsz + 0.5); measure: ldr_bargs; anchor: left center; size: 16.5; color: faint; family: "Space Grotesk" } }
+                SettingsSwitch(spx + 424 * pw, gsz, glass_soft_pill, glass_soft_hit.pressed, glass_soft_hit.hover, mint)
+                PLeader(spx + 14 * pw + ldr_bargs.width * rs + 8 * pu, spx + 424 * pw - 40 * cu, gsz, glass_soft_hit.hover, pu)
+                zone box glass_soft_hit { at: spx + 424 * pw - 19 * cu, gsz; size: 44 * cu, 28 * cu; cursor: pointer; label: "Soft edges" }
+                on scroll glass_soft_hit { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
+                on press glass_soft_hit { emit glass_soft_toggle }
+            }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 417 * pu + 0.5); text "SIZE AND MOTION" { at: floor(spx + 14 * pw + 0.5), floor(sby + 417 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             //  Size: how big the bar is, 70 to 100 % (`bz` in vitreus.plm), a slider on a row of its own under the layouts.
-            let bzy = sby + 433 * pu
+            let bzy = sby + 457 * pu
             let bzx0 = spx + 120 * pw
             let bzw = 250 * pw
             let bzh = 12 * pu
@@ -233,15 +268,15 @@ part Bar {
             on press bar_size_hit { emit bar_pick_size(clamp(((pointer.x - tx.pnl) - bzx0) / bzw, 0, 1)) }
             on drag bar_size_hit { emit bar_pick_size(clamp(((pointer.x - tx.pnl) - bzx0) / bzw, 0, 1)) }
 
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 613 * pu + 0.5); text "DOCKS AND ICONS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 613 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 673 * pu + 0.5); text "DOCKS AND ICONS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 673 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             //  One card for the section's switches (rows 36 apart, 14 inside: 5 rows, 200 tall).
-            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 726 * pu; size: 438 * pw, 200 * pu; corner: 14 * pu } }
-            DdCard(spx + 219 * pw, sby + 726 * pu, 438 * pw, 200 * pu, 880.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
-            box { at: spx + 219 * pw, sby + 726 * pu; size: 438 * pw, 200 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
-            box { at: spx + 219 * pw, sby + 726 * pu; size: 438 * pw, 200 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
-            box { at: spx + 219 * pw, sby + 726 * pu; size: 438 * pw, 200 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 786 * pu; size: 438 * pw, 200 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 786 * pu, 438 * pw, 200 * pu, 880.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 786 * pu; size: 438 * pw, 200 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 786 * pu; size: 438 * pw, 200 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 786 * pu; size: 438 * pw, 200 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
             //  Room for the docks: off (the default), windows keep clear of the app dock and the add-on pill while they are out (on the edge opposite the bar); on, the docks overlap windows. The fact `bar_dockroom` is the room, so the switch is its opposite.
-            let drz = sby + 654 * pu
+            let drz = sby + 714 * pu
             measure ldr_barb4
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(drz + 0.5); text "Corner docks overlap windows" { at: floor(spx + 14 * pw + 0.5), floor(drz + 0.5); measure: ldr_barb4; anchor: left center; size: 16.5; color: faint; family: "Space Grotesk" } }
             SettingsSwitch(spx + 424 * pw, drz, bar_dr_pill, bar_dr_hit.pressed, bar_dr_hit.hover, mint)
@@ -253,7 +288,7 @@ part Bar {
 
             //  ── How the workspace marks look: a card each, with the marks drawn small (one of four in view, one with a window), as they are on the bar ──
             //  One centred dock (Island only): the app dock and the add-on pill become one pill in the middle of the bottom edge, which is then not pulled about. Dimmed, and does nothing, on the other layouts.
-            let dmz = sby + 690 * pu
+            let dmz = sby + 750 * pu
             group {
                 opacity: if(bar_frame, 0.45, 1)
                 measure ldr_barb5
@@ -265,7 +300,7 @@ part Bar {
                 on press dock_mid_hit { emit dock_mid_toggle }
             }
 
-            let axz = sby + 726 * pu
+            let axz = sby + 786 * pu
             group {
                 opacity: if(bar_frame, 0.45, 1)
                 measure ldr_barb6
@@ -276,7 +311,7 @@ part Bar {
                 on scroll bar_ax_hit { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
                 on press bar_ax_hit { emit bar_ax_toggle }
             }
-            let cdz = sby + 762 * pu
+            let cdz = sby + 822 * pu
             group {
                 opacity: 1
                 measure ldr_barb7
@@ -287,7 +322,7 @@ part Bar {
                 on scroll cdk_hit { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
                 on press cdk_hit { emit cdk_show_toggle }
             }
-            let ctz = sby + 798 * pu
+            let ctz = sby + 858 * pu
             group {
                 opacity: 1
                 measure ldr_barb8

@@ -8787,6 +8787,8 @@ require("logic/desk_holes")()
 require("logic/bar_size")()
 -- the Island moving to the music (Settings > Bar): see logic/bar_beat.luau
 require("logic/bar_beat")()
+-- Soft edges on the bar's glass (Settings > Bar): see logic/glass_soft.luau
+require("logic/glass_soft")()
 -- the bulge under the pointer (Settings > Bar): see logic/bar_bulge.luau
 require("logic/bar_bulge")()
 

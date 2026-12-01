@@ -7,6 +7,9 @@ return function()
     local POS = { [0] = "top", "left", "right", "ftop", "fbottom", "seg" }
     local EDGE = { top = { "top", false }, left = { "left", true }, right = { "right", true }, ftop = { "top", true }, fbottom = { "bottom", true }, seg = { "top", true } }
     local pos = "top"
+    -- The edge a whole frame was last down (Settings > Bar has one Frame tile, and its edge in the row under the tiles): the tile (7) goes back to it.
+    local FRAMES = { left = true, right = true, ftop = true, fbottom = true }
+    local fedge = "left"
     local function show()
         local e = EDGE[pos] or EDGE.top
         fact.bar_anchor = e[1]
@@ -25,6 +28,8 @@ return function()
     if ok and type(saved) == "table" then
         if type(saved.pos) == "string" and EDGE[saved.pos] then pos = saved.pos
         elseif saved.left == true then pos = "left" end
+        if type(saved.frame) == "string" and FRAMES[saved.frame] then fedge = saved.frame end
+        if FRAMES[pos] then fedge = pos end
     end
     show()
     -- Running under pleamar-wm: its session, not a headless one (`pleamar-wm headless`, which the test rig starts: with one of those about when this ran, the shell took itself for
@@ -60,8 +65,10 @@ return function()
         iris_fx.apply_hypr()
     end)
     on("bar_pick_pos", function(i)
-        pos = POS[math.floor(i + 0.5)] or "top"
-        pcall(sys.call, "files.write", "bar-position.json", { pos = pos, left = pos == "left" })
+        local k = math.floor(i + 0.5)
+        if k == 7 then pos = fedge else pos = POS[k] or "top" end
+        if FRAMES[pos] then fedge = pos end
+        pcall(sys.call, "files.write", "bar-position.json", { pos = pos, left = pos == "left", frame = fedge })
         show()
         iris_fx.apply_hypr()
         -- pleamar-wm keeps its windows out of the frame by `fr.*`, which is otherwise only looked at every 5 s: tell it now.
