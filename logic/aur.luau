@@ -66,10 +66,17 @@ return function()
     end
     -- (`aup_busy` until the typed line has run to its end, however it ended: the scene's Update again is only there for a shell at its prompt)
     on("aup_done", function() fact.aup_busy = false; if helper then check(true) else detect(true) end end)
+    -- It succeeded: a moment to see it end, then the shell is ended and the panel put away, back to the System tab. A failure (a wrong password,
+    -- a build that broke) says only `aup_done`, so the terminal stays with what went wrong in it.
+    on("aup_ok", function()
+        fact.aup_busy = false
+        if helper then check(true) else detect(true) end
+        after(1500, function() fact.aup_run = false; fact.aup_open = false end)
+    end)
     on("aup_go", function()
         local name = term_name()
         local fresh = fact[name .. ".alive"] ~= 1
-        local typed = desk_aur_cmd() .. "; pleamar --say vitreus \"emit aup_done\" >/dev/null"
+        local typed = desk_aur_cmd() .. " && pleamar --say vitreus \"emit aup_ok\" >/dev/null || pleamar --say vitreus \"emit aup_done\" >/dev/null"
         fact.aup_busy = true
         after(fresh and 900 or 0, function() sys.call("terminal.write", name, typed .. "\r") end)
     end)
