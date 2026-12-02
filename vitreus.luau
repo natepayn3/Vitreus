@@ -8567,6 +8567,7 @@ end
         local q = trim(MODES[first] and raw:sub(2) or raw)
         if first == "!" then q = trim(raw) end            -- a bang is part of what is said: "!yt lofi"
         S.mode = mode
+        fact.lcalc = (mode == "calc")
         local function done(list, msg) if seq == S.seq then show(list, msg) end end
         if mode == "apps" then
             local c = try_units(q) or try_calc(q)
@@ -8598,6 +8599,12 @@ end
         fact.lp_on = (mode == "files" or mode == "clipboard" or mode == "wallpapers")
         if mode == "calc" then
             local c = try_units(q) or try_calc(q)
+            -- the keypad's display: the sum as typed (with the signs a calculator shows), and its answer when there is one
+            local res = c and (c.title or ""):gsub("^=%s*", "") or ""
+            S.calc_val = c and (c.title or ""):match("^=%s*([%-%d%.eE%+]+)$") or nil     -- a plain number, to go on from with =
+            text.lc_expr = (q == "" and "0" or q:gsub("%*", "×"):gsub("/", "÷"):gsub("%-", "−"))
+            text.lc_res = res
+            fact.lc_has = res ~= ""
             done(c and { c } or {}, "Type a sum, a conversion (5 km to mi, 20 c to f) or a percentage (15% of 80)")
         elseif mode == "web" then search_web(q, seq, done)
         elseif mode == "windows" then window_rows(q, 30, function(rows) done(rows, "No open window matches") end)
@@ -8677,6 +8684,22 @@ end
     on("launch_ctx", function(i)
         local r = S.res[S.start + math.floor(i + 0.5)]
         if r and r.app and cdk_toggle(r.app) ~= nil then render(true) end
+    end)
+    -- The calculator's keypad: a key types into the field, as the keyboard does. C clears, ⌫ takes the last character back, and = puts the answer
+    -- in place of the sum (when it is a plain number), to go on from it. The field is searched again at once, not at the next look (`watch_query`).
+    local KEYS = { "C", "(", ")", "/", "7", "8", "9", "*", "4", "5", "6", "-", "1", "2", "3", "+", "0", ".", "DEL", "=" }
+    on("launch_key", function(i)
+        local k = KEYS[math.floor(i + 0.5) + 1]
+        if not k then return end
+        local cur = lq()
+        if cur:sub(1, 1) ~= "=" then cur = "=" end
+        if k == "C" then cur = "="
+        elseif k == "DEL" then if #cur > 1 then cur = cur:sub(1, -2) end
+        elseif k == "=" then if S.calc_val then cur = "=" .. S.calc_val end
+        else cur = cur .. k end
+        text.lq = cur
+        focus("lq")
+        search()
     end)
     on("launch_hint", function(i)
         text.lq = ({ "#", ">", ":", "^", "~", "@", "?", "$", "=", "+" })[math.floor(i + 0.5) + 1] or ""

@@ -785,6 +785,11 @@ scene Vitreus {
     event launch_del ->             // a row's remove button, by place (the clipboard's)
     event launch_delsel ->          // Shift + Delete: remove the chosen row
     event launch_hint ->            // a hint under the field: type its first character
+    event launch_key ->             // a key of the calculator's keypad, by place (0 to 19, left to right, top to bottom)
+    fact lcalc = false               // the calculator is open (what is typed starts with `=`): the keypad in place of the rows
+    fact lc_has = false              // and the sum has an answer
+    text lc_expr = ""                // the sum as typed
+    text lc_res = ""                 // its answer
     text lq = ""                    // the search field
     text lmode = "Apps"             // which kind of search the text asks for
     text lmsg = ""                  // what to say when there is no row: "No results", "Searching…"
@@ -1645,6 +1650,13 @@ scene Vitreus {
     follow pq.dl = if(panel == launch, 1, 0)
     follow pq.do = if(osd_on, 1, 0)
     follow lr   = max(1, max(lcount, if(lp_on, 6, 1)))
+    prop lsx = 0 ~calm             // the launcher's chosen row is 14 taller than the others: there while there is a row
+    follow lsx = if(lcount > 0, 1, 0)
+    //  The calculator's keypad and display take the rows' place: `lxc` is what the panel grows by to hold them (320 where the rows were).
+    prop lck = 0 ~calm
+    follow lck = if(lcalc, 1, 0)
+    repeat i in 0..20 { prop lkp.$i = 0 ~calm }        // each key's flash as it is pressed
+    let lxc = lck * (320 - lr * 44 - 14 * lsx)
     follow okv  = if(osd_kind == vol, 1, 0)
     follow okn  = if(osd_kind == note, 1, 0)
     follow oks  = if(osd_kind == shot, 1, 0)
@@ -5685,33 +5697,36 @@ scene Vitreus {
     }
 
     component LRow(t: record, pick: event, del: event, ctx: event) {
-        size: lw, 40 * pu
-        //  How much the remove button shows (see the end of the row).
-        let rm = if(t.deletable, max(max(touch.hover, rm_z.hover), if(t.sel, 0.45, 0)), 0)
-        zone box touch { from: 0, 0; size: lw, 40 * pu; corner: 14 * pu; cursor: pointer }
-        //  Obsidian: a row is a solid step lighter than the shell (no shadow: there are many), mint while chosen.
-        body { color: mix(obsidian, if(t.sel, mint, ink), (if(t.sel, 20%, 4%) + 8% * touch.hover) * if(t.sel, 1, 1.6)); opacity: obs; show: obs > 0.004; box { from: 0, 0; size: lw, 40 * pu; corner: 14 * pu } }
-        box { from: 0, 0; size: lw, 40 * pu; corner: 14 * pu; color: if(t.sel, mint, ink); opacity: (if(t.sel, 20%, 4%) + 8% * touch.hover) * (1 - obs) }
-        //  The icon of the chosen row grows (a spring, `isel`) and boils like the sidebar's in Settings: it jumps a hair about five times a second, as if redrawn by hand.
+        //  The chosen row is a little larger (`isel`): 54 tall instead of 40, its icon, title and line of detail a size up.
         prop isel = 0 ~calm
         follow isel = if(t.sel, 1, 0)
+        let rh = (40 + 14 * isel) * pu
+        let rc = rh / 2
+        size: lw, rh
+        //  How much the remove button shows (see the end of the row).
+        let rm = if(t.deletable, max(max(touch.hover, rm_z.hover), if(t.sel, 0.45, 0)), 0)
+        zone box touch { from: 0, 0; size: lw, rh; corner: 14 * pu; cursor: pointer }
+        //  Obsidian: a row is a solid step lighter than the shell (no shadow: there are many), mint while chosen.
+        body { color: mix(obsidian, if(t.sel, mint, ink), (if(t.sel, 20%, 4%) + 8% * touch.hover) * if(t.sel, 1, 1.6)); opacity: obs; show: obs > 0.004; box { from: 0, 0; size: lw, rh; corner: 14 * pu } }
+        box { from: 0, 0; size: lw, rh; corner: 14 * pu; color: if(t.sel, mint, ink); opacity: (if(t.sel, 20%, 4%) + 8% * touch.hover) * (1 - obs) }
+        //  The icon of the chosen row grows (a spring, `isel`) and boils like the sidebar's in Settings: it jumps a hair about five times a second, as if redrawn by hand.
         group {
-            pivot: 23 * pu, 20 * pu
-            scale: 1 + 0.28 * isel + 0.03 * isel * sin(floor(time * 5 * pn_rate) * 47)
+            pivot: 23 * pu, rc
+            scale: 1 + 0.42 * isel + 0.03 * isel * sin(floor(time * 5 * pn_rate) * 47)
             move: isel * 0.6 * pu * sin(floor(time * 5 * pn_rate) * 53 + 40), isel * 0.6 * pu * sin(floor(time * 5 * pn_rate) * 61)
-            image t.icon { at: floor(10 * pu + 0.5), floor(7 * pu + 0.5); size: floor(26 * pu + 0.5), floor(26 * pu + 0.5); show: t.hasicon }
-            ellipse { at: 23 * pu, 20 * pu; radius: 13 * pu; color: mint; opacity: 16%; show: not t.hasicon }
-            group { scale: rs; pivot: floor(23 * pu + 0.5), floor(20 * pu + 0.5); text t.glyph { at: floor(23 * pu + 0.5), floor(20 * pu + 0.5); anchor: center; align: center; size: 17.5; weight: 700; width: (26 * pu) / rs; lines: 1; color: mint; family: "Space Grotesk"; show: not t.hasicon } }
+            image t.icon { at: floor(10 * pu + 0.5), floor(rc - 13 * pu + 0.5); size: floor(26 * pu + 0.5), floor(26 * pu + 0.5); show: t.hasicon }
+            ellipse { at: 23 * pu, rc; radius: 13 * pu; color: mint; opacity: 16%; show: not t.hasicon }
+            group { scale: rs; pivot: floor(23 * pu + 0.5), floor(rc + 0.5); text t.glyph { at: floor(23 * pu + 0.5), floor(rc + 0.5); anchor: center; align: center; size: 17.5; weight: 700; width: (26 * pu) / rs; lines: 1; color: mint; family: "Space Grotesk"; show: not t.hasicon } }
         }
-        group { scale: rs; pivot: floor(48 * pu + 0.5), floor(if(t.hasdesc, 14, 20) * pu + 0.5); text t.title { at: floor(48 * pu + 0.5), floor(if(t.hasdesc, 14, 20) * pu + 0.5); anchor: left center; size: 18; weight: 600; width: (lw - (58 + 96 * (1 - lpv) + if(t.deletable, 24, 0)) * pu) / rs; lines: 1; color: if(t.sel, mint, ink); family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(48 * pu + 0.5), floor(29 * pu + 0.5); text t.desc { at: floor(48 * pu + 0.5), floor(29 * pu + 0.5); anchor: left center; size: 13.5; width: (lw - 62 * pu) / rs; lines: 1; color: faint; family: "Space Grotesk"; show: t.hasdesc } }
-        group { scale: rs; pivot: floor(lw - 10 * pu + 0.5), floor(20 * pu + 0.5); text t.sub { at: floor(lw - 10 * pu + 0.5), floor(20 * pu + 0.5); anchor: right center; align: right; size: 14; width: (90 * pu) / rs; lines: 1; color: faint; opacity: (1 - lpv) * (1 - rm); family: "Space Grotesk" } }
+        group { scale: rs; pivot: floor(48 * pu + 0.5), floor(rc + if(t.hasdesc, -6 - 2.5 * isel, 0) * pu + 0.5); text t.title { at: floor(48 * pu + 0.5), floor(rc + if(t.hasdesc, -6 - 2.5 * isel, 0) * pu + 0.5); anchor: left center; size: 18 + 3.5 * isel; weight: 600; width: (lw - (58 + 96 * (1 - lpv) + if(t.deletable, 24, 0)) * pu) / rs; lines: 1; color: if(t.sel, mint, ink); family: "Space Grotesk" } }
+        group { scale: rs; pivot: floor(48 * pu + 0.5), floor(rc + (9 + 2.5 * isel) * pu + 0.5); text t.desc { at: floor(48 * pu + 0.5), floor(rc + (9 + 2.5 * isel) * pu + 0.5); anchor: left center; size: 13.5 + 1.5 * isel; width: (lw - 62 * pu) / rs; lines: 1; color: faint; family: "Space Grotesk"; show: t.hasdesc } }
+        group { scale: rs; pivot: floor(lw - 10 * pu + 0.5), floor(rc + 0.5); text t.sub { at: floor(lw - 10 * pu + 0.5), floor(rc + 0.5); anchor: right center; align: right; size: 14; width: (90 * pu) / rs; lines: 1; color: faint; opacity: (1 - lpv) * (1 - rm); family: "Space Grotesk" } }
         on press touch { emit pick(t.index) }
         on press right touch { emit ctx(t.index) }
         //  A pin at the end of an app's row: solid and in the accent while the app is on the corner dock, an outline (clearer under the pointer) while it is not.
         //  A right click on the row pins it or lets it go.
         group {
-            move: lw - 20 * pu, 20 * pu
+            move: lw - 20 * pu, rc
             rotate: 35deg
             show: t.pinnable
             path { stroke: 1.4 * pu; color: ink; opacity: (30% + 50% * touch.hover) * (1 - t.pin); move -2.6 * pu, -6 * pu; line 2.6 * pu, -6 * pu; line 2.6 * pu, -1.6 * pu; line 4.6 * pu, 1 * pu; line -4.6 * pu, 1 * pu; line -2.6 * pu, -1.6 * pu; close }
@@ -5720,10 +5735,10 @@ scene Vitreus {
         }
         //  The clipboard's rows can be removed: a small cross where the kind ("text", "image") is, while the row is under the pointer or chosen
         //  (Shift + Delete does the same for the chosen one). Declared last, so a press on it is its own and does not paste the row.
-        ellipse { at: lw - 20 * pu, 20 * pu; radius: 11 * pu; color: if(rm_z.hover, alert, ink); opacity: (if(rm_z.hover, 90%, 10%)) * rm }
-        line { from: lw - 24 * pu, 16 * pu; to: lw - 16 * pu, 24 * pu; width: 1.5 * pu; color: ink; opacity: 75% * rm }
-        line { from: lw - 16 * pu, 16 * pu; to: lw - 24 * pu, 24 * pu; width: 1.5 * pu; color: ink; opacity: 75% * rm }
-        zone box rm_z { at: lw - 20 * pu, 20 * pu; size: 26 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: t.deletable }
+        ellipse { at: lw - 20 * pu, rc; radius: 11 * pu; color: if(rm_z.hover, alert, ink); opacity: (if(rm_z.hover, 90%, 10%)) * rm }
+        line { from: lw - 24 * pu, rc - 4 * pu; to: lw - 16 * pu, rc + 4 * pu; width: 1.5 * pu; color: ink; opacity: 75% * rm }
+        line { from: lw - 16 * pu, rc - 4 * pu; to: lw - 24 * pu, rc + 4 * pu; width: 1.5 * pu; color: ink; opacity: 75% * rm }
+        zone box rm_z { at: lw - 20 * pu, rc; size: 26 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: t.deletable }
         on press rm_z { emit del(t.index) }
     }
 
@@ -6853,7 +6868,7 @@ scene Vitreus {
     //  The launcher: a drop that widens to the bar's width as it lands, like the calendar. The search field (40), the
     //  rows (44 each, up to eight; seven where there is a preview beside them) and a line of hints.
     let dl.ct = 9 * pu
-    let dl.ch = (152 + lr * 44) * pu
+    let dl.ch = (152 + lr * 44 + 14 * lsx + lxc) * pu
     let dl.w = 120 * pu + (dl.cw + 2 * mg - 120 * pu) * (min(1, dl0 * 1.6) + max(0, dl0 - 1) * 0.6)
     let dl.hh = bar.h / 2 + (dl.ch + 2 * mg) * dl0 + max(0, sag)
     let dl.f = clamp((dl.w - bar.w + 24 * u) / (24 * u), 0, 1)     // as for the calendar
@@ -9118,7 +9133,7 @@ scene Vitreus {
         let lhy = ck + 25 * pu                             // the header's middle
         let ly = ck + 55 * pu                              // the field's top: its card's edge 8 under the header's badge, as in Settings
         let lry = ly + 86 * pu                             // the rows start under the two rows of hints
-        let lph = max(1, lr * 44 - 4) * pu                 // the rows' height, and the preview's
+        let lph = max(1, lr * 44 - 4 + 14 * lsx + lxc) * pu       // the rows' height (the chosen one 14 taller), and the preview's
         let lpx = lx + lw + 8 * pu                         // the preview's left edge
         let lpw = 430 * pu - lw - 8 * pu
         //  Header, like Settings': a badge with an icon, the title, a chip with what kind of search it is (apps, files...), and a cross.
@@ -9158,7 +9173,7 @@ scene Vitreus {
         //  busy wallpaper. Its sides and bottom are 20.5 cu in from the panel's edge, the margin every panel keeps (the panel's height, `lp.hd`, ends 20.5 cu
         //  under it); its top is 8 under the header's badge. Drawn like the Settings cards (see `card_fill`).
         let lcy0 = ly - 6 * pu
-        let lch = (lr * 44 + 117) * pu
+        let lch = (lr * 44 + 117 + 14 * lsx + lxc) * pu
         body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { from: lx - 6.5 * pu, lcy0; size: 443 * pu, lch; corner: 26 * pu } }
         DdCard(lx + 215 * pu, lcy0 + lch / 2, 443 * pu, lch, 517.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
         box { from: lx - 6.5 * pu, lcy0; size: 443 * pu, lch; corner: 26 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
@@ -9213,10 +9228,50 @@ scene Vitreus {
         column lcol {
             at: floor(lx + 0.5), floor(lry + 0.5)     // on whole pixels, as each row's height and the gap are: an icon
             view: lw, lph                             // between two pixels picks up a sliver of its neighbour in the atlas
+            opacity: 1 - lck
             gap: floor(4 * pu + 0.5)
             for r in lres { LRow(r, pick: launch_pick, del: launch_del, ctx: launch_ctx) }
         }
-        group { scale: rs; pivot: floor(lx + lw / 2 + 0.5), floor(lry + 20 * pu + 0.5); text lmsg { at: floor(lx + lw / 2 + 0.5), floor(lry + 20 * pu + 0.5); anchor: center; align: center; size: 16; color: faint; width: (lw - 16 * pu) / rs; lines: 2; family: "Space Grotesk"; show: lcount < 1 } }
+        group { scale: rs; pivot: floor(lx + lw / 2 + 0.5), floor(lry + 20 * pu + 0.5); text lmsg { at: floor(lx + lw / 2 + 0.5), floor(lry + 20 * pu + 0.5); anchor: center; align: center; size: 16; color: faint; width: (lw - 16 * pu) / rs; lines: 2; family: "Space Grotesk"; show: lcount < 1 and not lcalc } }
+
+        //  The calculator (what is typed starts with `=`): a display and a keypad in place of the rows. The display shows the answer large and the sum over
+        //  it; a key types into the field (the logic, `launch_key`), so typing and pressing mix. C clears, the arrow deletes a character, = puts the
+        //  answer in place of the sum to go on from it, and Enter still copies the answer. A key flashes as it is pressed (`lkp`).
+        group {
+            opacity: lck
+            show: lck > 0.02
+            let kdy = lry + 6 * pu * (1 - lck)
+            body { color: mix(obsidian, ink, 6% * 1.6); opacity: obs; show: obs > 0.004; box { from: lx, kdy; size: 430 * pu, 68 * pu; corner: 16 * pu } }
+            box { from: lx, kdy; size: 430 * pu, 68 * pu; corner: 16 * pu; color: ink; opacity: 6% * (1 - obs) }
+            box { from: lx, kdy; size: 430 * pu, 68 * pu; corner: 16 * pu; stroke: 1 * pu; color: ink; opacity: hair }
+            group { scale: rs; pivot: floor(lx + 414 * pu + 0.5), floor(kdy + 18 * pu + 0.5); text lc_expr { at: floor(lx + 414 * pu + 0.5), floor(kdy + 18 * pu + 0.5); anchor: right center; align: right; size: 14; width: (390 * pu) / rs; lines: 1; color: faint; family: "Space Grotesk"; show: lc_has } }
+            group { scale: rs; pivot: floor(lx + 414 * pu + 0.5), floor(kdy + if(lc_has, 44, 34) * pu + 0.5); text if(lc_has, lc_res, lc_expr) { at: floor(lx + 414 * pu + 0.5), floor(kdy + if(lc_has, 44, 34) * pu + 0.5); anchor: right center; align: right; size: 30; weight: 700; width: (390 * pu) / rs; lines: 1; color: if(lc_has, mint, ink); family: "Space Grotesk" } }
+            repeat i in 0..20 {
+                let kc = mod(i, 4)
+                let kr = floor(i / 4)
+                let kx = lx + (kc * 108 + 50.75) * pu
+                let ky = kdy + (78 + kr * 48 + 21) * pu + 8 * pu * (1 - lck) * kr
+                let kop = if(kc == 3 or i == 1 or i == 2, 1, 0)                 // ( ) and the operators, in the accent
+                let keq = if(i == 19, 1, 0)                                      // =, solid
+                let kcl = if(i == 0, 1, 0)                                       // C
+                let kh = lkey.$i.hover
+                let kp = lkp.$i
+                group {
+                    pivot: kx, ky
+                    scale: 1 - 0.06 * kp
+                    body { color: mix(obsidian, if(keq > 0, mint, if(kop > 0, mint, ink)), (if(keq > 0, 85%, if(kop > 0, 16%, 7%)) + 8% * kh + 14% * kp) * if(keq > 0, 1, 1.6)); opacity: obs; show: obs > 0.004; box { at: kx, ky; size: 101.5 * pu, 42 * pu; corner: 13 * pu } }
+                    box { at: kx, ky; size: 101.5 * pu, 42 * pu; corner: 13 * pu; color: if(keq > 0, mint, if(kcl > 0, alert, if(kop > 0, mint, ink))); opacity: (if(keq > 0, 85%, if(kop > 0, 14%, if(kcl > 0, 14%, 7%))) + 8% * kh + 18% * kp) * (1 - obs) }
+                    box { at: kx, ky; size: 101.5 * pu, 42 * pu; corner: 13 * pu; stroke: 1 * pu; color: if(kop > 0 or keq > 0, mint, ink); opacity: hair + 20% * kh }
+                    group { scale: rs; pivot: floor(kx + 0.5), floor(ky + 0.5); text pick(i, "C", "(", ")", "÷", "7", "8", "9", "×", "4", "5", "6", "−", "1", "2", "3", "+", "0", ".", "", "=") { at: floor(kx + 0.5), floor(ky + 0.5); anchor: center; align: center; size: 20; weight: if(kop > 0 or keq > 0 or kcl > 0, 700, 500); color: if(keq > 0, obsidian, if(kcl > 0, alert, if(kop > 0, mint, ink))); family: "Space Grotesk" } }
+                    //  The delete key: a key cap pointing left with a cross in it.
+                    path { at: kx, ky; stroke: 1.5 * pu; color: ink; show: i == 18; move -11 * pu, 0; line -5 * pu, -7 * pu; line 11 * pu, -7 * pu; line 11 * pu, 7 * pu; line -5 * pu, 7 * pu; close }
+                    line { from: kx - 1 * pu, ky - 3 * pu; to: kx + 5 * pu, ky + 3 * pu; width: 1.5 * pu; color: ink; show: i == 18 }
+                    line { from: kx + 5 * pu, ky - 3 * pu; to: kx - 1 * pu, ky + 3 * pu; width: 1.5 * pu; color: ink; show: i == 18 }
+                }
+                zone box lkey.$i { at: kx, ky; size: 101.5 * pu, 42 * pu; corner: 13 * pu; cursor: pointer; label: pick(i, "Clear", "(", ")", "Divide", "7", "8", "9", "Times", "4", "5", "6", "Minus", "1", "2", "3", "Plus", "0", "Point", "Delete", "Equals") }
+                on press lkey.$i { lkp.$i: 1 ~1ms; lkp.$i: 0 ~calm after 70ms; emit launch_key(i) }
+            }
+        }
 
         //  The preview.
         group {
@@ -9243,8 +9298,8 @@ scene Vitreus {
                 group { scale: rs; pivot: floor(lpx + 60 * pu + 0.5), floor(ky + 0.5); text pick(i, lp_v1, lp_v2, lp_v3, lp_v4) { at: floor(lpx + 60 * pu + 0.5), floor(ky + 0.5); anchor: left center; size: 13.5; width: (lpw - 70 * pu) / rs; lines: 1; color: ink; family: "Space Grotesk" } }
             }
         }
-        group { scale: rs; pivot: floor(lx + 6 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9) * pu + 0.5); text "↑↓ move   ·   Enter open   ·   Esc close" { at: floor(lx + 6 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9) * pu + 0.5); anchor: left center; size: 13.5; color: faint; opacity: 70%; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(lx + 424 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9) * pu + 0.5); text lfoot { at: floor(lx + 424 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9) * pu + 0.5); anchor: right center; align: right; size: 13.5; width: (120 * pu) / rs; lines: 1; color: faint; opacity: 70%; family: "Space Grotesk" } }
+        group { scale: rs; pivot: floor(lx + 6 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9 + 14 * lsx + lxc) * pu + 0.5); text "↑↓ move   ·   Enter open   ·   Esc close" { at: floor(lx + 6 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9 + 14 * lsx + lxc) * pu + 0.5); anchor: left center; size: 13.5; color: faint; opacity: 70%; family: "Space Grotesk" } }
+        group { scale: rs; pivot: floor(lx + 424 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9 + 14 * lsx + lxc) * pu + 0.5); text lfoot { at: floor(lx + 424 * pu + 0.5), floor(lry + (lr * 44 + 4 + 9 + 14 * lsx + lxc) * pu + 0.5); anchor: right center; align: right; size: 13.5; width: (120 * pu) / rs; lines: 1; color: faint; opacity: 70%; family: "Space Grotesk" } }
     }
 
     include "pages/settings_panel.plm"
