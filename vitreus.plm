@@ -6200,6 +6200,8 @@ scene Vitreus {
     let vc = yo + vh / 2
     let ccx = mix(cx, (th.l + screen.width - th.r) / 2, fm)         // the middle of what can be seen: inside the frame
     let vcc = mix(vc, (yo + th.t + vb - th.b) / 2, fm)              // and the middle of it down the screen
+    let ncx = cx                                                   // the notches, and the panels that come out of them, sit in the middle of the whole screen, bar strip included (not `ccx`, the middle inside the frame)
+    let ncy = vc
     let lmk = if(lp_k == 1 or lp_k == 2 or (lp_k == 7 or lp_k == 8 or lp_k == 9), fm, lm)           // how far over the frame's layout the open panel is: the strip's own panels follow the strip, the ones out of a notch follow the frame
     let att = if(lp_k == 3 or lp_k == 4 or lp_k == 5 or lp_k == 6 or (lp_k == 7 or lp_k == 8 or lp_k == 9), 1, 0)           // the control center, the calendar, the player and tray, the volume and the notifications: they stay joined to the strip, and are not scaled
     let rgt = if((lp_k == 7 or lp_k == 8 or lp_k == 9), 1, 0)                                    // the volume and the notifications come out of the right frame, not the strip, and grow leftwards
@@ -6314,7 +6316,7 @@ scene Vitreus {
     let lp.gx0 = lf.x
     let lp.gxf = ccx - pc.cw / 2 - mg
     let lp.xl = mix(lp.gx0 + (lp.gxf - lp.gx0) * dsl, lf.x, att)
-    let pcx0 = mix(cx, mix(mix(ccx - (lp.gxf - lp.gx0) * (1 - dsl), mix(mix(if(lp_k == 1, cx, ccx), dl.cL, lside), ds.cL, ssd), edg), mix(lf.w + mg + pc.cw / 2, screen.width - th.r - 6.5 * u - pw_x * u / 2, rgt), att), lmk)
+    let pcx0 = mix(cx, mix(mix(ccx - (lp.gxf - lp.gx0) * (1 - dsl), mix(mix(ncx, dl.cL, lside), ds.cL, ssd), edg), mix(lf.w + mg + pc.cw / 2, screen.width - th.r - 6.5 * u - pw_x * u / 2, rgt), att), lmk)
     //  Along the top or the bottom the control centre hangs from the strip's right end (where its button is), not from the middle as on the Island: `rtop` is how far
     //  over that is, with its right edge against the right frame.
     let rtop = if(lp_k == 3, tm, 0)         // (only the control centre: the dashboard hangs from the middle of the bar, where the clock and the title now are)
@@ -6905,13 +6907,13 @@ scene Vitreus {
     //  Down the left, where the open panel is (`lp_k`: which was opened last), in its own coordinates: it ends up in the middle of the screen,
     //  except the volume, which is low, and the notification, which is high. It leaves the strip at the height of its button (`lp.btn`; the volume
     //  and the notification leave at their own height) and its middle travels from there to its place with the drop (`lp.cy`). `pw_y` follows its top.
-    let lp.btn = if(lp_k == 1, mix(vb - th.b / 2, vcc, ssd), if(lp_k == 2, mix(mix(yo + th.t / 2, vcc, lside), vb - th.b / 2, lbot), if(lp_k == 3, lv.ctl, if(lp_k == 4, lv.clk + 30 * u, if(lp_k == 5, lv.tray + 9 * u, if(lp_k == 6, lv.tm, 0))))))
+    let lp.btn = if(lp_k == 1, mix(vb - th.b / 2, ncy, ssd), if(lp_k == 2, mix(mix(yo + th.t / 2, ncy, lside), vb - th.b / 2, lbot), if(lp_k == 3, lv.ctl, if(lp_k == 4, lv.clk + 30 * u, if(lp_k == 5, lv.tray + 9 * u, if(lp_k == 6, lv.tm, 0))))))
     //  Margins: every panel is its content and `mg` round it (see `mg`); `pc.*` is the open panel's content box, `lp.hd` its glass's height.
     let pc.ct = if(lp_k == 1, ss.ct, if(lp_k == 2, dl.ct, if(lp_k == 3, dk.ct, if(lp_k == 4, dc.ct, if(lp_k == 5 or lp_k == 6, dm.ct, mg - 4 * ku)))))     // where the open panel's content starts under `ck`
     let lp.hd = if(lp_k == 1, ss.ch, if(lp_k == 2, dl.ch, if(lp_k == 3, dk.ch, if(lp_k == 4, dc.ch, if(lp_k == 5 or lp_k == 6, dm.ch, 0))))) + if(lp_k >= 1 and lp_k <= 6, 2 * mg, if(lp_k == 9, dsk_h, osd_h * u * if(osd_kind == note, clamp(nt_size, 0.5, 1), 1) + 2 * mg))      // (the volume's and a notification's: `os.hd`)
     //  Where it settles, as drawn (`ty`): Settings in the middle of the screen, the launcher high, a good way from the middle, and clear of the frame; then back to the panel's
     //  own coordinates (the contents are scaled about the middle of the screen).
-    let lp.ty = if(lp_k == 1, vc, mix(mix(max(vc - 210 * u, yo + th.t + 24 * u + lp.hd / 2), vcc, lside), vb - th.b - 24 * u - lp.hd / 2, lbot))
+    let lp.ty = if(lp_k == 1, vc, mix(mix(max(vc - 210 * u, yo + th.t + 24 * u + lp.hd / 2), ncy, lside), vb - th.b - 24 * u - lp.hd / 2, lbot))
     let lp.yf = if(lp_k == 1 or lp_k == 2, lp.ty, if(lp_k == 3, clamp(lp.btn, yo + lf.t + 24 * u + lp.hd / 2, vb - lf.t - lp.hd / 2), if(lp_k == 4, clamp(vc, yo + lf.t + 24 * u + lp.hd / 2, vb - lf.t - lp.hd / 2), if(lp_k == 5 or lp_k == 6, clamp(lp.btn, yo + lf.t + 24 * u + lp.hd / 2, vb - lf.t - lp.hd / 2), if(lp_k == 7, vb - lf.t - 24 * u - lp.hd / 2, if(lp_k == 8, yo + lf.t + 24 * u + lp.hd / 2, vc))))))
     let lp.sy0 = if((lp_k == 7 or lp_k == 8 or lp_k == 9), lp.yf, lp.btn)
     let lp.gy0 = if(att > 0.5, lp.yf, lp.btn)
@@ -6973,7 +6975,7 @@ scene Vitreus {
     let dk.rt = mix(dk.cw + 2 * mg, (lf.w - lf.x) + dk.cw + 2 * mg, att)      // (down a strip: from its middle line, past its inner edge, `mg`, the content and `mg`)
     let dk.gw = max(0.1, dk.rt * dk.lf)
     let dk.gh = (dk.ch + 2 * mg + max(0, sag)) * dk.lf
-    let dk.gx = mix(lp.xl + dk.gw / 2, ccx, edg)
+    let dk.gx = mix(lp.xl + dk.gw / 2, ncx, edg)
     //  Close to the right frame the glass reaches into that too (as at the bottom, `lp.ext`), so the panel's corner is the frame's.
     //  Along the top or the bottom the drawers come out of the strip as they do down the sides, turned a quarter: a small blob at the strip's edge, in the panel's
     //  middle, that grows both ways (`*.lf`). `*.tR` is how far it reaches from the strip's middle line when it is out; its top is that line.
@@ -6992,7 +6994,7 @@ scene Vitreus {
     let dc.rt = mix(dc.cw + 2 * mg, (lf.w - lf.x) + dc.cw + 2 * mg, att)
     let dc.gw = max(0.1, dc.rt * dc.lf)
     let dc.gh = (dc.ch + 2 * mg + max(0, sag)) * dc.lf
-    let dc.gx = mix(lp.xl + dc.gw / 2, ccx, edg)
+    let dc.gx = mix(lp.xl + dc.gw / 2, ncx, edg)
     let dc.tR = bar.h / 2 + dc.ch + 2 * mg + max(0, sag)
     let dc.teh = dc.tR * dc.lf
     let dc.tey = bar.y + dc.teh / 2
@@ -7029,7 +7031,7 @@ scene Vitreus {
     let dl.rt = dl.cw + 2 * mg
     let dl.gw = max(0.1, dl.rt * dl.lf)
     let dl.gh = (dl.ch + 2 * mg + max(0, sag)) * dl.lf
-    let dl.gx = mix(mix(lp.xl + dl.gw / 2, ccx, edg), dl.cL, lside)
+    let dl.gx = mix(mix(lp.xl + dl.gw / 2, ncx, edg), dl.cL, lside)
     let dl.ew = mix(dl.w, dl.gw, fm)
     let dl.eh = mix((bar.y + dl.hh - dl.top), dl.gh, fm)
     let dl.ex = mix(pcx, dl.gx, fm)
@@ -7075,7 +7077,7 @@ scene Vitreus {
     let dm.rt = mix(dm.cw + 2 * mg, (lf.w - lf.x) + dm.cw + 2 * mg, att)
     let dm.gw = max(0.1, dm.rt * dm.lf)
     let dm.gh = (dm.ch + 2 * mg + max(0, sag)) * dm.lf
-    let dm.gx = mix(lp.xl + dm.gw / 2, ccx, edg)
+    let dm.gx = mix(lp.xl + dm.gw / 2, ncx, edg)
     let dm.tR = bar.h / 2 + dm.ch + 2 * mg + max(0, sag)
     let dm.teh = dm.tR * dm.lf
     let dm.tey = bar.y + dm.teh / 2
@@ -7106,7 +7108,7 @@ scene Vitreus {
     //  It can be pulled off its place by the grip along its top (`desk_ox`, `desk_oy`: how far it is from where it sits attached) and put back
     //  by dragging it near that place again. `dsk_h*` is that place, `dsk_x0`, `dsk_y0` where it is: everything in it is laid out from them.
     let dsk_hx0 = screen.width - dsk_ri - dsk_w                // its inner left edge, attached
-    let dsk_hy0 = vcc - dsk_h / 2                              // vertically centred on the right edge, in both layouts
+    let dsk_hy0 = ncy - dsk_h / 2                              // vertically centred on the right edge, in both layouts
     //  `dox`, `doy`: the carry in the drawing's own directions. On the right and the bottom the glass is a mirror image, so a carry to the right is a
     //  carry to the left there; `desk_ox`, `desk_oy` (and `desk_gx`, `desk_gy`) stay as the pointer moves.
     let dox = desk_ox * (1 - 2 * rt)
@@ -7153,8 +7155,8 @@ scene Vitreus {
     let dz.px = if(dz.act > 0.5, 0, 30000)
     //  The ripples alone also run after the desk has closed (`dz.act` needs it open): they are the closing ripple, as the title's panel has (`tprip`).
     let dz.rpx = if(cas_k < 0.5 and fm > 0.5 and dprip < 0.98, 0, 30000)
-    let dz.fy = mix(vcc + doy, desk_ry, dz.det)       // along the frame: where the neck is, then where it broke
-    let dz.ey = vcc + doy
+    let dz.fy = mix(ncy + doy, desk_ry, dz.det)       // along the frame: where the neck is, then where it broke
+    let dz.ey = ncy + doy
     //  What the glass is when the desk is scaled (about its top left corner, which `dsk_x0`, `dsk_y0` is): the contents are scaled by a group and take
     //  the unscaled shapes above for their clip, so the glass has its own. (`dz.s*` in the frame, `dz.i*` along the top.)
     //  Its right side is the exception: attached, it reaches into the frame, and that reach is not scaled with the rest (it would fall short of the contents).
@@ -7186,7 +7188,7 @@ scene Vitreus {
     let dz.iw = (dsk_w + 13 * du) * dz.lf
     let dz.ih = dsk_h * dz.lf
     let dz.ix = screen.width - 7.5 * du - dz.iw / 2 + dox
-    let dz.iy = vcc + doy
+    let dz.iy = ncy + doy
     let dz.six = dsk_x0 + (dz.ix - dsk_x0) * desk_s
     let dz.siw = dz.iw * desk_s
     let dz.siy = dsk_y0 + (dz.iy - dsk_y0) * desk_s
@@ -7195,16 +7197,16 @@ scene Vitreus {
     //  The notches (Frame layout only). Touch the middle of the top frame and a small tab grows out of it, with the three dots the volume
     //  card has under its plate; touch the bottom frame's middle and one grows up out of it. Pressing the tab opens the panel that
     //  comes out of that edge (the launcher from the top, Settings from the bottom), and pressing it again closes it. Hovering only
-    //  brings the tab out. They sit in the middle of what can be seen (`ccx`), where those panels come out, whatever the resolution.
+    //  brings the tab out. They sit in the middle of the whole screen, bar strip included (`ncx`, `ncy`), where those panels come out, whatever the resolution.
     //  The zones are declared here, before the bar and the panels, so theirs still win.
     let nt_w = 52 * cu                                     // the tab's width
     let nt_d = 15 * cu                                     // how far it hangs out of the frame
-    zone box ntz_t { at: mix(ccx, screen.width - ccx, rt), yo + (lf.t + 6 * cu) / 2; size: nt_w + 24 * cu, lf.t + 6 * cu; active: sb > 0.5 and lm > 0.5 }
-    zone box ntz_b { at: mix(ccx, screen.width - ccx, rt), mix(vb - (th.b + 6 * cu) / 2, yo + (th.b + 6 * cu) / 2, bt); size: nt_w + 24 * cu, th.b + 6 * cu; active: sb > 0.5 and fm > 0.5 }
-    zone box ntn_t { at: mix(ccx, screen.width - ccx, rt), yo + (lf.t + nt_d) / 2; size: nt_w, lf.t + nt_d; cursor: pointer; active: lm > 0.5 and nt_vis_t.$screen > 0.5 }
-    zone box ntn_b { at: mix(ccx, screen.width - ccx, rt), mix(vb - (th.b + nt_d) / 2, yo + (th.b + nt_d) / 2, bt); size: nt_w, th.b + nt_d; cursor: pointer; active: fm > 0.5 and nt_vis_b.$screen > 0.5 }
-    zone box ntz_l { at: (th.l + 6 * cu) / 2, mix(vcc, yo + vb - vcc, bt); size: th.l + 6 * cu, nt_w + 24 * cu; active: sb > 0.5 and tm > 0.5 }
-    zone box ntn_l { at: (th.l + nt_d) / 2, mix(vcc, yo + vb - vcc, bt); size: th.l + nt_d, nt_w; cursor: pointer; active: tm > 0.5 and nt_vis_l.$screen > 0.5 }
+    zone box ntz_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + 6 * cu) / 2; size: nt_w + 24 * cu, lf.t + 6 * cu; active: sb > 0.5 and lm > 0.5 }
+    zone box ntz_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + 6 * cu) / 2, yo + (th.b + 6 * cu) / 2, bt); size: nt_w + 24 * cu, th.b + 6 * cu; active: sb > 0.5 and fm > 0.5 }
+    zone box ntn_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + nt_d) / 2; size: nt_w, lf.t + nt_d; cursor: pointer; active: lm > 0.5 and nt_vis_t.$screen > 0.5 }
+    zone box ntn_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + nt_d) / 2, yo + (th.b + nt_d) / 2, bt); size: nt_w, th.b + nt_d; cursor: pointer; active: fm > 0.5 and nt_vis_b.$screen > 0.5 }
+    zone box ntz_l { at: (th.l + 6 * cu) / 2, mix(ncy, yo + vb - ncy, bt); size: th.l + 6 * cu, nt_w + 24 * cu; active: sb > 0.5 and tm > 0.5 }
+    zone box ntn_l { at: (th.l + nt_d) / 2, mix(ncy, yo + vb - ncy, bt); size: th.l + nt_d, nt_w; cursor: pointer; active: tm > 0.5 and nt_vis_l.$screen > 0.5 }
     zone box ax_body { at: mix(dax.ex, screen.width - dax.ex, rt), mix(dax.ey, yo + vb - dax.ey, bt); size: dax.ew, dax.eh; active: ax_open and axo > 0.5 }
     zone box ntp_t { at: mix(dl.ex, screen.width - dl.ex, rt), mix(dl.ey, yo + vb - dl.ey, bt); size: dl.ew + 8, dl.eh + 8; active: fm > 0.5 and panel == launch }
     zone box ntp_b { at: mix(ds.ex, screen.width - ds.ex, rt), mix(ds.ey, yo + vb - ds.ey, bt); size: ds.ew + 8, ds.eh + 8; active: fm > 0.5 and panel == settings }
@@ -7503,13 +7505,13 @@ scene Vitreus {
     prop dprip = 1 ~935ms
     prop dpstray = 0 ~595ms
     fact desk_ry = 0                                       // where along the frame the neck broke
-    on change dz.det > 0.7 while dz.det > 0.7 { desk_ry = vcc + doy; impulse dbounce -280; impulse wobble -300; dprip: 0 ~16ms; dprip: 1 ~935ms after 30ms; dpstray: 1 ~16ms; dpstray: 0 ~595ms after 60ms }
-    on change dz.det < 0.7 while dz.det < 0.7 and desk_open { desk_ry = vcc + doy; impulse dbounce 80; impulse wobble 200 }
-    on change dz.det < 0.05 while dz.det < 0.05 and desk_open { desk_ry = vcc + doy; impulse dbounce -200; impulse wobble -120; dprip: 0 ~16ms; dprip: 1 ~510ms after 30ms }
+    on change dz.det > 0.7 while dz.det > 0.7 { desk_ry = ncy + doy; impulse dbounce -280; impulse wobble -300; dprip: 0 ~16ms; dprip: 1 ~935ms after 30ms; dpstray: 1 ~16ms; dpstray: 0 ~595ms after 60ms }
+    on change dz.det < 0.7 while dz.det < 0.7 and desk_open { desk_ry = ncy + doy; impulse dbounce 80; impulse wobble 200 }
+    on change dz.det < 0.05 while dz.det < 0.05 and desk_open { desk_ry = ncy + doy; impulse dbounce -200; impulse wobble -120; dprip: 0 ~16ms; dprip: 1 ~510ms after 30ms }
     on change dz0 < 0.06 while dz0 < 0.06 and not desk_open and fm > 0.5 { dprip: 0 ~16ms; dprip: 1 ~510ms after 30ms }
     follow desk_sel = desk_tab
-    zone box ntz_r { at: mix(screen.width - (th.r + 6 * cu) / 2, (th.r + 6 * cu) / 2, rt), mix(vcc, yo + vb - vcc, bt); size: th.r + 6 * cu, nt_w + 24 * cu; active: sb > 0.5 and fm > 0.5 and not desk_open }
-    zone box ntn_r { at: mix(screen.width - (th.r + nt_d) / 2, (th.r + nt_d) / 2, rt), mix(vcc, yo + vb - vcc, bt); size: th.r + nt_d, nt_w; cursor: pointer; active: fm > 0.5 and nt_vis_r.$screen > 0.5 and not desk_open }
+    zone box ntz_r { at: mix(screen.width - (th.r + 6 * cu) / 2, (th.r + 6 * cu) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: th.r + 6 * cu, nt_w + 24 * cu; active: sb > 0.5 and fm > 0.5 and not desk_open }
+    zone box ntn_r { at: mix(screen.width - (th.r + nt_d) / 2, (th.r + nt_d) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: th.r + nt_d, nt_w; cursor: pointer; active: fm > 0.5 and nt_vis_r.$screen > 0.5 and not desk_open }
     prop nt_vis_r.0 = 0 ~calm
     prop nt_vis_r.1 = 0 ~calm
     prop nt_vis_r.2 = 0 ~calm
@@ -7562,7 +7564,7 @@ scene Vitreus {
     //  melt into each other. Whichever of the two was opened last stays; the other one goes.
     //  A Desk that has been pulled off its place (moved, or made smaller, which only a detached one can be) is where its owner put it: nothing closes it, and it closes nothing.
     let desk_det = if(abs(desk_gx) + abs(desk_gy) > 0.5 or desk_gs < 0.999, 1, 0)
-    let desk_clash = if(fm > 0.5 and desk_det < 0.5 and ccx + 316.5 * pu > dsk_hx0 - 8 * du, 1, 0)
+    let desk_clash = if(fm > 0.5 and desk_det < 0.5 and ncx + 316.5 * pu > dsk_hx0 - 8 * du, 1, 0)
     on change desk_open while desk_open and desk_clash > 0.5 and (panel == settings or panel == launch) { panel = none }
     on change panel while (panel == settings or panel == launch) and desk_open and desk_clash > 0.5 { desk_open = false }
     //  The control center (`panel == controls`) is not wide, but it comes down over the Desk's header: attached, the Desk gives way to it, whichever was opened last staying (as
@@ -8928,14 +8930,14 @@ scene Vitreus {
         group {
             show: tm > 0.35 and sb > 0.5            // (only where there is a bar: a monitor without one has no tab for them to hint at)
             repeat i in 0..3 {
-                ellipse { at: th.l / 2 + (th.l + nt_d) / 2 * nt_vis_l.$screen, mix(vcc, yo + vb - vcc, bt) + (i - 1) * 6.5 * cu; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * ntn_l.hover) * (1 - clamp(dl, 0, 1)) }
+                ellipse { at: th.l / 2 + (th.l + nt_d) / 2 * nt_vis_l.$screen, mix(ncy, yo + vb - ncy, bt) + (i - 1) * 6.5 * cu; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * ntn_l.hover) * (1 - clamp(dl, 0, 1)) }
             }
         }
         //  The right tab's three dots (stacked, since the tab is on the side).
         group {
             show: fm > 0.35 and sb > 0.5
             repeat i in 0..3 {
-                ellipse { at: mix(screen.width - th.r / 2 - (th.r + nt_d) / 2 * nt_vis_r.$screen, th.r / 2 + (th.r + nt_d) / 2 * nt_vis_r.$screen, rt), mix(vcc, yo + vb - vcc, bt) + (i - 1) * 6.5 * cu; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * ntn_r.hover) * (1 - clamp(dz0, 0, 1)) }
+                ellipse { at: mix(screen.width - th.r / 2 - (th.r + nt_d) / 2 * nt_vis_r.$screen, th.r / 2 + (th.r + nt_d) / 2 * nt_vis_r.$screen, rt), mix(ncy, yo + vb - ncy, bt) + (i - 1) * 6.5 * cu; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * ntn_r.hover) * (1 - clamp(dz0, 0, 1)) }
             }
         }
     include "pages/desk.plm"
