@@ -547,7 +547,10 @@ fill_info = function()
     if not path then model.info = {} fact.info_n = 0 return end
     local i = st.i
     local fmt = '%m|%w|%h|%[colorspace]|%z|%n|%[EXIF:Make]|%[EXIF:Model]|%[EXIF:LensModel]|%[EXIF:DateTimeOriginal]|%[EXIF:ExposureTime]|%[EXIF:FNumber]|%[EXIF:PhotographicSensitivity]|%[EXIF:ISOSpeedRatings]|%[EXIF:FocalLength]\\n'
-    run("sh", { "-c", 'magick identify -format "' .. fmt .. '" "$1[0]" 2> /dev/null | head -n 1; stat -c "%s|%y" "$1" 2> /dev/null; magick identify -format "%n\\n" "$1" 2> /dev/null | tail -n 1', "sh", path }, function(out)
+    -- (the frame count is not asked of a video: magick decodes every frame of one to count them, -ping or not, and a 15 s 1080p clip
+    -- took 15+ GB; a few videos stepped through with this card open ran the machine out of memory and froze it)
+    local count = (m and m.video) and "" or '; magick identify -ping -format "%n\\n" "$1" 2> /dev/null | tail -n 1'
+    run("sh", { "-c", 'magick identify -format "' .. fmt .. '" "$1[0]" 2> /dev/null | head -n 1; stat -c "%s|%y" "$1" 2> /dev/null' .. count, "sh", path }, function(out)
         if st.i ~= i then return end
         local lines = {}
         for l in ((out or "") .. "\n"):gmatch("([^\n]*)\n") do lines[#lines + 1] = l end
