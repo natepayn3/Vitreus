@@ -7,6 +7,9 @@ return function(key, with_dirs)
     local A = { busy = false, dir = nil, src = nil, shell_behind = 0, pl_behind = 0 }
     -- A reload of this logic (an update rewrites it) leaves the scene's facts as they were: a check cut off in the middle would stay "Checking…" for good.
     fact.about_busy = false
+    -- The count too: kept from before the reload, with busy cleared, it lit Update & restart with nothing left to fetch (the reload an update's
+    -- own reset sets off did that). Not known until the next check.
+    fact.about_behind = -1
     text.about_msg = ""
     -- pleamar's source folders that matter to this shell: pleamar itself, and pleamar-wm when it is installed (a pleamar-alone install has no pleamar-wm, and nothing to tell about it). (The
     -- installer, `pleamar-update`, also keeps Marea's source, another shell: nothing of Vitreus's to be told about.)
@@ -308,31 +311,32 @@ if [ -n "$3" ]; then git show @{u}:lockscreen/lockscreen.plm | sed -E "/^       
 git reset --hard --quiet @{u} || exit 1
 [ -n "$2" ] && mv "$g/keep-bar" vitreus.plm
 [ -n "$3" ] && mv "$g/keep-lock" lockscreen/lockscreen.plm
+# The rest is left to a command of its own: the reset has just rewritten this logic, and the scene reads it again at once, which ends
+# whatever it was waiting for. Waiting here for the refresh and then restarting from here left the shell running unrestarted.
+setsid -f sh -c "$4" sh "$1" "$5" "$6" "$7" </dev/null >/dev/null 2>&1
 exit 0]]
-                            run("setsid", { "-w", "sh", "-c", keep, "sh", A.dir, (bar_changed and plausible(bar_mine)) and bar_mine or "", (lock_changed and plausible(lock_mine)) and lock_mine or "" }, function(_, rcode)
-                                -- (the reset's own code: with the fetch failed, the reset to what an earlier Check fetched has still happened,
-                                -- and stopping here left the new files running without the refresh and the restart they need)
-                                local code = rcode
-                                do
-                                    pcall(sys.call, "files.write", "update-pending.json", { pending = false })
-                                    if code ~= 0 then
-                                        return busy(false, "Couldn't update: couldn't reach the remote. Check the network and try again.")
-                                    end
-                                    -- What this version needs besides the pull (new helpers, autostart lines, binds) is what install.sh
-                                    -- does without questions or sudo (--refresh); it also says which packages are missing, and the shell
-                                    -- tells you once it is back, since only you can install those.
-                                    -- (ten minutes: the refresh fetches the add-ons' releases too, and after the default 45 s the page let go and
-                                    -- Update could be pressed a second time beside the first)
-                                    busy(true, "Updating…", 600000)
-                                    run("setsid", { "-w", "sh", A.dir .. "/install.sh", "--refresh" }, function(out)
-                                        local missing = (out or ""):match("vitreus%-missing:([^\n]*)")
-                                        if missing and missing:match("^[%w%-%._+ ]+$") then
-                                            local pk = missing:gsub("^%s+", "")
-                                            run("setsid", { "-f", "sh", "-c", 'sleep 10; notify-send -a Vitreus "Vitreus updated" "Some features need packages: sudo pacman -S $1"', "sh", pk }, function() end)
-                                        end
-                                        restart()
-                                    end)
+                            -- After the pull: what this version needs besides it (new helpers, autostart lines, binds) is what install.sh does
+                            -- without questions or sudo (--refresh); it also says which packages are missing, and the shell tells you once it is
+                            -- back, since only you can install those. Then the restart.
+                            local after_pull = [[
+out=$(sh "$1/install.sh" --refresh 2>/dev/null)
+m=$(printf '%s\n' "$out" | sed -n 's/^.*vitreus-missing: *//p' | head -n 1)
+case "$m" in
+  ""|*[!A-Za-z0-9._+\ -]*) ;;
+  *) setsid -f sh -c 'sleep 10; notify-send -a Vitreus "Vitreus updated" "Some features need packages: sudo pacman -S $1"' sh "$m" </dev/null >/dev/null 2>&1 ;;
+esac
+exec sh -c "$2" sh "$3" "$4"]]
+                            -- Cleared before the reset, not after: the reload the reset sets off ends this logic, and a mark left behind
+                            -- would have every start after it carry out the "rest of the update" again, a restart each time.
+                            pcall(sys.call, "files.write", "update-pending.json", { pending = false })
+                            run("setsid", { "-w", "sh", "-c", keep, "sh", A.dir, (bar_changed and plausible(bar_mine)) and bar_mine or "", (lock_changed and plausible(lock_mine)) and lock_mine or "",
+                                after_pull, RESTART, A.dir .. "/vitreus.plm", A.data .. "/vitreus.log" }, function(_, rcode)
+                                if rcode ~= 0 then
+                                    return busy(false, "Couldn't update: couldn't reach the remote. Check the network and try again.")
                                 end
+                                -- (usually not reached: the reset has reloaded this logic by now. Ten minutes: the refresh fetches the add-ons'
+                                -- releases too, and Update must not come back while it runs)
+                                busy(true, "Updating…", 600000)
                             end)
                             end)
                         end)
@@ -385,6 +389,7 @@ exit 0]]
 
     with_dirs(function(d)
         A.dir = d.conf
+        A.data = d.data
         A.src = (d.data:gsub("/vitreus$", "/src"))
         read_build()
         -- An update that was cut short by pleamar starting again (see do_update): the Vitreus half is done now, then the restart.
