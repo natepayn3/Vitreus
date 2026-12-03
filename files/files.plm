@@ -15,7 +15,8 @@ scene Files {
     //  Motion: pleamar's house springs, made about 18% quicker (stiffness x1.38, damping x1.18: the same overshoot, sooner).
     spring calm = 208, 27
     spring quick = 581, 47
-    surface { size: 1000, 650; kind: window; title: "Files"; app_id: "vitreus.files"; keyboard: on_demand }
+    surface { size: 1000, 650; kind: window; title: "Files"; app_id: "vitreus.files"; keyboard: on_demand; decorations: none; min_size: 520, 380 }       // its own frame: it is carried by its top (`movez`), and closed by its own cross. `min_size`: without it
+    //  the window could not leave the size it opens at, and pleamar-wm takes a window of one fixed size for a dialog: no carrying it, not even with Super
     //  The glass bends a copy of the wallpaper (as the shell does) unless the Glass page's Live bend is on (`glive`): then it bends the windows behind it,
     //  a capture at the page's refresh pace (`gcap`). The copy is the default because a capture needs a moment to start and the window is only blurred until it does.
     lens = image "~/.cache/pleamar/vitreus/lens.png" while not glive
@@ -1313,6 +1314,9 @@ scene Files {
     //  The whole window catches the pointer: a window only takes the clicks where it has a zone, and the rest went through to what was behind it (the name over the places, the
     //  gaps between the cards). Declared before every other zone, so each of them still gets its own clicks.
     zone box windowz { from: 0, 0; size: W, H; corner: wcr; label: "Files"; role: region }
+    //  Carried by its top: the row of pills, the name and the buttons above the cards. Declared after the whole-window zone and before the rest, so a press on
+    //  one of those is still theirs; between them, the compositor takes the window along until the button is let go (the window manager draws no title bar on it).
+    zone box movez { from: 0, 0; size: W, ctop; label: "Move the window"; role: region; handle: self }
     //  Two cards lie on it, a gap between them: the places down the left, and the folder with its toolbar. The folder sits in a hollow of its own (two, side by side, when it is split).
     let ccr = max(wcr - 8, 10)
     box { from: 8, ctop; size: side - 12, H - ctop - 8; corner: ccr; color: deep; opacity: 46% }               // (the places' card is darker than the window: it stands apart, as Loaf's does)

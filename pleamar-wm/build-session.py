@@ -98,6 +98,7 @@ assert k > 10, "win.reserved was read %d times" % k
 
 # ── the title bars setting (tbt) is for every window: a free one has its bar only while it is on (a program that draws its own frame keeps its own handle) ──────────────────────────────────────────────────────────────────────────────────────────────────
 once("        let ours = F > 0.5 and win.$i.framed\n", "        let ours = tbt > 0.5 and win.$i.framed\n")
+once("        let dlg.bar = if(win.$i.framed, tb, 0)\n", "        let dlg.bar = if(tbt > 0.5 and win.$i.framed, tb, 0)\n")   # a floating window (a dialog, or one a rule floats) follows it too: with it off it is carried with Super
 once("            zone box title.$i { from: ", "            let tbz = (F > 0.5 and not win.$i.framed) or ours\n            zone box title.$i { from: ")
 once("from: x.$i + if(whole or F > 0.5, 0, 12) + if(not whole and fr and ours, 32, 0), y.$i - if(whole or F > 0.5, 0, gap - 1); size: if(whole, w, if(F > 0.5, w - 76, w - 24)) - if(not whole and fr and ours, 32, 0), if(whole, h, if(F > 0.5, tb, gap - 2));",
      "from: x.$i + if(whole or tbz, 0, 12) + if(not whole and fr and ours, 32, 0), y.$i - if(whole or tbz, 0, gap - 1); size: if(whole, w, if(tbz, w - 76, w - 24)) - if(not whole and fr and ours, 32, 0), if(whole, h, if(tbz, tb, gap - 2));")
@@ -113,7 +114,7 @@ once("""            body {
                 box { from: x, y; size: w, h; corner: 12 }
             }
 """, """            let wop = (wo_i + (wo_a - wo_i) * lit.$i) / 100
-            let wfrost = if(wfr > 0 and wop < 0.995, 1, 0)
+            let wfrost = if(wfr > 0 and (wop < 0.995 or win.$i.translucent > 0.5 or win.$i.rule.glass > 0.5), 1, 0)
             let wglass = if(wst == 1, 0, 1)
             body {
                 color: #0c0e10
