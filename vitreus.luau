@@ -4152,6 +4152,33 @@ end
 -- by ffmpeg and kept in the cache) so that everything which reads "the wallpaper" as a picture still can: Iris, the thumbnails, the colour
 -- filter, the hexagon dissolve and the lock screen. What awww says it shows is then mapped back to the video (`wpv.from_poster`).
 wpv = { exts = { mp4 = true, webm = true, mov = true }, frames = nil, dir = nil, cur = nil, next = nil, busy = {} }   -- `dir`: the wallpaper folder
+-- The wallpaper folder's listing: `deep` also walks the folders inside it (Settings > Wallpaper's browser, "Include subfolders"). `pick` is
+-- the browser's switch while it is open: "Use this folder" and "Default" keep it with the folder, closing the browser does not.
+wpr = { deep = false, pick = false }
+function wpr.list(dir, done)
+    if not wpr.deep then
+        run("ls", { "-1", dir }, function(list, code)
+            local out = {}
+            if code == 0 and list then
+                for name in list:gmatch("[^\n]+") do out[#out + 1] = dir .. "/" .. name end
+            end
+            done(out)
+        end)
+        return
+    end
+    -- Hidden entries are pruned: a folder of wallpapers does not hold its own cache, and a home folder does. `-mindepth 1` keeps the folder itself
+    -- (one whose own name starts with a dot), `-H` follows it when it is a link, `-xtype f` keeps linked pictures (`ls` showed them), and three folders
+    -- down is far enough for a wallpaper folder without walking a whole home folder.
+    run("find", { "-H", dir, "-mindepth", "1", "-maxdepth", "4", "-name", ".*", "-prune", "-o", "(", "-type", "f", "-o", "-xtype", "f", ")", "-print" }, function(out)
+        local files = {}
+        -- (what it found is kept when it fails: one folder it may not read made it exit 1, which emptied the whole list)
+        if out then
+            for path in out:gmatch("[^\n]+") do files[#files + 1] = path end
+        end
+        table.sort(files)
+        done(files)
+    end)
+end
 
 -- A feed's name where the wallpaper's name is shown: never the link itself.
 function wp_stream_name(u) return "Video link" end
@@ -4177,7 +4204,8 @@ function wpv.from_poster(path)
     -- a stream's poster is named by the link's hash: the one playing (or coming) is the only one that can be asked about
     if wpv.frames and path then
         for _, u in ipairs({ wpv.cur or false, wpv.next and wpv.next[1] or false }) do
-            if wpv.url(u) and path == wpv.poster(u) then return u end
+            -- (a video's too: one in a folder inside the wallpaper folder has that folder's hash, which `wpv.dir` below cannot give back)
+            if u and wpv.is(u) and path == wpv.poster(u) then return u end
         end
     end
     if not (wpv.frames and wpv.dir and path) then return nil end
@@ -4913,6 +4941,20 @@ local wp_view = {}                        -- wp_files narrowed by the colour fil
 local wp_page = 0
 local wp_cur = nil
 local wp_dir = nil
+-- A wallpaper's name where it is shown, with the folders inside the wallpaper folder ("live/sea.mp4"): two of one name in two of them differ.
+function wpr.rel(f)
+    if type(f) ~= "string" then return "" end
+    if wp_dir and f:sub(1, #wp_dir + 1) == wp_dir .. "/" then return f:sub(#wp_dir + 2) end
+    return f:match("([^/]+)$") or f
+end
+-- What a picture made from a wallpaper is kept by: its name, and for one in a folder inside the wallpaper folder that folder's short hash too
+-- (by the name alone, two of one name shared a picture). One right in the folder keeps the name it always had.
+function wpr.key(f)
+    local parent, name = f:match("^(.*)/([^/]+)$")
+    if not parent then return f end
+    if parent == wp_dir then return name end
+    return hash(parent) .. "-" .. name
+end
 local clock_seed = 1
 
 sys.watch("clock", function(c)
@@ -5086,7 +5128,7 @@ end
 wp_on_change = function(path)
     wp_cur = path
     if wsw_note then wsw_note(path) end      -- one wallpaper per workspace: the workspace in view keeps it (logic/ws_wallpaper.luau)
-    text.wp_name = (wpv.url(path) and wp_stream_name(path)) or path:match("([^/]+)$") or path
+    text.wp_name = (wpv.url(path) and wp_stream_name(path)) or wpr.rel(path)
     if wp_cache then
         wp_crop({ path }, "p", 320, 180, function()
             if wp_cur == path then
@@ -5274,7 +5316,10 @@ local function wp_load()
             wp_dir = pics .. "/Wallpapers"
             -- Settings > Wallpaper can point it elsewhere (wallpaper-dir.json): "~" is the home folder.
             local okd, saved = pcall(sys.ask, "files.read", "wallpaper-dir.json", "json")
-            if okd and type(saved) == "table" and type(saved.dir) == "string" and saved.dir ~= "" then wp_dir = saved.dir end
+            if okd and type(saved) == "table" then
+                if type(saved.dir) == "string" and saved.dir ~= "" then wp_dir = saved.dir end
+                wpr.deep = saved.recursive == true
+            end
             wpv.dir = wp_dir
             local shown = wp_dir
             if shown:sub(1, #d.home) == d.home then shown = "~" .. shown:sub(#d.home + 1) end
@@ -5282,15 +5327,14 @@ local function wp_load()
             text.wp_dirpath = wp_dir
             wp_cache = d.cache
             run("mkdir", { "-p", d.cache }, function() end)
-            run("ls", { "-1", wp_dir }, function(list, code)
+            wpr.list(wp_dir, function(list)
                 -- (a folder that is not there is an empty one: left as it was, the page named the new folder over the old one's pictures)
-                if code ~= 0 or not list then list = "" end
                 wp_files = {}
-                for name in list:gmatch("[^\n]+") do
-                    local ext = name:match("%.(%w+)$")
+                for _, path in ipairs(list) do
+                    local ext = path:match("%.(%w+)$")
                     ext = ext and ext:lower()
                     if ext == "jpg" or ext == "jpeg" or ext == "png" or ext == "webp" or ext == "gif" or ext == "bmp" or wpv.exts[ext] then
-                        wp_files[#wp_files + 1] = wp_dir .. "/" .. name
+                        wp_files[#wp_files + 1] = path
                     end
                 end
                 wp_rebuild_view()
@@ -5308,7 +5352,7 @@ local function wp_dir_use(want)
     with_dirs(function(d)
         if want:sub(1, 1) == "~" then want = d.home .. want:sub(2) end
         if want == "" then
-            pcall(sys.call, "files.write", "wallpaper-dir.json", { dir = "" })
+            pcall(sys.call, "files.write", "wallpaper-dir.json", { dir = "", recursive = wpr.pick })
             wp_page = 0
             wp_load()
             return
@@ -5320,13 +5364,15 @@ local function wp_dir_use(want)
                 after(2500, function() text.wp_dirtext = shown end)
                 return
             end
-            pcall(sys.call, "files.write", "wallpaper-dir.json", { dir = want })
+            pcall(sys.call, "files.write", "wallpaper-dir.json", { dir = want, recursive = wpr.pick })
             wp_page = 0
             wp_load()
         end)
     end)
 end
 on("wp_dir_browse", function()
+    wpr.pick = wpr.deep
+    fact.wp_deep = wpr.pick
     FACE.vid = false
     local h = FACE.home()
     local start = wp_dir or (h ~= "" and (h .. "/Pictures") or "")
@@ -5334,6 +5380,11 @@ on("wp_dir_browse", function()
 end)
 on("wp_dir_choose", function() if FACE.dir ~= "" then wp_dir_use(FACE.dir) end end)
 on("wp_dir_default", function() wp_dir_use("") end)
+on("wp_recursive_toggle", function()
+    -- (only the switch: the browser shows another folder than the one in use, so the folder in use is not listed again under it)
+    wpr.pick = not wpr.pick
+    fact.wp_deep = wpr.pick
+end)
 on("wp_pick", function(i)
     if wh_hook.active() then wh_hook.pick(i) return end
     local f = wp_view[wp_page * WP_PER_PAGE + i + 1]
@@ -8079,7 +8130,7 @@ end
         q = q:lower()
         local out = {}
         for _, f in ipairs(wp_files) do
-            local name = f:match("([^/]+)$") or f
+            local name = wpr.rel(f)          -- (with its folder inside the wallpaper folder, when it is in one)
             if q == "" or name:lower():find(q, 1, true) then
                 out[#out + 1] = { title = name, sub = "wallpaper", glyph = "▣", run = function() wp_apply(f) end,
                                   pv = function(seq) preview_file(f, "WALLPAPER", seq) end }
@@ -8911,7 +8962,8 @@ require("logic/keybinds")()
     local atan2 = math.atan2 or math.atan
 
     local function name_of(f) return f:match("([^/]+)$") or f end
-    local function stem(f) return (name_of(f):gsub("%.%w+$", "")) end
+    local function stem(f) return (wpr.rel(f):gsub("%.%w+$", "")) end
+    local key_of = wpr.key
 
     local function hsv(r, g, b)                          -- 0..255 in; hue 0..360, saturation and value 0..1
         r, g, b = r / 255, g / 255, b / 255
@@ -8966,7 +9018,7 @@ require("logic/keybinds")()
         return { h = hue, s = sat_sum / total, v = val_sum / total }
     end
 
-    local function hex_of(f) return G.dir .. "/" .. name_of(f) .. ".hex.png" end
+    local function hex_of(f) return G.dir .. "/" .. key_of(f) .. ".hex.png" end
 
     -- One wallpaper: its square picture and its colours (one ImageMagick pass), then its hexagon: that picture cut to the
     -- shape, with a little gloss on it. One small picture per wallpaper, already the right shape, keeps the atlas (one
@@ -9008,7 +9060,7 @@ require("logic/keybinds")()
     -- The tray's order: the colourful ones round the colour wheel, then the greys from dark to light.
     local function ordered()
         local files = {}
-        for _, f in ipairs(wp_files) do if G.data[f] and G.have[name_of(f)] then files[#files + 1] = f end end
+        for _, f in ipairs(wp_files) do if G.data[f] and G.have[key_of(f)] then files[#files + 1] = f end end
         local function key(f)
             local d = G.data[f]
             if d.s < 0.12 then return 1000 + d.v * 100 end
@@ -9065,7 +9117,7 @@ require("logic/keybinds")()
         if not G.redo then return end
         G.redo = false
         local todo = {}
-        for _, f in ipairs(wp_files) do if G.data[f] and G.have[name_of(f)] then todo[#todo + 1] = f end end
+        for _, f in ipairs(wp_files) do if G.data[f] and G.have[key_of(f)] then todo[#todo + 1] = f end end
         local at, busy = 1, 0
         local function step()
             while busy < 2 and at <= #todo do
@@ -9094,7 +9146,7 @@ require("logic/keybinds")()
             G.busy = G.busy + 1
             analyse(f, function()
                 G.busy = G.busy - 1
-                G.have[name_of(f)] = G.data[f] ~= nil
+                G.have[key_of(f)] = G.data[f] ~= nil
                 text.wp_picker_status = string.format("Reading your wallpapers…  %d of %d", G.total - #G.queue - G.busy, G.total)
                 if G.busy == 0 and #G.queue == 0 then text.wp_picker_status = ""; finish() else pump() end
             end)
@@ -9109,7 +9161,7 @@ require("logic/keybinds")()
             if not (G.dir and G.laid) or G.busy > 0 or #G.queue > 0 then return end
             local missing = 0
             for _, f in ipairs(wp_files) do
-                if not (G.data[f] and G.have[name_of(f)]) then G.data[f] = nil; G.queue[#G.queue + 1] = f; missing = missing + 1 end
+                if not (G.data[f] and G.have[key_of(f)]) then G.data[f] = nil; G.queue[#G.queue + 1] = f; missing = missing + 1 end
             end
             if missing == 0 then return build() end
             G.total = missing
@@ -9134,7 +9186,7 @@ require("logic/keybinds")()
                     end
                     local missing = 0
                     for _, f in ipairs(wp_files) do
-                        if not (G.data[f] and G.have[name_of(f)]) then
+                        if not (G.data[f] and G.have[key_of(f)]) then
                             G.data[f] = nil
                             G.queue[#G.queue + 1] = f
                             missing = missing + 1

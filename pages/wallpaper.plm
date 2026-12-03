@@ -306,7 +306,7 @@ part Wallpaper {
                 let wd.w = 438 * pw
                 let wd.h = 456 * pu
                 let wd.vt = wd.t + 54 * pu
-                let wd.vh = wd.h - 54 * pu - 56 * pu
+                let wd.vh = wd.h - 54 * pu - 56 * pu - 30 * pu
                 let wd.ch = ceil(face_pics.count / 4) * 104 * pu
                 box { from: wd.l, wd.t; size: wd.w, wd.h; corner: 14 * pu; color: deep; opacity: 100% }
                 body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_p1, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { from: wd.l, wd.t; size: wd.w, wd.h; corner: 14 * pu } }
@@ -354,6 +354,12 @@ part Wallpaper {
                 box { from: wd.l + wd.w - 10 * pu, wd.vt + 4 * pu + fp_s / max(wd.ch, 1) * (wd.vh - 8 * pu); size: 3 * pu, (wd.vh - 8 * pu) * min(1, wd.vh / max(wd.ch, 1)); corner: 1.5 * pu; color: ink; opacity: 0.35; show: wd.ch > wd.vh }
                 //  The two buttons under the grid.
                 let wd.by = wd.t + wd.h - 28 * pu
+                //  Include the pictures and videos of the folders inside the one being looked at (off: only this folder).
+                let wd.sy = wd.by - 30 * pu
+                group { scale: rs; pivot: floor(wd.l + 15 * pu + 0.5), floor(wd.sy + 0.5); text "Include subfolders" { at: floor(wd.l + 15 * pu + 0.5), floor(wd.sy + 0.5); anchor: left center; size: 15; weight: 600; color: ink; family: "Space Grotesk" } }
+                SettingsSwitch(spx + 424 * pw, wd.sy, wp_deep_pill, wd_deep.pressed, wd_deep.hover, mint)
+                zone box wd_deep { at: spx + 424 * pw - 19 * cu, wd.sy; size: 44 * cu, 28 * cu; cursor: pointer; label: "Include the folders inside this one"; active: wpd_open }
+                on press wd_deep { emit wp_recursive_toggle }
                 box { at: wd.l + wd.w - 15 * pu - 78 * pu, wd.by; size: 156 * pu, 28 * pu; corner: (14 * pu) * (1 - 0.85 * dd_k); color: mint; opacity: 22% + 12% * wd_use.hover }
                 PPillOutline(wd.l + wd.w - 15 * pu - 78 * pu, wd.by, 156 * pu, 28 * pu, 14 * pu, wd_use.hover, clamp(3 * (22% + 12% * wd_use.hover), 0, 1), pu)
                 box { at: wd.l + wd.w - 15 * pu - 78 * pu, wd.by; size: 156 * pu, 28 * pu; corner: (14 * pu) * (1 - 0.85 * dd_k); stroke: 1.2 * pu; color: mint; opacity: 70% }
