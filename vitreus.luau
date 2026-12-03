@@ -8771,6 +8771,19 @@ end)()
         model.mixer = M.rows
     end
 
+    -- A row's icon: the one the app names, else its .desktop entry's (Zen only sends its binary, `zen-bin`, which is no icon:
+    -- by its name it is found as zen-browser); the EQ's own sink has no app at all, so it gets the add-on's icon.
+    local eq_icon = ""
+    with_dirs(function(d) eq_icon = d.conf .. "/addons/eq/icon.svg" end)
+    function M.icon(p, name)
+        if p["node.name"] == "vitreus_eq_out" then return eq_icon end
+        local own = p["application.icon_name"]
+        if own and own ~= "" then return own end
+        local hit = NI.app_icon({ app = name, desktop = p["pipewire.access.portal.app_id"] or p["application.id"] }, true)
+        if hit == "" and p["application.process.binary"] then hit = NI.app_icon({ app = p["application.process.binary"] }, true) end
+        return hit ~= "" and hit or (p["application.process.binary"] or name)
+    end
+
     local function refresh()
         if M.pending or now_ms() < M.busy_until then return end
         run("pactl", { "-f", "json", "list", "sink-inputs" }, function(out, code)
@@ -8787,7 +8800,7 @@ end)()
                     ids[#ids + 1] = s.index
                     rows[#rows + 1] = {
                         name = name, pct = pct, muted = s.mute == true, corked = s.corked == true,
-                        icon = p["application.icon_name"] or p["application.process.binary"] or name,
+                        icon = M.icon(p, name),
                     }
                 end
             end
