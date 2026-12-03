@@ -1,0 +1,91 @@
+language 0.1
+import "../palette.plm"
+
+//  RecFrame: the frame around a region being recorded (Controls > Record > Region). slurp's own box is gone once the region is picked, so this
+//  draws one while the recording runs. It sits just OUTSIDE the region (`gap`), so the recording never shows it. Its only zones are its three buttons
+//  (stop, pause, and, while paused, the grip that carries the region): every other press goes through to the windows under it. The logic gives it the region (in
+//  this surface's plane) and quits it when the recording ends; pausing and moving are bin/vitreus-rec's, which records in pieces.
+scene RecFrame {
+    surface { size: full, full; anchor: top_left; margin: 0; level: overlay; keyboard: none }
+    permissions { run: "sh", "pleamar" }
+
+    fact rx = 0            // the region, in this surface's plane
+    fact ry = 0
+    fact rw = 0
+    fact rh = 0
+    fact el = 0            // the monitor's edges in this plane (the surface starts below a bar's reserved strip): the region stays inside them
+    fact et = 0
+    fact er = 0
+    fact eb = 0
+    fact ready = false
+    fact paused = false
+    fact gx = 0            // where the region was when the grip was pressed
+    fact gy = 0
+    fact carrying = false
+    event stop ->          // the logic ends the recording (vitreus-rec stop)
+    event pause_toggle ->  // pauses it, or goes on
+    event moved ->         // the region was carried to rx, ry (only while paused): the next piece is recorded there
+
+    let gap = 4            // from the recorded edge to the line's inner side
+    let lw = 4             // the line
+    prop shown = 0 ~200ms
+    follow shown = if(ready, 1, 0)
+    prop pz = 0 ~180ms     // 1 while paused
+    follow pz = if(paused, 1, 0)
+
+    //  The buttons sit above the top left corner, or under the bottom one when there is no room above (a region at the top of the screen).
+    let up = ry - gap - lw - 22 >= 18
+    let cy = if(up, ry - gap - lw - 22, ry + rh + gap + lw + 22)
+    let c0 = rx - gap - lw + 14
+    let u = 1.7
+    let beat = 0.5 + 0.5 * sin(time * 300) * (1 - pz)
+    let wave = fract(time * 0.83)
+    let amber = #f5a524
+
+    group {
+        opacity: shown
+        //  The shadow: rings stepping outwards from the line, darker near it. Not `shadow:` or `blur:`, which would also fall inwards, into the recording.
+        repeat i in 0..9 {
+            box { from: rx - gap - lw - 2 * i - 2, ry - gap - lw - 2 * i - 2; size: rw + 2 * (gap + lw + 2 * i + 2), rh + 2 * (gap + lw + 2 * i + 2)
+                  corner: 9 + 2 * i; stroke: 2; color: #000000; opacity: 42% * (1 - i / 9) * (1 - i / 9) }
+        }
+        //  mint while recording, amber while paused
+        box { from: rx - gap - lw, ry - gap - lw; size: rw + 2 * (gap + lw), rh + 2 * (gap + lw); corner: 8; stroke: lw; color: mix(mint, amber, pz) }
+
+        //  The plates: dark, so the buttons read over a white page.
+        repeat k in 0..3 {
+            ellipse { at: c0 + 40 * k, cy + 2; radius: 17; color: #000000; opacity: 30% * if(k == 2, pz, 1) }
+        }
+        ellipse { at: c0, cy; radius: 15; color: #15181c; opacity: 82% + 10% * stopb.hover }
+        ellipse { at: c0 + 40, cy; radius: 15; color: #15181c; opacity: 82% + 10% * pauseb.hover }
+        ellipse { at: c0 + 80, cy; radius: 15; color: #15181c; opacity: (82% + 10% * max(grip.hover, if(carrying, 1, 0))) * pz }
+
+        //  Stop: the bar's (BarRec in vitreus.plm) drawn bigger (`u`). It is the frame's mark of recording too: its pulse is the light, still while paused.
+        ellipse { at: c0, cy; radius: (6 + 7 * wave) * u; stroke: 1.3 * u; color: #ef4444; opacity: 55% * (1 - wave) * (1 - stopb.hover) * (1 - pz) }
+        body {
+            color: #ef4444
+            opacity: 88% + 12% * stopb.hover - (1 - stopb.hover) * 0.25 * (1 - beat)
+            shadow: 0, 0, (4 + 5 * beat * (1 - stopb.hover)) * u, 70%, #ef4444
+            box { at: c0, cy; size: (12 + 1.5 * beat * (1 - stopb.hover) - 1.5 * stopb.hover) * u, (12 + 1.5 * beat * (1 - stopb.hover) - 1.5 * stopb.hover) * u; corner: (6 - 4 * stopb.hover) * u }
+        }
+        zone box stopb { at: c0, cy; size: 34, 34; corner: 17; cursor: pointer; active: ready; label: "Stop recording" }
+
+        //  Pause: two bars; while paused, a play triangle in amber (go on).
+        box { at: c0 + 40 - 4.5, cy; size: 4, 14; corner: 1.5; color: #f4f6f5; opacity: (85% + 15% * pauseb.hover) * (1 - pz) }
+        box { at: c0 + 40 + 4.5, cy; size: 4, 14; corner: 1.5; color: #f4f6f5; opacity: (85% + 15% * pauseb.hover) * (1 - pz) }
+        path { at: c0 + 40, cy; move -4.5, -8; line 8.5, 0; line -4.5, 8; close; color: amber; opacity: (85% + 15% * pauseb.hover) * pz }
+        zone box pauseb { at: c0 + 40, cy; size: 34, 34; corner: 17; cursor: pointer; active: ready; label: if(paused, "Resume recording", "Pause recording") }
+
+        //  The grip: six dots, only while paused. Dragging it carries the frame, and the recording goes on there when resumed. (While recording it could
+        //  only move when let go, wf-recorder's region being fixed: the video jumped. Following the drag live would take recording the whole monitor.)
+        repeat j in 0..6 {
+            ellipse { at: c0 + 80 - 3.5 + 7 * mod(j, 2), cy - 7 + 7 * floor(j / 2); radius: 1.9; color: #f4f6f5; opacity: (75% + 25% * max(grip.hover, if(carrying, 1, 0))) * pz }
+        }
+        zone box grip { at: c0 + 80, cy; size: 34, 34; corner: 17; cursor: if(carrying, grabbing, grab); active: ready and paused; label: "Move the recorded area" }
+    }
+    on press stopb { emit stop }
+    on press pauseb { emit pause_toggle }
+    on press grip { gx = rx; gy = ry; carrying = true }
+    on drag grip { rx = clamp(gx + drag.dx, el, er - rw); ry = clamp(gy + drag.dy, et, eb - rh) }
+    on release grip { carrying = false; emit moved }
+}

@@ -54,6 +54,8 @@ return function(set_panel)
     -- `wf-recorder`, video only (or with the microphone, when `rec_mic` is on, or the system sound, when `rec_sys` is), into ~/Videos. The whole-screen one names the focused monitor (`-o`): with two, wf-recorder
     -- otherwise asks which one on a terminal that is not there, and records nothing. Pressing the tile's button again (or Stop) ends it cleanly, which is
     -- what makes the file playable. Whether it is running is asked of `pgrep`, so a recording started from anywhere counts.
+    -- It goes through bin/vitreus-rec, which records in pieces so the region's frame (recframe/) can pause it and move it, and joins them when it stops:
+    -- `vitreus-rec` runs for as long as the recording does, paused or not, so it counts as running too.
     local seen = nil                                -- when it was first seen running
     local starting_until = 0                        -- after a start, until when to keep looking: slurp may take a while to pick the region
     local function rec_show(running)
@@ -69,7 +71,7 @@ return function(set_panel)
         end
     end
     local function rec_poll()
-        run("pgrep", { "-x", "wf-recorder" }, function(_, code) rec_show(code == 0) end)
+        run("pgrep", { "-x", "wf-recorder|vitreus-rec" }, function(_, code) rec_show(code == 0) end)
     end
     local function rec_start(mode)
         if fact.rec_on then return end
@@ -77,14 +79,27 @@ return function(set_panel)
         after_closed(function()
             local a = fact.rec_sys and ' -a"$(pactl get-default-sink).monitor"'   -- the system sound: the monitor of the default output
                 or (fact.rec_mic and " -a" or "")                          -- -a: the default input (the microphone) goes into the file too
-            local pick = (mode == 0) and ('g=$(slurp) || exit 0; wf-recorder' .. a .. ' -g "$g" -f "$f"') or ('wf-recorder' .. a .. ' -o "$(hyprctl monitors | awk "/^Monitor /{n=\\$2} /focused: yes/{print n; exit}")" -f "$f"')
-            spawn(sh('d="$HOME/Videos"; mkdir -p "$d"; f="$d/recording_$(date +%F_%H-%M-%S).mp4"; '
+            -- A region gets a frame while it records (recframe/recframe.plm): slurp's box is gone once it is picked. The frame goes on the monitor the region
+            -- starts on, given the region in its surface's plane (REC_FRAME): Hyprland puts that surface below what bars reserve (the monitor's `reserved`,
+            -- left top right bottom: 62 at the top for the Island), so that is taken off too, or the frame came out 62 px low, inside the recording. It also gets where its surface is on the desktop and the monitor's edges in its plane, to move the region and keep it on
+            -- the monitor: REC_FRAME is "x y w h  surface-x surface-y  left top right bottom". It quits by itself when the recording ends. No monitor found (no Hyprland): no frame.
+            local frame = 'set -- $(echo "$g" | tr ",x" "  "); x=$1; y=$2; w=$3; h=$4; '
+                .. [[m=$(hyprctl -j monitors 2> /dev/null | jq -r --argjson x "$x" --argjson y "$y" ".[] | (if .transform % 2 == 1 then [.height, .width] else [.width, .height] end) as \$s ]]
+                .. [[| select(\$x >= .x and \$y >= .y and \$x < .x + \$s[0] / .scale and \$y < .y + \$s[1] / .scale) | \"\(.name) \(.x + .reserved[0]) \(.y + .reserved[1]) \(.reserved[0]) \(.reserved[1]) \(\$s[0] / .scale | floor) \(\$s[1] / .scale | floor)\"" 2> /dev/null | head -n 1); ]]
+                .. [[if [ -n "$m" ]; then set -- $m; REC_FRAME="$((x - $2)) $((y - $3)) $w $h $2 $3 $((-$4)) $((-$5)) $(($6 - $4)) $(($7 - $5))" pleamar --scene "$HOME/.config/pleamar/shells/vitreus/recframe/recframe.plm" --no-hud --screen "$1" > /dev/null 2>&1 & fi; ]]
+            local pick = (mode == 0) and ('g=$(slurp) || exit 0; ' .. frame .. '"$r" start "$f" "$g"' .. a .. ' $c') or ('"$r" start "$f" ""' .. a .. ' $c -o "$(hyprctl monitors | awk "/^Monitor /{n=\\$2} /focused: yes/{print n; exit}")"')
+            -- `c`: encode on an NVIDIA card (NVENC) when there is one and ffmpeg has the encoder, else wf-recorder's default, x264 on the CPU. Measured on
+            -- the RTX A2000, 6 s of 3440 x 1440: 2.0 s of CPU time against 23 s, at about the same size (constant quality 23, not the 2 Mb/s default).
+            spawn(sh('d="$HOME/Videos"; mkdir -p "$d"; f="$d/recording_$(date +%F_%H-%M-%S).mp4"; c=""; r="$HOME/.config/pleamar/shells/vitreus/bin/vitreus-rec"; '
+                .. '[ -e /dev/nvidia0 ] && ffmpeg -hide_banner -encoders 2>/dev/null | grep -q h264_nvenc && c="-c h264_nvenc -p rc=vbr -p cq=23 -p b=0 -p preset=p4"; '
                 .. pick .. '; if [ -s "$f" ]; then notify-send -a Vitreus "Recording saved" "$f"; else notify-send -a Vitreus "Recording failed" "Nothing was saved"; fi'))
             after(1500, rec_poll)
         end)
     end
     local function rec_stop()
-        run("pkill", { "-INT", "-x", "wf-recorder" }, function() after(800, rec_poll) end)
+        -- vitreus-rec ends a paused recording too, and joins its pieces; then pkill for a wf-recorder started some other way.
+        spawn(sh('"$HOME/.config/pleamar/shells/vitreus/bin/vitreus-rec" stop'))
+        after(800, rec_poll)
     end
     on("rec_start", rec_start)
     on("rec_stop", rec_stop)

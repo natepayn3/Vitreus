@@ -1,0 +1,74 @@
+#!/bin/sh
+# vitreus-rec: a screen recording that can pause and move. wf-recorder can do neither, so the recording is made in pieces: pausing ends the piece
+# being made, resuming starts the next; moving ends it where it was and starts the next at the new region. Stopping joins the pieces into FILE
+# (ffmpeg's concat, streams copied: every piece has the same size and encoder, so nothing is encoded again and it takes a moment).
+#
+#   vitreus-rec start FILE GEOM [wf-recorder options…]   records until stopped (GEOM "x,y wxh", or "" when the options name a monitor with -o)
+#   vitreus-rec pause | resume | stop                     tell the recording that is going on
+#   vitreus-rec move "x,y wxh"                            record that region from now on (same size: the pieces are joined as they are)
+#
+# A command is written to the state folder, then wf-recorder is ended cleanly (SIGINT, which is what makes a piece playable); the loop in `start`
+# reads it once wf-recorder has gone. A wf-recorder ended by anything else (the bar's Stop, an older Vitreus's `pkill -INT wf-recorder`) is a stop.
+# `pgrep -x vitreus-rec` says whether a recording is going on, paused or not; the state file says which ("recording" or "paused").
+set -u
+D="${VITREUS_REC_DIR:-${XDG_RUNTIME_DIR:-/tmp}/vitreus-rec}"   # VITREUS_REC_DIR: another folder (a test)
+
+say() { mkdir -p "$D"; printf '%s\n' "$1" > "$D/cmd.new" && mv "$D/cmd.new" "$D/cmd"; }
+
+case "${1-}" in
+start)
+    [ $# -ge 3 ] || { echo "usage: vitreus-rec start FILE GEOM [wf-recorder options]" >&2; exit 2; }
+    out=$2; geom=$3; shift 3
+    rm -rf "$D"; mkdir -p "$D" || exit 1
+    printf '%s\n' "$geom" > "$D/geom"
+    n=0
+    while :; do
+        n=$((n + 1))
+        seg="$D/seg-$n.mp4"
+        rm -f "$D/cmd"
+        echo recording > "$D/state"
+        g=$(cat "$D/geom")
+        if [ -n "$g" ]; then wf-recorder "$@" -g "$g" -f "$seg" < /dev/null
+        else wf-recorder "$@" -f "$seg" < /dev/null; fi
+        cmd=$(cat "$D/cmd" 2> /dev/null)
+        case "$cmd" in
+        pause)
+            echo paused > "$D/state"
+            # wait for resume or stop (polled: a pause is minutes, a fifth of a second is nothing)
+            while :; do
+                cmd=$(cat "$D/cmd" 2> /dev/null)
+                case "$cmd" in resume) break ;; stop) break 2 ;; esac
+                sleep 0.2
+            done ;;
+        move) ;;                        # the next piece reads the new geom
+        *) break ;;                     # stop, or wf-recorder ended on its own (failed, or killed from elsewhere)
+        esac
+    done
+    # Join what was recorded: the pieces with something in them, in order.
+    list="$D/list.txt"; : > "$list"; k=0; last=""
+    i=1
+    while [ $i -le $n ]; do
+        s="$D/seg-$i.mp4"
+        if [ -s "$s" ]; then printf "file '%s'\n" "$s" >> "$list"; k=$((k + 1)); last=$s; fi
+        i=$((i + 1))
+    done
+    if [ $k -eq 1 ]; then mv -f "$last" "$out"
+    elif [ $k -gt 1 ]; then ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i "$list" -c copy -movflags +faststart "$out" < /dev/null
+    fi
+    rm -rf "$D"
+    [ -s "$out" ] ;;
+pause|move)
+    [ -f "$D/state" ] && [ "$(cat "$D/state")" = recording ] || exit 1
+    [ "$1" = move ] && { [ -n "${2-}" ] || exit 2; printf '%s\n' "$2" > "$D/geom"; }
+    say "$1"
+    pkill -INT -x wf-recorder ;;
+resume)
+    [ -f "$D/state" ] && [ "$(cat "$D/state")" = paused ] || exit 1
+    say resume ;;
+stop)
+    [ -d "$D" ] && say stop
+    pkill -INT -x wf-recorder
+    true ;;
+*)
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
