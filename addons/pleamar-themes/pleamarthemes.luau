@@ -1,0 +1,477 @@
+-- Pleamar Themes: turn Vitreus's palette (pushed as pal_* facts) into app themes.
+-- A Vitreus add-on scene, supervised by vitreus-keep: no Python, no daemon.
+--
+-- Every write is a takeover of a file, so nothing is written blind:
+--   * a file the add-on wrote carries its marker and is replaced;
+--   * a file it did not write is left alone, unless the entry says `takeover`,
+--     and then the original is copied to `<file>.pleamar-orig` once;
+--   * the panel's "Restore originals" puts those copies back (Vitreus stops the
+--     scene when the switch goes off, so it cannot run code at that moment).
+
+local E = require("engine")
+local catalog = require("catalog")
+local templates = require("templates")
+local apps = require("apps")
+
+local ROLES = {
+    "ink", "faint", "mint", "mintlo", "minthi", "onmint",
+    "tint", "panel", "deep", "off", "alert",
+}
+
+local ENV = { HOME = sys.ask("env", "HOME") or "" }
+for _, name in ipairs({ "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME" }) do
+    ENV[name] = sys.ask("env", name)
+end
+local CONFIG = ENV.XDG_CONFIG_HOME or (ENV.HOME .. "/.config")
+local DATA = sys.ask("files.folder") or "."
+
+-- ── the queue: one program at a time, so writes never race ───────────────────
+local queue, busy = {}, false
+local function next_task()
+    local task = table.remove(queue, 1)
+    if not task then busy = false; return end
+    busy = true
+    task(function() next_task() end)
+end
+local function enqueue(task)
+    queue[#queue + 1] = task
+    if not busy then next_task() end
+end
+
+local function dirname(path)
+    return path:match("^(.*)/[^/]*$") or "."
+end
+
+-- ── what the person chose, kept in the add-on's own data folder ─────────────
+local function default_settings()
+    local out = {}
+    for _, app in ipairs(apps) do out[app.id] = not app.off end
+    return out
+end
+
+-- The variant the apps get: the theme's own, by the hour, or forced.
+local MODES = { "theme", "auto", "light", "dark" }
+local mode_index = 1
+
+local settings = default_settings()
+local ok_saved, saved = pcall(sys.ask, "files.read", "settings.json", "json")
+if ok_saved and type(saved) == "table" then
+    if type(saved.apps) == "table" then
+        for _, app in ipairs(apps) do
+            if type(saved.apps[app.id]) == "boolean" then settings[app.id] = saved.apps[app.id] end
+        end
+    end
+    for i, name in ipairs(MODES) do
+        if saved.mode == name then mode_index = i end
+    end
+end
+for _, app in ipairs(apps) do
+    fact["app_" .. app.id] = settings[app.id] and 1 or 0
+end
+fact.mode_k = mode_index - 1
+
+local function save_settings()
+    pcall(sys.call, "files.write", "settings.json", { apps = settings, mode = MODES[mode_index] })
+end
+save_settings()      -- (the file is created on first start, so the choices are visible)
+
+-- ── the palette ─────────────────────────────────────────────────────────────
+-- Vitreus keeps the live palette in palette.json. A scene restarted by
+-- vitreus-keep (or reloaded while editing) would otherwise keep the defaults
+-- from addon.plm until the next theme change: the panel would look washed out
+-- and the app themes would be written with the wrong colours.
+local SHELL_PALETTE = (ENV.XDG_DATA_HOME or (ENV.HOME .. "/.local/share")) .. "/pleamar/vitreus/palette.json"
+local ROLE_SET = {}
+for _, role in ipairs(ROLES) do ROLE_SET[role] = true end
+
+local function seed_palette(done)
+    run("cat", { SHELL_PALETTE }, function(out)
+        local found = false
+        for role, hex in tostring(out or ""):gmatch('"([%w_]+)"%s*:%s*"(#%x+)"') do
+            if ROLE_SET[role] then
+                local r, g, b = E.hex_to_rgb(hex)
+                fact["pal_" .. role .. "_r"] = r
+                fact["pal_" .. role .. "_g"] = g
+                fact["pal_" .. role .. "_b"] = b
+                found = true
+            end
+        end
+        done(found)
+    end)
+end
+
+local function build_palette()
+    local raw = {}
+    for _, role in ipairs(ROLES) do
+        local r = fact["pal_" .. role .. "_r"]
+        local g = fact["pal_" .. role .. "_g"]
+        local b = fact["pal_" .. role .. "_b"]
+        if r and g and b then raw[role] = E.rgb_to_hex(r, g, b) end
+    end
+    if raw.tint and raw.ink then
+        raw.wink = E.luminance(raw.tint) > 0.45 * 255 and "#f7f4fb" or raw.ink
+    end
+    return raw
+end
+
+-- ── finding what is installed ───────────────────────────────────────────────
+-- GIMP keeps its user files under ~/.config/GIMP/<version>/, and which versions
+-- exist depends on what the person installed: read the folder, never guess.
+local function find_gimp_version(done)
+    run("ls", { CONFIG .. "/GIMP" }, function(out, code)
+        if code ~= 0 then done(nil); return end
+        local best, best_score
+        for _, name in ipairs(E.parse_lines(out)) do
+            local major, minor = name:match("^(%d+)%.(%d+)$")
+            if major then
+                local score = tonumber(major) * 1000 + tonumber(minor)
+                if not best_score or score > best_score then best, best_score = name, score end
+            end
+        end
+        done(best)
+    end)
+end
+
+-- Steam's Material skin lives inside Steam's own folder; only take it over when
+-- the skin is actually installed.
+local function find_steam_skin(done)
+    run("ls", { ENV.HOME .. "/.steam/steam/steamui/skins" }, function(out, code)
+        if code ~= 0 then done(nil); return end
+        for _, name in ipairs(E.parse_lines(out)) do
+            if name == "Material-Theme" then done("Material-Theme"); return end
+        end
+        done(nil)
+    end)
+end
+
+-- Zen keeps Firefox's layout: ~/.zen/<profile>/ with prefs.js inside. Write the
+-- CSS into that profile's chrome/ folder, where Zen reads it.
+local function find_zen_profile(done)
+    local roots = { ENV.HOME .. "/.zen", CONFIG .. "/zen" }
+    local r = 0
+    local function next_root()
+        r = r + 1
+        local root = roots[r]
+        if not root then done(nil); return end
+        run("ls", { root }, function(out, code)
+            if code ~= 0 then next_root(); return end
+            local names = E.parse_lines(out)
+            local i = 0
+            local function next_profile()
+                i = i + 1
+                local name = names[i]
+                if not name then next_root(); return end
+                local profile = root .. "/" .. name
+                run("ls", { profile }, function(pout, pcode)
+                    if pcode == 0 then
+                        for _, entry in ipairs(E.parse_lines(pout)) do
+                            if entry == "prefs.js" then done(profile); return end
+                        end
+                    end
+                    next_profile()
+                end)
+            end
+            next_profile()
+        end)
+    end
+    next_root()
+end
+
+local function detect(done)
+    find_gimp_version(function(version)
+        find_steam_skin(function(skin)
+            find_zen_profile(function(profile)
+                done({
+                    gimp_version = version,
+                    steam_skin = skin,
+                    zen_profile = profile,
+                })
+            end)
+        end)
+    end)
+end
+
+-- ── writing ────────────────────────────────────────────────────────────────
+-- Write one file atomically (a temporary name, then mv), but only after asking
+-- what is there: a foreign file is never replaced without a backup.
+local function write_target(item, target, done)
+    run("mkdir", { "-p", dirname(target) }, function()
+        run("cat", { target }, function(existing, code)
+            local present = code == 0
+            local ours = present and item.marker and existing:find(item.marker, 1, true) ~= nil
+
+            local function put()
+                local name = item.id .. ".tmp"
+                if not pcall(sys.call, "files.write", name, item.content) then done(); return end
+                run("cp", { DATA .. "/" .. name, target .. ".pleamar-tmp" }, function(_, cpcode)
+                    if cpcode ~= 0 then done(); return end
+                    run("mv", { target .. ".pleamar-tmp", target }, function() done() end)
+                end)
+            end
+
+            if not present or ours then put(); return end
+            if not item.takeover then done(); return end
+            local backup = target .. ".pleamar-orig"
+            run("cat", { backup }, function(_, bcode)
+                if bcode == 0 then put(); return end          -- the original is already safe
+                run("cp", { target, backup }, function() put() end)
+            end)
+        end)
+    end)
+end
+
+local function write_item(item)
+    for _, target in ipairs(item.outputs) do
+        enqueue(function(done) write_target(item, target, done) end)
+    end
+end
+
+-- Put every original back: the copy first, and where there was none, remove the
+-- file only if it is the add-on's own.
+--  The copy goes back only if the file still wears the add-on's mark: a file the
+--  person has edited since is theirs, and their work is not overwritten (that one
+--  is counted in `kept`, so the panel can say so).
+local function restore_plan(plan, done)
+    local todo = {}
+    for _, item in ipairs(plan) do
+        if item.takeover then
+            for _, target in ipairs(item.outputs) do
+                todo[#todo + 1] = { target = target, marker = item.marker, reload = item.reload }
+            end
+        end
+    end
+    local i, kept = 0, 0
+    --  Pywalfox keeps its own copy of the theme in Firefox: giving colors.json back is not enough, it has to read
+    --  it again (`update`), or Firefox keeps the colours the add-on wrote until something else reloads it.
+    local function after_job(job, step)
+        if job.reload == "pywalfox" then
+            run("pywalfox", { "update" }, function() step() end)
+            return
+        end
+        step()
+    end
+    local function step()
+        i = i + 1
+        local job = todo[i]
+        if not job then done(kept); return end
+        local backup = job.target .. ".pleamar-orig"
+        run("cat", { backup }, function(_, code)
+            if code ~= 0 then
+                run("cat", { job.target }, function(existing, tcode)
+                    if tcode == 0 and job.marker and existing:find(job.marker, 1, true) then
+                        run("rm", { "-f", job.target }, function() after_job(job, step) end)
+                    else
+                        step()
+                    end
+                end)
+                return
+            end
+            run("cat", { job.target }, function(existing, tcode)
+                if tcode == 0 and job.marker and not existing:find(job.marker, 1, true) then
+                    kept = kept + 1
+                    step()
+                    return
+                end
+                run("mv", { backup, job.target }, function() after_job(job, step) end)
+            end)
+        end)
+    end
+    step()
+end
+
+--  Which apps replaced a file of the person's (the catalog says `takeover`): those are the only ones with a copy set
+--  aside, and the only ones where switching the app off can give something back.
+local function takes_over(id)
+    for _, item in ipairs(catalog) do
+        if item.takeover and item.app == id then return true end
+    end
+    return false
+end
+
+--  Put the files of the apps named in `ids` (a set) back as they were, and say how many copies had to be kept
+--  because the person had edited them. Every app goes into the plan: `E.plan` leaves out the ones whose switch is
+--  off, and one of those is exactly the app being restored.
+local function restore_apps(ids, done)
+    local raw = build_palette()
+    if not raw.ink then done(0, "No palette yet."); return end
+    local palette = E.Palette.new(raw)
+    detect(function(found)
+        local all = {}
+        for _, app in ipairs(apps) do all[app.id] = true end
+        local plan = E.plan(catalog, templates, palette, {
+            env = ENV, config_dir = DATA, enabled = all, detect = found,
+        })
+        local only = {}
+        for _, item in ipairs(plan) do
+            if ids[item.app] then only[#only + 1] = item end
+        end
+        enqueue(function(next)
+            restore_plan(only, function(kept) done(kept); next() end)
+        end)
+    end)
+end
+
+-- ── which variant ──────────────────────────────────────────────────────────
+-- `theme` follows the palette (Paper is light, Glass is dark); `auto` is light
+-- from 07:00 to 19:59 and dark the rest of the day; `light` and `dark` force
+-- it, so the shell can stay light while the apps go dark.
+local DAY_FROM, DAY_TO = 7, 19
+
+local function resolve_mode(done)
+    local chosen = MODES[mode_index]
+    if chosen == "light" or chosen == "dark" then done(chosen); return end
+    if chosen == "theme" then done(nil); return end
+    run("date", { "+%H" }, function(out)
+        local hour = tonumber(tostring(out or ""):match("(%d+)"))
+        if not hour then done(nil); return end
+        done(hour >= DAY_FROM and hour < DAY_TO and "light" or "dark")
+    end)
+end
+
+-- ── applying ───────────────────────────────────────────────────────────────
+local generation = 0
+
+local function apply()
+    generation = generation + 1
+    local mine = generation
+    local raw = build_palette()
+    if not raw.ink then return end
+    resolve_mode(function(forced)
+        if mine ~= generation then return end
+        local palette = E.Palette.new(raw, forced)
+        enqueue(function(next)
+            run("awww", { "query" }, function(out)
+                if mine ~= generation then next(); return end
+                local image = out:match("image:%s*(%S+)") or ""
+                --  The wallpaper goes into Pywalfox's theme. Without `awww` (or with nothing set) the template gets
+                --  an empty picture: the theme is written without it and nobody is told, so say it once here.
+                if image == "" and settings["pywalfox"] then
+                    text.notice = "Pywalfox: no wallpaper (awww) — the theme goes without it."
+                end
+                detect(function(found)
+                    if mine ~= generation then next(); return end
+                    local plan = E.plan(catalog, templates, palette, {
+                        env = ENV, config_dir = DATA, image = image,
+                        enabled = settings, detect = found,
+                    })
+                    local reload_pywalfox = nil
+                    for _, item in ipairs(plan) do
+                        write_item(item)
+                        if item.reload == "pywalfox" then reload_pywalfox = palette.active end
+                    end
+                    if reload_pywalfox then
+                        -- Pywalfox's own light/dark switch, so Firefox follows this mode
+                        -- instead of the hour. Its pywal file stays dark-shaped either way.
+                        enqueue(function(step)
+                            run("pywalfox", { reload_pywalfox }, function() step() end)
+                        end)
+                    end
+                    next()
+                end)
+            end)
+        end)
+    end)
+end
+
+local function schedule()
+    generation = generation + 1
+    local mine = generation
+    after(250, function() if mine == generation then apply() end end)
+end
+
+-- ── the panel ──────────────────────────────────────────────────────────────
+-- Which copy of the scene is on the panel's monitor: the one whose
+-- `screen.K.name` is the name the shell sent (`slot_mon`). Without this the
+-- panel would draw on every monitor of the same size.
+local function find_monitor()
+    local name = text.slot_mon or ""
+    local any = false
+    for k = 0, 3 do
+        local here = name ~= "" and text["screen." .. k .. ".name"] == name
+        if fact["mon_c" .. k] ~= here then fact["mon_c" .. k] = here end
+        any = any or here
+    end
+    if fact.mon_known ~= any then fact.mon_known = any end
+end
+on("fact:slot_open", find_monitor)
+on("text:slot_mon", find_monitor)
+
+on("fact:mode_k", function(value)
+    local index = math.floor((tonumber(value) or 0) + 0.5) + 1
+    if not MODES[index] or index == mode_index then return end
+    mode_index = index
+    save_settings()
+    schedule()
+end)
+-- Auto only turns over at 07:00 and 19:00; a check every ten minutes is plenty.
+every(600000, function()
+    if MODES[mode_index] == "auto" then schedule() end
+end)
+
+for _, app in ipairs(apps) do
+    on("fact:app_" .. app.id, function(value)
+        local on = value == true or value == 1
+        if settings[app.id] == on then return end
+        settings[app.id] = on
+        save_settings()
+        if on then
+            schedule()
+            return
+        end
+        --  Switched off: the add-on stops writing this app. For the three that replaced a file of the person's
+        --  (GIMP, Steam, Pywalfox) that also means giving the file back: "off" has to mean it is theirs again, or
+        --  the panel says off while the app still wears our colours. The other eleven only have a file the add-on
+        --  owns by name and the app points at, so there is nothing to give back and the last one stays.
+        if not takes_over(app.id) then
+            text.notice = app.label .. " off: stops writing it; its colours stay."
+            return
+        end
+        restore_apps({ [app.id] = true }, function(kept, err)
+            if err then
+                text.notice = app.label .. " off. " .. err
+            elseif kept > 0 then
+                text.notice = app.label .. " off; a file you edited was left."
+            else
+                text.notice = app.label .. " off and its original is back."
+            end
+        end)
+    end)
+end
+
+-- The X in the drawer's title bar is the shell's, but while the panel is out the scene is above the shell: its own
+-- `close_hit` zone takes the press and asks the shell to shut the panel. `fact ax_open false` and not `emit
+-- ax_toggle`: an outside set fact fires the shell's own `on("fact:ax_open")`, and `ax_toggle` toggles the FIRST
+-- add-on with a drawer in the pill, not necessarily this one.
+on("close_me", function()
+    run("pleamar", { "--say", "vitreus", "fact ax_open false" }, function() end)
+end)
+
+on("restore_originals", function()
+    local ids = {}
+    for _, app in ipairs(apps) do ids[app.id] = true end
+    restore_apps(ids, function(kept, err)
+        if err then text.notice = err; return end
+        --  The three that had something of the person's are switched off too, or the next palette change writes over
+        --  what has just been put back and the button would be undone a second later.
+        local off = 0
+        for _, app in ipairs(apps) do
+            if takes_over(app.id) and settings[app.id] then
+                settings[app.id] = false
+                fact["app_" .. app.id] = false
+                off = off + 1
+            end
+        end
+        if off > 0 then save_settings() end
+        if kept > 0 then
+            text.notice = "Originals restored; an edited file was left."
+        else
+            text.notice = off > 0 and "Originals restored and those apps switched off."
+                or "Originals restored."
+        end
+    end)
+end)
+
+for _, role in ipairs(ROLES) do
+    on("fact:pal_" .. role .. "_r", schedule)
+end
+seed_palette(function() after(800, apply) end)
