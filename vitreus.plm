@@ -6373,12 +6373,12 @@ scene Vitreus {
     //  Click away. The surface is the whole screen (its input region is only what has a zone, so the rest lets clicks through), and this
     //  zone, declared before everything else so that everything else wins over it, closes the panel on a press anywhere that is not
     //  the panel or the bar. A second surface for this would take Escape away from the panel, so it is done here.
-    zone box away_z { label: "Close what is open"; at: screen.width / 2, screen.height / 2; size: screen.width, screen.height; active: (panel != none and panel != volume and panel != notif) or wp_picker_open or ov_open or dash_open or (ax_open and axb > 0.5 and not ax_free) }
+    zone box away_z { label: "Close what is open"; at: screen.width / 2, screen.height / 2; size: screen.width, screen.height; active: (panel != none and panel != volume and panel != notif) or wp_picker_open or ov_open or dash_open or (ax_open and (axb < 0.5 or not ax_free)) }
     //  On the Island the add-on's drawer is one of the bar's panels until it is pulled away from the bar (`ax_free`): a press away shuts it, and so does another
     //  panel opening, and it shuts the bar's panel when it opens, so that they never stack. Once pulled away it stays, like the Desk.
-    on press away_z { panel = none; wp_picker_open = false; ov_open = false; dash_open = false; ax_open = ax_open and (axb < 0.5 or ax_free) }
-    on press right away_z { panel = none; wp_picker_open = false; ov_open = false; dash_open = false; ax_open = ax_open and (axb < 0.5 or ax_free) }
-    on change panel while panel != none and panel != volume and panel != notif and axb > 0.5 and not ax_free { ax_open = false }
+    on press away_z { panel = none; wp_picker_open = false; ov_open = false; dash_open = false; ax_open = ax_open and axb > 0.5 and ax_free }
+    on press right away_z { panel = none; wp_picker_open = false; ov_open = false; dash_open = false; ax_open = ax_open and axb > 0.5 and ax_free }
+    on change panel while panel != none and panel != volume and panel != notif and not (axb > 0.5 and ax_free) { ax_open = false }
     on change ax_open while ax_open and axb > 0.5 { panel = none }
     on change ax_open while ax_open and (panel == launch or panel == settings) { panel = none }       // a drawer opened over Search or Settings takes their place, in the frame layout too (they would sit above it)
     //  The marks are laid out along one line with the SAME empty space between every neighbouring pair, whatever their sizes: each one has a slot as long
