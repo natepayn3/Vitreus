@@ -502,6 +502,7 @@ if [ "$action" = uninstall ]; then
     fi
     if [ -f "$dest/files/integrate.sh" ]; then run sh "$dest/files/integrate.sh" --remove; fi
     if [ -f "$dest/view/integrate.sh" ]; then run sh "$dest/view/integrate.sh" --remove; fi
+    if [ -f "$dest/vetris/integrate.sh" ]; then run sh "$dest/vetris/integrate.sh" --remove; fi
     if [ -L "$HOME/.local/bin/vitreus-clipimg" ]; then run rm -f "$HOME/.local/bin/vitreus-clipimg"; fi
     if [ -L "$HOME/.local/bin/vitreus-polkit-agent" ]; then run rm -f "$HOME/.local/bin/vitreus-polkit-agent"; fi
     if [ -L "$HOME/.local/bin/vitreus-sysmon" ]; then run rm -f "$HOME/.local/bin/vitreus-sysmon"; fi
@@ -1148,6 +1149,10 @@ if [ -x "$dest/bin/vitreus-clipimg" ] || $dry; then
         if ! $trial && ! $refresh && ask "make View what opens pictures and videos?"; then view_flag=--set; fi
         run sh "$dest/view/integrate.sh" $view_flag || warn "could not: run  sh $dest/view/integrate.sh  yourself"
     fi
+    # Vetris, the game, among the desktop's programs: its icon and its entry, so the launcher lists it (vetris/integrate.sh; --uninstall takes them away).
+    if [ -f "$dest/vetris/integrate.sh" ]; then
+        run sh "$dest/vetris/integrate.sh" || warn "could not: run  sh $dest/vetris/integrate.sh  yourself"
+    fi
     # Caffeine's idle inhibitor (a few lines of C: the compositor's own idle timer, pleamar-wm's, only listens to a Wayland client). Built here.
     if [ -f "$dest/bin/vitreus-inhibit.c" ]; then
         if $dry; then
@@ -1536,7 +1541,7 @@ if $do_wm && [ -d "$wmdir" ] && { have pleamar-wm || [ -x "$HOME/.local/bin/plea
             say "pleamar-wm floats Files now (a line in $wmconf)"
         fi
     fi
-    # and so does Vetris, the game the launcher hides
+    # and so does Vetris, the game
     if [ -f "$wmconf" ] && ! grep -q '^window app=vitreus\.vetris ' "$wmconf"; then
         if $dry; then would "add to $wmconf: window app=vitreus.vetris float"; else
             printf 'window app=vitreus.vetris float\n' >> "$wmconf"

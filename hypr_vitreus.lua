@@ -65,7 +65,7 @@ hl.window_rule({
     float = true,
 })
 
--- So is Vetris, the game the launcher hides (app_id vitreus.vetris).
+-- So is Vetris, the game (app_id vitreus.vetris).
 hl.window_rule({
     name  = "float-vitreus-vetris",
     match = { class = "^vitreus\\.vetris$" },
