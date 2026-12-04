@@ -5148,12 +5148,12 @@ end
 -- The hexagon dissolve is a scene of its own (wptrans). It is told what was picked, and where on the screen (pixels from the top left),
 -- and it has awww switch to the picture itself once it covers the screen. When it is not running there is no answer, and `fail_fn` has
 -- awww do the change with a transition of its own.
-local function wp_hex(path, x, y, ok_fn, fail_fn)
+local function wp_hex(path, x, y, ok_fn, fail_fn, cen)
     local function say(cmd, fn) run("pleamar", { "--say", "wptrans", cmd }, fn) end
     say("text target " .. path, function(_, code)
         if code ~= 0 then fail_fn() return end
         wp_pending, wp_pending_until = path, os.time() + 8
-        run("pleamar", { "--say", "wptrans", "fact ox " .. x, "fact oy " .. y, "fact tkind " .. wtr.kind, "fact tcen false",
+        run("pleamar", { "--say", "wptrans", "fact ox " .. x, "fact oy " .. y, "fact tkind " .. wtr.kind, "fact tcen " .. (cen and "true" or "false"),
                          "fact dur " .. wtr.PICK[wtr.kind + 1], "emit go" }, function() ok_fn() end)
     end)
 end
@@ -5198,7 +5198,7 @@ local function wp_apply(path, how, started, hex, quiet)
             end
             if hex then
                 -- the video (or the stop of the one playing) waits for the end of the dissolve: see `wp_hex_done`
-                wp_hex(pic, hex.x, hex.y, function() wpv.next = { path }; if started then started() end end, by_awww)
+                wp_hex(pic, hex.x, hex.y, function() wpv.next = { path }; if started then started() end end, by_awww, hex.cen)
             else
                 by_awww()
             end
@@ -5661,7 +5661,8 @@ every(1000, function()
             if tostring(locked):match("true") then return end
             wp_next = os.time() + wp_mins * 60
             local f = wp_random_pick()
-            if f then wp_apply(f) end
+            -- by the chosen transition (Settings > Wallpaper > Transition), from the middle of each screen
+            if f then wp_apply(f, nil, nil, { x = 0, y = 0, cen = true }) end
         end)
     end
     -- the countdown is only words on the Wallpaper page: written every second with the page shut, it had the scene put together again each time
