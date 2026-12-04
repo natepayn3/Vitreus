@@ -1,0 +1,332 @@
+language 0.1
+import "addon-palette.plm"
+import "addon-pencil.plm"
+import "addon-theme.plm"
+
+//  Pleamar Themes: a drawer with one switch per app, and the logic in addon.luau
+//  that writes the theme files. The scene draws; the logic reads and writes.
+//  Style: addons/_template_drawer/STYLE.md in Vitreus (the pencil, the Control
+//  Center's switches, the shell's margins, the content arriving as the Control
+//  Center's does).
+
+scene PleamarThemes {
+    surface { size: full, full; anchor: top_left; margin: 0; level: top, overlay while slot_open; screens: each max 2; open: shown > 0.5; keyboard: exclusive while slot_open }
+
+    permissions {
+        services: "files", "files.write", "env"
+        run: "mkdir", "cp", "mv", "cat", "rm", "ls", "date", "awww", "pywalfox", "kitty", "pleamar"
+    }
+
+    fact pal_ink_r = 0.9608
+    fact pal_ink_g = 0.9686
+    fact pal_ink_b = 0.9608
+    fact pal_faint_r = 0.7608
+    fact pal_faint_g = 0.7804
+    fact pal_faint_b = 0.8000
+    fact pal_mint_r = 0.6196
+    fact pal_mint_g = 0.8392
+    fact pal_mint_b = 0.7412
+    fact pal_mintlo_r = 0.4235
+    fact pal_mintlo_g = 0.7373
+    fact pal_mintlo_b = 0.6118
+    fact pal_minthi_r = 0.8627
+    fact pal_minthi_g = 0.9725
+    fact pal_minthi_b = 0.9255
+    fact pal_onmint_r = 0.0627
+    fact pal_onmint_g = 0.0863
+    fact pal_onmint_b = 0.1020
+    fact pal_tint_r = 0.1059
+    fact pal_tint_g = 0.1294
+    fact pal_tint_b = 0.1529
+    fact pal_panel_r = 0.0863
+    fact pal_panel_g = 0.1020
+    fact pal_panel_b = 0.1216
+    fact pal_deep_r = 0.0431
+    fact pal_deep_g = 0.0549
+    fact pal_deep_b = 0.0667
+    fact pal_off_r = 0.2275
+    fact pal_off_g = 0.2510
+    fact pal_off_b = 0.2824
+    fact pal_alert_r = 0.9373
+    fact pal_alert_g = 0.2667
+    fact pal_alert_b = 0.2667
+
+    fact look = 0
+    fact slot_open = false
+    fact slot_sw = 0
+    fact slot_sh = 0
+    text slot_mon = ""
+    fact mon_known = false
+    fact mon_c0 = false
+    fact mon_c1 = false
+    fact mon_c2 = false
+    fact mon_c3 = false
+    fact slot_x = 0
+    fact slot_y = 0
+    fact slot_w = 0
+    fact slot_h = 0
+    let mon_here = if(screen.index == 0, if(mon_c0, 1, 0), if(screen.index == 1, if(mon_c1, 1, 0), if(screen.index == 2, if(mon_c2, 1, 0), if(mon_c3, 1, 0))))
+    let onmon = if(mon_known, mon_here > 0.5, slot_sw == 0 or screen.width == slot_sw)
+    let here = if(slot_open and onmon, 1, 0)
+    let shown = if(onmon and (slot_open or en1 > 0.004 or tail > 0.004), 1, 0)
+
+    //  One switch per app: the logic (addon.luau) keeps the choices in the data
+    //  folder and sets these facts when the scene starts.
+    fact app_kitty = 1
+    fact app_neovim = 1
+    fact app_btop = 1
+    fact app_fastfetch = 1
+    fact app_ohmyposh = 1
+    fact app_opencode = 1
+    fact app_strata = 1
+    fact app_umbriel = 1
+    fact app_kdeqt = 1
+    fact app_zen = 1
+    fact app_gimp = 0
+    fact app_steam = 0
+    fact app_pywalfox = 0
+    fact app_gtk = 0
+    fact mode_k = 0
+    fact wk_on = false                                    // the walk is on: the surface asks for the keyboard only then
+    text notice = "GIMP, Steam, Pywalfox and GTK start off."
+    event restore_originals ->
+    event close_me ->
+
+    let u = 1.1
+    //  A light theme's ink can be a soft mid grey (Milkbox: #6c7390), made for large
+    //  handwritten text: at 13 px on the glass it washes out. Darken it for small text,
+    //  working from the palette's own ink so the hue stays. A dark theme's ink is left alone.
+    let ink_light = if(pal_ink_r + pal_ink_g + pal_ink_b > 1.8, 1, 0)
+    let p_ink = mix(ink, #000000, 0.35 * (1 - ink_light))       // lint: colour black, to take the ink down without shifting its hue
+    let p_faint = mix(faint, p_ink, 0.5)
+    prop ax_clk = 0
+    spin ax_clk by if(shown > 0.5, 1, 0)
+    let fr = if(shown > 0.5 and look < 4.5, floor(ax_clk * 8), 0)
+
+    prop wk = 0 ~595ms
+    prop en1 = 0 ~170ms
+    prop en2 = 0 ~323ms
+    prop en3 = 0 ~442ms
+    //  The entrance hangs on `slot_open`, not on `here`: `here` is worked out per copy of the scene, while these props
+    //  are ONE property for all of them, and the copy that is not the panel's can see `here` go down a frame after the
+    //  panel's sees it go up (the monitor is matched by the logic, a thread later) and cancel the entrance it had just
+    //  started. `slot_open` is one fact, shared, and changes once per open and once per close, so nothing can undo it.
+    on change slot_open while slot_open { wk: 1; en1: 1 after 200ms; en2: 1 after 200ms; en3: 1 after 200ms }
+    on change slot_open while not slot_open { wk: 0 ~68ms; en1: 0 ~68ms; en2: 0 ~68ms; en3: 0 ~68ms; en1: 0 ~68ms after 205ms; en2: 0 ~68ms after 205ms; en3: 0 ~68ms after 205ms }
+    every 250ms while slot_open and en1 < 0.002 { en1: 1 after 200ms; en2: 1 after 200ms; en3: 1 after 200ms }
+    every 250ms while not slot_open and en1 > 0.004 { wk: 0 ~68ms; en1: 0 ~68ms; en2: 0 ~68ms; en3: 0 ~68ms }
+    prop tail = 0 ~340ms
+    on change slot_open while slot_open { tail: 1 ~0ms }
+    on change slot_open while not slot_open { tail: 0 ~340ms }
+    every 250ms while not slot_open and en1 < 0.004 and tail > 0.004 { tail: 0 ~340ms }
+
+    spring ax_sp = 415, 24
+    prop slx = 0 ~ax_sp
+    prop sly = 0 ~ax_sp
+    on change slot_x { slx: slot_x }
+    on change slot_y { sly: slot_y }
+    on change slot_x while en1 < 0.01 { slx: slot_x ~0ms }
+    on change slot_y while en1 < 0.01 { sly: slot_y ~0ms }
+    every 500ms while here > 0.5 and en1 < 0.01 { slx: slot_x ~0ms; sly: slot_y ~0ms }
+
+    let left = slx - slot_w / 2
+    let top = sly - slot_h / 2
+    let colw = (slot_w - 10 * u) / 2
+    let rh = clamp((slot_h - 72 * u) / 7, 26 * u, 48 * u)
+    let rx = left + colw + 10 * u
+
+    group {
+        opacity: en1
+        move: 0, (1 - en1) * 12
+
+        //  Which variant the apps get: the theme's own (Theme), by the hour (Auto), or forced (Light, Dark).
+        let pkp = (slot_w - 96 * u) / 4
+        let pky = top + 27 * u
+        PPick(x0: left + pkp / 2, y: pky, pitch: pkp, n: 4, h: 30 * u, sel: mode_k, hot: if(pick_z.hover > 0.5, 1, 0), a: shown)
+        zone box pick_z { from: left, top + 4 * u; size: slot_w - 96 * u, 34 * u; active: here > 0.5 }
+        repeat i in 0..4 {
+            box { at: left + pkp / 2 + i * pkp, pky; size: pkp - 4 * u, 28 * u; corner: 9 * u; color: ink; opacity: 7% * pick_c.$i.hover * shown }
+            text pick(i, "Theme", "Auto", "Light", "Dark") { at: left + pkp / 2 + i * pkp, pky; anchor: center; size: 12 * u; weight: 700; color: mix(p_faint, p_ink, if(mode_k == i, 1, 0)); opacity: shown; family: "Space Grotesk" }
+            zone box pick_c.$i { at: left + pkp / 2 + i * pkp, pky; size: pkp, 32 * u; cursor: pointer; label: pick(i, "Theme", "Auto", "Light", "Dark"); active: here > 0.5 }
+            on press pick_c.$i { mode_k = i }
+        }
+
+        group {
+            clip box { from: left, top + 72 * u; size: slot_w, slot_h - 72 * u }
+
+            let y0 = top + 72 * u
+            let y1 = y0 + rh
+            let y2 = y1 + rh
+            let y3 = y2 + rh
+            let y4 = y3 + rh
+            let y5 = y4 + rh
+            let y6 = y5 + rh
+
+
+            //  ── left column ──
+            let h0 = if(app_kitty > 0.5 or r0.hover > 0.5, 1, 0)
+            box { from: left, y0 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r0.hover * shown }
+            PRound(x: left + 2.4 * u, y: y0 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 11, wd: 1.5 * u, c: mix(p_faint, mint, app_kitty), a: (0.45 + 0.4 * app_kitty) * shown, f: h0 * fr)
+            PSwitch(sx: left + colw - 28 * u, sy: y0 + rh / 2, on: app_kitty, av: shown, s: 6, f: h0 * fr)
+            text "kitty" { at: left + 14 * u, y0 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_kitty); opacity: shown; family: "Space Grotesk" }
+            zone box r0 { from: left, y0; size: colw, rh; corner: 9 * u; cursor: pointer; label: "kitty"; active: here > 0.5 and y0 < top + slot_h - 4 * u }
+            on press r0 { app_kitty = 1 - app_kitty }
+
+            let h1 = if(app_neovim > 0.5 or r1.hover > 0.5, 1, 0)
+            box { from: left, y1 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r1.hover * shown }
+            PRound(x: left + 2.4 * u, y: y1 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 12, wd: 1.5 * u, c: mix(p_faint, mint, app_neovim), a: (0.45 + 0.4 * app_neovim) * shown, f: h1 * fr)
+            PSwitch(sx: left + colw - 28 * u, sy: y1 + rh / 2, on: app_neovim, av: shown, s: 6, f: h1 * fr)
+            text "Neovim" { at: left + 14 * u, y1 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_neovim); opacity: shown; family: "Space Grotesk" }
+            zone box r1 { from: left, y1; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Neovim"; active: here > 0.5 and y1 < top + slot_h - 4 * u }
+            on press r1 { app_neovim = 1 - app_neovim }
+
+            let h2 = if(app_btop > 0.5 or r2.hover > 0.5, 1, 0)
+            box { from: left, y2 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r2.hover * shown }
+            PRound(x: left + 2.4 * u, y: y2 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 13, wd: 1.5 * u, c: mix(p_faint, mint, app_btop), a: (0.45 + 0.4 * app_btop) * shown, f: h2 * fr)
+            PSwitch(sx: left + colw - 28 * u, sy: y2 + rh / 2, on: app_btop, av: shown, s: 6, f: h2 * fr)
+            text "btop" { at: left + 14 * u, y2 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_btop); opacity: shown; family: "Space Grotesk" }
+            zone box r2 { from: left, y2; size: colw, rh; corner: 9 * u; cursor: pointer; label: "btop"; active: here > 0.5 and y2 < top + slot_h - 4 * u }
+            on press r2 { app_btop = 1 - app_btop }
+
+            let h3 = if(app_fastfetch > 0.5 or r3.hover > 0.5, 1, 0)
+            box { from: left, y3 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r3.hover * shown }
+            PRound(x: left + 2.4 * u, y: y3 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 14, wd: 1.5 * u, c: mix(p_faint, mint, app_fastfetch), a: (0.45 + 0.4 * app_fastfetch) * shown, f: h3 * fr)
+            PSwitch(sx: left + colw - 28 * u, sy: y3 + rh / 2, on: app_fastfetch, av: shown, s: 6, f: h3 * fr)
+            text "fastfetch" { at: left + 14 * u, y3 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_fastfetch); opacity: shown; family: "Space Grotesk" }
+            zone box r3 { from: left, y3; size: colw, rh; corner: 9 * u; cursor: pointer; label: "fastfetch"; active: here > 0.5 and y3 < top + slot_h - 4 * u }
+            on press r3 { app_fastfetch = 1 - app_fastfetch }
+
+            let h4 = if(app_ohmyposh > 0.5 or r4.hover > 0.5, 1, 0)
+            box { from: left, y4 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r4.hover * shown }
+            PRound(x: left + 2.4 * u, y: y4 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 15, wd: 1.5 * u, c: mix(p_faint, mint, app_ohmyposh), a: (0.45 + 0.4 * app_ohmyposh) * shown, f: h4 * fr)
+            PSwitch(sx: left + colw - 28 * u, sy: y4 + rh / 2, on: app_ohmyposh, av: shown, s: 6, f: h4 * fr)
+            text "oh-my-posh" { at: left + 14 * u, y4 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_ohmyposh); opacity: shown; family: "Space Grotesk" }
+            zone box r4 { from: left, y4; size: colw, rh; corner: 9 * u; cursor: pointer; label: "oh-my-posh"; active: here > 0.5 and y4 < top + slot_h - 4 * u }
+            on press r4 { app_ohmyposh = 1 - app_ohmyposh }
+
+            let h5 = if(app_opencode > 0.5 or r5.hover > 0.5, 1, 0)
+            box { from: left, y5 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r5.hover * shown }
+            PRound(x: left + 2.4 * u, y: y5 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 16, wd: 1.5 * u, c: mix(p_faint, mint, app_opencode), a: (0.45 + 0.4 * app_opencode) * shown, f: h5 * fr)
+            PSwitch(sx: left + colw - 28 * u, sy: y5 + rh / 2, on: app_opencode, av: shown, s: 6, f: h5 * fr)
+            text "opencode" { at: left + 14 * u, y5 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_opencode); opacity: shown; family: "Space Grotesk" }
+            zone box r5 { from: left, y5; size: colw, rh; corner: 9 * u; cursor: pointer; label: "opencode"; active: here > 0.5 and y5 < top + slot_h - 4 * u }
+            on press r5 { app_opencode = 1 - app_opencode }
+
+            let h6 = if(app_strata > 0.5 or r6.hover > 0.5, 1, 0)
+            box { from: left, y6 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r6.hover * shown }
+            PRound(x: left + 2.4 * u, y: y6 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 17, wd: 1.5 * u, c: mix(p_faint, mint, app_strata), a: (0.45 + 0.4 * app_strata) * shown, f: h6 * fr)
+            PSwitch(sx: left + colw - 28 * u, sy: y6 + rh / 2, on: app_strata, av: shown, s: 6, f: h6 * fr)
+            text "strata" { at: left + 14 * u, y6 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_strata); opacity: shown; family: "Space Grotesk" }
+            zone box r6 { from: left, y6; size: colw, rh; corner: 9 * u; cursor: pointer; label: "strata"; active: here > 0.5 and y6 < top + slot_h - 4 * u }
+            on press r6 { app_strata = 1 - app_strata }
+
+
+            //  ── right column ──
+            let h7 = if(app_umbriel > 0.5 or r7.hover > 0.5, 1, 0)
+            box { from: rx, y0 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r7.hover * shown }
+            PRound(x: rx + 2.4 * u, y: y0 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 19, wd: 1.5 * u, c: mix(p_faint, mint, app_umbriel), a: (0.45 + 0.4 * app_umbriel) * shown, f: h7 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y0 + rh / 2, on: app_umbriel, av: shown, s: 6, f: h7 * fr)
+            text "umbriel" { at: rx + 14 * u, y0 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_umbriel); opacity: shown; family: "Space Grotesk" }
+            zone box r7 { from: rx, y0; size: colw, rh; corner: 9 * u; cursor: pointer; label: "umbriel"; active: here > 0.5 and y0 < top + slot_h - 4 * u }
+            on press r7 { app_umbriel = 1 - app_umbriel }
+
+            let h8 = if(app_kdeqt > 0.5 or r8.hover > 0.5, 1, 0)
+            box { from: rx, y1 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r8.hover * shown }
+            PRound(x: rx + 2.4 * u, y: y1 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 20, wd: 1.5 * u, c: mix(p_faint, mint, app_kdeqt), a: (0.45 + 0.4 * app_kdeqt) * shown, f: h8 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y1 + rh / 2, on: app_kdeqt, av: shown, s: 6, f: h8 * fr)
+            text "KDE / Qt" { at: rx + 14 * u, y1 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_kdeqt); opacity: shown; family: "Space Grotesk" }
+            zone box r8 { from: rx, y1; size: colw, rh; corner: 9 * u; cursor: pointer; label: "KDE / Qt"; active: here > 0.5 and y1 < top + slot_h - 4 * u }
+            on press r8 { app_kdeqt = 1 - app_kdeqt }
+
+            let h9 = if(app_zen > 0.5 or r9.hover > 0.5, 1, 0)
+            box { from: rx, y2 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r9.hover * shown }
+            PRound(x: rx + 2.4 * u, y: y2 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 21, wd: 1.5 * u, c: mix(p_faint, mint, app_zen), a: (0.45 + 0.4 * app_zen) * shown, f: h9 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y2 + rh / 2, on: app_zen, av: shown, s: 6, f: h9 * fr)
+            text "Zen" { at: rx + 14 * u, y2 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_zen); opacity: shown; family: "Space Grotesk" }
+            zone box r9 { from: rx, y2; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Zen"; active: here > 0.5 and y2 < top + slot_h - 4 * u }
+            on press r9 { app_zen = 1 - app_zen }
+
+            let h10 = if(app_gimp > 0.5 or r10.hover > 0.5, 1, 0)
+            box { from: rx, y3 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r10.hover * shown }
+            PRound(x: rx + 2.4 * u, y: y3 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 22, wd: 1.5 * u, c: mix(p_faint, mint, app_gimp), a: (0.45 + 0.4 * app_gimp) * shown, f: h10 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y3 + rh / 2, on: app_gimp, av: shown, s: 6, f: h10 * fr)
+            text "GIMP" { at: rx + 14 * u, y3 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_gimp); opacity: shown; family: "Space Grotesk" }
+            zone box r10 { from: rx, y3; size: colw, rh; corner: 9 * u; cursor: pointer; label: "GIMP"; active: here > 0.5 and y3 < top + slot_h - 4 * u }
+            on press r10 { app_gimp = 1 - app_gimp }
+
+            let h11 = if(app_steam > 0.5 or r11.hover > 0.5, 1, 0)
+            box { from: rx, y4 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r11.hover * shown }
+            PRound(x: rx + 2.4 * u, y: y4 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 23, wd: 1.5 * u, c: mix(p_faint, mint, app_steam), a: (0.45 + 0.4 * app_steam) * shown, f: h11 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y4 + rh / 2, on: app_steam, av: shown, s: 6, f: h11 * fr)
+            text "Steam" { at: rx + 14 * u, y4 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_steam); opacity: shown; family: "Space Grotesk" }
+            zone box r11 { from: rx, y4; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Steam"; active: here > 0.5 and y4 < top + slot_h - 4 * u }
+            on press r11 { app_steam = 1 - app_steam }
+
+            let h12 = if(app_pywalfox > 0.5 or r12.hover > 0.5, 1, 0)
+            box { from: rx, y5 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r12.hover * shown }
+            PRound(x: rx + 2.4 * u, y: y5 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 24, wd: 1.5 * u, c: mix(p_faint, mint, app_pywalfox), a: (0.45 + 0.4 * app_pywalfox) * shown, f: h12 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y5 + rh / 2, on: app_pywalfox, av: shown, s: 6, f: h12 * fr)
+            text "Pywalfox" { at: rx + 14 * u, y5 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_pywalfox); opacity: shown; family: "Space Grotesk" }
+            zone box r12 { from: rx, y5; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Pywalfox"; active: here > 0.5 and y5 < top + slot_h - 4 * u }
+            on press r12 { app_pywalfox = 1 - app_pywalfox }
+
+            let h13 = if(app_gtk > 0.5 or r13.hover > 0.5, 1, 0)
+            box { from: rx, y6 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r13.hover * shown }
+            PRound(x: rx + 2.4 * u, y: y6 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 25, wd: 1.5 * u, c: mix(p_faint, mint, app_gtk), a: (0.45 + 0.4 * app_gtk) * shown, f: h13 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y6 + rh / 2, on: app_gtk, av: shown, s: 6, f: h13 * fr)
+            text "GTK 3/4" { at: rx + 14 * u, y6 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_gtk); opacity: shown; family: "Space Grotesk" }
+            zone box r13 { from: rx, y6; size: colw, rh; corner: 9 * u; cursor: pointer; label: "GTK 3/4"; active: here > 0.5 and y6 < top + slot_h - 4 * u }
+            on press r13 { app_gtk = 1 - app_gtk }
+
+        }
+
+        zone box rest_z { from: left + slot_w - 62 * u, top + 12 * u; size: 62 * u, 30 * u; cursor: pointer; label: "Restore originals"; active: here > 0.5 }
+        on press rest_z { emit restore_originals }
+
+        //  The X in the shell's title bar, above the content. It is drawn by the shell, but while the panel is out the
+        //  scene is above the shell and its own zones would otherwise leave the X to the shell (which still gets it,
+        //  this zone is on top): naming it here keeps the panel's X working and, being inside this group, the walk
+        //  gives it a letter too, so `Super+F` can reach it like any other control.
+        zone box close_hit { at: left + slot_w - 12 * u, top - 19.5 * u; size: 42 * u, 42 * u; cursor: pointer; label: "Close"; active: here > 0.5 }
+        on press close_hit { emit close_me }
+
+        text notice { at: left, top + 58 * u; anchor: left center; size: 11 * u; width: slot_w - 88 * u; lines: 1; color: p_faint; opacity: shown; family: "Space Grotesk" }
+        text "Restore" { at: left + slot_w - 4 * u, top + 27 * u; anchor: right center; size: 11.5 * u; weight: 700; color: mix(p_faint, mint, rest_z.hover); opacity: shown; family: "Space Grotesk" }
+
+        //  The walk (`Super+F` while this panel is in front: the shell forwards `emit walk`): one letter per zone,
+        //  bound to the copy of the scene that draws, which is why it lives inside the content's group.
+        hints walk { keys: "asdfghjkl"; wait: 900ms; max: 96 }
+        //  Written here, where `walk` resolves to the copy that draws; the surface's `keyboard:` reads it.
+        on change walk.count { wk_on = if(walk.count > 0, 1, 0) }
+        //  Escape shuts the panel, as it shuts the shell's own panels; while the walk is on, Escape is the walk's (it
+        //  ends it) and the next one shuts the panel. The surface holds the keyboard while the panel is out, which is
+        //  what lets this rule hear it: a layer surface only gets the keyboard on a click, and the panel is opened
+        //  from the pill or from a key.
+        on key Escape while here > 0.5 and wk_on < 0.5 { emit close_me }
+    }
+
+    //  The pills of the walk: a letter over each zone, in its corner if the zone is wide, over it otherwise. Drawing
+    //  only; the engine walks, holds the keyboard and takes the presses.
+    //  They arrive with a fade, and not all at once: each one's place down the panel delays it a little, so the
+    //  letters drop in from the top in about a fifth of a second. The way out is the engine's: when the walk ends it
+    //  empties the rows and there is nothing left to fade.
+    prop wkin = 0 ~200ms
+    on change walk.count while walk.count > 0 { wkin: 1 }
+    on change walk.count while walk.count == 0 { wkin: 0 ~120ms }
+    group {
+        let hw = if(walk.count <= 9, 1, if(walk.count <= 72, 2, 3))
+        let hbw = (7.6 + 10.5 * hw) * u
+        let hbh = 20 * u
+        for h in walk {
+            let row = h.w > 200
+            let px = h.zx + h.w * 0.5
+            let py = if(row, h.zy + h.h * 0.5, h.zy - hbh * 0.5 - 4 * u)
+            let tx = if(row, h.zx + h.w - 28 * u, px)
+            //  The cascade: `wkin` climbs from 0 to 1 and each pill enters when the wave reaches its height.
+            let ein = clamp((wkin - h.zy / screen.height * 0.5) * 2.8, 0, 1)
+            line { from: px, py; to: tx, h.zy + h.h * 0.5; width: 3 * u; color: mint; opacity: 60% * ein }
+            box { from: px - hbw * 0.5, py - hbh * 0.5; size: hbw, hbh; corner: hbh * 0.5; color: mint; opacity: ein }
+            text "{upper(h.key)}" { at: px, py; anchor: center; size: 13.5 * u; weight: 700; color: deep; family: "Space Grotesk"; opacity: ein }
+        }
+    }
+}

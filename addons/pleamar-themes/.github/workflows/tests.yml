@@ -1,0 +1,23 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lua:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua 5.4
+        run: sudo apt-get update && sudo apt-get install -y lua5.4
+      - name: Engine tests
+        run: lua5.4 tests/test_engine.lua
+      - name: Add-on integration tests
+        run: lua5.4 tests/test_addon.lua
+      - name: Takeover and restore tests
+        run: lua5.4 tests/test_addon_takeover.lua
+      - name: Generated templates are up to date
+        run: |
+          lua5.4 tools/build_templates.lua
+          git diff --exit-code templates.luau
