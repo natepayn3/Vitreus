@@ -1,6 +1,5 @@
--- The wallpaper transition's logic. It is told what was picked (`text target`, and `ox`, `oy` for where the wave starts) and then `go`:
--- it makes the new picture at the screen's size, shows it through the honeycomb, has awww switch to it at once when it covers the
--- screen, and takes the overlay away. While one is on, another `go` is ignored.
+-- The wallpaper's own layer: its transitions (the pickers' picks and tries, and the shell's own changes while the parallax is on) and the parallax.
+-- It is told what was picked (`text target`; `ox`, `oy` for where it starts; `tkind`, `dur`) and then `go` or `try` (see «A change», below).
 
 local busy = false
 local home = ""
@@ -22,111 +21,217 @@ local function refresh_later()
     end)
 end
 
--- The parallax: the wallpaper's picture, made at the screen's shape like the dissolve's, which the scene draws a little larger and moves against the mouse.
--- The shell says when (`para_set`, with `para_want` and `pwall`): at its start, when the switch is pressed, when the wallpaper changes. While a new picture
--- is made the old one fades away (awww's own wallpaper is under it, already changing) and the new one fades in over it.
-local para_n, para_path, para_next = 0, nil, nil
--- Makes the picture for `path` and calls `done(file)`, or `done(nil)`. The picture keeps the wallpaper's own shape (only made smaller when it is
--- bigger than 4096 a side, and turned the way its camera says): the scene covers each monitor with it (`fit: cover`), cut to that monitor's own
--- shape there. (It was cut here to the shape of the first monitor awww named and squeezed to 16:9, so with a portrait monitor beside a wide one,
--- one of the two showed it stretched.)
-local function para_file(path, _geo, done)
+-- ── The pictures ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+-- Each wallpaper is made ready once (`prep`): turned the way its camera says, made smaller where it is bigger than 4096 a side, kept in its own shape (the
+-- scene covers each monitor with it, `fit: cover`, cut to that monitor's shape). Eight names in turn, remembered by wallpaper: going back to a card
+-- just passed finds its picture made. (A name is only reused eight pictures later; at most three are on screen or on their way.)
+local PREP, RING, ring_at, prep_wait = {}, {}, 0, {}
+local function prep(path, done)
+    if PREP[path] then done(PREP[path]) return end
+    if prep_wait[path] then table.insert(prep_wait[path], done) return end
+    prep_wait[path] = { done }
     local dir = home .. "/.cache/pleamar/wptrans"
     run("mkdir", { "-p", dir }, function()
-        local file = dir .. "/para.jpg"
-        run("magick", { path .. "[0]", "-auto-orient", "-resize", "4096x4096>", "-quality", "95", file }, function(_, code)
-            done(code == 0 and file or nil)
+        ring_at = ring_at % 8 + 1
+        local old = RING[ring_at]
+        if old then PREP[old] = nil end
+        RING[ring_at] = path
+        local file = dir .. "/prep-" .. ring_at .. ".jpg"
+        run("magick", { path .. "[0]", "-auto-orient", "-resize", "4096x4096>", "-quality", "92", file }, function(_, code)
+            if code == 0 then PREP[path] = file else RING[ring_at] = nil; file = nil end
+            local list = prep_wait[path]
+            prep_wait[path] = nil
+            for _, fn in ipairs(list or {}) do fn(file) end
         end)
     end)
 end
+
+-- ── The parallax ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+-- The wallpaper's picture, drawn a little larger than the screen and moved against the mouse. The shell says when (`para_set`, with `para_want` and
+-- `pwall`): at its start, when the switch is pressed, when the wallpaper changes. It has two pictures, `pa` and `pb`: `pfront` says which is the one shown;
+-- a change comes in on the other, and when it is over the two trade places (nothing is loaded again, so nothing flickers).
+local para_n, para_path = 0, nil
+local function slot_text(back) return ((fact.pfront == 0) == (back == true)) and "pb_src" or "pa_src" end
+-- The first picture, or one after the parallax was off: the shown one fades out (awww's own wallpaper is under it), and the new one fades in.
 local function para_make(path)
     run("awww", { "query" }, function(out)
-        local geo = (out or ""):match("%d+x%d+") or "1920x1080"
         path = path or (out or ""):match("currently displaying: image: ([^\n]+)")
         if not path or home == "" then return end
         if path == para_path and fact.pshow then return end
         para_n += 1
         local mine = para_n
         fact.pshow = false
-        para_file(path, geo, function(file)
+        prep(path, function(file)
             if not file or mine ~= para_n then return end
-            after(200, function()               -- the old one has faded off: awww's own change shows meanwhile
+            after(200, function()
                 if mine ~= para_n or not fact.para then return end
                 counter = counter + 1
-                text.psrc = file .. "?" .. counter
+                text[slot_text(false)] = file .. "?" .. counter
                 para_path = path
                 after(150, function() if mine == para_n and fact.para then fact.pshow = true end end)
             end)
         end)
     end)
 end
+
+-- ── A change ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+-- `job`: { path, kind, dur, ox, oy, cen, try, shell }. `kind` is the transition (trans.wgsl: 0 fade … 5 ink), from `ox`, `oy` or the middle (`cen`).
+-- A pick (`go`) or a card being tried (`try`) switches awww when the new picture covers the screen (a try without telling the shell it is the wallpaper
+-- now); a change the shell made itself (`shell`, told by `para_set`) has awww switched already, and only plays on the parallax's picture.
+-- With the parallax on it plays on its leaning picture; off, over awww, on `nimg`.
+-- One plays at a time. One asked for meanwhile is made ready at once and, when it is, cuts the one playing short (that one jumps to its end) and starts:
+-- going through the cards never waits for the one before to finish. Only the last one asked for is kept waiting.
+local cur, waiting = nil, nil
+local STAGE = 300                  -- ms the new picture is drawn, unseen, before it plays: a picture is only read in while it is drawn
+local start
+local function tell_shell(job)
+    if not job.try and not job.shell and not job.told then
+        job.told = true
+        run("pleamar", { "--say", "vitreus", "emit wp_hex_done" }, function() end)
+    end
+end
+local function next_one()
+    busy, cur = false, nil
+    refresh_later()
+    local j = waiting
+    waiting = nil
+    if j then start(j) end
+end
+-- The end of one (on time, or cut short): awww gets it, the parallax's two pictures trade places or the overlay goes. `fn` once that is done.
+local function land(job, fn)
+    if job.landed then if fn then fn() end return end
+    job.landed = true
+    local switch = not job.shell and not job.void
+    if job.para then
+        if job.stage == "play" then
+            fact.pfront = 1 - fact.pfront           -- the one that came in is the shown one now, already read in
+            para_path = job.path
+            fact.pshow = true
+        end
+        fact.pt_on = false
+        fact.pstage = false
+        if switch then
+            run("awww", { "img", job.path, "--transition-type", job.stage == "play" and "none" or "fade" }, function() tell_shell(job) end)
+        else
+            tell_shell(job)
+        end
+        if fn then fn() end
+        return
+    end
+    local function gone()
+        tell_shell(job)
+        -- awww has to have drawn it before the overlay goes, or the old wallpaper shows for a frame
+        after(job.stage == "play" and 350 or 0, function()
+            fact.active = false
+            fact.nstage = false
+            if fact.para and not job.void then para_make(job.path) end      -- (the parallax was on with no picture yet: it is made now)
+            if fn then fn() end
+        end)
+    end
+    if switch then
+        run("awww", { "img", job.path, "--transition-type", job.stage == "play" and "none" or "fade" }, gone)
+    else
+        gone()
+    end
+end
+start = function(job)
+    busy, cur = true, job
+    job.stage = "prep"
+    job.para = fact.para and fact.pshow
+    if job.para then fact.pstage = false else fact.nstage = false end
+    prep(job.path, function(file)
+        if cur ~= job then return end
+        if not file then
+            -- No picture to play (magick missing, or it cannot read this one): the wallpaper is still changed, with awww's own fade.
+            job.stage = "none"
+            land(job, next_one)
+            return
+        end
+        counter = counter + 1
+        job.stage = "stage"
+        if job.para then
+            text[slot_text(true)] = file .. "?" .. counter
+            fact.pstage = true
+        else
+            text.src = file .. "?" .. counter
+            fact.nstage = true
+        end
+        after(STAGE, function()
+            if cur ~= job or job.landed then return end
+            job.stage = "play"
+            if job.para then
+                fact.ptk, fact.pcen, fact.pdur, fact.pox, fact.poy = job.kind, job.cen, job.dur, job.ox, job.oy
+                fact.pt_on = true
+            else
+                fact.gkind, fact.gox, fact.goy, fact.gcen, fact.gdur = job.kind, job.ox, job.oy, job.cen, job.dur
+                fact.active = true
+            end
+            after(math.floor(job.dur * 1000) + 60, function()
+                if cur ~= job or job.landed then return end
+                land(job, next_one)
+            end)
+        end)
+    end)
+end
+local function request(job)
+    if home == "" then return end
+    if not busy then start(job) return end
+    if cur and cur.path == job.path and not cur.landed then           -- (the same one again: it is already on its way)
+        if not job.try and not job.shell then cur.try, cur.shell = false, false end
+        return
+    end
+    local old = waiting
+    if old and not old.try and not old.shell then                     -- (a pick passed over still gets awww and the shell's word)
+        old.stage = "none"; land(old)
+    end
+    waiting = job
+    prep(job.path, function()
+        if waiting ~= job or not cur then return end
+        -- ready: the one playing jumps to its end, and this one starts
+        waiting = nil
+        local c = cur
+        if c.try and c.stage ~= "play" then c.void = true end         -- (a card passed over before it showed: awww is not sent to it)
+        land(c, function() if cur == c then busy, cur = false, nil end start(job) end)
+    end)
+end
+
 on("para_set", function()
     fact.para = fact.para_want == true
-    if fact.para then
-        para_make(text.pwall ~= "" and text.pwall or nil)
-    else
+    local dur = tonumber(fact.ptr_dur) or 0
+    local kind = math.floor((tonumber(fact.ptr_kind) or 0) + 0.5)
+    fact.ptr_dur, fact.ptr_kind = 0, 0
+    if not fact.para then
         para_n += 1
         fact.pshow = false
+        fact.pt_on = false
+        fact.pstage = false
         para_path = nil
+        return
+    end
+    local p = text.pwall ~= "" and text.pwall or nil
+    -- (the same change, told again by the shell's watcher, or one already on its way here)
+    if p and ((cur and cur.path == p) or (waiting and waiting.path == p) or (p == para_path and fact.pshow)) then return end
+    if p and fact.pshow and dur > 0 then
+        request({ path = p, kind = kind, dur = dur, ox = 0, oy = 0, cen = true, shell = true })
+    else
+        para_make(p)
     end
 end)
 -- This scene starts again by itself (below, and after an update): it asks the shell, which answers with `para_set`.
 after(1500, function() run("pleamar", { "--say", "vitreus", "emit para_ask" }, function() end) end)
 
--- (`target`: the picture this dissolve was made for. `text.target` is overwritten by a pick made while it plays, and the wallpaper then
--- went to that one under the parallax picture of this one.)
-local function finish(target)
-    target = target or text.target
-    run("awww", { "img", target, "--transition-type", "none" }, function()
-        -- the shell is told at once, so that a video wallpaper starts now (it waited for its next look at awww, every 6 s)
-        run("pleamar", { "--say", "vitreus", "emit wp_hex_done" }, function() end)
-        -- awww has to have drawn it before the overlay goes, or the old wallpaper shows for a frame
-        after(350, function()
-            if fact.para then                       -- the parallax's own picture of the new wallpaper, made while the dissolve played (the dissolve's, at 1080p, if it is not there)
-                para_n += 1
-                counter = counter + 1
-                text.psrc = (para_next or text.src:match("^[^?]*")) .. "?" .. counter
-                para_path = target
-                fact.pshow = true
-            end
-            fact.active = false
-            busy = false
-            refresh_later()
-        end)
-    end)
-end
-
-on("go", function()
+local function ask(try)
     local path = text.target
-    if busy or path == "" or home == "" then return end
-    busy = true
-    local dir = home .. "/.cache/pleamar/wptrans"
-    run("awww", { "query" }, function(out)
-        local geo = (out or ""):match("%d+x%d+") or "1920x1080"
-        para_next = nil
-        if fact.para then para_file(path, geo, function(file) para_next = file end) end      -- ready by the time the dissolve is over
-        run("mkdir", { "-p", dir }, function()
-            counter = counter + 1
-            local file = dir .. "/new.jpg"
-            -- the picture in its own shape: the scene cuts it to each monitor's (`fit: cover`), as awww does
-            run("magick", { path .. "[0]", "-auto-orient", "-resize", "4096x4096>", "-quality", "92", file }, function(_, code)
-                if code ~= 0 then
-                    -- No picture to dissolve into (magick missing, or it cannot read this one): the wallpaper is still changed, with awww's own
-                    -- fade. Returning here dropped the change, with the shell already told it was under way.
-                    run("awww", { "img", path, "--transition-type", "fade" }, function()
-                        run("pleamar", { "--say", "vitreus", "emit wp_hex_done" }, function() end)
-                        busy = false
-                    end)
-                    return
-                end
-                text.src = file .. "?" .. counter
-                after(150, function()           -- a moment for the picture to be read in
-                    fact.active = true
-                    after(math.floor(fact.dur * 1000) + 80, function() finish(path) end)
-                end)
-            end)
-        end)
-    end)
+    if path == "" then return end
+    request({ path = path, kind = math.floor((tonumber(fact.tkind) or 1) + 0.5), dur = tonumber(fact.dur) or 1.5,
+              ox = tonumber(fact.ox) or 0, oy = tonumber(fact.oy) or 0, cen = fact.tcen == true, try = try })
+end
+on("go", function() ask(false) end)
+on("try", function() ask(true) end)
+-- The picker closed: a try waiting is dropped, and the one playing does not switch awww when it ends (the shell has put back, or kept, what it wants).
+on("untry", function()
+    if waiting and waiting.try then waiting = nil end
+    if cur and cur.try then cur.void = true end
 end)
 
 -- Hyprland only: a right press on the wallpaper opens the desktop editor (desktopedit/), started if it is not running (it leaves a while after it is closed:

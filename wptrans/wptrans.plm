@@ -15,7 +15,7 @@ scene Wptrans {
         run: "awww", "magick", "mkdir", "ls", "printenv", "pleamar", "sh"
     }
 
-    shader hexr = file "hexreveal.wgsl"
+    shader trans = file "trans.wgsl"    // the transitions (Settings > Wallpaper > Transition): fade, honeycomb, ripple, pixel, wipe, ink
 
     text src = ""                       // the picture, made by the logic: a path, with a version on the end (it is made again each time)
     text target = ""                    // the wallpaper that was picked
@@ -29,25 +29,54 @@ scene Wptrans {
     fact wp_dec = 1                     // 1 where the screen encodes a shader's output again (Hyprland), 0 where it does not (pleamar-wm): see the shader
     fact t0 = 0                         // `time` when it began
     prop time = 0
-    spin time by if(active, 1, 0)       // the clock runs only while it is on, so that the scene idles at nothing the rest of the time
-    let prog = clamp((time - t0) / dur, 0, 1)
-    event go ->                         // everything is ready (src, target, ox, oy): begin
+    spin time by if(active or pt_on, 1, 0)       // the clock runs only while a change is on, so that the scene idles at nothing the rest of the time
+    let prog = clamp((time - t0) / max(gdur, 0.05), 0, 1)
+    event go ->                         // everything is ready (target, ox, oy, tkind, dur): begin (a pick: the shell is told when it is the wallpaper)
+    event try ->                        // the same for a card being tried in the picker (the shell is not told)
+    fact tkind = 1                      // which transition (trans.wgsl): 0 fade, 1 honeycomb, 2 ripple, 3 pixel, 4 wipe, 5 ink
+    fact tcen = false                   // it starts from the middle of each screen, not from `ox`, `oy`
+    //  The one playing, copied from those as it starts (the shell may already be setting the next one): which, where from, how long.
+    fact gkind = 1
+    fact gox = 960
+    fact goy = 540
+    fact gcen = false
+    fact gdur = 1.5
+    fact nstage = false                 // its picture is drawn, all but invisible, before it plays: a picture is only read in while it is drawn
     on change active while active { t0 = time }
 
     //  Parallax (Settings > Wallpaper, off unless switched on): the wallpaper's picture, drawn here a little larger than the screen over awww's, leans away
     //  from the mouse by up to `para_amt` pixels (Strength), on the spring Motion names. The shell says whether it is wanted and which wallpaper it is (`para_want`, `pwall`, then `para_set`:
     //  see wptrans.luau, which makes the picture). `cursor.x` is the mouse wherever it is; it is only followed while this is on, so off it costs nothing
     //  (measured: a scene that names it and does not move with it idles at the same 0.1 % as one that does not).
-    text psrc = ""                      // the picture, at the screen's shape, with a version on the end
+    text pa_src = ""                    // its two pictures (see wptrans.luau, «The parallax»): `pfront` says which is shown, the other is where a change comes in
+    text pb_src = ""
+    fact pfront = 0                     // 0: `pa` is shown, 1: `pb`
     text pwall = ""                     // the wallpaper it is made from, as the shell names it ("" : ask awww)
-    image pimg = from psrc, 0, 0         // the wallpaper's own shape: each monitor covers itself with it, cut to its own shape (`fit: cover`), read at
+    image pa = from pa_src, 0, 0         // the wallpaper's own shape: each monitor covers itself with it, cut to its own shape (`fit: cover`), read at
                                          // the size it is drawn there (the screen and the most it can lean). One shape for all stretched a portrait monitor's.
+    image pb = from pb_src, 0, 0
     fact para_want = false              // what the shell asks for (it says no while a video is the wallpaper)
     fact para = false                   // it is on
     fact pshow = false                  // the picture is ready: it fades away while a new one is made, and awww's own shows
     fact para_amt = 40                  // how far it leans at the screen's edge, in pixels (Settings: Strength)
     fact para_mode = 1                  // how it follows the mouse (Settings: Motion): 0 tight, 1 smooth, 2 floaty (slow, and it sways past where it stops)
     event para_set ->
+    //  A change of wallpaper while the parallax is on is played here, on its leaning picture: the new one comes in over the old one at the same lean, by a
+    //  fade (`ptk` 0, `pdur` seconds, what the shell's own change would have been) or through the honeycomb from where it was picked (`ptk` 1, the dissolve's own
+    //  wave: `ox`, `oy`), while awww switches at once under it. Played under the parallax picture, awww's change was hidden, and the dissolve was drawn unleant.
+    fact ptr_dur = 0                    // the shell: how long the fade of the change it is telling about takes (0: no change to play, just show it)
+    fact ptr_kind = 0                   // and how: 0 a fade, 1 the honeycomb from the middle of each screen (the picker's cards)
+    fact pcen = false                   // the honeycomb starts from the middle of the screen, not from `ox`, `oy`
+    fact pt_on = false                  // a change is being played
+    fact pstage = false                 // the incoming picture is drawn UNDER the shown one first: a picture is only loaded while it is drawn, so hidden it
+                                        // arrived only once the fade had begun, and a short fade (the cards' 0.35 s) was over before it was there
+    fact ptk = 0                        // 0 fade, 1 honeycomb
+    fact pdur = 0.8
+    fact t1 = 0                         // `time` when it began
+    fact pox = 960                      // where it starts (a pick's place), copied as it starts
+    fact poy = 540
+    on change pt_on while pt_on { t1 = time }
+    let pq = clamp((time - t1) / max(pdur, 0.05), 0, 1)
     spring psp0 = 190, 27
     spring psp1 = 46, 13.5
     spring psp2 = 11, 4.6
@@ -81,11 +110,23 @@ scene Wptrans {
     zone box wall { from: 0, 0; size: 16384, 16384; active: wp_dec > 0.5 }
     on press right wall { mmon = screen.index; emit edit_req }
 
-    image pimg { at: -pmx - pmx * px, -pmy - pmy * py; size: screen.width + 2 * pmx, screen.height + 2 * pmy; fit: cover; opacity: pfade; show: pfade > 0.002 }
+    //  The incoming one is drawn UNDER the shown one first (`pstage`), so that it is read in before it plays; then over it, through the transition; then they trade places.
+    image pb { at: -pmx - pmx * px, -pmy - pmy * py; size: screen.width + 2 * pmx, screen.height + 2 * pmy; fit: cover; show: pstage and not pt_on and pfront == 0 }
+    image pa { at: -pmx - pmx * px, -pmy - pmy * py; size: screen.width + 2 * pmx, screen.height + 2 * pmy; fit: cover; show: pstage and not pt_on and pfront == 1 }
+    image pa { at: -pmx - pmx * px, -pmy - pmy * py; size: screen.width + 2 * pmx, screen.height + 2 * pmy; fit: cover; opacity: pfade; show: pfade > 0.002 and pfront == 0 }
+    image pb { at: -pmx - pmx * px, -pmy - pmy * py; size: screen.width + 2 * pmx, screen.height + 2 * pmy; fit: cover; opacity: pfade; show: pfade > 0.002 and pfront == 1 }
+    //  (The transition's shader counts from its group's corner, which is the picture's: where it starts is moved by as much.)
+    group {
+        show: pt_on
+        shader: trans, pq, hex_r, if(pcen, screen.width / 2, pox) + pmx + pmx * px, if(pcen, screen.height / 2, poy) + pmy + pmy * py, 0.8, 0.45, wp_dec, ptk
+        image pb { at: -pmx - pmx * px, -pmy - pmy * py; size: screen.width + 2 * pmx, screen.height + 2 * pmy; fit: cover; show: pfront == 0 }
+        image pa { at: -pmx - pmx * px, -pmy - pmy * py; size: screen.width + 2 * pmx, screen.height + 2 * pmy; fit: cover; show: pfront == 1 }
+    }
 
+    image nimg { at: 0, 0; size: screen.width, screen.height; fit: cover; opacity: 0.4%; show: nstage and not active }
     group {
         show: active
-        shader: hexr, prog, hex_r, ox, oy, 0.8, 0.45, wp_dec
+        shader: trans, prog, hex_r, if(gcen, screen.width / 2, gox), if(gcen, screen.height / 2, goy), 0.8, 0.45, wp_dec, gkind
         image nimg { at: 0, 0; size: screen.width, screen.height; fit: cover }
     }
 }

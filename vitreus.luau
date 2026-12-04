@@ -5153,11 +5153,8 @@ local function wp_hex(path, x, y, ok_fn, fail_fn)
     say("text target " .. path, function(_, code)
         if code ~= 0 then fail_fn() return end
         wp_pending, wp_pending_until = path, os.time() + 8
-        say("fact ox " .. x, function()
-            say("fact oy " .. y, function()
-                say("emit go", function() ok_fn() end)
-            end)
-        end)
+        run("pleamar", { "--say", "wptrans", "fact ox " .. x, "fact oy " .. y, "fact tkind " .. wtr.kind, "fact tcen false",
+                         "fact dur " .. wtr.PICK[wtr.kind + 1], "emit go" }, function() ok_fn() end)
     end)
 end
 
@@ -5190,7 +5187,15 @@ local function wp_apply(path, how, started, hex, quiet)
             -- one would cover the change. (The dissolve hands its own picture over itself.)
             -- A video through the dissolve is told before it starts: at its end the dissolve lays the parallax's still of the poster over the
             -- wallpaper, which covered mpvpaper a few frames in (the video looked frozen).
-            if not hex or wpv.is(path) then para_fx.tell(pic, wpv.is(path)) end
+            if not hex or wpv.is(path) then
+                -- (how long awww's own change takes: the parallax plays it on its picture for as long)
+                local h, dur = how or { "--transition-duration", "0.8" }, 0.8
+                for i, a in ipairs(h) do
+                    if a == "--transition-duration" then dur = tonumber(h[i + 1]) or dur end
+                    if a == "--transition-type" and h[i + 1] == "none" then dur = 0; break end
+                end
+                para_fx.tell(pic, wpv.is(path), dur)
+            end
             if hex then
                 -- the video (or the stop of the one playing) waits for the end of the dissolve: see `wp_hex_done`
                 wp_hex(pic, hex.x, hex.y, function() wpv.next = { path }; if started then started() end end, by_awww)
@@ -5577,11 +5582,12 @@ function para_fx.look()
     end)
 end
 -- `pic`: what awww is showing or about to show, when it is known (else the scene asks awww). `video`: that picture is a video's poster.
-function para_fx.tell(pic, video)
+-- `dur`: the change is played on the parallax's own picture, a fade of that many seconds (the one awww would have played under it, unseen); none: it is just shown.
+function para_fx.tell(pic, video, dur, kind)
     local want = para_fx.on and not video and not (pic == nil and wpv.cur)
     para_fx.held = para_fx.on and not want          -- on, but kept off for a video
     run("pleamar", { "--say", "wptrans", "fact para_amt " .. para_fx.amt, "fact para_mode " .. para_fx.mode, "text pwall " .. (pic or ""),
-                     "fact para_want " .. (want and "true" or "false"), "emit para_set" }, function() end)
+                     "fact para_want " .. (want and "true" or "false"), "fact ptr_dur " .. string.format("%.2f", tonumber(dur) or 0), "fact ptr_kind " .. (kind or 0), "emit para_set" }, function() end)
 end
 on("wp_para_toggle", function()
     para_fx.on = not para_fx.on
@@ -5602,6 +5608,29 @@ on("wp_para_mode_set", function(i)
     para_fx.look()
 end)
 on("para_ask", function() para_fx.tell() end)
+
+-- The picker's transition (Settings > Wallpaper > Transition): how a hexagon picked, Random, and a card being tried come in. Played by wptrans/ (trans.wgsl),
+-- on the parallax's leaning picture when that is on. `kind`: 0 fade, 1 honeycomb, 2 ripple, 3 pixel, 4 wipe, 5 ink. A pick plays it from where it was picked,
+-- a card from the middle of the screen, and a card's is shorter, so that going through them stays quick. A global: this chunk is at Luau's limit of locals.
+wtr = { kind = 1, PICK = { 1.0, 1.5, 1.4, 1.3, 1.2, 1.6 }, TRY = { 0.5, 0.9, 0.9, 0.8, 0.7, 0.9 } }
+do
+    local ok, saved = pcall(sys.ask, "files.read", "wallpaper-transition.json", "json")
+    if ok and type(saved) == "table" and type(saved.kind) == "number" and saved.kind >= 0 and saved.kind <= 5 then wtr.kind = math.floor(saved.kind) end
+    fact.wp_trans = wtr.kind
+end
+on("wp_trans_set", function(i)
+    i = math.floor((tonumber(i) or 1) + 0.5)
+    if i < 0 or i > 5 then return end
+    wtr.kind = i
+    fact.wp_trans = i
+    pcall(sys.call, "files.write", "wallpaper-transition.json", { kind = i })
+end)
+-- A card tried: played by wptrans as a try (awww switched at its end, the wallpaper in use unchanged). `fallback`: wptrans is not running.
+function wtr.try(pic, fallback)
+    run("pleamar", { "--say", "wptrans", "text target " .. pic, "fact tkind " .. wtr.kind, "fact tcen true",
+                     "fact dur " .. wtr.TRY[wtr.kind + 1], "emit try" }, function(_, code) if code ~= 0 then fallback() end end)
+end
+function wtr.untry() run("pleamar", { "--say", "wptrans", "emit untry" }, function() end) end
 
 on("wp_show_toggle", function()
     wp_show = not wp_show
@@ -9472,7 +9501,16 @@ require("logic/keybinds")()
             if C.S and C.S.by[f] then
                 search_full(f, function(full)
                     if t ~= C.tok or not fact.wp_picker_open or not full then return end
-                    wp_apply(full, { "--transition-type", "fade", "--transition-duration", "0.35", "--transition-fps", "60" }, nil, nil, true)
+                    wtr.try(full, function()
+                        wp_apply(full, { "--transition-type", "fade", "--transition-duration", "0.35", "--transition-fps", "60" }, nil, nil, true)
+                    end)
+                end)
+                return
+            end
+            -- a picture comes in by the chosen transition (wptrans plays it, and switches awww at its end); a video by awww's fade, then plays over it
+            if not wpv.is(f) then
+                wtr.try(f, function()
+                    wp_apply(f, { "--transition-type", "fade", "--transition-duration", "0.35", "--transition-fps", "60" }, nil, nil, true)
                 end)
                 return
             end
@@ -9577,6 +9615,7 @@ require("logic/keybinds")()
     local function cards_close()
         C.tok = C.tok + 1                    -- a try still waiting for its moment is dropped
         local touched, cancel, orig = wp_prev.touched, wp_prev.cancel, wp_prev.orig
+        if touched then wtr.untry() end      -- (and one waiting in wptrans, or playing there, no longer switches awww: what is kept or put back is set below)
         -- (a Wallhaven result is only kept when asked: Enter, or a click on the focused card. Closed any other way, a click outside or Super+B, the old one comes back)
         if C.S and not C.kept then cancel = true end
         C.kept = false
