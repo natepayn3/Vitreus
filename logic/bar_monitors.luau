@@ -244,6 +244,16 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
             for _, n in ipairs(B.pref or {}) do if not connected(n) then all = false end end
             if all then B.may_shrink = true end
         end
+        -- A chosen monitor missing just after the monitors changed is most likely still waking up (after unlocking, DP-2 came back a
+        -- moment before DP-1): with none of the chosen ones there, `layout()` puts the bar on every monitor, which restarted the bar
+        -- to grow and then again to shrink once DP-1 was back. So nothing is restarted until the monitors have stayed the same for
+        -- WAKE seconds (read_mons looks every 5 s and settles again); a monitor really unplugged still gets its copy, a little later.
+        local WAKE = 10
+        if B.stable_since and os.time() - B.stable_since < WAKE then
+            for _, n in ipairs(B.pref or {}) do
+                if not connected(n) then publish() return end
+            end
+        end
         local need = needs(t)
         B.may_shrink = false
         if need then restart(t) return end
