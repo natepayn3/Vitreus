@@ -392,7 +392,7 @@ scene Vetris {
             box { from: bx0, by0 + cr.$i * cs + jy; size: 10 * cs, cs; color: #ffffff; opacity: clamp(fl.$i, 0, 1); show: cr.$i >= 0 }
         }
         //  dimmed under the card
-        box { from: bx0, by0; size: 10 * cs, 20 * cs; color: if(plast and look != 1, #ffffff, #000000); opacity: pick(look, 42%, 50%, 45%, 55%, 40%, 45%, 50%) * dim }
+        box { from: bx0, by0 + jy; size: 10 * cs, 20 * cs; corner: pr; color: if(plast and look != 1, #ffffff, #000000); opacity: pick(look, 42%, 50%, 45%, 55%, 40%, 45%, 50%) * dim }
     }
 
     group {
@@ -446,5 +446,16 @@ scene Vetris {
     }
     on press go { emit start }
 
-    text "P pause    M sound    R reset    F speed-up    G grid    Q close" { family: "Space Grotesk"; at: W / 2, H - bot / 2 - 3; anchor: center; size: 10.5; weight: 600; color: faint; opacity: 80% }
+    //  the keys the panels do not show, as the launcher writes its own: each key in ink, what it does in the faint colour, a dot between them
+    row {
+        at: W / 2, H - bot / 2 - 3; anchor: center middle; gap: 12
+        repeat i in 0..3 {
+            text "·" { family: "Space Grotesk"; size: 12; color: faint; opacity: 70%; show: i > 0 }
+            row {
+                gap: 5
+                text pick(i, "P", "M", "Q") { family: "Space Grotesk"; size: 11.5; weight: 700; color: ink; opacity: 75% }
+                text pick(i, "pause", "sound", "close") { family: "Space Grotesk"; size: 11.5; color: faint; opacity: 80% }
+            }
+        }
+    }
 }
