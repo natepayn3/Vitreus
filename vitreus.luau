@@ -8969,7 +8969,8 @@ end
 -- the wallpaper hook for the add-on that frames wallpapers: see logic/wallpaper_hook.luau
 require("logic/wallpaper_hook")(wp_apply, function() return wp_cur end)
 lyr_pos = require("logic/lyrics")()     -- side B's lyrics (a global: this chunk is at Luau's limit of locals)
-wsw_note = require("logic/ws_wallpaper")(function(f, how) wp_apply(f, how) end, function() return wp_cur end)     -- (a global: this chunk is at Luau's limit of locals)
+-- (a workspace's own wallpaper comes in by the chosen transition, Settings > Wallpaper > Transition, from the middle of each screen)
+wsw_note = require("logic/ws_wallpaper")(function(f, how) wp_apply(f, how, nil, { x = 0, y = 0, cen = true }) end, function() return wp_cur end)     -- (a global: this chunk is at Luau's limit of locals)
 
 -- Settings > Theme > Pin wallpaper (a wallpaper that comes with a theme): see logic/theme_wallpaper.luau
 require("logic/theme_wallpaper")({

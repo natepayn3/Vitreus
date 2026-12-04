@@ -1,7 +1,7 @@
 -- One wallpaper per workspace (Settings > Wallpaper, the slideshow card's second row).
 --
 -- While it is on, the wallpaper chosen (the picker, the launcher, Random, the slideshow, one changed from outside) belongs to the workspace in view,
--- and going to another workspace fades in that workspace's own. A workspace that never had one keeps the wallpaper as it is. The whole desktop
+-- and going to another workspace brings in that workspace's own, by the chosen transition (Settings > Wallpaper > Transition). A workspace that never had one keeps the wallpaper as it is. The whole desktop
 -- follows the workspace that has the keyboard: the glass, the parallax and Iris's colours all work from one wallpaper.
 --
 -- Kept in `ws-wallpapers.json`: { on = bool, map = { ["3"] = "/path" } }. Turning it off keeps the map, so turning it on again brings them back.
