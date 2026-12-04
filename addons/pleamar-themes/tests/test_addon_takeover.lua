@@ -95,6 +95,8 @@ run = function(program, args, cb)
         out = "05\n"
     elseif program == "awww" then
         out = "image: /tmp/wall.jpg\n"
+    elseif program == "kitty" then
+        code = 0
     elseif program == "pkill" then
         code = 0
     else
@@ -165,6 +167,15 @@ check("pywalfox written fresh", (read(pywal) or ""):find('"__engine"', 1, true) 
 check("pywalfox no backup when fresh", read(pywal .. ".pleamar-orig") == nil)
 handlers["restore_originals"]()
 check("pywalfox removed when it had no original", read(pywal) == nil)
+
+-- A foreign file written again after our copy was taken: the copy follows it, or Restore gives back an older one.
+write(gimp, "foreign gimp again\n")
+fact.app_gimp = 1
+handlers["fact:app_gimp"](1)
+check("gimp written again", (read(gimp) or ""):find("pleamar-theme-engine", 1, true) ~= nil)
+check("backup refreshed", read(gimp .. ".pleamar-orig") == "foreign gimp again\n")
+handlers["restore_originals"]()
+check("restore gives the newer foreign file", read(gimp) == "foreign gimp again\n")
 
 os.execute("rm -rf " .. shq(root))
 if failures > 0 then

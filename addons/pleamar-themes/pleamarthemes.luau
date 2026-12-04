@@ -4,7 +4,9 @@
 -- Every write is a takeover of a file, so nothing is written blind:
 --   * a file the add-on wrote carries its marker and is replaced;
 --   * a file it did not write is left alone, unless the entry says `takeover`,
---     and then the original is copied to `<file>.pleamar-orig` once;
+--     and then it is copied to `<file>.pleamar-orig` before the add-on writes;
+--     that copy is refreshed on every write over a file that is not ours, so it
+--     is the version the person has now, not the one from the first time;
 --   * the panel's "Restore originals" puts those copies back (Vitreus stops the
 --     scene when the switch goes off, so it cannot run code at that moment).
 
@@ -146,6 +148,33 @@ end
 
 -- Zen keeps Firefox's layout: ~/.zen/<profile>/ with prefs.js inside. Write the
 -- CSS into that profile's chrome/ folder, where Zen reads it.
+--  The profile Zen itself opens: `profiles.ini` says which one is the default (`[ProfileN]` with `Default=1`).
+--  Without it, the first folder with a `prefs.js` is taken, which picks the wrong one for anyone with two.
+local function zen_from_ini(root, done)
+    run("cat", { root .. "/profiles.ini" }, function(out, code)
+        if code ~= 0 then done(nil); return end
+        local cur, sect, found = {}, nil, nil
+        local function flush()
+            if sect and sect:match("^Profile") and cur.Default == "1" and cur.Path and cur.Path ~= "" then
+                found = found or cur.Path
+            end
+            cur = {}
+        end
+        for line in (out .. "\n"):gmatch("([^\n]*)\n") do
+            local head = line:match("^%s*%[([^%]]+)%]")
+            if head then flush(); sect = head
+            else
+                local k, v = line:match("^%s*([%w_%.]+)%s*=%s*(.-)%s*$")
+                if k then cur[k] = v end
+            end
+        end
+        flush()
+        if not found then done(nil); return end
+        local profile = found:match("^/") and found or (root .. "/" .. found)
+        run("cat", { profile .. "/prefs.js" }, function(_, pcode) done(pcode == 0 and profile or nil) end)
+    end)
+end
+
 local function find_zen_profile(done)
     local roots = { ENV.HOME .. "/.zen", CONFIG .. "/zen" }
     local r = 0
@@ -155,23 +184,25 @@ local function find_zen_profile(done)
         if not root then done(nil); return end
         run("ls", { root }, function(out, code)
             if code ~= 0 then next_root(); return end
-            local names = E.parse_lines(out)
-            local i = 0
-            local function next_profile()
-                i = i + 1
-                local name = names[i]
-                if not name then next_root(); return end
-                local profile = root .. "/" .. name
-                run("ls", { profile }, function(pout, pcode)
-                    if pcode == 0 then
-                        for _, entry in ipairs(E.parse_lines(pout)) do
-                            if entry == "prefs.js" then done(profile); return end
+            zen_from_ini(root, function(from_ini)
+                if from_ini then done(from_ini); return end
+                local names = E.parse_lines(out)
+                local i = 0
+                local function next_profile()
+                    i = i + 1
+                    local name = names[i]
+                    if not name then next_root(); return end
+                    run("ls", { root .. "/" .. name }, function(pout, pcode)
+                        if pcode == 0 then
+                            for _, entry in ipairs(E.parse_lines(pout)) do
+                                if entry == "prefs.js" then done(root .. "/" .. name); return end
+                            end
                         end
-                    end
-                    next_profile()
-                end)
-            end
-            next_profile()
+                        next_profile()
+                    end)
+                end
+                next_profile()
+            end)
         end)
     end
     next_root()
@@ -194,6 +225,8 @@ end
 -- ── writing ────────────────────────────────────────────────────────────────
 -- Write one file atomically (a temporary name, then mv), but only after asking
 -- what is there: a foreign file is never replaced without a backup.
+--  `done` is told whether the file was written: a program that reloads the app is
+--  only worth telling when its file actually changed.
 local function write_target(item, target, done)
     run("mkdir", { "-p", dirname(target) }, function()
         run("cat", { target }, function(existing, code)
@@ -202,27 +235,46 @@ local function write_target(item, target, done)
 
             local function put()
                 local name = item.id .. ".tmp"
-                if not pcall(sys.call, "files.write", name, item.content) then done(); return end
+                if not pcall(sys.call, "files.write", name, item.content) then done(false); return end
                 run("cp", { DATA .. "/" .. name, target .. ".pleamar-tmp" }, function(_, cpcode)
-                    if cpcode ~= 0 then done(); return end
-                    run("mv", { target .. ".pleamar-tmp", target }, function() done() end)
+                    if cpcode ~= 0 then done(false); return end
+                    run("mv", { target .. ".pleamar-tmp", target }, function() done(true) end)
                 end)
             end
 
             if not present or ours then put(); return end
-            if not item.takeover then done(); return end
+            if not item.takeover then done(false); return end
             local backup = target .. ".pleamar-orig"
-            run("cat", { backup }, function(_, bcode)
-                if bcode == 0 then put(); return end          -- the original is already safe
-                run("cp", { target, backup }, function() put() end)
+            --  A foreign file may have been written again since our copy was taken (pywal, or the person): the copy
+            --  has to be this one, or Restore puts back a file older than the one that was there. It is the only copy
+            --  of the person's file, so it goes through a temporary name too: an interrupted copy leaves the old one.
+            run("cp", { target, backup .. ".pleamar-tmp" }, function(_, bcode)
+                if bcode ~= 0 then done(false); return end
+                run("mv", { backup .. ".pleamar-tmp", backup }, function(_, mcode)
+                    if mcode ~= 0 then done(false); return end
+                    put()
+                end)
             end)
         end)
     end)
 end
 
 local function write_item(item)
-    for _, target in ipairs(item.outputs) do
-        enqueue(function(done) write_target(item, target, done) end)
+    local last = #item.outputs
+    for i, target in ipairs(item.outputs) do
+        enqueue(function(done)
+            write_target(item, target, function(wrote)
+                --  kitty reads its theme once, when it starts: `kitty @ set-colors` makes the windows that are
+                --  open read it again, so the colours change without closing one. It needs `allow_remote_control`
+                --  in kitty.conf; without it (or with no kitty running) the command says so and nothing else
+                --  happens. Only after a write: reloading a file nobody touched is noise.
+                if wrote and i == last and item.reload == "kitty" then
+                    run("kitty", { "@", "set-colors", "--all", target }, function() done() end)
+                    return
+                end
+                done()
+            end)
+        end)
     end
 end
 

@@ -105,7 +105,7 @@ reload by themselves.
 
 | App | File it writes | Set it up once | Live |
 | --- | --- | --- | --- |
-| kitty | `~/.config/kitty/themes/pleamar.conf` | `include themes/pleamar.conf` in `kitty.conf` | No: `kitty @ set-colors` (needs remote control) or a new window |
+| kitty | `~/.config/kitty/themes/pleamar.conf` | `include themes/pleamar.conf` in `kitty.conf`; for live colours also `allow_remote_control socket-only` | Yes, through `kitty @ set-colors`: a running window changes at once (it goes quiet if kitty has no remote control, and a new window still reads the file) |
 | Neovim | `~/.config/nvim/lua/pleamar.lua` | install [base16-colorscheme](https://github.com/RRethy/base16-nvim) and call `require("pleamar").setup()` | No: `:lua require("pleamar").setup()`, or send Neovim `SIGUSR1` |
 | btop | `~/.config/btop/themes/pleamar.theme` | `color_theme = "pleamar"` in `btop.conf` | No: btop reads its theme when it starts, `SIGUSR1` only reloads its config |
 | fastfetch | `~/.config/fastfetch/themes/pleamar.jsonc` | nothing: fastfetch draws with the terminal's colours; load the file with `--load-config` only if you want the logo colours | Yes, through the terminal |
@@ -135,16 +135,17 @@ Vitreus theme rewrites the files at once, but a window that is already open
 keeps the colours it read: open a new one (kitty), reopen the app (Files, GIMP,
 Steam, Zen, umbriel), reload it where it has a command (Neovim:
 `:lua require("pleamar").setup()`, btop: quit and start it again), or pick the
-theme again (opencode, qt5ct/qt6ct, KDE). Only Pywalfox follows on its own,
-because its native host watches `~/.cache/wal/colors.json`. The **Live** column
-above says which is which.
+theme again (opencode, qt5ct/qt6ct, KDE). Pywalfox follows on its own, because
+its native host watches `~/.cache/wal/colors.json`, and kitty does too when it
+has remote control on: the add-on tells it to read the file it just wrote. The
+**Live** column above says which is which.
 
 ## Files it takes over
 
 Every file the add-on writes carries a marker. A file **without** the marker is
 never replaced, with one exception: GIMP, Steam and Pywalfox have to own a file
-the app loads by name. For those three, the first write copies the original
-aside once:
+the app loads by name. For those three, the file is copied aside before the
+add-on writes over it:
 
 ```
 ~/.config/GIMP/3.2/gimp.css.pleamar-orig
@@ -156,7 +157,9 @@ aside once:
 add-on created where there was no original, and switches GIMP, Steam and
 Pywalfox off so the next palette change does not write over what it just put
 back. A file you edited after the add-on took it over is left alone, and the
-note under the panel says so. The files the add-on owns by name — its own themes
+note under the panel says so. The copy is taken again every time the add-on
+writes over a file that is not its own: if pywal (or you) writes `colors.json`
+again, Restore gives back that one, not the one from the first time. The files the add-on owns by name — its own themes
 and colour files — stay where they are: the apps simply stop being written.
 
 Vitreus stops an add-on's scene the moment its switch goes off, so the add-on

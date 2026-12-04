@@ -3,12 +3,13 @@
 --
 -- `app` is the switch in the panel that owns the entry (see apps.luau).
 -- `marker` is how the add-on knows a file is its own: a foreign file without it
--- is never touched, unless the entry says `takeover`, and then the original is
--- copied to `<file>.pleamar-orig` once, before the first write.
+-- is never touched, unless the entry says `takeover`, and then it is copied to
+-- `<file>.pleamar-orig` before the write; that copy is refreshed every time the
+-- file there is not ours, so Restore gives back the last version that was.
 -- `detect` names what has to be found on the machine for the entry to be written.
 -- `reload` names the program that makes the app re-read the file, when there is one.
 return {
-    { id = "kitty", app = "kitty", input = "kitty/pleamar", file = "templates/kitty/pleamar.conf", output = "$XDG_CONFIG_HOME/kitty/themes/pleamar.conf", marker = "# pleamar-theme-engine" },
+    { id = "kitty", app = "kitty", input = "kitty/pleamar", file = "templates/kitty/pleamar.conf", output = "$XDG_CONFIG_HOME/kitty/themes/pleamar.conf", marker = "# pleamar-theme-engine", reload = "kitty" },
     { id = "strata", app = "strata", input = "strata/pleamar", file = "templates/strata/pleamar.toml", output = "$XDG_CONFIG_HOME/strata/themes/pleamar.toml", marker = "# pleamar-theme-engine" },
     { id = "neovim", app = "neovim", input = "neovim/pleamar", file = "templates/neovim/pleamar.lua", output = "$XDG_CONFIG_HOME/nvim/lua/pleamar.lua", marker = "-- pleamar-theme-engine" },
     { id = "btop", app = "btop", input = "btop/pleamar", file = "templates/btop/pleamar.theme", output = "$XDG_CONFIG_HOME/btop/themes/pleamar.theme", marker = "# pleamar-theme-engine" },
