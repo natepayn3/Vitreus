@@ -2,14 +2,27 @@
 -- shows sixteen results of the search (thumbnails fetched into the cache), the arrows page through them sixteen at a time, and a pick downloads the full picture into the wallpaper
 -- folder and sets it. bin/vitreus-wallhaven does the network (`--list` for a window of the results, `--one` for a picture). Which purities to ask for (SFW, sketchy, NSFW) and the API key
 -- are kept in wallhaven.json in the data folder (mode 600); the key reaches the script by that file's path, never on a command line. NSFW needs a key (Wallhaven's rule).
+-- The Wallhaven card under the gallery draws the three rating switches, the username and key fields (the key auto-saves once a whole one is pasted; Enter saves
+-- either), and Sync: `--sync` downloads every picture of the account's collections that the wallpaper folder lacks, its lines streamed as progress.
 -- vitreus.luau's gallery handlers ask `wh_hook` first: while this is on, the pager, the arrows and the picks are this file's.
 return function(with_dirs, reload, apply, refresh_local)
-    local W = { sfw = true, sketchy = false, nsfw = false, key = "" }
+    local W = { sfw = true, sketchy = false, nsfw = false, key = "", user = "" }
     local DIR, CACHE, FOLDER
     local live, page, pages, results, token, busy = false, 0, 1, {}, 0, false
     local SORTS = { { "toplist", "Top" }, { "date_added", "New" }, { "views", "Views" }, { "favorites", "Faves" }, { "random", "Random" }, { "relevance", "Match" } }
     local sort = 1
+    local syncing, note_n = false, 0
     local function say(s) text.wh_status = s end
+    local function idle_line()
+        return (W.key == "" or W.user == "") and "Needs your username and API key" or "Download everything in your collections"
+    end
+    local function note(s)                -- a word on the card's sync line, for four seconds (not while a sync is talking there)
+        if syncing then return end
+        note_n = note_n + 1
+        local mine = note_n
+        text.wh_sync_t = s
+        after(4000, function() if note_n == mine and not syncing then text.wh_sync_t = idle_line() end end)
+    end
 
     local function purity() return (W.sfw and "1" or "0") .. (W.sketchy and "1" or "0") .. (W.nsfw and "1" or "0") end
     local function show_page()
@@ -23,6 +36,8 @@ return function(with_dirs, reload, apply, refresh_local)
         fact.wh_sfw, fact.wh_sk, fact.wh_nsfw = W.sfw, W.sketchy, W.nsfw
         fact.wh_key = W.key ~= ""
         text.wh_keyinfo = W.key ~= "" and "Key saved" or "No key"
+        text.wh_key_ph = W.key ~= "" and "Saved · paste a new one to replace it" or "Paste your API key (wallhaven.cc › Settings › Account)"
+        if not syncing then text.wh_sync_t = idle_line() end
         text.wh_sort_t = SORTS[sort][2]
         fact.wh_sort_i = sort - 1
     end
@@ -117,20 +132,78 @@ return function(with_dirs, reload, apply, refresh_local)
     on("wh_toggle", function(which)
         local k = ({ [0] = "sfw", [1] = "sketchy", [2] = "nsfw" })[math.floor((tonumber(which) or 0) + 0.5)]
         if not k then return end
+        if k == "nsfw" and not W.nsfw and W.key == "" then note("NSFW needs your API key first"); show_keys(); return end
         W[k] = not W[k]
         if not (W.sfw or W.sketchy or W.nsfw) then W.sfw = true end        -- (one of them stays on)
-        say(W.nsfw and W.key == "" and "NSFW needs an API key" or "")
+        say("")
         show_keys(); save()
         if live then search(0) end
     end)
 
-    on("wh_savekey", function()
+    local function take_key(quiet)        -- what is in the key field, if it looks like a key: saved, and the field emptied (an empty field changes nothing)
         local k = (text.wh_key_in or ""):gsub("%s+", "")
-        text.wh_key_in = ""
-        if k == "" then W.key = ""; W.nsfw = false; say("Key removed")
-        elseif k:match("^[%w]+$") and #k >= 16 and #k <= 64 then W.key = k; say("Key saved")
-        else say("That does not look like an API key"); return end
+        if k == "" then return end
+        if k:match("^[%w]+$") and #k >= 16 and #k <= 64 then
+            W.key = k; text.wh_key_in = ""
+            show_keys(); save(); note("Key saved")
+        elseif not quiet then note("That does not look like an API key") end
+    end
+    local function take_user()
+        local u = (text.wh_user_in or ""):gsub("%s+", "")
+        if u == W.user or (u ~= "" and not u:match("^[%w_.-]+$")) then return end
+        W.user = u
         show_keys(); save()
+    end
+    on("wh_savekey", function() take_key(false) end)
+    on("wh_saveuser", function() take_user(); if W.user ~= "" then note("Username saved") end end)
+    local key_typed, user_typed = 0, 0
+    on("text:wh_key_in", function(v)           -- a pasted key (Wallhaven's are 32 letters and digits) is kept at once
+        key_typed = key_typed + 1
+        local mine = key_typed
+        if (v or ""):gsub("%s+", ""):match("^%w+$") and #((v or ""):gsub("%s+", "")) == 32 then
+            after(300, function() if key_typed == mine then take_key(true) end end)
+        end
+    end)
+    on("text:wh_user_in", function()
+        user_typed = user_typed + 1
+        local mine = user_typed
+        after(800, function() if user_typed == mine then take_user() end end)
+    end)
+
+    on("wh_sync", function()
+        if syncing or not DIR then return end
+        take_user(); take_key(true)
+        if W.user == "" or W.key == "" then note("Needs your username and API key"); return end
+        if not FOLDER or FOLDER == "" then note("No wallpaper folder yet"); return end
+        syncing = true
+        fact.wh_syncing, fact.wh_sync_p = true, 0
+        text.wh_sync_btn = "0 %"
+        text.wh_sync_t = "Starting…"
+        local got_new, summary = 0, nil
+        spawn("vitreus-wallhaven", { "--sync", W.user, "--dir", FOLDER, "--config", DIR .. "/wallhaven.json" }, function(line)
+            local tag, a, b, c = line:match("^(%u)\t([^\t]*)\t?([^\t]*)\t?([^\t]*)$")
+            if tag == "S" then text.wh_sync_t = a
+            elseif tag == "P" then
+                local done, total = tonumber(a) or 0, tonumber(b) or 0
+                local p = total > 0 and done / total or 1
+                fact.wh_sync_p = p
+                text.wh_sync_btn = string.format("%d %%", math.floor(p * 100))
+                text.wh_sync_t = string.format("Downloading · %d of %d", done, total)
+            elseif tag == "D" then
+                got_new = tonumber(a) or 0
+                local total, failed = tonumber(b) or 0, tonumber(c) or 0
+                summary = got_new == 0 and string.format("Up to date · %d pictures", total)
+                    or string.format("%d new · %d in your collections", got_new, total)
+                if failed > 0 then summary = summary .. string.format(" · %d failed", failed) end
+            end
+        end, function(_, code)
+            syncing = false
+            fact.wh_syncing, fact.wh_sync_p = false, 0
+            text.wh_sync_btn = "Sync"
+            if summary then text.wh_sync_t = summary
+            elseif code ~= 0 and (text.wh_sync_t == "Starting…" or (text.wh_sync_t or ""):match("…$")) then text.wh_sync_t = "Sync failed" end
+            if got_new > 0 then reload() end
+        end)
     end)
 
     with_dirs(function(d)
@@ -140,7 +213,9 @@ return function(with_dirs, reload, apply, refresh_local)
         if ok and type(saved) == "table" then
             W.sfw, W.sketchy, W.nsfw = saved.sfw ~= false, saved.sketchy == true, saved.nsfw == true
             if type(saved.key) == "string" then W.key = saved.key end
+            if type(saved.user) == "string" then W.user = saved.user end
         end
+        text.wh_user_in = W.user
         show_keys()
         -- (the wallpaper folder: wpv.dir, set by the gallery once it has found it)
         every(2000, function() FOLDER = (text.wp_dirpath or "") end)

@@ -269,6 +269,68 @@ part Wallpaper {
                 zone box wp_undo_hit { at: spx + 379 * pw, wsy; size: 84 * pu, 24 * pu; corner: 12 * pu; cursor: pointer; label: "Put the last deleted wallpaper back"; active: set_page == pg_wall and wp_undo and wp_src == 0 }
                 on press wp_undo_hit { emit wp_undo_do }
             }
+            //  Card eight: the Wallhaven account (logic/wallhaven.luau). Which ratings searches ask for (NSFW needs the key), the username and API key, and Sync, which
+            //  downloads every picture in the account's collections that the wallpaper folder lacks (bin/vitreus-wallhaven --sync). The key is never shown once saved.
+            let wa.t = sby + 935.75 * pu
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 1036.25 * pu; size: 438 * pw, 201 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 1036.25 * pu, 438 * pw, 201 * pu, 1187.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 1036.25 * pu; size: 438 * pw, 201 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 1036.25 * pu; size: 438 * pw, 201 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 1036.25 * pu; size: 438 * pw, 201 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(wa.t + 23 * pu + 0.5); text "Wallhaven" { at: floor(spx + 14 * pw + 0.5), floor(wa.t + 23 * pu + 0.5); anchor: left center; size: 19; weight: 700; color: ink; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(wa.t + 37 * pu + 0.5); text "Your account: NSFW results, and your collections synced" { at: floor(spx + 14 * pw + 0.5), floor(wa.t + 37 * pu + 0.5); anchor: left center; size: 13.5; color: faint; family: "Space Grotesk" } }
+            //  Ratings: three switches, each with its word just before it, packed against the right edge (22 between one pair and the next).
+            measure ldr_whr
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(wa.t + 65 * pu + 0.5); text "Ratings" { at: floor(spx + 14 * pw + 0.5), floor(wa.t + 65 * pu + 0.5); measure: ldr_whr; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            measure ldw_wh0
+            measure ldw_wh1
+            measure ldw_wh2
+            let whr.x2 = spx + 424 * pw
+            let whr.x1 = whr.x2 - 46 * cu - ldw_wh2.width * rs - 22 * pu
+            let whr.x0 = whr.x1 - 46 * cu - ldw_wh1.width * rs - 22 * pu
+            group { scale: rs; pivot: floor(whr.x0 - 46 * cu + 0.5), floor(wa.t + 65 * pu + 0.5); text "SFW" { at: floor(whr.x0 - 46 * cu + 0.5), floor(wa.t + 65 * pu + 0.5); measure: ldw_wh0; anchor: right center; size: 14; weight: 600; color: if(wh_p0 > 0.5, mint, ink); family: "Space Grotesk" } }
+            SettingsSwitch(whr.x0, wa.t + 65 * pu, wh_p0, wh_r0.pressed, wh_r0.hover, mint)
+            zone box wh_r0 { at: whr.x0 - 19 * cu, wa.t + 65 * pu; size: 44 * cu, 28 * cu; cursor: pointer; label: "Search safe-for-work pictures"; active: set_page == pg_wall and (wa.t + 65 * pu) - wp.off > sby + 12 * pu and (wa.t + 65 * pu) - wp.off < sby + (set.h - 12) * pu }
+            on press wh_r0 { emit wh_toggle(0) }
+            group { scale: rs; pivot: floor(whr.x1 - 46 * cu + 0.5), floor(wa.t + 65 * pu + 0.5); text "Sketchy" { at: floor(whr.x1 - 46 * cu + 0.5), floor(wa.t + 65 * pu + 0.5); measure: ldw_wh1; anchor: right center; size: 14; weight: 600; color: if(wh_p1 > 0.5, mint, ink); family: "Space Grotesk" } }
+            SettingsSwitch(whr.x1, wa.t + 65 * pu, wh_p1, wh_r1.pressed, wh_r1.hover, mint)
+            zone box wh_r1 { at: whr.x1 - 19 * cu, wa.t + 65 * pu; size: 44 * cu, 28 * cu; cursor: pointer; label: "Search sketchy pictures"; active: set_page == pg_wall and (wa.t + 65 * pu) - wp.off > sby + 12 * pu and (wa.t + 65 * pu) - wp.off < sby + (set.h - 12) * pu }
+            on press wh_r1 { emit wh_toggle(1) }
+            group { scale: rs; pivot: floor(whr.x2 - 46 * cu + 0.5), floor(wa.t + 65 * pu + 0.5); text "NSFW" { at: floor(whr.x2 - 46 * cu + 0.5), floor(wa.t + 65 * pu + 0.5); measure: ldw_wh2; anchor: right center; size: 14; weight: 600; color: if(wh_p2 > 0.5, mint, ink); family: "Space Grotesk" } }
+            SettingsSwitch(whr.x2, wa.t + 65 * pu, wh_p2, wh_r2.pressed, wh_r2.hover, mint)
+            zone box wh_r2 { at: whr.x2 - 19 * cu, wa.t + 65 * pu; size: 44 * cu, 28 * cu; cursor: pointer; label: "Search NSFW pictures (needs the API key)"; active: set_page == pg_wall and (wa.t + 65 * pu) - wp.off > sby + 12 * pu and (wa.t + 65 * pu) - wp.off < sby + (set.h - 12) * pu }
+            on press wh_r2 { emit wh_toggle(2) }
+            PLeader(spx + 14 * pw + ldr_whr.width * rs + 8 * pu, whr.x0 - 46 * cu - ldw_wh0.width * rs - 6 * pu, wa.t + 65 * pu, max(wh_r0.hover, max(wh_r1.hover, wh_r2.hover)), pu)
+            //  A field is placed by its top, and its type does not scale (an input's size is fixed at load): its letters sat 2 px high in the box (seen on screen), hence the + 2.
+            measure ldr_whu
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(wa.t + 101 * pu + 0.5); text "Username" { at: floor(spx + 14 * pw + 0.5), floor(wa.t + 101 * pu + 0.5); measure: ldr_whu; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            box { at: spx + 297 * pw, wa.t + 101 * pu; size: 254 * pw, 28 * pu; corner: 9 * pu; color: ink; opacity: 8% }
+            PLeader(spx + 14 * pw + ldr_whu.width * rs + 8 * pu, spx + 170 * pw - 6 * pu, wa.t + 101 * pu, 0, pu)
+            input wh_user_in { at: floor(spx + 180 * pw + 0.5), floor(wa.t + 101 * pu - 7 * pu + 2.5); width: 234 * pw; size: 14; color: ink; family: "Space Grotesk"; placeholder: "Your Wallhaven username"; label: "Wallhaven username"; show: (wa.t + 101 * pu) - wp.off > sby + 12 * pu and (wa.t + 101 * pu) - wp.off < sby + (set.h - 12) * pu }
+            measure ldr_whk
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(wa.t + 137 * pu + 0.5); text "API key" { at: floor(spx + 14 * pw + 0.5), floor(wa.t + 137 * pu + 0.5); measure: ldr_whk; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            box { at: spx + 297 * pw, wa.t + 137 * pu; size: 254 * pw, 28 * pu; corner: 9 * pu; color: ink; opacity: 8% }
+            PLeader(spx + 14 * pw + ldr_whk.width * rs + 8 * pu, spx + 170 * pw - 6 * pu, wa.t + 137 * pu, 0, pu)
+            input wh_key_in { at: floor(spx + 180 * pw + 0.5), floor(wa.t + 137 * pu - 7 * pu + 2.5); width: 234 * pw; size: 14; color: ink; family: "Space Grotesk"; placeholder: wh_key_ph; secret: true; label: "Wallhaven API key"; agent: hidden; show: (wa.t + 137 * pu) - wp.off > sby + 12 * pu and (wa.t + 137 * pu) - wp.off < sby + (set.h - 12) * pu }
+            on submit wh_user_in { emit wh_saveuser }
+            on submit wh_key_in { emit wh_savekey }
+            //  Sync: the pill fills from the left as the pictures come in; the line under the label says what it is doing.
+            measure ldr_whs
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(wa.t + 173 * pu - 6 * pu + 0.5); text "Sync collections" { at: floor(spx + 14 * pw + 0.5), floor(wa.t + 173 * pu - 6 * pu + 0.5); measure: ldr_whs; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            measure ldh_whs
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(wa.t + 173 * pu + 8 * pu + 0.5); text wh_sync_t { at: floor(spx + 14 * pw + 0.5), floor(wa.t + 173 * pu + 8 * pu + 0.5); measure: ldh_whs; anchor: left center; size: 13.5; color: if(wh_syncing, mint, faint); family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + max(ldr_whs.width, ldh_whs.width) * rs + 8 * pu, spx + 424 * pw - 50 * pu - 56 * pu, wa.t + 173 * pu, wh_sync_hit.hover, pu)
+            box { at: spx + 424 * pw - 50 * pu, wa.t + 173 * pu; size: 100 * pu, 28 * pu; corner: (14 * pu) * (1 - 0.85 * dd_k); color: mint; opacity: 22% + 12% * wh_sync_hit.hover }
+            group {
+                show: wh_syncing
+                clip inset 0 box { at: spx + 424 * pw - 50 * pu, wa.t + 173 * pu; size: 100 * pu, 28 * pu; corner: (14 * pu) * (1 - 0.85 * dd_k) }
+                box { from: spx + 424 * pw - 50 * pu - 50 * pu, wa.t + 173 * pu - 14 * pu; size: 100 * pu * clamp(wh_sync_k, 0, 1), 28 * pu; color: mint; opacity: 35% }
+            }
+            PPillOutline(spx + 424 * pw - 50 * pu, wa.t + 173 * pu, 100 * pu, 28 * pu, 14 * pu, wh_sync_hit.hover, clamp(3 * (22% + 12% * wh_sync_hit.hover), 0, 1), pu)
+            box { at: spx + 424 * pw - 50 * pu, wa.t + 173 * pu; size: 100 * pu, 28 * pu; corner: (14 * pu) * (1 - 0.85 * dd_k); stroke: 1.2 * pu; color: mint; opacity: 70% }
+            group { scale: rs; pivot: floor(spx + 424 * pw - 50 * pu + 0.5), floor(wa.t + 173 * pu + 0.5); text wh_sync_btn { at: floor(spx + 424 * pw - 50 * pu + 0.5), floor(wa.t + 173 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box wh_sync_hit { at: spx + 424 * pw - 50 * pu, wa.t + 173 * pu; size: 100 * pu, 28 * pu; corner: 14 * pu; cursor: pointer; label: "Sync your Wallhaven collections into the wallpaper folder"; active: set_page == pg_wall and not wh_syncing and (wa.t + 173 * pu) - wp.off > sby + 12 * pu and (wa.t + 173 * pu) - wp.off < sby + (set.h - 12) * pu }
+            on press wh_sync_hit { emit wh_sync }
             //  The sort order's menu, under its chip: all six at once. A press anywhere else puts it away.
             zone box wh_dd_catch { at: spx + 219 * pw, sby + 611.75 * pu; size: 438 * pw, 520 * pu; active: wh_dd }
             on press wh_dd_catch { wh_dd = false }

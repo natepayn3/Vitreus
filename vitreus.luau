@@ -9358,7 +9358,7 @@ require("logic/keybinds")()
     -- A Wallhaven result (the search from the field): what was searched, its size, where it is in the results, and its accent from its thumbnail.
     local function describe_result(f, ix, n, dest)
         local r = C.S.by[f]
-        text[dest.name] = "“" .. C.S.q .. "” on Wallhaven"
+        text[dest.name] = (C.S.q ~= "" and ("“" .. C.S.q .. "”") or "Top") .. " on Wallhaven"
         local res = (r.res or ""):gsub("x", " × ")
         text[dest.info] = (res ~= "" and (res .. "  ·  ") or "") .. string.format("%d of %d", ix + 1, n)
         run("magick", { "-limit", "thread", "1", f, "-thumbnail", "100x100", "-colors", "32", "-format", "%c", "histogram:info:" }, function(out, code)
@@ -9707,7 +9707,7 @@ require("logic/keybinds")()
     -- folder. Esc, or Enter on an empty field, goes back to the folder's own; closing the picker ends the search.
     local function search_fetch(S, pg, done)
         S.busy = true
-        run("vitreus-wallhaven", { "--list", "--offset", tostring(pg * 24), "--count", "24", "--thumbs", S.cache, "--sort", "relevance",
+        run("vitreus-wallhaven", { "--list", "--offset", tostring(pg * 24), "--count", "24", "--thumbs", S.cache, "--sort", S.sort,
             "--purity", S.purity, "--config", S.data .. "/wallhaven.json", "--", S.q }, function(out, code)
             S.busy = false
             if code ~= 0 then done(nil) return end
@@ -9725,16 +9725,44 @@ require("logic/keybinds")()
             done(add)
         end)
     end
+    -- Words +sfw, +sketchy and +nsfw in the search (any case, any place) choose the purities for that one search, in place of Settings > Wallpaper's:
+    -- "cats +nsfw" is NSFW only, "cats +sfw +sketchy" both. They are taken out of what is searched for; with nothing else left, it is the toplist.
     function C.search(q)
+        local tags = {}
+        local words = {}
+        for w in q:gmatch("%S+") do
+            local t = w:lower():match("^%+(%a+)$")
+            if t == "sfw" or t == "sketchy" or t == "nsfw" then tags[t] = true else words[#words + 1] = w end
+        end
+        local tagged = tags.sfw or tags.sketchy or tags.nsfw
+        if tagged then q = table.concat(words, " ") end
         with_dirs(function(d)
             C.sq = (C.sq or 0) + 1
             local mine = C.sq
             local ok, W = pcall(sys.ask, "files.read", "wallhaven.json", "json")
             if not ok or type(W) ~= "table" then W = {} end
             local key = type(W.key) == "string" and W.key ~= ""
-            local purity = (W.sfw ~= false and "1" or "0") .. (W.sketchy == true and "1" or "0") .. ((W.nsfw == true and key) and "1" or "0")
-            if purity == "000" then purity = "100" end
-            local S = { q = q, list = {}, by = {}, page = -1, pages = 1, busy = false, cache = d.cache .. "/wallhaven", data = d.data, purity = purity }
+            if tagged and tags.nsfw and not key then
+                text.st_status = "NSFW needs an API key: Settings > Wallpaper > Wallhaven"
+                return
+            end
+            local purity
+            if tagged then
+                purity = (tags.sfw and "1" or "0") .. (tags.sketchy and "1" or "0") .. (tags.nsfw and "1" or "0")
+            else
+                purity = (W.sfw ~= false and "1" or "0") .. (W.sketchy == true and "1" or "0") .. ((W.nsfw == true and key) and "1" or "0")
+                if purity == "000" then purity = "100" end
+            end
+            local label = q ~= "" and ("“" .. q .. "”") or "Top"
+            if tagged then
+                local names = {}
+                if tags.sfw then names[#names + 1] = "SFW" end
+                if tags.sketchy then names[#names + 1] = "Sketchy" end
+                if tags.nsfw then names[#names + 1] = "NSFW" end
+                label = label .. "  ·  " .. table.concat(names, " + ")
+            end
+            local S = { q = q, list = {}, by = {}, page = -1, pages = 1, busy = false, cache = d.cache .. "/wallhaven", data = d.data, purity = purity,
+                sort = q ~= "" and "relevance" or "toplist", label = label }
             local dots = 0
             local function tick()
                 if C.sq ~= mine or not S.busy then return end
@@ -9748,10 +9776,10 @@ require("logic/keybinds")()
             search_fetch(S, 0, function(add)
                 if C.sq ~= mine or not fact.wp_picker_open then return end
                 if not add then text.st_status = "Could not reach Wallhaven" return end
-                if #add == 0 then text.st_status = "Nothing on Wallhaven for “" .. q .. "”" return end
+                if #add == 0 then text.st_status = "Nothing on Wallhaven for " .. S.label return end
                 C.S = S
                 fact.st_found = true
-                text.st_status = "Wallhaven  ·  “" .. q .. "”"
+                text.st_status = "Wallhaven  ·  " .. S.label
                 C.list = S.list
                 C.big, C.flip = {}, 0
                 wp_crop(add, "v", 96, 216, function() if C.S == S then card_rows() end end)

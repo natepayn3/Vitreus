@@ -2370,6 +2370,22 @@ scene Vitreus {
     fact wh_dd = false                  // the sort menu is open
     fact wh_sort_i = 0
     event wh_savekey ->
+    text wh_user_in = ""                // Wallpaper > Wallhaven card: the account's username (shown), and what the key field says while empty
+    text wh_key_ph = "Paste your API key"
+    event wh_saveuser ->
+    fact wh_syncing = false             // the collections are being synced into the wallpaper folder
+    fact wh_sync_p = 0                  // how far, 0 to 1
+    prop wh_sync_k = 0 ~calm
+    follow wh_sync_k = wh_sync_p
+    text wh_sync_t = "Download everything in your collections"
+    text wh_sync_btn = "Sync"
+    event wh_sync ->
+    prop wh_p0 = 0 ~pop                 // the three rating switches
+    prop wh_p1 = 0 ~pop
+    prop wh_p2 = 0 ~pop
+    follow wh_p0 = if(wh_sfw, 1, 0)
+    follow wh_p1 = if(wh_sk, 1, 0)
+    follow wh_p2 = if(wh_nsfw, 1, 0)
     fact night_on = false               // the shader is on now
     fact night_auto = false             // it switches itself on and off on the schedule
     fact night_t = 0.65                 // how warm, 0 (6500 K) to 1 (2500 K), along the slider
@@ -6859,7 +6875,7 @@ scene Vitreus {
     let th_pgc = clamp(th_pg, 0, th_np - 1)
     let th_ex = min(1, max(0, floor((themes.count + 3) / 4) - 1)) + if(th_np > 1, 14 / 88, 0)
     let sty.h = 483.75                    // the Style page: to the bottom of its last card
-    let wp.h = 927.75                    // the Wallpaper page: to the bottom of the gallery (it scrolls inside the panel when the panel is shorter)
+    let wp.h = 1136.75                   // the Wallpaper page: to the bottom of the Wallhaven card (it scrolls inside the panel when the panel is shorter)
     let set.h = 480                    // the sidebar's and the page's height: one height for every page, short enough for a 1080 p screen with the Island and the dock (what is longer scrolls)
     //  The sidebar's thumb (the page that is open): the row it is on, followed by its two edges as the pickers' thumb is (SetPick), the leading one
     //  quickly and the trailing one late, so it stretches from the old row to the new one and gathers there.

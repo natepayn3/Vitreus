@@ -13,10 +13,12 @@
 Browsing, for the picker's Wallhaven view (no picture is downloaded but the thumbnails):
   --list --offset N --count 16 --thumbs DIR   prints "META<TAB>total pages" and one "R<TAB>id<TAB>thumbnail file<TAB>resolution" line per result, from result N on
   --one ID --dir DIR                           downloads that picture (the full size) into DIR and prints its path
+  --sync USERNAME --dir DIR --config FILE      downloads every picture in the account's collections that DIR lacks; prints "S<TAB>status",
+                                               "P<TAB>done<TAB>total" as it goes and "D<TAB>new<TAB>total<TAB>failed" at the end (needs the key)
 
 Files are named wallhaven-<id>.<ext>, the site's own name, so one saved from the site is not fetched twice. Each is written as .part and renamed when whole.
 Prints one line per picture that is there at the end: its path. Exit 1 when the search itself fails. Wallhaven allows 45 requests a minute; this makes one + one per new picture."""
-import argparse, json, os, re, subprocess, sys, urllib.parse, urllib.request
+import argparse, json, os, re, subprocess, sys, urllib.error, urllib.parse, urllib.request
 
 ap = argparse.ArgumentParser()
 ap.add_argument("query", nargs="?", default="")
@@ -32,6 +34,7 @@ ap.add_argument("--one", default="")
 ap.add_argument("--purity", default="100")
 ap.add_argument("--config", default="")
 ap.add_argument("--ratios", default="landscape")
+ap.add_argument("--sync", default="")
 a = ap.parse_args()
 if not re.fullmatch(r"[01]{3}", a.purity) or a.purity == "000":
     sys.exit("bad --purity")
@@ -75,6 +78,60 @@ if a.one:                                              # one picture, full size,
     except Exception as e:
         sys.exit("download failed: %s" % e)
     print(dest); sys.exit(0)
+
+if a.sync:                                             # every picture in the account's collections (favourites), into --dir
+    import time
+    def say(*f): print("\t".join(str(x) for x in f), flush=True)
+    if not key: say("S", "Set your API key first"); sys.exit(1)
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", a.sync): say("S", "That username does not look right"); sys.exit(1)
+    def api(url):                                      # (Wallhaven allows 45 requests a minute: a 429 waits and tries again)
+        for tries in range(6):
+            try: return get_json(url)
+            except urllib.error.HTTPError as e:
+                if e.code == 429: say("S", "Wallhaven asks to slow down, waiting…"); time.sleep(15); continue
+                if e.code == 401: say("S", "Wallhaven refused the API key"); sys.exit(1)
+                if e.code == 404: say("S", "No Wallhaven user “%s”" % a.sync); sys.exit(1)
+                raise
+        raise RuntimeError("rate limited")
+    try:
+        say("S", "Asking Wallhaven for your collections…")
+        cols = api("https://wallhaven.cc/api/v1/collections").get("data", [])          # (with the key: yours, the private ones too)
+        if not cols: cols = api("https://wallhaven.cc/api/v1/collections/" + urllib.parse.quote(a.sync)).get("data", [])
+        if not cols: say("S", "You have no collections on Wallhaven"); sys.exit(0)
+        items, hidden = {}, []
+        for c in cols:
+            cid, pg, last = c.get("id"), 1, 1
+            if not isinstance(cid, int): continue
+            before = len(items)
+            while pg <= last:
+                say("S", "Reading “%s” (page %d)…" % (c.get("label", cid), pg))
+                d = api("https://wallhaven.cc/api/v1/collections/%s/%d?%s" % (urllib.parse.quote(a.sync), cid, urllib.parse.urlencode({"purity": "111", "page": pg})))
+                for it in d.get("data", []):
+                    wid, url = it.get("id", ""), it.get("path", "")
+                    if re.fullmatch(r"[a-z0-9]{4,10}", wid) and url.startswith("https://w.wallhaven.cc/"): items[wid] = url
+                last = int(d.get("meta", {}).get("last_page", 1)); pg += 1
+            if len(items) == before and int(c.get("count") or 0) > 0: hidden.append(c)    # (Wallhaven counts pictures in it, but lists none: not this username's, or private)
+    except SystemExit: raise
+    except Exception as e:
+        say("S", "Could not reach Wallhaven"); print(e, file=sys.stderr); sys.exit(1)
+    if hidden and not items:
+        c = hidden[0]
+        say("S", "Wallhaven hides “%s” (%d pictures): check the username, or make it public" % (c.get("label", "?"), int(c.get("count") or 0))); sys.exit(1)
+    os.makedirs(a.dir, exist_ok=True)
+    have = {f.split(".")[0][len("wallhaven-"):] for f in os.listdir(a.dir) if f.startswith("wallhaven-") and not f.endswith(".part")}
+    todo = [(w, u) for w, u in items.items() if w not in have]
+    total, new, failed = len(items), 0, 0
+    say("P", total - len(todo), total)
+    for wid, url in todo:
+        dest = os.path.join(a.dir, "wallhaven-%s%s" % (wid, os.path.splitext(url)[1].lower()))
+        try: download(url, dest); new += 1
+        except Exception as e:
+            failed += 1; print("skipped %s: %s" % (wid, e), file=sys.stderr)
+            try: os.remove(dest + ".part")
+            except OSError: pass
+        say("P", total - len(todo) + new + failed, total)
+    say("D", new, total, failed)
+    sys.exit(0)
 
 if a.list:                                             # a window of the results, with their thumbnails made ready
     PER = 24                                           # (Wallhaven's page: the window may reach into two of them)
