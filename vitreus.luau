@@ -9247,6 +9247,7 @@ require("logic/keybinds")()
             if keep then out[#out + 1] = f end
         end
         -- A video feed in use is the first card, whatever the colour: a frame of it taken as the picker opens. It is only here while it is the wallpaper.
+        if C.S then C.list = C.S.list return end          -- (a Wallhaven search from the field is showing: its results are the cards)
         local feed = wp_prev.orig or wp_cur
         if wpv.url(feed) then table.insert(out, 1, feed) end
         C.list = out
@@ -9274,6 +9275,7 @@ require("logic/keybinds")()
             local f = e and files[e.ix + 1]
             if f then
                 local t = big_path(f)
+                if C.S and C.S.by[f] and wp_made[crop_path(f, "h")] == true then t = crop_path(f, "h") end
                 big[k] = { img = (t and wp_made[t] == true) and (t .. vq(f)) or "", ix = e.ix, cur = f == inuse, ok = true }
             else
                 big[k] = { img = "", ix = 0, cur = false, ok = false }
@@ -9322,7 +9324,21 @@ require("logic/keybinds")()
     local DEST_HEX = { name = "wp_picker_hero_name", info = "wp_hex_info", r = "wp_hex_cr", g = "wp_hex_cg", b = "wp_hex_cb",
         still = function(f) local h = tonumber(fact.wp_picker_hot); return h ~= nil and h >= 0 and G.files ~= nil and G.files[math.floor(h + 0.5) + 1] == f end,
         pos = function() return math.floor((tonumber(fact.wp_picker_hot) or 0) + 0.5) + 1 end, n = function() return #(G.files or {}) end }
+    -- A Wallhaven result (the search from the field): what was searched, its size, where it is in the results, and its accent from its thumbnail.
+    local function describe_result(f, ix, n, dest)
+        local r = C.S.by[f]
+        text[dest.name] = "“" .. C.S.q .. "” on Wallhaven"
+        local res = (r.res or ""):gsub("x", " × ")
+        text[dest.info] = (res ~= "" and (res .. "  ·  ") or "") .. string.format("%d of %d", ix + 1, n)
+        run("magick", { "-limit", "thread", "1", f, "-thumbnail", "100x100", "-colors", "32", "-format", "%c", "histogram:info:" }, function(out, code)
+            local d = code == 0 and out and colours_of(f, out)
+            if not d or not dest.still(f) then return end
+            local cr, cg, cb = hsv_rgb(d.h, 0.35 + 0.4 * math.min(1, d.s * 1.5), 0.95)
+            fact[dest.r], fact[dest.g], fact[dest.b] = cr, cg, cb
+        end)
+    end
     local function describe(f, ix, n, dest)
+        if C.S and C.S.by[f] then describe_result(f, ix, n, dest) return end
         if wpv.url(f) then
             text[dest.name] = "Video link"
             text[dest.info] = string.format("From a link  ·  %d of %d", ix + 1, n)
@@ -9402,6 +9418,33 @@ require("logic/keybinds")()
             end)
         end
     end
+    -- A Wallhaven result at full size: downloaded once into the cache (not the wallpaper folder: only the one kept goes there), with a crop of it for the big card.
+    local function search_full(f, cb)
+        local S = C.S
+        local r = S and S.by[f]
+        if not r then cb(nil) return end
+        if r.full then cb(r.full) return end
+        if r.wait then r.wait[#r.wait + 1] = cb return end
+        r.wait = { cb }
+        run("vitreus-wallhaven", { "--one", r.id, "--dir", S.cache .. "/full", "--config", S.data .. "/wallhaven.json" }, function(out, code)
+            local p = code == 0 and (out or ""):match("[^\n]+") or nil
+            r.full = p
+            local waiting = r.wait
+            r.wait = nil
+            if p and wp_cache then
+                local h = crop_path(f, "h")
+                if wp_made[h] == nil then
+                    wp_made[h] = "busy"
+                    run("magick", { "-limit", "thread", "1", "-define", "jpeg:size=1536x864", p .. "[0]", "-auto-orient", "-thumbnail", "768x432^",
+                                    "-gravity", "center", "-extent", "768x432", "-quality", "88", h }, function(_, c2)
+                        wp_made[h] = c2 == 0
+                        if C.S == S then card_rows() end
+                    end)
+                end
+            end
+            for _, fn in ipairs(waiting) do fn(p) end
+        end)
+    end
     local function card_publish()
         fact.wp_card_base = C.base
         fact.wp_card_sel = C.sel
@@ -9426,6 +9469,13 @@ require("logic/keybinds")()
                 wp_prev.stopped = true
                 exec_on_desktop("pkill -9 -x mpvpaper")
             end
+            if C.S and C.S.by[f] then
+                search_full(f, function(full)
+                    if t ~= C.tok or not fact.wp_picker_open or not full then return end
+                    wp_apply(full, { "--transition-type", "fade", "--transition-duration", "0.35", "--transition-fps", "60" }, nil, nil, true)
+                end)
+                return
+            end
             wp_apply(f, { "--transition-type", "fade", "--transition-duration", "0.35", "--transition-fps", "60" }, function()
                 if t ~= C.tok or not fact.wp_picker_open or not wpv.is(f) then return end
                 C.vid = f
@@ -9445,6 +9495,7 @@ require("logic/keybinds")()
         card_big(C.list[C.sel + 1], C.sel)
         card_publish()
         card_preview()
+        if C.S and C.more and C.sel >= #C.S.list - 6 then C.more() end
     end
     -- Which page it was left on (the cards or the hexagons) is where it opens next time, and the time after a restart. The cards are the first page
     -- and the default: only a saved `view = "hexagons"` opens it on the hexagons (the older `page` key, from when the hexagons came first, is ignored).
@@ -9459,6 +9510,7 @@ require("logic/keybinds")()
     -- is if that one is still among them. Nothing is tried on the desktop for it.
     on("wp_filter_set", function()
         after(50, function()
+            if G.laid then build() end              -- the hexagons fade the ones not of that colour: laid out again now, not only when the picker next opens
             if not fact.wp_picker_open then return end
             local cur = C.list[C.sel + 1]
             card_list()
@@ -9472,6 +9524,8 @@ require("logic/keybinds")()
         end)
     end)
     local function cards_open()
+        C.S, C.sq, C.kept = nil, (C.sq or 0) + 1, false
+        fact.st_found = false
         wp_prev.orig, wp_prev.shown, wp_prev.on, wp_prev.touched, wp_prev.cancel, wp_prev.stopped = wp_cur, nil, false, false, false, false
         C.closing = false
         C.opened = (C.opened or 0) + 1
@@ -9523,13 +9577,33 @@ require("logic/keybinds")()
     local function cards_close()
         C.tok = C.tok + 1                    -- a try still waiting for its moment is dropped
         local touched, cancel, orig = wp_prev.touched, wp_prev.cancel, wp_prev.orig
+        -- (a Wallhaven result is only kept when asked: Enter, or a click on the focused card. Closed any other way, a click outside or Super+B, the old one comes back)
+        if C.S and not C.kept then cancel = true end
+        C.kept = false
         wp_prev.touched, wp_prev.cancel, wp_prev.stopped = false, false, false
         if touched then
             local target = cancel and orig or (C.list and C.list[C.sel + 1])
             local function done() wp_prev.on, wp_prev.shown = false, nil end
             -- Not quiet even for putting the old one back: that starts its video again if it was one (the colours are not worked out twice: it is the one they were
             -- worked out for, and `iris_last_wp` still says so).
-            if target then
+            if target and C.S and C.S.by[target] then
+                -- a Wallhaven result: its full picture (downloaded already, for the try) goes into the wallpaper folder, and that copy is the wallpaper
+                local fade = { "--transition-type", "fade", "--transition-duration", "0.35", "--transition-fps", "60" }
+                search_full(target, function(full)
+                    if not full then
+                        if orig then wp_apply(orig, fade, done, nil, false) else done() end
+                        return
+                    end
+                    local folder = text.wp_dirpath or ""
+                    if folder == "" then wp_apply(full, fade, done, nil, false) return end
+                    local dest = folder .. "/" .. full:match("([^/]+)$")
+                    run("cp", { "--update=none", full, dest }, function(_, code)
+                        if code ~= 0 then wp_apply(full, fade, done, nil, false) return end
+                        wp_load()
+                        wp_apply(dest, fade, done, nil, false)
+                    end)
+                end)
+            elseif target then
                 if C.vid and C.vid == target then wpv.keep = target end      -- the try playing now is the one kept: it goes on playing
                 C.vid = nil
                 wp_apply(target, { "--transition-type", "fade", "--transition-duration", "0.35", "--transition-fps", "60" }, done, nil, false)
@@ -9537,12 +9611,14 @@ require("logic/keybinds")()
                 done()
             end
         end         -- (untouched: nothing was tried, so `wp_prev.on` is already off; and a second call, when both ways of closing arrive, finds nothing to do)
+        if C.S or fact.st_found then C.S = nil; C.sq = (C.sq or 0) + 1; fact.st_found = false; text.st_status = "" end
     end
     on("fact:wp_picker_open", function(v) if not v then cards_close() end end)
     wp_prev.close = cards_close             -- for the other places that close the picker from the logic (the overview opening)
     local function card_done(cancel)
         if C.closing then return end
         wp_prev.cancel = cancel
+        C.kept = not cancel
         if cancel then
             fact.wp_picker_open = false
             cards_close()
@@ -9567,8 +9643,105 @@ require("logic/keybinds")()
         i = math.floor((tonumber(i) or 0) + 0.5)
         if i == C.sel then card_done(false) else card_set(i) end
     end)
-    on("wp_card_pick", function() card_done(false) end)
-    on("wp_card_cancel", function() card_done(true) end)
+    -- (Enter in the field at the foot is the field's: it can reach the picker's own Enter too, which kept the card in focus and closed the picker as the search
+    -- started. A keep that comes with the field's Enter, before or after it, is not one: it waits a moment to see whether the field's comes.)
+    on("wp_card_pick", function()
+        after(90, function() if C.field_enter then return end card_done(false) end)
+    end)
+    on("wp_card_cancel", function() if C.S then C.leave() return end card_done(true) end)
+    -- ── The field at the foot of the cards: a link plays as a video feed (below), anything else searches Wallhaven ──
+    -- A link: no spaces, and a scheme (rtsp://…), www., or a name with a dot that goes on to a path or a port ("youtube.com/watch…", "192.168.1.5:8554/cam"),
+    -- or a bare domain ("example.com"). Everything else is words to search for. The tag at the field's left end says which it will be as it is typed.
+    function C.is_link(u)
+        if u:find("%s") then return false end
+        return u:match("^%a[%w+.-]*://") ~= nil or u:match("^www%.") ~= nil or u:match("^[%w-]+%.[%w.-]+[/:]") ~= nil
+            or u:match("^[%w-]+%.[%w-]*%a%a$") ~= nil or u:match("^[%w-]+%.[%w-]+%.%a%a+$") ~= nil
+    end
+    on("text:st_url", function(v)
+        local u = (v or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        fact.st_islink = u ~= "" and C.is_link(u)
+    end)
+    -- A search: Wallhaven's results by relevance, 24 at a time (the purities and the key are Settings > Wallpaper's, wallhaven.json), as the cards. They are tried
+    -- on the desktop as the cards are, from a full-size download in the cache; Enter (or a click on the focused one) keeps one, which is copied into the wallpaper
+    -- folder. Esc, or Enter on an empty field, goes back to the folder's own; closing the picker ends the search.
+    local function search_fetch(S, pg, done)
+        S.busy = true
+        run("vitreus-wallhaven", { "--list", "--offset", tostring(pg * 24), "--count", "24", "--thumbs", S.cache, "--sort", "relevance",
+            "--purity", S.purity, "--config", S.data .. "/wallhaven.json", "--", S.q }, function(out, code)
+            S.busy = false
+            if code ~= 0 then done(nil) return end
+            local add = {}
+            for line in (out or ""):gmatch("[^\n]+") do
+                local id, th, res = line:match("^R\t([^\t]+)\t([^\t]+)\t?(.*)$")
+                if id then
+                    if not S.by[th] then S.by[th] = { id = id, res = res }; S.list[#S.list + 1] = th; add[#add + 1] = th end
+                else
+                    local n = line:match("^META\t(%d+)")
+                    if n then S.pages = math.min(tonumber(n) or 1, 10) end
+                end
+            end
+            S.page = pg
+            done(add)
+        end)
+    end
+    function C.search(q)
+        with_dirs(function(d)
+            C.sq = (C.sq or 0) + 1
+            local mine = C.sq
+            local ok, W = pcall(sys.ask, "files.read", "wallhaven.json", "json")
+            if not ok or type(W) ~= "table" then W = {} end
+            local key = type(W.key) == "string" and W.key ~= ""
+            local purity = (W.sfw ~= false and "1" or "0") .. (W.sketchy == true and "1" or "0") .. ((W.nsfw == true and key) and "1" or "0")
+            if purity == "000" then purity = "100" end
+            local S = { q = q, list = {}, by = {}, page = -1, pages = 1, busy = false, cache = d.cache .. "/wallhaven", data = d.data, purity = purity }
+            local dots = 0
+            local function tick()
+                if C.sq ~= mine or not S.busy then return end
+                text.st_status = "Searching Wallhaven" .. string.rep(".", dots % 4)
+                dots = dots + 1
+                after(350, tick)
+            end
+            S.busy = true
+            tick()
+            run("find", { S.cache .. "/full", "-maxdepth", "1", "-type", "f", "-mmin", "+1440", "-delete" }, function() end)     -- (full-size tries from earlier searches)
+            search_fetch(S, 0, function(add)
+                if C.sq ~= mine or not fact.wp_picker_open then return end
+                if not add then text.st_status = "Could not reach Wallhaven" return end
+                if #add == 0 then text.st_status = "Nothing on Wallhaven for “" .. q .. "”" return end
+                C.S = S
+                fact.st_found = true
+                text.st_status = "Wallhaven  ·  “" .. q .. "”"
+                C.list = S.list
+                C.big, C.flip = {}, 0
+                wp_crop(add, "v", 96, 216, function() if C.S == S then card_rows() end end)
+                card_set(0)
+            end)
+        end)
+    end
+    function C.more()
+        local S = C.S
+        if not S or S.busy or S.page + 1 >= S.pages then return end
+        search_fetch(S, S.page + 1, function(add)
+            if C.S ~= S or not add or #add == 0 then return end
+            wp_crop(add, "v", 96, 216, function() if C.S == S then card_rows() end end)
+            card_publish()
+        end)
+    end
+    function C.leave()
+        if not C.S then return end
+        C.S, C.sq = nil, (C.sq or 0) + 1
+        fact.st_found = false
+        text.st_status = ""
+        card_list()
+        C.sel = 0
+        for i, f in ipairs(C.list or {}) do if f == wp_prev.orig then C.sel = i - 1 break end end
+        C.base = C.sel - R
+        C.big, C.flip = {}, 0
+        local f = C.list[C.sel + 1]
+        if f then card_big(f, C.sel, true) end
+        card_publish()
+        if wp_prev.touched then card_preview() end       -- the wallpaper from before the search comes back on the desktop
+    end
     -- A video feed from the field at the foot of the cards (`st_url`): its frame is taken first, which says whether there is a live video at that link at all
     -- (`wpv.src`: yt-dlp finds it in a page); then the cards' try is dropped, so the picker closing does not put a card back over it, and the feed plays.
     -- The speaker at the end of the field: the feed's sound, remembered; a feed that plays is told at once through its socket (mpv's `mute`).
@@ -9588,8 +9761,12 @@ require("logic/keybinds")()
         end
     end)
     on("st_play", function()
+        C.field_enter = (C.field_enter or 0) + 1
+        local fe = C.field_enter
+        after(400, function() if C.field_enter == fe then C.field_enter = nil end end)
         local u = (text.st_url or ""):gsub("^%s+", ""):gsub("%s+$", "")
-        if u == "" then return end
+        if u == "" then if C.S then C.leave() end return end
+        if not C.is_link(u) then C.search(u) return end
         if not u:match("^%a[%w+.-]*://") then u = "https://" .. u end      -- "example.com/feed"
         C.st = (C.st or 0) + 1
         local mine, dots = C.st, 0

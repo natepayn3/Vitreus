@@ -2615,8 +2615,11 @@ scene Vitreus {
     event wp_picker_toggle ->
     event wp_picker_pick ->
     event wp_picker_random ->
-    //  A video feed as the wallpaper, from the field at the foot of the cards: a page with a live video, an m3u8, rtsp (the picker's part of vitreus.luau).
-    text st_url = ""                          // the link being pasted
+    //  The field at the foot of the cards: a link plays as a video feed (a page with a live video, an m3u8, rtsp), and words search Wallhaven, whose results
+    //  take the cards' place (the picker's part of vitreus.luau).
+    text st_url = ""                          // the link being pasted, or the words being searched for
+    fact st_islink = false                    // what is typed is a link (the tag at the field's left says LINK, else SEARCH)
+    fact st_found = false                     // a search's results are the cards now (Esc goes back to the folder's own)
     text st_status = ""                       // "Finding the feed…", or why there is none
     fact st_edit = false                      // the field is being typed into: the picker's own keys (arrows, Enter, Esc, Tab) leave it alone
     event st_play ->                          // Enter in the field
@@ -9499,7 +9502,7 @@ scene Vitreus {
         let wc.gap = -wc.sw * 0.28                                   // they overlap
         let wc.sk = wc.sw * 0.26                                     // how far the top is slanted over
         let wc.step = wc.sw + wc.gap
-        let wc.yb = yo + vh - 206                                    // the bottom of the focused card
+        let wc.yb = yo + vh - 264                                    // the bottom of the focused card (high enough that the field and the page dots under it clear the app dock)
         let wc.yc = wc.yb - wc.H / 2
         let wc.ext = 0                                               // (the focused card used to have a panel hanging under its picture; its words are now over the picture's foot, and this is 0)
         //  The slices are centred on the focused card as a whole, its panel too: `wc.ext / 2` lower than the picture's middle, which is where they come from (the focus moves up
@@ -9632,22 +9635,30 @@ scene Vitreus {
             }
         }
         //  Under the card: the keys.
-        text "Left and Right browse  ·  Enter keeps one  ·  Esc puts the old one back  ·  Tab for the hexagons" { at: floor(wc.cxm + 0.5), floor(wc.yb + wc.ext + 66 + 0.5); anchor: center; align: center; size: 13; color: #ffffff; opacity: 45% * clamp(wp_pgp * 3, 0, 1); family: "Space Grotesk" }
-        //  A video feed: a field between the keys and the dots. A press puts the cursor in it (and the picker's keys leave it alone); Enter finds the feed and plays it,
-        //  and the picker goes as it does for a card kept; Esc leaves the field.
-        let st.y = yo + vh - 92
+        text "Left and Right browse  ·  Enter keeps one  ·  Esc puts the old one back  ·  Tab for the hexagons" { at: floor(wc.cxm + 0.5), floor(wc.yb + wc.ext + 66 + 0.5); anchor: center; align: center; size: 13; color: #ffffff; outline: 1, #0a0a0a; opacity: 80% * clamp(wp_pgp * 3, 0, 1); family: "Space Grotesk"; show: not st_found }
+        text "Left and Right browse  ·  Enter downloads and keeps one  ·  Esc back to your wallpapers" { at: floor(wc.cxm + 0.5), floor(wc.yb + wc.ext + 66 + 0.5); anchor: center; align: center; size: 13; color: #ffffff; outline: 1, #0a0a0a; opacity: 80% * clamp(wp_pgp * 3, 0, 1); family: "Space Grotesk"; show: st_found }
+        //  A link or a search: a field between the keys and the dots. A press puts the cursor in it (and the picker's keys leave it alone); Enter on a link finds the feed
+        //  and plays it, and the picker goes as it does for a card kept; Enter on words searches Wallhaven and the results become the cards; Esc leaves the field.
+        let st.y = yo + vh - 150
         let st.a = clamp(wp_pgp * 3, 0, 1) * clamp(wp_ce4 * 1.6, 0, 1)
         let st.on = if(st_edit, 1, 0)
         group {
             show: st.a > 0.01
-            box { at: wc.cxm, st.y; size: 440, 34; corner: 17; color: #14171f; opacity: st.a }
-            box { at: wc.cxm, st.y; size: 440, 34; corner: 17; stroke: 1.5; color: wc.acc; opacity: (25% + 65% * st.on + 20% * st_z.hover) * st.a }
-            text "VIDEO" { at: floor(wc.cxm - 192 + 0.5), floor(st.y + 0.5); anchor: center; align: center; size: 11; weight: 700; color: wc.acc; opacity: st.a; family: "Space Grotesk" }
+            //  Slanted like the cards, at their angle (`wc.sk` over `wc.sh`): the top leans right, the corners rounded a little, so the slant still reads at the ends.
+            let st.k = 46 * wc.sk / wc.sh
+            let st.ln = length(st.k, 46)
+            let st.nx = -st.k / st.ln
+            let st.ny = 46 / st.ln
+            let st.r = 12
+            path { at: wc.cxm, st.y; color: #14171f; opacity: st.a; move -220 + st.k / 2 + st.r, -23; line 220 + st.k / 2 - st.r, -23; curve 220 + st.k / 2 + st.r * st.nx, -23 + st.r * st.ny via 220 + st.k / 2, -23; line 220 - st.k / 2 - st.r * st.nx, 23 - st.r * st.ny; curve 220 - st.k / 2 - st.r, 23 via 220 - st.k / 2, 23; line -220 - st.k / 2 + st.r, 23; curve -220 - st.k / 2 - st.r * st.nx, 23 - st.r * st.ny via -220 - st.k / 2, 23; line -220 + st.k / 2 + st.r * st.nx, -23 + st.r * st.ny; curve -220 + st.k / 2 + st.r, -23 via -220 + st.k / 2, -23; close }
+            path { at: wc.cxm, st.y; stroke: 1.5; color: wc.acc; opacity: (25% + 65% * st.on + 20% * st_z.hover) * st.a; move -220 + st.k / 2 + st.r, -23; line 220 + st.k / 2 - st.r, -23; curve 220 + st.k / 2 + st.r * st.nx, -23 + st.r * st.ny via 220 + st.k / 2, -23; line 220 - st.k / 2 - st.r * st.nx, 23 - st.r * st.ny; curve 220 - st.k / 2 - st.r, 23 via 220 - st.k / 2, 23; line -220 - st.k / 2 + st.r, 23; curve -220 - st.k / 2 - st.r * st.nx, 23 - st.r * st.ny via -220 - st.k / 2, 23; line -220 + st.k / 2 + st.r * st.nx, -23 + st.r * st.ny; curve -220 + st.k / 2 + st.r, -23 via -220 + st.k / 2, -23; close }
+            text "LINK" { at: floor(wc.cxm - 192 + 0.5), floor(st.y + 0.5); anchor: center; align: center; size: 11; weight: 700; color: wc.acc; opacity: st.a; family: "Space Grotesk"; show: st_islink }
+            text "SEARCH" { at: floor(wc.cxm - 188 + 0.5), floor(st.y + 0.5); anchor: center; align: center; size: 10; weight: 700; color: wc.acc; opacity: st.a; family: "Space Grotesk"; show: not st_islink }
             //  (a field cannot centre its words: what is typed is measured and the field starts half that left of the middle, so an empty one has its cursor in the
             //  middle and the words grow out from it; a long link starts at the pill's left, past the tag. The hint is drawn here, centred, while the field is empty
             //  and not being typed into: the field's own placeholder put the cursor at the hint's start, and it jumped to the middle at the first letter.)
             text st_url { at: 0, 0; size: 14; family: "Space Grotesk"; opacity: 0; measure: st_mu }
-            text "Enter video link here" { at: floor(wc.cxm + 0.5), floor(st.y + 0.5); anchor: center; align: center; size: 14; color: #ffffff; opacity: 45% * st.a; family: "Space Grotesk"; show: st_mu.width < 0.5 and not st_edit }
+            text "Paste a video link, or type to search wallpapers" { at: floor(wc.cxm + 0.5), floor(st.y + 0.5); anchor: center; align: center; size: 14; color: #ffffff; opacity: 45% * st.a; family: "Space Grotesk"; show: st_mu.width < 0.5 and not st_edit }
             input st_url { at: floor(max(wc.cxm - 172, wc.cxm - st_mu.width / 2) + 0.5), floor(st.y - 8 + 0.5); width: 350; size: 14; color: #ffffff; opacity: st.a; family: "Space Grotesk" }
             //  The speaker at the right end: the feed's sound on (waves, in the card's accent) or off (a cross). It changes at once, while the feed plays.
             let st.sx = wc.cxm + 190
@@ -9658,23 +9669,23 @@ scene Vitreus {
             path { at: st.sx, st.y; stroke: 1.6; color: wc.acc; opacity: st.so * st.a; move 12.5, -6.5; curve 12.5, 6.5 via 18.5, 0 }
             path { at: st.sx, st.y; stroke: 1.6; color: #ffffff; opacity: (1 - st.so) * st.sh * st.a; move 10.5, -3.5; line 17, 3.5 }
             path { at: st.sx, st.y; stroke: 1.6; color: #ffffff; opacity: (1 - st.so) * st.sh * st.a; move 17, -3.5; line 10.5, 3.5 }
-            text st_status { at: floor(wc.cxm + 0.5), floor(st.y + 32 + 0.5); anchor: center; align: center; size: 12.5; width: 440; lines: 1; color: #ffffff; opacity: 60% * st.a; family: "Space Grotesk" }
+            text st_status { at: floor(wc.cxm + 0.5), floor(st.y + 38 + 0.5); anchor: center; align: center; size: 12.5; width: 440; lines: 1; color: #ffffff; outline: 1, #0a0a0a; opacity: 85% * st.a; family: "Space Grotesk" }
         }
-        zone box st_z { at: wc.cxm, st.y; size: 440, 34; corner: 17; cursor: text; label: "Play a video feed as the wallpaper"; active: wp_pg == 1 and wp_pgp > 0.6 and wp_picker_show > 0.5 }
+        zone box st_z { at: wc.cxm, st.y; size: 440, 46; corner: 12; cursor: text; label: "Play a video link, or search for wallpapers"; active: wp_pg == 1 and wp_pgp > 0.6 and wp_picker_show > 0.5 }
         on press st_z { st_edit = true; focus st_url }
         zone box st_snd_z { at: wc.cxm + 199, st.y; size: 30, 30; corner: 15; cursor: pointer; label: if(st_sound, "Mute the video feed", "Play the video feed's sound"); active: wp_pg == 1 and wp_pgp > 0.6 and wp_picker_show > 0.5 }
         on press st_snd_z { emit st_sound_toggle }
         on submit st_url { emit st_play; st_edit = false; focus wp_kb }
-        //  Which page it is on: two dots at the foot, the cards' on the left, the hexagons' on the right.
-        ellipse { at: cx + 9, yo + vh - 24; radius: 3.5 + 1.5 * (1 - wp_pgp); color: mint; opacity: 35% + 65% * (1 - wp_pgp) }
-        ellipse { at: cx - 9, yo + vh - 24; radius: 3.5 + 1.5 * wp_pgp; color: mint; opacity: 35% + 65% * wp_pgp }
-        zone box wp_pg_dot0 { at: cx + 9, yo + vh - 24; size: 18, 18; corner: 9; cursor: pointer; active: wp_picker_show > 0.5 }
-        zone box wp_pg_dot1 { at: cx - 9, yo + vh - 24; size: 18, 18; corner: 9; cursor: pointer; active: wp_picker_show > 0.5 }
+        //  Which page it is on: two dots under the field and its status line (clear of the app dock), the cards' on the left, the hexagons' on the right.
+        ellipse { at: cx + 9, yo + vh - 90; radius: 3.5 + 1.5 * (1 - wp_pgp); color: mint; opacity: 35% + 65% * (1 - wp_pgp) }
+        ellipse { at: cx - 9, yo + vh - 90; radius: 3.5 + 1.5 * wp_pgp; color: mint; opacity: 35% + 65% * wp_pgp }
+        zone box wp_pg_dot0 { at: cx + 9, yo + vh - 90; size: 18, 18; corner: 9; cursor: pointer; active: wp_picker_show > 0.5 }
+        zone box wp_pg_dot1 { at: cx - 9, yo + vh - 90; size: 18, 18; corner: 9; cursor: pointer; active: wp_picker_show > 0.5 }
         on press wp_pg_dot0 { wp_pg = 0 }
         on press wp_pg_dot1 { wp_pg = 1 }
         //  Only here to be focused when the picker opens: it has Hyprland lend the keyboard to this copy of the shell (opened from SUPER+B, the focus stayed on the
         //  window below, and the arrows did nothing until the pointer was over a card). `passive`: it takes no key, so the arrows, Tab, Enter and Esc reach the rules below.
-        input wp_kb { at: cx - 2, yo + vh - 24; width: 4; size: 10; color: ink; opacity: 0; passive: true }
+        input wp_kb { at: cx - 2, yo + vh - 90; width: 4; size: 10; color: ink; opacity: 0; passive: true }
     }
 
     include "pages/overview.plm"
