@@ -8659,6 +8659,12 @@ end
                 if #ql >= 3 and (("tour"):sub(1, #ql) == ql or ("welcome tour"):sub(1, #ql) == ql) then
                     list[#list + 1] = { title = "Tour", sub = "a look round Vitreus", glyph = ">", run = function() tour_fx.open() end }
                 end
+                -- Vetris, the game hidden in the shell (vetris/): no menu, no key and no .desktop file has it. Its name typed whole is the only way in.
+                if ql:gsub("%s+", "") == "vetris" then
+                    table.insert(list, 1, { title = "Vetris", sub = "you found it", glyph = "▦", run = function()
+                        exec_on_desktop('"${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/bin/vitreus-vetris"')
+                    end })
+                end
             end
             if c then table.insert(list, 1, c); mode = "calc" end
             set_mode(LABEL[mode])

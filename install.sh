@@ -478,7 +478,7 @@ if [ "$action" = uninstall ]; then
         say "an older install commented out «wm: swaybg» in $autostart without a mark: uncomment it if you want it back"
     fi
     if [ -f "$conf/pleamar/session.conf" ] && grep -q 'Vitreus Files floats' "$conf/pleamar/session.conf"; then
-        run sed -i -e '/^# Vitreus Files floats rather than tiling/d' -e '/^window app=vitreus\.files float$/d' "$conf/pleamar/session.conf"
+        run sed -i -e '/^# Vitreus Files floats rather than tiling/d' -e '/^window app=vitreus\.files float$/d' -e '/^window app=vitreus\.vetris float$/d' "$conf/pleamar/session.conf"
         say "pleamar-wm no longer floats Files by a rule of ours"
     fi
     for l in "$conf/pleamar/keys.conf" "$conf/pleamar/wm" "$HOME/.local/bin/hyprctl"; do
@@ -1534,6 +1534,12 @@ if $do_wm && [ -d "$wmdir" ] && { have pleamar-wm || [ -x "$HOME/.local/bin/plea
         if $dry; then would "add to $wmconf: window app=vitreus.files float"; else
             printf '\n# Vitreus Files floats rather than tiling (added by its installer; ./install.sh --uninstall takes it out)\nwindow app=vitreus.files float\n' >> "$wmconf"
             say "pleamar-wm floats Files now (a line in $wmconf)"
+        fi
+    fi
+    # and so does Vetris, the game the launcher hides
+    if [ -f "$wmconf" ] && ! grep -q '^window app=vitreus\.vetris ' "$wmconf"; then
+        if $dry; then would "add to $wmconf: window app=vitreus.vetris float"; else
+            printf 'window app=vitreus.vetris float\n' >> "$wmconf"
         fi
     fi
     # hyprctl for a desktop that is not Hyprland (ahead of /usr/bin; on Hyprland it hands over to the real one).

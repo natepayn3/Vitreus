@@ -1,0 +1,435 @@
+language 0.15
+import "../palette.plm"
+
+//  Vetris: a falling-block game hidden in Vitreus. It is in no menu and has no key: typing its name into the launcher (SUPER + Space) is the only
+//  way in. Blocks of four squares fall into a well ten wide and twenty deep; a full row goes, and every ten rows the fall gets faster, with no end
+//  but the pile reaching the top.
+//
+//  It wears the shell's theme, blocks and all (blocks.wgsl draws them, well.wgsl what is behind them): 0 Glass (cut gems), 1 Retro (moulded bricks),
+//  2 UwU (cats), 3 Cyber (neon wire), 4 Milk (frosted candy), 5 Paper (cut-outs), 6 Doodle (ink and pencil). The look and the glass settings are asked
+//  of Vitreus by the logic (vetris.luau), which also plays the game: nothing here knows the rules, it draws what the logic says.
+//
+//  Keys: Left / Right move, Down falls faster, Up (or X) turns, Z turns the other way, Space drops, C (or Shift) holds a piece for later,
+//  P (or Esc) pauses, M mutes, R starts over, F turns the speeding-up off (and on), G the grid's lines, Enter starts, Q closes.
+
+scene Vetris {
+    surface {
+        size: 780, 820; min_size: 470, 520; kind: window; title: "Vetris"; app_id: "vitreus.vetris"; keyboard: on_demand; decorations: none
+        rate: 240, 60 while state == 0 or state == 3, 20 while state == 2
+    }
+    lens = image "~/.cache/pleamar/vitreus/lens.png"
+    permissions {
+        run: "pleamar", "printenv"
+        services: "sound", "files", "files.write"
+    }
+    shader blocks = file "blocks.wgsl"
+    shader well = file "well.wgsl"
+
+    // ── what the logic says ──
+    fact look = 0                    // the shell's look, in this game's numbers (above)
+    fact obs = false                 // Vitreus has its glass off
+    fact gop = 1                     // its glass, as Files and View wear it: opacity, frost, milk, smoke, rim
+    fact gclear = 1
+    fact gmilk = 0
+    fact gsmoke = 0
+    fact grim = 1
+    fact state = 0                   // 0 the title, 1 playing, 2 paused, 3 over
+    model cells max 200 { c: number }       // the well, row by row from the top: 0 empty, 1 to 7 a block's colour, 8 a row going
+    fact pon = false                 // a piece is falling
+    fact pk = 1                      // which (1 to 7)
+    fact vx = 3                      // where it is drawn, in cells (it eases to where it is)
+    fact vy = 0
+    fact gx = 3                      // where it would land
+    fact gy = 0
+    repeat i in 0..4 {
+        fact pbx.$i = 0              // its four squares, from its corner
+        fact pby.$i = 0
+        fact cr.$i = -1              // the rows going (up to four)
+        event clr.$i
+        prop fl.$i = 0 ~spring(90, 16)
+    }
+    repeat i in 0..3 { fact nk.$i = 0 }     // the three to come
+    fact hk = 0                      // the one held (0: none)
+    fact hused = false               // it was swapped this turn: not again until the next piece
+    fact danger = false              // the pile is near the top
+    fact newbest = false
+    fact muted = false
+    fact grid = true                 // the well shows its cells' lines
+    fact speedup = true              // the fall gets faster with each level (off: it stays as slow as it began)
+    fact popt = 9                    // seconds since the last shout («TRIPLE», «LEVEL 4»)
+    fact popbig = false
+    fact sx = 0                      // a drop's streak: its column, how wide, from which row to which
+    fact sw = 1
+    fact sy0 = 0
+    fact sy1 = 0
+    text score = "0"
+    text level = "1"
+    text lines = "0"
+    text best = "0"
+    text pop = ""
+    text final = ""
+    event dropped                    // the piece was dropped
+    event landed                     // a piece settled
+    event cleared                    // rows went
+    event levelup
+    event start ->                   // Enter, or the button: play (again), or go on
+    event reset ->                   // R, or its button: a new game, now
+    event speed_toggle ->            // F, or its switch
+    event grid_toggle ->             // G, or its switch
+    event bye                        // the logic: close
+    on bye { quit }
+
+    // ── motion ──
+    prop shk = 0 ~spring(420, 13)    // the well jolts when a piece is dropped
+    prop stk = 0 ~spring(70, 15)     // the streak a drop leaves
+    prop pul = 0 ~spring(60, 13)     // the well lights up
+    prop lnd = 0 ~spring(300, 20)
+    prop dng = 0 ~calm
+    prop dim = 1 ~calm               // the well dims under the title, a pause and the end
+    prop deadk = 0 ~1400ms           // rows turned to ash, from the bottom
+    prop ovk = 1 ~lively             // the card over the well
+    follow dng = if(danger and state == 1, 1, 0)
+    follow dim = if(state == 1, 0, 1)
+    follow deadk = if(state == 3, 20, 0)
+    follow ovk = if(state == 1, 0, 1)
+    on dropped { impulse shk 340; impulse stk 11 }
+    on landed { impulse lnd 5 }
+    on cleared { impulse pul 9; impulse shk 160 }
+    on levelup { impulse pul 16 }
+    repeat i in 0..4 { on clr.$i { impulse fl.$i 13 } }
+
+    // ── colours ──
+    let pink_shadow = mix(deep, #ff6ec7, 0.75)
+    let candy = #ffb3dc
+    let candy2 = #ffd0ea
+    let cream = #fffdf6
+    let plast = look == 1 or look == 2 or look == 5 or look == 6       // solid looks: plastic and paper
+    let ob = obs or plast
+    //  the seven blocks, in each look's own colours
+    let c1 = pick(look, #4fd2ff, #e63a3a, #ff9ecf, #00e5ff, #9aa7ff, #d9594f, #e0457b)
+    let c2 = pick(look, #ffd166, #f08a2e, #ffe08a, #ff2bd6, #ffc9a8, #e9a23b, #f59e0b)
+    let c3 = pick(look, #c77dff, #e8c13a, #c9b3ff, #f9f002, #c8b6ff, #e8cf5a, #fcd34d)
+    let c4 = pick(look, #63e6a0, #2f9c8f, #a8f0d0, #39ff88, #a8e6cf, #7fb069, #4caf7a)
+    let c5 = pick(look, #ff6b8b, #3b5b9a, #ffb59e, #ff5c3a, #ff9fb5, #6a90c9, #3b82f6)
+    let c6 = pick(look, #6f8cff, #8a4a7a, #9fd4ff, #7a5cff, #9fd8ff, #9a78b8, #8b5cf6)
+    let c7 = pick(look, #ff9e5a, #f0e6c8, #fff3fb, #b0ff3a, #ffe6a8, #e58fb1, #ef6f4a)
+    let acc = pick(look, minthi, mint, mint, mint, mint, mint, mint)
+    let wellc = pick(look, mix(tint, #000000, 0.55), mix(deep, #000000, 0.35), mix(#ffffff, candy2, 0.35), #02040a, mix(tint, #ffffff, 0.4), mix(tint, #ffffff, 0.45), cream)
+    let wella = pick(look, mint, minthi, #ff8cc6, mint, mint, mint, ink)
+
+    // ── the shape of the window ──
+    let W = screen.width
+    let H = screen.height
+    let top = 54
+    let bot = 30
+    let cs = max(floor(min((H - top - bot - 26) / 20, (W - 28) / 20.4)), 8)      // a cell
+    let u = cs / 34
+    let bx0 = round(W / 2 - 5 * cs)                // the well
+    let by0 = round(top + (H - top - bot - 20 * cs) / 2)
+    let pw = 4.5 * cs                              // the side panels
+    let lx = bx0 - 0.7 * cs - pw
+    let rx = bx0 + 10.7 * cs
+    let wc = 22 * pick(look, 1, 0.3, 1, 0.27, 1.1, 0.3, 0.2)
+    let pr = pick(look, 16, 5, 18, 4, 18, 4, 5) * u
+
+    // ── the window ──
+    body {
+        color: mix(if(look == 3, mix(tint, #000000, 0.55), tint), #000000, 0.7 * gsmoke)
+        glass: 100%
+        lens: false
+        frost: gclear
+        milk: gmilk
+        smoke: gsmoke
+        tint: 22% + 45% * gsmoke
+        rim: 60% * grim
+        shine: 0, 0
+        opacity: gop
+        show: not ob
+        box { from: 0, 0; size: W, H; corner: wc }
+    }
+    body {
+        color: pick(look, mix(mix(tint, #000000, 0.7), ink, 0.3), tint, tint, mix(tint, #000000, 0.8), mix(tint, #000000, 0.3), tint, tint)
+        rim: 0%
+        show: ob and look != 2
+        box { from: 0, 0; size: W, H; corner: wc }
+    }
+    body {
+        gradient: 0, 0 to W, H, candy, #e6d6ff 38%, #cfeaff 68%, candy2
+        show: look == 2
+        box { from: 0, 0; size: W, H; corner: wc }
+    }
+    box { from: 1.5, 1.5; size: W - 3, H - 3; corner: wc; stroke: pick(look, 0, 2, 3.2, 1.2, 0, 1.6, 2.4); color: pick(look, deep, deep, deep, mint, deep, deep, ink); opacity: if(look == 0 or look == 4, 0, if(look == 3, 55%, if(look == 5, 40%, 100%))) }
+
+    //  A panel at the side, in the look's material: a box from (x, y), `w` by `h`.
+    component Pan(x: number, y: number, w: number, h: number) {
+        //  Glass, Milk and Cyber: a veil on the window's glass (not more glass), Cyber's with its hairline and brackets
+        box { from: x, y; size: w, h; corner: pr; color: if(look == 3, #000000, if(look == 4, #ffffff, deep)); opacity: pick(look, 26%, 0, 0, 50%, 34%, 0, 0); show: look == 0 or look == 3 or look == 4 }
+        box { from: x, y; size: w, h; corner: pr; stroke: 1.2; color: if(look == 3, mint, ink); opacity: pick(look, 16%, 0, 0, 70%, 22%, 0, 0); show: look == 0 or look == 3 or look == 4 }
+        repeat c in 0..4 {
+            let qx = if(mod(c, 2) == 0, x - 4, x + w + 4)
+            let qy = if(c < 2, y - 4, y + h + 4)
+            path { at: qx, qy; stroke: 2; color: deep; show: look == 3; move 0, if(c < 2, 11, -11); line 0, 0; line if(mod(c, 2) == 0, 11, -11), 0 }
+        }
+        //  Retro: putty with a lit lip, a dark outline and a hard shadow
+        body { color: mix(tint, #ffffff, 0.12); rim: 40%; border: 1.7, deep; shadow: 4, 5, 0, 55%, deep; show: look == 1; box { from: x, y; size: w, h; corner: pr } }
+        //  UwU: candy, with a cat's ears
+        path { at: x + 0.24 * w, y + 3; color: candy; stroke: 0; show: look == 2; move -17 * u, 0; line -4 * u, -22 * u; line 15 * u, 0; close }
+        path { at: x + 0.76 * w, y + 3; color: candy; stroke: 0; show: look == 2; move -15 * u, 0; line 4 * u, -22 * u; line 17 * u, 0; close }
+        path { at: x + 0.24 * w, y + 3; color: deep; stroke: 3; show: look == 2; move -17 * u, 0; line -4 * u, -22 * u; line 15 * u, 0 }
+        path { at: x + 0.76 * w, y + 3; color: deep; stroke: 3; show: look == 2; move -15 * u, 0; line 4 * u, -22 * u; line 17 * u, 0 }
+        body { gradient: x, y to x + w, y + h, #fff6fb, #f1e8ff 50%, #e6f4ff; rim: 55%; border: 3, deep; shadow: 4, 5, 0, 90%, pink_shadow; show: look == 2; box { from: x, y; size: w, h; corner: pr } }
+        //  Paper: a card with a soft shadow, held by a strip of tape
+        body { color: mix(tint, #ffffff, 0.5); shadow: 2, 4, 9, 30%, deep; show: look == 5; box { from: x, y; size: w, h; corner: pr } }
+        box { at: x + w / 2, y; size: 44 * u, 13 * u; rotate: -4deg; color: mint; opacity: 55%; show: look == 5 }
+        //  Doodle: ink, and its solid shadow
+        box { from: x + 5, y + 6; size: w, h; corner: pr; color: ink; show: look == 6 }
+        box { from: x, y; size: w, h; corner: pr; color: cream; show: look == 6 }
+        box { from: x, y; size: w, h; corner: pr; stroke: 2.4; color: ink; show: look == 6 }
+    }
+
+    //  The shell's switch, as Settings draws it (SettingsSwitch in vitreus.plm): a track that is a dark hollow off and raised and lit from inside on, a solid
+    //  knob that swells while it moves and under the finger (a cat's paw on UwU), and its pencil outline. `rx` the track's right edge, `cy` its middle,
+    //  `k` how on it is (a spring), `press` and `hot` its zone's, `acc` the colour on. Laid out in `u`.
+    component Switch(rx: number, cy: number, k: number, press: number, hot: number, acc: color) {
+        let sm = clamp(4 * k * (1 - k), 0, 1)
+        let sw = (34 + 4 * k) * u
+        let scx = rx - sw / 2
+        let sl = scx - sw / 2
+        let skx = sl + 11 * u + k * (sw - 22 * u)
+        let skw = (17 + 9 * sm + 7 * press) * u
+        let skh = (17 - 3 * sm - 2 * press) * u
+        let dd = if(look == 6, 1, 0)
+        let ps = skw / (17 * u)
+        body {
+            color: mix(off, acc, clamp(k, 0, 1))
+            shadow: 0, 0, 10 * u * k, 48% * k, acc
+            rim: 16% * k
+            box { at: scx, cy; size: sw, 22 * u; corner: (11 - 2 * k) * u }
+        }
+        group {
+            clip inset 0 box { at: scx, cy; size: sw, 22 * u; corner: (11 - 2 * k) * u }
+            box { from: sl - 6 * u, cy - 18 * u; size: sw + 12 * u, 9 * u; color: #000000; opacity: 55% * (1 - k) * 0.5 }
+            box { from: sl - 6 * u, cy - 15 * u; size: sw + 12 * u, 5 * u; color: #000000; opacity: 55% * (1 - k) * 0.45 }
+            box { from: sl, cy + 9.5 * u; size: sw, 1.5 * u; color: ink; opacity: 12% * (1 - k) }
+            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * u) * 1.3; color: ink; opacity: (22% * k + 28% * sm) * 0.28 }
+            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * u) * 0.95; color: ink; opacity: (22% * k + 28% * sm) * 0.34 }
+            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * u) * 0.62; color: ink; opacity: (22% * k + 28% * sm) * 0.4 }
+            repeat i in 0..8 {
+                box { at: sl + (4.5 + 5 * i - (k - 0.5) * 9) * u, cy; size: 1.2 * u, 9 * u; corner: 0.6 * u; color: ink; opacity: 24% * sm }
+            }
+            //  the pencil's hatching, up to the knob, while it is on
+            repeat i in 0..9 {
+                let hx = sl + 6.6 * u + i * (sw - 13.2 * u) / 8
+                line { from: hx + 0.5 * u * sin(i * 132), cy - 7 * u; to: hx - 0.8 * u, cy + 7 * u; width: 0.9 * u; color: ink; opacity: 0.2 * (1 - dd) * k * clamp((skx - hx) / (4 * u) + 0.5, 0, 1) }
+            }
+        }
+        //  its outline, in pencil
+        box { at: scx, cy; size: sw, 22 * u; corner: 11 * u; stroke: (1.3 + 0.9 * dd) * u; color: ink; opacity: 0.6 + 0.4 * dd }
+        box { at: scx + 0.35 * u, cy + 0.28 * u; size: sw, 22 * u; corner: 11 * u; stroke: 0.9 * u; color: ink; opacity: 0.2 * (1 - dd) }
+        body {
+            color: ink
+            shadow: 0, 2 * u, 5 * u, 26%
+            show: look != 2
+            box { at: skx, cy; size: skw, skh; corner: (8.5 - 2 * clamp(k, 0, 1) - 1.5 * sm) * u }
+        }
+        body {
+            color: ink
+            shadow: 0, 2 * u, 5 * u, 26%
+            show: look == 2
+            ellipse { at: skx, cy + 3.2 * u * ps; radius: 5.6 * u * ps; scale: 1.25, 0.95 }
+            ellipse { at: skx - 6.4 * u * ps, cy - 1.6 * u * ps; radius: 2.5 * u * ps }
+            ellipse { at: skx - 2.8 * u * ps, cy - 5.8 * u * ps; radius: 2.5 * u * ps }
+            ellipse { at: skx + 2.8 * u * ps, cy - 5.8 * u * ps; radius: 2.5 * u * ps }
+            ellipse { at: skx + 6.4 * u * ps, cy - 1.6 * u * ps; radius: 2.5 * u * ps }
+        }
+    }
+
+    //  A small word over a number
+    component Stat(x: number, y: number, name: text, val: text) {
+        text name { family: "Space Grotesk"; at: x, y; anchor: left center; size: 10.5 * u; weight: 700; color: faint }
+        text val { family: "Space Grotesk"; at: x, y + 21 * u; anchor: left center; size: 21 * u; weight: 800; color: ink }
+    }
+
+    //  A piece shown small (the three to come, the one held): `k` which, centred on (cx, cy), cells of `q`
+    component Mini(cx: number, cy: number, k: number, q: number, op: number) {
+        let mw = pick(k, 0, 4, 2, 3, 3, 3, 3, 3)
+        let mh = if(k == 1, 1, 2)
+        let ox = cx - mw * q / 2
+        let oy = cy - mh * q / 2
+        let col = pick(k, #000000, c1, c2, c3, c4, c5, c6, c7)
+        group {
+            shader: blocks, q, look, 0, 0, 4 * q, 2 * q
+            opacity: op
+            show: k > 0
+            box { from: ox, oy; size: 4 * q, 2 * q; color: #00000002 }
+            box { from: ox + pick(k, 0, 0, 0, 1, 1, 0, 0, 2) * q, oy + 0; size: q, q; color: col }
+            box { from: ox + pick(k, 0, 1, 1, 0, 2, 1, 0, 0) * q, oy + pick(k, 0, 0, 0, 1, 0, 0, 1, 1) * q; size: q, q; color: col }
+            box { from: ox + pick(k, 0, 2, 0, 1, 0, 1, 1, 1) * q, oy + pick(k, 0, 0, 1, 1, 1, 1, 1, 1) * q; size: q, q; color: col }
+            box { from: ox + pick(k, 0, 3, 1, 2, 1, 2, 2, 2) * q, oy + pick(k, 0, 0, 1, 1, 1, 1, 1, 1) * q; size: q, q; color: col }
+        }
+    }
+
+    // ── the top: its name, and the cross ──
+    text "VETRIS" { family: "Space Grotesk"; at: 22, top / 2 + 2; anchor: left center; size: 15; weight: 800; color: ink; opacity: 85% }
+    text if(muted, "sound off", "") { family: "Space Grotesk"; at: W - 58, top / 2 + 2; anchor: right center; size: 11; weight: 600; color: faint }
+    zone box movez { from: 0, 0; size: W, top; label: "Move the window"; role: region; handle: self }
+    prop xh = 0 ~quick
+    follow xh = xz.hover
+    box { at: W - 30, top / 2 + 1; size: 30, 30; corner: pick(look, 15, 4, 15, 3, 15, 4, 4); color: alert; opacity: 85% * xh }
+    path { at: W - 30, top / 2 + 1; stroke: 2; color: mix(ink, #ffffff, xh); move -5, -5; line 5, 5 }
+    path { at: W - 30, top / 2 + 1; stroke: 2; color: mix(ink, #ffffff, xh); move 5, -5; line -5, 5 }
+    zone box xz { at: W - 30, top / 2 + 1; size: 34, 34; cursor: pointer; label: "Close"; role: button }
+    on press xz { quit }
+
+    // ── the left: the piece held, and the count ──
+    Pan(lx, by0, pw, 3.6 * cs)
+    text "HOLD" { family: "Space Grotesk"; at: lx + 14 * u, by0 + 17 * u; anchor: left center; size: 10.5 * u; weight: 700; color: faint }
+    Mini(lx + pw / 2, by0 + 2.05 * cs, hk, 0.8 * cs, if(hused, 0.4, 1))
+    Pan(lx, by0 + 4.3 * cs, pw, 8.2 * cs)
+    Stat(lx + 14 * u, by0 + 4.3 * cs + 22 * u, "SCORE", score)
+    Stat(lx + 14 * u, by0 + 4.3 * cs + 22 * u + 2 * cs, "LEVEL", level)
+    Stat(lx + 14 * u, by0 + 4.3 * cs + 22 * u + 4 * cs, "LINES", lines)
+    Stat(lx + 14 * u, by0 + 4.3 * cs + 22 * u + 6 * cs, "BEST", best)
+
+    //  under the count: start over, and whether the fall speeds up
+    let oy = by0 + 13.2 * cs
+    Pan(lx, oy, pw, 5.2 * cs)
+    prop rh = 0 ~quick
+    follow rh = rsz.hover
+    box { from: lx + 0.4 * cs, oy + 0.4 * cs; size: pw - 0.8 * cs, 1.15 * cs; corner: pr * 0.6; color: mint; opacity: 16% + 30% * rh }
+    box { from: lx + 0.4 * cs, oy + 0.4 * cs; size: pw - 0.8 * cs, 1.15 * cs; corner: pr * 0.6; stroke: 1.2; color: ink; opacity: 22% }
+    text "Reset" { family: "Space Grotesk"; at: lx + 0.75 * cs, oy + 0.98 * cs; anchor: left center; size: 13 * u; weight: 800; color: ink }
+    text "R" { family: "Space Grotesk"; at: lx + pw - 0.75 * cs, oy + 0.98 * cs; anchor: right center; size: 10.5 * u; weight: 700; color: faint }
+    zone box rsz { from: lx + 0.4 * cs, oy + 0.4 * cs; size: pw - 0.8 * cs, 1.15 * cs; cursor: pointer; label: "Reset: start a new game"; role: button }
+    on press rsz { emit reset }
+    //  the row is a Settings row: its name, a hint under it, and the shell's own switch at the right (only the switch is pressed)
+    prop sk = 1 ~lively
+    follow sk = if(speedup, 1, 0)
+    text "Speed up" { family: "Space Grotesk"; at: lx + 14 * u, oy + 2.28 * cs; anchor: left center; size: 13.5 * u; weight: 600; color: ink }
+    text "Per level  ·  F" { family: "Space Grotesk"; at: lx + 14 * u, oy + 2.28 * cs + 15 * u; anchor: left center; size: 10 * u; color: faint }
+    zone box swz { at: lx + pw - 14 * u - 19 * u, oy + 2.5 * cs; size: 44 * u, 28 * u; cursor: pointer; label: "Speed up with each level"; role: toggle; checked: speedup }
+    Switch(lx + pw - 14 * u, oy + 2.5 * cs, sk, swz.pressed, swz.hover, mint)
+    on press swz { emit speed_toggle }
+    prop gk = 1 ~lively
+    follow gk = if(grid, 1, 0)
+    text "Grid" { family: "Space Grotesk"; at: lx + 14 * u, oy + 3.73 * cs; anchor: left center; size: 13.5 * u; weight: 600; color: ink }
+    text "Cell lines  ·  G" { family: "Space Grotesk"; at: lx + 14 * u, oy + 3.73 * cs + 15 * u; anchor: left center; size: 10 * u; color: faint }
+    zone box gdz { at: lx + pw - 14 * u - 19 * u, oy + 3.95 * cs; size: 44 * u, 28 * u; cursor: pointer; label: "Show the grid"; role: toggle; checked: grid }
+    Switch(lx + pw - 14 * u, oy + 3.95 * cs, gk, gdz.pressed, gdz.hover, mint)
+    on press gdz { emit grid_toggle }
+
+    // ── the right: what comes next ──
+    Pan(rx, by0, pw, 9.4 * cs)
+    text "NEXT" { family: "Space Grotesk"; at: rx + 14 * u, by0 + 17 * u; anchor: left center; size: 10.5 * u; weight: 700; color: faint }
+    Mini(rx + pw / 2, by0 + 2.1 * cs, nk.0, 0.86 * cs, 1)
+    Mini(rx + pw / 2, by0 + 4.9 * cs, nk.1, 0.7 * cs, 0.85)
+    Mini(rx + pw / 2, by0 + 7.5 * cs, nk.2, 0.7 * cs, 0.7)
+
+    // ── the well ──
+    let jy = shk * 0.05
+    //  its frame, in the look's material
+    box { from: bx0 - 7, by0 - 7 + jy; size: 10 * cs + 14, 20 * cs + 14; corner: pr + 5; color: if(look == 3, #000000, deep); opacity: pick(look, 30%, 100%, 100%, 60%, 22%, 0, 0) }
+    box { from: bx0 - 2, by0 - 2 + jy + 8; size: 10 * cs + 9, 20 * cs + 4; corner: pr; color: ink; show: look == 6 }
+    body { color: #000000; opacity: 0%; shadow: 2, 5, 12, 34%, deep; show: look == 5; box { from: bx0, by0 + jy; size: 10 * cs, 20 * cs; corner: pr } }
+    shader well { at: bx0, by0 + jy; size: 10 * cs, 20 * cs; corner: pr; values: look, cs, dng, max(pul, 0), gk; colors: wellc, wella }
+    box { from: bx0 - 1, by0 - 1 + jy; size: 10 * cs + 2, 20 * cs + 2; corner: pr + 1; stroke: pick(look, 1.2, 0, 0, 1.3, 1.2, 0, 2.6); color: pick(look, ink, deep, deep, mint, ink, deep, ink); opacity: pick(look, 22%, 0, 0, 80%, 26%, 0, 100%) }
+    //  near the top, its rim warns
+    box { from: bx0 - 3, by0 - 3 + jy; size: 10 * cs + 6, 20 * cs + 6; corner: pr + 3; stroke: 2.5; color: alert; opacity: 70% * dng * (0.55 + 0.45 * sin(time * 340)) }
+
+    group {
+        clip box { from: bx0, by0 - 4; size: 10 * cs, 20 * cs + 8 }
+        //  the streak of a drop, from where it was to where it lies
+        group {
+            mask: bx0, by0 + sy1 * cs + jy to bx0, by0 + sy0 * cs + jy - 1
+            box { from: bx0 + sx * cs + 2, by0 + sy0 * cs + jy; size: sw * cs - 4, max((sy1 - sy0) * cs, 1); color: acc; opacity: 34% * clamp(stk, 0, 1) }
+        }
+        //  where the piece would land. (Its group's own rectangle is the whole well, as the pile's and the piece's are: one the size of the piece reached
+        //  past the well beside a wall, was cut there, and the shader then took the grid to start somewhere else: the outline sat off its cells.)
+        group {
+            shader: blocks, cs, look, 1, 0, 10 * cs, 20 * cs
+            show: pon and state == 1 and gy > vy + 0.5
+            box { from: bx0, by0 + jy; size: 10 * cs, 20 * cs; color: #00000002 }
+            repeat i in 0..4 {
+                box { from: bx0 + (gx + pbx.$i) * cs, by0 + (gy + pby.$i) * cs + jy; size: cs, cs; color: pick(pk, #000000, c1, c2, c3, c4, c5, c6, c7); show: gy + pby.$i > -0.5 }
+            }
+        }
+        //  the pile
+        group {
+            shader: blocks, cs, look, 0, deadk, 10 * cs, 20 * cs
+            box { from: bx0, by0 + jy; size: 10 * cs, 20 * cs; color: #00000002 }
+            for b in cells {
+                box { from: bx0 + mod(b.index, 10) * cs, by0 + floor(b.index / 10) * cs + jy; size: cs, cs; color: pick(b.c, #000000, c1, c2, c3, c4, c5, c6, c7, #ffffff); show: b.c > 0.5 }
+            }
+        }
+        //  the piece: between two cells while it eases, so its grid is moved by that much
+        group {
+            shader: blocks, cs, look, 0, 0, 10 * cs, 20 * cs, (vx - floor(vx)) * cs, (vy - floor(vy)) * cs
+            show: pon and state != 0
+            box { from: bx0, by0 + jy; size: 10 * cs, 20 * cs; color: #00000002 }
+            repeat i in 0..4 {
+                box { from: bx0 + (vx + pbx.$i) * cs, by0 + (vy + pby.$i) * cs + jy; size: cs, cs; color: pick(pk, #000000, c1, c2, c3, c4, c5, c6, c7); show: vy + pby.$i > -0.001 }
+            }
+        }
+        //  rows going: a flash, and what is left of them flies off
+        repeat i in 0..4 {
+            box { from: bx0, by0 + cr.$i * cs + jy; size: 10 * cs, cs; color: #ffffff; opacity: clamp(fl.$i, 0, 1); show: cr.$i >= 0 }
+        }
+        //  dimmed under the card
+        box { from: bx0, by0; size: 10 * cs, 20 * cs; color: if(plast and look != 1, #ffffff, #000000); opacity: pick(look, 42%, 50%, 45%, 55%, 40%, 45%, 50%) * dim }
+    }
+
+    group {
+        glow: 7, 80%
+        repeat i in 0..4 {
+            particles { at: bx0 + 5 * cs, by0 + (cr.$i + 0.5) * cs; area: 10 * cs, cs * 0.6; count: 110; life: 0.35s .. 0.9s; speed: 60 .. 330; gravity: 0, 620; drag: 1.2
+                        size: 5 * u, 1; colors: #ffffff, acc; shape: square; burst: clr.$i }
+        }
+        particles { at: bx0 + (sx + sw / 2) * cs, by0 + sy1 * cs; area: sw * cs, 4; count: 70; life: 0.25s .. 0.6s; speed: 80 .. 260; direction: -90deg; spread: 150deg; gravity: 0, 700
+                    size: 3.5 * u, 1; colors: #ffffff, acc; shape: spark; burst: dropped }
+    }
+
+    //  a shout over the well: it rises and goes
+    text pop { family: "Space Grotesk";
+        at: bx0 + 5 * cs, by0 + 7.4 * cs - 46 * u * clamp(popt, 0, 1.4); anchor: center; size: if(popbig, 34, 25) * u * (1 + 0.35 * clamp(1 - popt * 5, 0, 1)); weight: 800
+        color: if(plast, ink, #ffffff); outline: 3 * u, if(plast, cream, mix(deep, #000000, 0.5)); opacity: clamp(popt * 12, 0, 1) * clamp((1.3 - popt) * 3, 0, 1); show: popt < 1.3
+    }
+
+    // ── the card over the well: the title, a pause, the end ──
+    let ccx = bx0 + 5 * cs
+    let ccy = by0 + 9.2 * cs
+    group {
+        opacity: clamp(ovk, 0, 1)
+        show: ovk > 0.02
+        move: 0, 18 * (1 - ovk)
+        //  its backing: the pile under it may be full, and words have to read on it
+        box { from: ccx - 4.5 * cs, ccy - 4.5 * cs; size: 9 * cs, 12.4 * cs; corner: pr; color: pick(look, mix(tint, #000000, 0.6), tint, tint, #000000, #ffffff, tint, cream); opacity: pick(look, 84%, 0, 0, 86%, 80%, 0, 0); show: not plast }
+        Pan(ccx - 4.5 * cs, ccy - 4.5 * cs, 9 * cs, 12.4 * cs)
+        text "VETRIS" { family: "Space Grotesk";
+            at: ccx, ccy - 3.2 * cs; anchor: center; size: 41 * u; weight: 800; color: ink
+            gradient: ccx - 4 * cs, 0 to ccx + 4 * cs, 0, c1, c3, c5, c2
+            outline: 2.5 * u, if(plast, deep, mix(deep, #000000, 0.6)); shadow: 0, 4 * u, pick(look, 14, 0, 0, 16, 10, 0, 0) * u, 60%, pick(look, #000000, deep, pink_shadow, mint, deep, deep, ink)
+            letter_move: 0, 5 * u * sin(time * 150 - letter * 42)
+            show: state == 0
+        }
+        text pick(state, "", "", "PAUSED", "GAME OVER") { family: "Space Grotesk"; at: ccx, ccy - 3.2 * cs; anchor: center; size: 34 * u; weight: 800; color: if(plast, ink, #ffffff); outline: 2.5 * u, if(plast, cream, mix(deep, #000000, 0.6)); show: state >= 2
+                                                          letter_move: 0, if(state == 3, 0, 3 * u * sin(time * 120 - letter * 50)) }
+        text "a falling-block game" { family: "Space Grotesk"; at: ccx, ccy - 1.9 * cs; anchor: center; size: 12.5 * u; weight: 600; color: if(plast, ink, #ffffff); opacity: 80%; show: state == 0 }
+        text final { family: "Space Grotesk"; at: ccx, ccy - 2.15 * cs; anchor: center; size: 15 * u; weight: 700; color: if(plast, ink, #ffffff); show: state == 3 }
+        text "a new best!" { family: "Space Grotesk"; at: ccx, ccy - 1.4 * cs; anchor: center; size: 13 * u; weight: 800; color: if(plast, mint, minthi); show: state == 3 and newbest; letter_move: 0, 2.5 * u * sin(time * 260 - letter * 60) }
+        //  the button
+        prop bh = 0 ~quick
+        follow bh = go.hover
+        Pan(ccx - 3.1 * cs, ccy - 0.1 * cs, 6.2 * cs, 1.5 * cs)
+        box { from: ccx - 3.1 * cs, ccy - 0.1 * cs; size: 6.2 * cs, 1.5 * cs; corner: pr; color: mint; opacity: 22% + 30% * bh }
+        text pick(state, "Enter  to play", "", "Enter  to go on", "Enter  to play again") { family: "Space Grotesk"; at: ccx, ccy + 0.65 * cs; anchor: center; size: 15 * u; weight: 800; color: if(look == 0 or look == 3, #ffffff, ink) }
+        zone box go { from: ccx - 3.1 * cs, ccy - 0.1 * cs; size: 6.2 * cs, 1.5 * cs; cursor: pointer; label: "Play"; role: button; active: state != 1 }
+        //  the keys
+        repeat r in 0..6 {
+            text pick(r, "←  →", "↓", "↑  or  X", "Z", "Space", "C  or  Shift") { family: "Space Grotesk"; at: ccx - 0.5 * cs, ccy + (2.55 + r * 0.76) * cs; anchor: right center; size: 12 * u; weight: 800; color: if(plast, ink, #ffffff) }
+            text pick(r, "move", "fall faster", "turn", "turn back", "drop", "hold for later") { family: "Space Grotesk"; at: ccx - 0.1 * cs, ccy + (2.55 + r * 0.76) * cs; anchor: left center; size: 12 * u; weight: 500; color: if(plast, ink, #ffffff); opacity: 82% }
+        }
+    }
+    on press go { emit start }
+
+    text "P pause    M sound    R reset    F speed-up    G grid    Q close" { family: "Space Grotesk"; at: W / 2, H - bot / 2 - 3; anchor: center; size: 10.5; weight: 600; color: faint; opacity: 80% }
+}

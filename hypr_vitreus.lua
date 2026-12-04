@@ -65,6 +65,13 @@ hl.window_rule({
     float = true,
 })
 
+-- So is Vetris, the game the launcher hides (app_id vitreus.vetris).
+hl.window_rule({
+    name  = "float-vitreus-vetris",
+    match = { class = "^vitreus\\.vetris$" },
+    float = true,
+})
+
 -- Caps Lock and Num Lock: Hyprland has no event for them, so these tell the shell when either is pressed (a row of the volume drawer shows the
 -- new state). `non_consuming`: the key still reaches the window. Both keys are modifiers themselves (Caps Lock is CAPS, Num Lock MOD2) and a bind
 -- only fires with exactly its own modifiers held (`ignore_mods` is not taken by this Hyprland), so each is bound with and without them: with only
