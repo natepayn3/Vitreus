@@ -243,6 +243,28 @@ scene Vetris {
         }
     }
 
+    //  The shell's pill (a verb: Reset, Apply), as Settings draws it: a veil of ink, a crooked double outline in pencil that is calm at rest and redrawn about
+    //  five times a second under the pointer (PPillOutline in vitreus.plm), and its word in the middle. `cx`, `cy` its middle, `w`, `h` its size, `hot` its hover;
+    //  `main` 1 for the one thing to do (Settings' Save): a veil of the accent, and its word in the accent.
+    component Pill(cx: number, cy: number, w: number, h: number, hot: number, word: text, main: number = 0) {
+        prop a = 0 ~calm
+        follow a = hot
+        let fr = if(a > 0.02, floor(time * 5), 0)
+        let jt = (0.18 + 0.25 * a) * u
+        let dd = if(look == 6, 1, 0)
+        let x0 = cx - w / 2
+        let x1 = cx + w / 2
+        let y0 = cy - h / 2
+        let y1 = cy + h / 2
+        let r = h / 2 * (1 - 0.85 * dd)              // (Doodle: all but sharp, as its cards are)
+        let fo = if(main > 0.5, 26% + 12% * hot, 8% + 10% * hot)
+        let o = clamp(3 * fo, 0, 1)
+        box { at: cx, cy; size: w, h; corner: r; color: if(main > 0.5, mint, ink); opacity: fo }
+        path { at: 0, 0; stroke: 1.3 * u; color: ink; opacity: 0.6 * o; move x0 + r + jt * sin(fr * 57 + 71000), y0 + jt * sin(fr * 62 + 71060); line x1 - r + jt * sin(fr * 64 + 71100), y0 + jt * sin(fr * 69 + 71160); curve x1 + jt * sin(fr * 71 + 71200), y0 + r + jt * sin(fr * 76 + 71260) via x1 + jt * sin(fr * 72 + 71300), y0 + jt * sin(fr * 77 + 71360); line x1 + jt * sin(fr * 47 + 71400), y1 - r + jt * sin(fr * 52 + 71460); curve x1 - r + jt * sin(fr * 48 + 71500), y1 + jt * sin(fr * 53 + 71560) via x1 + jt * sin(fr * 54 + 71600), y1 + jt * sin(fr * 59 + 71660); line x0 + r + jt * sin(fr * 66 + 71700), y1 + jt * sin(fr * 51 + 71760); curve x0 + jt * sin(fr * 58 + 71800), y1 - r + jt * sin(fr * 63 + 71860) via x0 + jt * sin(fr * 49 + 71900), y1 + jt * sin(fr * 55 + 71960); line x0 + jt * sin(fr * 61 + 72000), y0 + r + jt * sin(fr * 46 + 72060); curve x0 + r + jt * sin(fr * 57 + 71000), y0 + jt * sin(fr * 62 + 71060) via x0 + jt * sin(fr * 68 + 72100), y0 + jt * sin(fr * 73 + 72160) }
+        path { at: 0.35 * u, 0.28 * u; stroke: 0.9 * u; color: ink; opacity: 0.2 * o; move x0 + r + jt * sin(fr * 57 + 72000), y0 + jt * sin(fr * 62 + 72060); line x1 - r + jt * sin(fr * 64 + 72100), y0 + jt * sin(fr * 69 + 72160); curve x1 + jt * sin(fr * 71 + 72200), y0 + r + jt * sin(fr * 76 + 72260) via x1 + jt * sin(fr * 72 + 72300), y0 + jt * sin(fr * 77 + 72360); line x1 + jt * sin(fr * 47 + 72400), y1 - r + jt * sin(fr * 52 + 72460); curve x1 - r + jt * sin(fr * 48 + 72500), y1 + jt * sin(fr * 53 + 72560) via x1 + jt * sin(fr * 54 + 72600), y1 + jt * sin(fr * 59 + 72660); line x0 + r + jt * sin(fr * 66 + 72700), y1 + jt * sin(fr * 51 + 72760); curve x0 + jt * sin(fr * 58 + 72800), y1 - r + jt * sin(fr * 63 + 72860) via x0 + jt * sin(fr * 49 + 72900), y1 + jt * sin(fr * 55 + 72960); line x0 + jt * sin(fr * 61 + 73000), y0 + r + jt * sin(fr * 46 + 73060); curve x0 + r + jt * sin(fr * 57 + 72000), y0 + jt * sin(fr * 62 + 72060) via x0 + jt * sin(fr * 68 + 73100), y0 + jt * sin(fr * 73 + 73160) }
+        text word { family: "Space Grotesk"; at: cx, cy; anchor: center; align: center; size: 15.5 * u; weight: 600; color: if(main > 0.5, mint, ink); opacity: if(main > 0.5, 100%, 85%) }
+    }
+
     //  A small word over a number
     component Stat(x: number, y: number, name: text, val: text) {
         text name { family: "Space Grotesk"; at: x, y; anchor: left center; size: 10.5 * u; weight: 700; color: faint }
@@ -293,26 +315,22 @@ scene Vetris {
     //  under the count: start over, and whether the fall speeds up
     let oy = by0 + 13.2 * cs
     Pan(lx, oy, pw, 5.2 * cs)
-    prop rh = 0 ~quick
-    follow rh = rsz.hover
-    box { from: lx + 0.4 * cs, oy + 0.4 * cs; size: pw - 0.8 * cs, 1.15 * cs; corner: pr * 0.6; color: mint; opacity: 16% + 30% * rh }
-    box { from: lx + 0.4 * cs, oy + 0.4 * cs; size: pw - 0.8 * cs, 1.15 * cs; corner: pr * 0.6; stroke: 1.2; color: ink; opacity: 22% }
-    text "Reset" { family: "Space Grotesk"; at: lx + 0.75 * cs, oy + 0.98 * cs; anchor: left center; size: 13 * u; weight: 800; color: ink }
-    text "R" { family: "Space Grotesk"; at: lx + pw - 0.75 * cs, oy + 0.98 * cs; anchor: right center; size: 10.5 * u; weight: 700; color: faint }
-    zone box rsz { from: lx + 0.4 * cs, oy + 0.4 * cs; size: pw - 0.8 * cs, 1.15 * cs; cursor: pointer; label: "Reset: start a new game"; role: button }
+    zone box rsz { at: lx + 14 * u + 39 * u, oy + 27 * u; size: 78 * u, 26 * u; corner: 13 * u; cursor: pointer; label: "Reset: start a new game"; role: button }
+    Pill(lx + 14 * u + 39 * u, oy + 27 * u, 78 * u, 26 * u, rsz.hover, "Reset")
+    text "R" { family: "Space Grotesk"; at: lx + pw - 14 * u, oy + 27 * u; anchor: right center; size: 10 * u; color: faint }
     on press rsz { emit reset }
     //  the row is a Settings row: its name, a hint under it, and the shell's own switch at the right (only the switch is pressed)
     prop sk = 1 ~lively
     follow sk = if(speedup, 1, 0)
     text "Speed up" { family: "Space Grotesk"; at: lx + 14 * u, oy + 2.28 * cs; anchor: left center; size: 13.5 * u; weight: 600; color: ink }
-    text "Per level  ·  F" { family: "Space Grotesk"; at: lx + 14 * u, oy + 2.28 * cs + 15 * u; anchor: left center; size: 10 * u; color: faint }
+    text "Per level · F" { family: "Space Grotesk"; at: lx + 14 * u, oy + 2.28 * cs + 15 * u; anchor: left center; size: 10 * u; color: faint }
     zone box swz { at: lx + pw - 14 * u - 19 * u, oy + 2.5 * cs; size: 44 * u, 28 * u; cursor: pointer; label: "Speed up with each level"; role: toggle; checked: speedup }
     Switch(lx + pw - 14 * u, oy + 2.5 * cs, sk, swz.pressed, swz.hover, mint)
     on press swz { emit speed_toggle }
     prop gk = 1 ~lively
     follow gk = if(grid, 1, 0)
     text "Grid" { family: "Space Grotesk"; at: lx + 14 * u, oy + 3.73 * cs; anchor: left center; size: 13.5 * u; weight: 600; color: ink }
-    text "Cell lines  ·  G" { family: "Space Grotesk"; at: lx + 14 * u, oy + 3.73 * cs + 15 * u; anchor: left center; size: 10 * u; color: faint }
+    text "Cell lines · G" { family: "Space Grotesk"; at: lx + 14 * u, oy + 3.73 * cs + 15 * u; anchor: left center; size: 10 * u; color: faint }
     zone box gdz { at: lx + pw - 14 * u - 19 * u, oy + 3.95 * cs; size: 44 * u, 28 * u; cursor: pointer; label: "Show the grid"; role: toggle; checked: grid }
     Switch(lx + pw - 14 * u, oy + 3.95 * cs, gk, gdz.pressed, gdz.hover, mint)
     on press gdz { emit grid_toggle }
@@ -415,16 +433,14 @@ scene Vetris {
         text "a falling-block game" { family: "Space Grotesk"; at: ccx, ccy - 1.9 * cs; anchor: center; size: 12.5 * u; weight: 600; color: if(plast, ink, #ffffff); opacity: 80%; show: state == 0 }
         text final { family: "Space Grotesk"; at: ccx, ccy - 2.15 * cs; anchor: center; size: 15 * u; weight: 700; color: if(plast, ink, #ffffff); show: state == 3 }
         text "a new best!" { family: "Space Grotesk"; at: ccx, ccy - 1.4 * cs; anchor: center; size: 13 * u; weight: 800; color: if(plast, mint, minthi); show: state == 3 and newbest; letter_move: 0, 2.5 * u * sin(time * 260 - letter * 60) }
-        //  the button
-        prop bh = 0 ~quick
-        follow bh = go.hover
-        Pan(ccx - 3.1 * cs, ccy - 0.1 * cs, 6.2 * cs, 1.5 * cs)
-        box { from: ccx - 3.1 * cs, ccy - 0.1 * cs; size: 6.2 * cs, 1.5 * cs; corner: pr; color: mint; opacity: 22% + 30% * bh }
-        text pick(state, "Enter  to play", "", "Enter  to go on", "Enter  to play again") { family: "Space Grotesk"; at: ccx, ccy + 0.65 * cs; anchor: center; size: 15 * u; weight: 800; color: if(look == 0 or look == 3, #ffffff, ink) }
-        zone box go { from: ccx - 3.1 * cs, ccy - 0.1 * cs; size: 6.2 * cs, 1.5 * cs; cursor: pointer; label: "Play"; role: button; active: state != 1 }
+        //  the button: the shell's pill, the one thing to do, and the key that does the same under it
+        zone box go { at: ccx, ccy + 0.5 * cs; size: 128 * u, 30 * u; corner: 15 * u; cursor: pointer; label: pick(state, "Play", "Play", "Go on", "Play again"); role: button; active: state != 1 }
+        Pill(ccx, ccy + 0.5 * cs, 128 * u, 30 * u, go.hover, "", 1)
+        text pick(state, "Play", "", "Go on", "Play again") { family: "Space Grotesk"; at: ccx, ccy + 0.5 * cs; anchor: center; align: center; size: 15.5 * u; weight: 600; color: mint }
+        text "or press Enter" { family: "Space Grotesk"; at: ccx, ccy + 0.5 * cs + 28 * u; anchor: center; size: 11 * u; color: if(plast, faint, #ffffff); opacity: if(plast, 100%, 60%) }
         //  the keys
         repeat r in 0..6 {
-            text pick(r, "←  →", "↓", "↑  or  X", "Z", "Space", "C  or  Shift") { family: "Space Grotesk"; at: ccx - 0.5 * cs, ccy + (2.55 + r * 0.76) * cs; anchor: right center; size: 12 * u; weight: 800; color: if(plast, ink, #ffffff) }
+            text pick(r, "← →", "↓", "↑ or X", "Z", "Space", "C or Shift") { family: "Space Grotesk"; at: ccx - 0.5 * cs, ccy + (2.55 + r * 0.76) * cs; anchor: right center; size: 12 * u; weight: 800; color: if(plast, ink, #ffffff) }
             text pick(r, "move", "fall faster", "turn", "turn back", "drop", "hold for later") { family: "Space Grotesk"; at: ccx - 0.1 * cs, ccy + (2.55 + r * 0.76) * cs; anchor: left center; size: 12 * u; weight: 500; color: if(plast, ink, #ffffff); opacity: 82% }
         }
     }

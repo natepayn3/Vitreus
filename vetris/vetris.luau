@@ -170,7 +170,7 @@ end
 local function game_over()
     set_state(OVER)
     fact.newbest = st.score > st.best and st.score > 0
-    text.final = commas(st.score) .. " points  ·  level " .. st.level
+    text.final = commas(st.score) .. " points · level " .. st.level
     save_best()
     show_stats()
     snd.over()
@@ -256,7 +256,7 @@ local function settle(dropped)
     emit("cleared")
     snd.clear(n, st.run)
     local words = SHOUT[n]
-    if st.run > 1 then words = (words ~= "" and (words .. "  ") or "") .. "RUN ×" .. st.run end
+    if st.run > 1 then words = (words ~= "" and (words .. " ") or "") .. "RUN ×" .. st.run end
     if words ~= "" then shout(words, n == 4) end
     st.clearing = true
     local gen = st.gen
