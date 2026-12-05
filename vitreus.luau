@@ -404,19 +404,19 @@ function bar_clk_paint(c)
     local h = c.hour % 12
     if h == 0 then h = 12 end
     text.clock12 = string.format("%d:%02d %s", h, c.minute, c.hour < 12 and "am" or "pm")
-    -- The bar clock's three parts: the hour (two digits in 24 hours), the minutes, and am/pm (none in 24).
+    -- The bar clock's three parts: the hour (two digits in 24 hours), the minutes, and am/pm (faded out in 24).
     text.clock_h = bar_clk.c24 and string.format("%02d", c.hour) or tostring(h)
     text.clock_mm = string.format(":%02d", c.minute)
     text.clock_mn = string.format("%02d", c.minute)     -- for the clock stacked down the left bar
-    text.bar_ap = bar_clk.c24 and "" or (c.hour < 12 and "am" or "pm")
+    text.bar_ap = c.hour < 12 and "am" or "pm"     -- kept in 24 hours too: the scene fades it out (`bar_c24_pill`), and the column keeps its width
     text.bar_ap1 = c.hour < 12 and "a" or "p"
     text.bar_date = days[c.weekday]:sub(1, 3):upper()      -- just the day: MON
     text.datelong = string.format("%s, %s %d, %d", days[c.weekday], months[c.month], c.day, c.year)
     -- The dashboard's clock: the hour in the system's format, and the minute's two digits apart (they are set staggered).
     dash_time(c)
     -- The clock card's pieces.
-    text.clock_hm = bar_clk.c24 and string.format("%02d:%02d", c.hour, c.minute) or string.format("%d:%02d", h, c.minute)
-    text.clock_ap = bar_clk.c24 and "" or (c.hour < 12 and "AM" or "PM")
+    text.clock_hm = string.format("%d:%02d", h, c.minute)
+    text.clock_ap = c.hour < 12 and "AM" or "PM"
     text.date_wd = days[c.weekday]:upper()
     text.date_md = months[c.month]:sub(1, 3):upper() .. " " .. c.day
 end
