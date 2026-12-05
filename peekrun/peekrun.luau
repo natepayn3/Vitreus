@@ -5,8 +5,15 @@
 -- a critter flattens it; touching it any other way costs a heart, and so does a pit. Three hearts. The score is how far she got, plus ten a fish
 -- (a golden one counts five) and fifteen a critter landed on. Now and then there is something to pick up: catnip makes her big for a
 -- while (taller, and a critter then only makes her small again), a star makes her quicker and flattens every critter she touches, and (seldom) a shark makes her one, who bites what
--- is in front of her when X is pressed. None of them
+-- is in front of her when X is pressed, or the view clicked. None of them
 -- saves her from a pit.
+--
+-- The land changes every 1000 m: meadow, ice (she slides), desert (cactuses), a lava cave (more pools of lava, two on a long stretch, wider pits
+-- more often, and some crossed on two narrow ledges that stay where they are), a neon city (more ledges that slide, and robot vacuums) and a
+-- wasteland (wider pits, more critters, dead cactuses), and round again.
+--
+-- Her own music, if there is any (see `music`, below, and peekrun/music.sh, which gets it ready): one song is the game's, and plays unless
+-- the land she is in has a song of its own.
 --
 -- In the way, besides the critters: pools of lava, sprinklers that spout on and off, pits too wide to jump with a ledge
 -- sliding across them, and cushions that throw her high. A heart lost comes back by itself, slowly.
@@ -14,7 +21,7 @@
 -- Everything is in tiles: x to the right, y up from the foot of the view, which is 18 wide and 10 high. Peek is said by the middle of her feet.
 --
 -- The look and the glass are asked of Vitreus when it starts and each time its window gets the keyboard (`get look_v`, as Vetris does);
--- $PEEK_LOOK names a look instead (0 Glass, 1 Retro, 2 UwU, 3 Cyber, 4 Milk, 5 Paper, 6 Doodle), and $PEEK_DEMO=1 has the game play itself (2: with catnip and a star just ahead; 3: with the lands 70 m long; 4: standing still among the things in the way; 5: a shark and two critters just ahead).
+-- $PEEK_LOOK names a look instead (0 Glass, 1 Retro, 2 UwU, 3 Cyber, 4 Milk, 5 Paper, 6 Doodle), and $PEEK_DEMO=1 has the game play itself (2: with catnip and a star just ahead; 3: with the lands 70 m long; 4: standing still among the things in the way; 5: a shark and two critters just ahead; 6, 7, 8, 9, 0: starting in the ice, the desert, the cave, the city, the wasteland).
 
 local VW = 18
 local TITLE, PLAY, PAUSED, OVER = 0, 1, 2, 3
@@ -35,7 +42,8 @@ local st = {
     cols = {},            -- the height of the ground at each tile (0: a pit)
     ground = {}, plats = {}, fish = {}, foes = {}, items = {}, haz = {}, next_item = 0,
     clock = 0,            -- seconds played
-    zone = 1000,          -- how long each land is: meadow, ice, desert, and round again
+    zone = 1000,          -- how long each land is: meadow, ice, desert, the lava cave, the neon city, the wasteland, and round again
+    land0 = 0,            -- the land the run starts in (a test's)
     bio = 0,
     regen = 0,            -- the next heart on its way back, 0 to 1
     gen_x = 0, gen_h = 2, last_pit = true,
@@ -87,11 +95,142 @@ function snd.shrink() for i, hz in ipairs({ 587, 440, 330 }) do tone({ freq = hz
 function snd.heal() for i, hz in ipairs({ 523, 784 }) do tone({ wave = "sine", freq = hz, ms = 120, delay = (i - 1) * 110, volume = 0.6, release = 120 }) end end
 function snd.boing() tone({ freq = 180, to = 720, ms = 190, volume = 0.75, release = 90 }) end
 function snd.bite() tone({ wave = "noise", freq = 1400, to = 200, ms = 70, volume = 0.7, release = 50 }); tone({ wave = "square", freq = 160, to = 70, ms = 120, volume = 0.7, release = 70 }) end
+function snd.boom() tone({ wave = "noise", freq = 900, to = 60, ms = 320, volume = 1, release = 260 }); tone({ wave = "saw", freq = 220, to = 40, ms = 260, volume = 0.9, release = 160 }); tone({ wave = "square", freq = 660, to = 1320, ms = 90, delay = 40, volume = 0.5, release = 80 }) end
 function snd.shark() for i, hz in ipairs({ 196, 208, 196, 208, 262, 392 }) do tone({ wave = "saw", freq = hz, ms = 90, delay = (i - 1) * 85, volume = 0.7, release = 60 }) end end
 function snd.mark() for i, hz in ipairs({ 659, 880 }) do tone({ freq = hz, ms = 90, delay = (i - 1) * 90, volume = 0.6, release = 80 }) end end
 
--- The land at a tile: 0 meadow, 1 ice, 2 desert.
-local function biome(x) return math.floor(math.max(x - START, 0) / st.zone) % 3 end
+-- ── music: her own ──
+-- Each land has a song, which comes with the game (songs/, named as the lands are). peekrun/music.sh (run by bin/vitreus-peekrun each time the game is opened) makes them ready to play (music/, beside this) and
+-- lists them in music.json, in the game's own folder: { tracks = { { file, name, secs, role }, … }, volume = 0.55 }, a role being a land:
+-- "meadow", "ice", "desert", "cave", "city", "wasteland". With no list after a few seconds (the game opened some other way), the songs that
+-- come with it are played as they are.
+--
+-- What plays: the meadow's song as soon as the game is opened, and then coming into a land that has a song starts it, once: if it ends
+-- before the land does, there is silence until the next land, and a land with no song leaves what is playing to finish. A pause, the end of a run and a new run in the same land leave what is playing alone (a new run starts the land's song again
+-- only if it had ended). M silences it with the rest.
+--
+-- One song gives way to another by a fade: everything this game sounds goes quiet over a second and a half (there is no turning down one
+-- sound alone), then the new song starts and comes in over as long. A song music.sh made ready comes in by itself (`fadein`), so the game's
+-- other sounds are back at once; one played as it is comes in with everything else. The songs are read into memory one by one just after the game opens (`music.ready`):
+-- reading one takes a moment in which the game would stand still, were it left to the moment the song is first played.
+local LANDS = { [0] = "meadow", "ice", "desert", "cave", "city", "wasteland" }
+local SONGS = { meadow = "Meadow", ice = "Ice", desert = "Desert", cave = "Lava Cave", city = "Neon City", wasteland = "The Barrens" }
+local music = {
+    n = 0, by = {}, volume = 0.55,
+    cur = nil,            -- the song last started (it may have ended)
+    next = nil,           -- the song to start once the one playing has faded, and whether it goes round
+    fade = 1,             -- how loud everything is meanwhile, 0 to 1
+    said = 1,
+    round = false,        -- it goes round and round
+    id = nil, since = 0,
+    shown = 9,
+}
+
+local function music_label(words)
+    text.song = words
+    music.shown = 0
+    fact.songt = 0
+end
+
+local function music_playing()
+    local t = music.cur
+    return music.id ~= nil and t ~= nil and (music.round or (tonumber(t.secs) or 0) <= 0 or os.time() - music.since < t.secs)
+end
+
+local function music_start(t, round)
+    if music.id then pcall(sound.stop, music.id); music.id = nil end
+    music.cur, music.round = t, round
+    if not t or st.muted then return end
+    local ok, id = pcall(sound.play, t.file, { volume = music.volume, loop = round or nil })
+    if not ok then return end
+    music.id, music.since = id, os.time()
+    music_label(tostring(t.name or ""))
+end
+
+-- What should be playing now is, if it is not already. `again`: start it even if it is the song that was last started and has ended.
+function music.sync(again)
+    if st.muted then return end
+    local t = music.by[st.state == TITLE and "meadow" or LANDS[st.bio]]
+    if not t then return end                     -- a land with no song: what is playing goes on
+    if t == music.cur and (music_playing() or not again) then music.next = nil return end
+    -- over what is playing, after a fade; into silence, at once
+    if music_playing() then music.next = { t, false } else music.next = nil; music_start(t, false) end
+end
+
+-- The list, read again. A song that is playing goes on.
+function music.read()
+    local ok, m = pcall(sys.ask, "files.read", "music.json", "json")
+    if not ok or type(m) ~= "table" or type(m.tracks) ~= "table" then
+        -- no list: the second time, the songs that come with the game, as they are
+        music.missed = (music.missed or 0) + 1
+        if music.missed == 2 and music.n == 0 then
+            for role, name in pairs(SONGS) do music.by[role] = { file = "songs/" .. name .. ".ogg", name = name, secs = 0, role = role } end
+            fact.tunes = true
+            music.ready()
+            music.sync(true)
+        end
+        return
+    end
+    if type(m.volume) == "number" then music.volume = clamp(m.volume, 0, 1) end
+    if #m.tracks == music.n then return end
+    music.n = #m.tracks
+    local by, playing = {}, music_playing() and music.cur
+    for _, t in ipairs(m.tracks) do
+        if type(t) == "table" and type(t.file) == "string" and type(t.role) == "string" and t.role ~= "" and not by[t.role] then
+            -- (the song playing stays the same record, so that it is known for itself)
+            by[t.role] = (playing and (playing.file == t.file or playing.role == t.role)) and playing or t
+        end
+    end
+    music.by = by
+    fact.tunes = next(by) ~= nil
+    music.ready()
+    if not playing then music.sync(true) end
+end
+
+-- Every song that may be played, read ahead: one every half second, the meadow's (which plays first) at once.
+function music.ready()
+    local n = 0
+    for _, role in ipairs({ "meadow", "ice", "desert", "cave", "city", "wasteland" }) do
+        local t = music.by[role]
+        if t and not t.read then
+            t.read = true
+            if n == 0 then pcall(sound.load, t.file) else after(n * 500, function() pcall(sound.load, t.file) end) end
+            n = n + 1
+        end
+    end
+end
+
+function music.hush(on)
+    if on then
+        if music.id then pcall(sound.stop, music.id); music.id = nil end
+        music.cur, music.next = nil, nil
+    else
+        music.sync(true)
+    end
+end
+
+function music.tick(dt)
+    if music.shown < 5 then
+        music.shown = music.shown + dt
+        fact.songt = music.shown
+    end
+    -- the fade: down while a song waits its turn, then it starts, and up again
+    if music.next then
+        music.fade = math.max(music.fade - dt / 1.5, 0)
+        if music.fade == 0 then
+            local n = music.next
+            music.next = nil
+            music_start(n[1], n[2])
+            if n[1].fadein == true then music.fade = 1 end
+        end
+    elseif music.fade < 1 then
+        music.fade = math.min(music.fade + dt / 1.5, 1)
+    end
+    if music.fade ~= music.said then music.said = music.fade; pcall(sound.volume, music.fade * music.fade) end
+end
+
+-- The land at a tile: 0 meadow, 1 ice, 2 desert, 3 the lava cave, 4 the neon city, 5 the wasteland.
+local function biome(x) return (math.floor(math.max(x - START, 0) / st.zone) + st.land0) % 6 end
 
 -- ── what the scene is told ──
 local dirty = { ground = true, plats = true, fish = true, items = true, haz = true }
@@ -103,7 +242,11 @@ local function show_lists()
         model.plats = rows
         dirty.plats = false
     end
-    if dirty.haz then model.haz = st.haz; dirty.haz = false end
+    if dirty.haz then
+        for _, z in ipairs(st.haz) do z.b = z.b or biome(z.x) end
+        model.haz = st.haz
+        dirty.haz = false
+    end
     if dirty.fish then model.fish = st.fish; dirty.fish = false end
     if dirty.items then model.items = st.items; dirty.items = false end
 end
@@ -131,7 +274,7 @@ local function show_foes()
     local n = 0
     for _, e in ipairs(st.foes) do
         if n >= SLOTS then break end
-        if e.x > st.cam - 1.5 and e.x < st.cam + VW + 1.5 then
+        if e.x > st.cam - 1.5 and e.x < st.cam + VW + 1.5 and not e.gone then
             fact["ek." .. n] = e.k
             fact["ex." .. n] = e.x
             fact["ey." .. n] = e.y
@@ -157,6 +300,7 @@ local function show_peek()
     fact.star, fact.start = p.star > 0, p.star / STAR_S
     fact.shark, fact.sharkt = p.shark > 0, p.shark / SHARK_S
     fact.bite = p.bite > 0
+    fact.bt = math.min(p.chomp / 0.46, 1)
 end
 
 -- Half her width and her height: more of both while she is big.
@@ -197,7 +341,11 @@ end
 
 local function add_ground(len, h)
     local x = st.gen_x
-    st.ground[#st.ground + 1] = { id = next_id(), x = x, w = len, h = h, b = biome(x), deco = 1 }
+    -- how high the ground beside it is (0: a pit): the scene draws a side that is in the air differently
+    local prev = st.ground[#st.ground]
+    local beside = prev and prev.x + prev.w == x
+    if beside then prev.r = h end
+    st.ground[#st.ground + 1] = { id = next_id(), x = x, w = len, h = h, b = biome(x), deco = 1, l = beside and prev.h or 0, r = 0, lx = 0, lw = 0 }
     for c = x, x + len - 1 do st.cols[c] = h end
     st.gen_x, st.gen_h = x + len, h
     dirty.ground = true
@@ -209,52 +357,88 @@ end
 local function piece()
     local t = clamp((st.gen_x - START) / 420, 0, 1)
     local h = st.gen_h
-    if not st.last_pit and math.random() < 0.26 + 0.12 * t then
-        local w = rnd(2, t > 0.45 and 4 or 3)
+    -- the cave is the hard one: a pit (of lava) half the time and never a narrow one, a wide one nearly as often as not, shorter ground to land
+    -- on, bigger steps, and lava on most of what ground there is
+    local land = biome(st.gen_x)
+    local cave = land == 3
+    -- the city has more ledges that slide; the wasteland wider pits and more critters
+    local city, waste = land == 4, land == 5
+    if not st.last_pit and math.random() < (cave and 0.5 or (city or waste) and 0.4 or 0.26 + 0.12 * t) then
+        local w = (cave or waste) and rnd(3, 4) or rnd(2, t > 0.45 and 4 or 3)
         local x = st.gen_x
-        -- now and then one too wide to jump, and a ledge that slides from one side to the other
-        local wide = x > START + 45 and math.random() < 0.3
-        if wide then w = rnd(6, 7) end
+        -- now and then one too wide to jump, and a ledge that slides from one side to the other; in the cave, as often two narrow ledges that
+        -- stay where they are, each a little higher than the last
+        local wide = x > START + 45 and math.random() < (cave and 0.45 or city and 0.6 or 0.3)
+        local stones = wide and cave and math.random() < 0.5
+        if wide then w = stones and 7 or rnd(6, 7) end
         for c = x, x + w - 1 do st.cols[c] = 0 end
         st.gen_x = x + w
         st.last_pit = true
-        if wide then
-            st.plats[#st.plats + 1] = { id = next_id(), x = x + 0.3, y = h, w = 2, k = 1, a = x + 0.3, b = x + w - 0.3, spd = 1.1 + 0.5 * t, ph = math.random() * 6 }
+        if stones then
+            for i = 0, 1 do
+                st.plats[#st.plats + 1] = { id = next_id(), x = x + 1.6 + i * 2.7, y = h + 0.5 + i * 0.5, w = 1.2, k = 0, a = 0, b = 0 }
+                add_fish(x + 2.2 + i * 2.7, h + 1.3 + i * 0.5, i == 1 and math.random() < 0.25)
+            end
             dirty.plats = true
-            add_ground(rnd(4, 7), h)
+            add_ground(rnd(4, 6), clamp(h + rnd(-1, 1), 1, 4))
+            return
+        end
+        if wide then
+            local lw = cave and 1.6 or 2
+            st.plats[#st.plats + 1] = { id = next_id(), x = x + 0.3, y = h, w = lw, k = 1, a = x + 0.3, b = x + w - 0.3, spd = (1.1 + 0.5 * t) * ((cave or city) and 1.3 or 1), ph = math.random() * 6 }
+            dirty.plats = true
+            add_ground(cave and rnd(4, 6) or rnd(4, 7), h)
             return
         end
         if math.random() < 0.65 then
             for i = -1, 1 do add_fish(x + w / 2 + i * 1.4, h + 2.5 - 0.6 * math.abs(i), false) end
         end
-        add_ground(rnd(4, 7), clamp(h + rnd(-1, 1), 1, 4))
+        add_ground(cave and rnd(4, 6) or rnd(4, 7), clamp(h + rnd(-1, 1), 1, 4))
         return
     end
     st.last_pit = false
     local step = rnd(-1, 1)
-    if t > 0.3 and math.random() < 0.25 then step = step * 2 end
+    if (t > 0.3 and math.random() < 0.25) or (cave and math.random() < 0.4) then step = step * 2 end
     h = clamp(h + step, 1, 4)
-    local len = rnd(4, 9)
+    local len = cave and rnd(4, 7) or rnd(4, 9)
     local x = add_ground(len, h)
     if x < START + 10 then return end
-    local foe = math.random() < 0.34 + 0.42 * t
+    local foe = math.random() < (0.34 + 0.42 * t) * (cave and 0.6 or 1) + (waste and 0.2 or 0)
     if foe then
         local r, k = math.random(), 1
         if x > START + 40 and r < 0.2 + 0.12 * t then k = 3
-        elseif x > START + 70 and r < 0.45 + 0.25 * t then k = 2 end
+        elseif (x > START + 70 and r < 0.45 + 0.25 * t) or city then k = 2 end
         local ex = x + 1.2 + math.random() * (len - 2.4)
         st.foes[#st.foes + 1] = { id = next_id(), k = k, x = ex, y = h, base = h, dir = -1, lo = x + 0.7, hi = x + len - 0.7, t = math.random() * 3 }
     end
     local r = math.random()
     -- or something on the ground in the way: a pool of lava, a sprinkler (two on a long stretch), or a cushion with fish high over it
-    if not foe and len >= 5 and x > START + 18 and math.random() < 0.36 + 0.2 * t then
+    if cave then
+        -- the cave: a pool of lava on most stretches, two with a tile and a half between them on a long one
+        if not foe and len >= 5 and math.random() < 0.8 then
+            if len >= 7 then
+                for i = 0, 1 do st.haz[#st.haz + 1] = { id = next_id(), k = 1, x = x + 1.2 + i * 3.1, y = h, w = 1.6 } end
+                st.ground[#st.ground].lx, st.ground[#st.ground].lw = 1.2, -1.6      -- (two: see ground.wgsl)
+            else
+                local w = 1.6 + math.random() * 0.9
+                local lx = 1.3 + math.random() * (len - 2.6 - w)
+                st.haz[#st.haz + 1] = { id = next_id(), k = 1, x = x + lx, y = h, w = w }
+                st.ground[#st.ground].lx, st.ground[#st.ground].lw = lx, w
+            end
+            st.ground[#st.ground].deco = 0
+            dirty.ground, dirty.haz = true, true
+        end
+    elseif not foe and len >= 5 and x > START + 18 and math.random() < 0.36 + 0.2 * t then
         local k = math.random()
-        if k < 0.4 and biome(x) == 2 then
-            -- the desert has a cactus where the others have lava
+        if k < 0.4 and (biome(x) == 2 or waste) then
+            -- the desert has a cactus where the others have lava (and the wasteland a dead one)
             st.haz[#st.haz + 1] = { id = next_id(), k = 4, x = x + rnd(2, len - 3) + 0.5, y = h, w = 0 }
-        elseif k < 0.4 then
+        elseif k < 0.4 and land ~= 0 then
+            -- (never in the meadow: it gets a sprinkler or a cushion instead)
             local w = 1.6 + math.random() * 0.9
-            st.haz[#st.haz + 1] = { id = next_id(), k = 1, x = x + 1.3 + math.random() * (len - 2.6 - w), y = h, w = w }
+            local lx = 1.3 + math.random() * (len - 2.6 - w)
+            st.haz[#st.haz + 1] = { id = next_id(), k = 1, x = x + lx, y = h, w = w }
+            st.ground[#st.ground].lx, st.ground[#st.ground].lw = lx, w
             st.ground[#st.ground].deco = 0          -- nothing grows beside lava
             dirty.ground = true
         elseif k < 0.75 or x < START + 50 then
@@ -319,7 +503,7 @@ local function new_world()
     st.gen_x, st.gen_h, st.last_pit = -4, 2, true
     st.cam = 0
     add_ground(START + 12 + 4, 2)
-    st.p = { x = START, y = 2, vx = 0, vy = 0, dir = 1, on = true, coy = 0, buf = 0, rising = false, inv = 0, big = 0, star = 0, shark = 0, bite = 0, bite_cd = 0, step = 0, safe_x = START, safe_y = 2, prev_y = 2 }
+    st.p = { x = START, y = 2, vx = 0, vy = 0, dir = 1, on = true, coy = 0, buf = 0, rising = false, inv = 0, big = 0, star = 0, shark = 0, bite = 0, bite_cd = 0, chomp = 9, step = 0, safe_x = START, safe_y = 2, prev_y = 2 }
     st.hearts, st.fish_n, st.stomps, st.far = 3, 0, 0, START
     st.streak, st.streak_t = 0, 0
     st.shown_dist, st.shown_fish = -1, -1
@@ -387,7 +571,7 @@ end
 local function bite()
     local p = st.p
     if st.state ~= PLAY or p.shark <= 0 or p.bite_cd > 0 then return end
-    p.bite, p.bite_cd = 0.2, 0.42
+    p.bite, p.bite_cd, p.chomp = 0.32, 0.55, 0
     p.vx = clamp(p.vx + p.dir * 4, -11, 11)
     fact.bite = true
     emit("chomp")
@@ -397,7 +581,10 @@ end
 local function new_game()
     new_world()
     set_state(PLAY)
+    st.bio = biome(st.p.x)
+    fact.bio = st.bio
     snd.start()
+    music.sync(true)
 end
 
 local function pause() if st.state == PLAY then set_state(PAUSED) end end
@@ -406,12 +593,13 @@ local function go()
     elseif st.state == TITLE or st.state == OVER then new_game() end
 end
 on("start", go)
+on("snap", function() bite() end)
 on("reset", new_game)
 
 on("key_down", function(name)
     local k = #name == 1 and name:lower() or name
     if k == "q" then emit("bye") return end
-    if k == "m" then st.muted = not st.muted; fact.muted = st.muted; return end
+    if k == "m" then st.muted = not st.muted; fact.muted = st.muted; music.hush(st.muted); return end
     if k == "Return" or k == "KP_Enter" then go() return end
     if k == "r" then new_game() return end
     if k == "p" or k == "Escape" then
@@ -602,12 +790,15 @@ local function foes(dt)
                 if e.x < e.lo then e.x, e.dir = e.lo, 1 elseif e.x > e.hi then e.x, e.dir = e.hi, -1 end
             end
             local reach = (e.x - p.x) * p.dir
-            if p.bite > 0 and reach > -0.4 and reach < hw + kd.hw + 1.5 and e.y < p.y + ph + 0.3 and e.y + kd.h > p.y - 0.3 then
-                -- bitten
-                e.dead = 0
+            if p.bite > 0 and reach > -0.4 and reach < hw + kd.hw + 1.5 and e.y < p.y + ph + 0.3 and e.y + kd.h > p.y - 0.3 then e.caught = true end
+            if e.caught then
+                -- bitten: it goes as the jaws shut, wherever she is by then (till then it is in her mouth, and cannot hurt her)
+                if p.chomp < 0.22 then continue end
+                e.dead, e.gone = 0, true
                 st.stomps = st.stomps + 1
-                fact.sx, fact.sy = e.x, e.y + 0.2
-                emit("stomp")
+                fact.sx, fact.sy = e.x, e.y + kd.h * 0.5
+                emit("boom")
+                snd.boom()
             elseif math.abs(p.x - e.x) < hw + kd.hw and p.y < e.y + kd.h and p.y + ph > e.y then
                 if p.star > 0 then
                     -- with a star, a touch is enough
@@ -643,7 +834,7 @@ local function eat()
             dirty.items = true
             if it.k == 1 then p.big = BIG_S; snd.power(); shout("CATNIP!")
             elseif it.k == 2 then p.star = STAR_S; snd.star(); shout("STAR!")
-            else p.shark = SHARK_S; snd.shark(); shout("SHARK!  X to bite") end
+            else p.shark = SHARK_S; snd.shark(); shout("SHARK!  X or click to bite") end
             show_peek()
             emit("power")
         end
@@ -671,6 +862,7 @@ local function eat()
 end
 
 on("frame", function(dt)
+    music.tick(dt)
     if st.pop_t < 1.4 then
         st.pop_t = st.pop_t + dt
         fact.popt = st.pop_t
@@ -703,6 +895,7 @@ on("frame", function(dt)
     p.shark = math.max(p.shark - dt, 0)
     p.bite = math.max(p.bite - dt, 0)
     p.bite_cd = math.max(p.bite_cd - dt, 0)
+    p.chomp = p.chomp + dt
     st.streak_t = math.max(st.streak_t - dt, 0)
     ground_things()
     if st.state ~= PLAY then show_peek(); return end
@@ -723,8 +916,9 @@ on("frame", function(dt)
     if land ~= st.bio then
         st.bio = land
         fact.bio = land
-        shout(({ [0] = "MEADOW", "ICE", "DESERT" })[land])
+        shout(({ [0] = "MEADOW", "ICE", "DESERT", "LAVA CAVE", "NEON CITY", "THE BARRENS" })[land])
         snd.mark()
+        music.sync(true)
     end
     fact.clock = st.clock
 
@@ -766,6 +960,7 @@ local function ask_theme()
     end
 end
 on("focus", ask_theme)
+on("focus", music.read)
 
 -- ── starting ──
 math.randomseed(os.time())
@@ -775,6 +970,9 @@ do
     text.best = commas(st.best)
 end
 new_world()
+-- her music: what is ready now, and (it may still be being made ready) what there is a little later
+music.read()
+for i = 1, 20 do after(i * 3000, music.read) end
 run("printenv", { "PEEK_LOOK" }, function(out, code)
     local v = tonumber(trim(out))
     if code == 0 and v then st.look_fixed = true; st.look = clamp(math.floor(v), 0, 6); fact.look = st.look end
@@ -783,7 +981,9 @@ end)
 run("printenv", { "PEEK_DEMO" }, function(out, code)
     local v = code == 0 and trim(out)
     if v == "3" then st.zone = 70 end           -- 3: the lands only 70 m long, to see all three
-    if v == "1" or v == "2" or v == "3" or v == "4" or v == "5" then
+    if v == "6" or v == "7" or v == "8" or v == "9" then st.land0 = tonumber(v) - 5 end
+    if v == "0" then st.land0 = 5 end
+    if v and #v == 1 and v >= "0" and v <= "9" then
         st.demo = true
         st.muted = true                         -- a test is not to be heard
         fact.muted = true
@@ -802,7 +1002,8 @@ run("printenv", { "PEEK_DEMO" }, function(out, code)
             st.still = true
             st.haz = { { id = 901, k = 1, x = START + 1.5, y = 2, w = 2.2 }, { id = 902, k = 2, x = START + 5.5, y = 2, w = 0 }, { id = 903, k = 3, x = START + 8, y = 2, w = 0 },
                        { id = 904, k = 4, x = START + 10.5, y = 2, w = 0 }, { id = 905, k = 2, x = START + 12.5, y = 2, w = 0 } }
-            dirty.haz = true
+            st.ground[1].lx, st.ground[1].lw, st.ground[1].deco = START + 1.5 - st.ground[1].x, 2.2, 0
+            dirty.haz, dirty.ground = true, true
         end
         -- 2: catnip and a star just ahead, to see them without running up to them
         if v == "2" then
