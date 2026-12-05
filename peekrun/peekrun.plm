@@ -1,0 +1,926 @@
+language 0.15
+import "../palette.plm"
+
+//  Peek Run: Vitreus's little side-scroller, found in the launcher like any program (peekrun/integrate.sh gives it its entry and its icon). Peek, the
+//  shell's cat (here a pixel-art cat girl: peek.png), runs to the right through a level that never ends: hills and pits made as she goes, critters
+//  to hop over (or land on), and fish to eat. Three hearts; a critter, lava, a sprinkler or a pit takes one, and they come back slowly. Some pits are too wide to
+//  jump: a ledge slides across them. A cushion throws her high. Far off there are mountains, nearer a line of trees, and on the ground tufts, flowers and stones. Every 1000 m the land changes: meadow, then ice (she slides on it,
+//  and it snows), then desert (cactuses), and round again. Now and then a bubble floats over the ground: a sprig of
+//  catnip in it makes her big for a while (a critter then makes her small again instead of taking a heart), a star makes her safe from them, and (seldom) a shark makes her one: X then bites what is in front of her.
+//
+//  It wears the shell's theme as Vetris does: 0 Glass, 1 Retro, 2 UwU, 3 Cyber, 4 Milk, 5 Paper, 6 Doodle. The look and the glass settings are asked of
+//  Vitreus by the logic (peekrun.luau), which also plays the game: nothing here knows the rules, it draws what the logic says. The world is measured in
+//  tiles (the view is 18 wide and 10 high, `cs` pixels each), x to the right and y up from the foot of the view; `cam` is the tile at its left edge.
+//
+//  Keys: Left / Right (or A / D) run, Space (or Up, W, Z) jumps, higher the longer it is held; X (or F) bites, as a shark; P (or Esc) pauses, M mutes, R starts over, Enter starts,
+//  Q closes. A game controller works too: the stick or the cross, A to jump, Start to play.
+
+scene PeekRun {
+    surface {
+        size: 920, 584; min_size: 520, 344; kind: window; title: "Peek Run"; app_id: "vitreus.peekrun"; keyboard: on_demand; decorations: none
+        rate: 240, 60 while state == 0 or state == 3, 20 while state == 2
+    }
+    lens = image "~/.cache/pleamar/vitreus/lens.png"
+    image peek = pixels "peek.png", 960, 2640
+    permissions {
+        run: "pleamar", "printenv"
+        services: "sound", "files", "files.write", "gamepad"
+    }
+
+    // ── what the logic says ──
+    fact look = 0                    // the shell's look, in this game's numbers (above)
+    fact obs = false                 // Vitreus has its glass off
+    fact gop = 1                     // its glass, as Files and View wear it: opacity, frost, milk, smoke, rim
+    fact gclear = 1
+    fact gmilk = 0
+    fact gsmoke = 0
+    fact grim = 1
+    fact state = 0                   // 0 the title, 1 playing, 2 paused, 3 over
+    fact cam = 0                     // the tile at the left edge of the view
+    fact px = 4                      // Peek: the middle of her feet
+    fact py = 2
+    fact pdir = 1                    // which way she faces: 1 right, -1 left
+    fact pose = 0                    // her picture: 0 standing, 1 and 2 running, 3 rising, 4 falling
+    fact inv = false                 // just hurt: she blinks, and nothing hurts her
+    fact hearts = 3
+    fact regen = 0                   // the next heart on its way back, 0 to 1
+    fact clock = 0                   // seconds played: what the sprinklers keep time by
+    fact bid = 0                     // the cushion last bounced on
+    fact bio = 0                     // the land she is in: 0 meadow, 1 ice (from 1000 m), 2 desert (from 2000 m), and round again
+    fact nite = 0                    // the sky: 0 day, 1 night (it turns as the run goes on)
+    model ground max 28 { id: number; x: number; w: number; h: number; b: number; deco: number }      // stretches of ground: from tile x, w wide, h high (b its land: 0 meadow, 1 ice, 2 desert; deco 1: things grow on it)
+    model plats max 12 { id: number; x: number; y: number; w: number; k: number; a: number; b: number; land: number }       // ledges in the air, their top at y (k 1: one that slides, between a and b)
+    model haz max 10 { id: number; x: number; y: number; w: number; k: number }       // on the ground at y: k 1 a pool of lava from x, w wide; 2 a sprinkler at x; 3 a cushion at x, to bounce on; 4 a cactus at x
+    model fish max 48 { id: number; x: number; y: number; g: number }        // fish to eat (g 1: a golden one, worth five)
+    model items max 6 { id: number; x: number; y: number; k: number }        // things to pick up: k 1 a sprig of catnip (she grows), 2 a star (nothing hurts her), 3 a shark (she bites)
+    fact big = false                 // she is big: a critter makes her small again instead of taking a heart
+    fact star = false                // she has a star: critters go flat at a touch
+    fact bigt = 0                    // how much of each is left, 1 to 0
+    fact start = 0
+    fact shark = false               // she is a shark: X bites
+    fact sharkt = 0
+    fact bite = false                // her mouth is open on something
+    repeat i in 0..8 {
+        fact ek.$i = 0               // the critters in sight: 0 none, 1 a dust bunny, 2 a robot vacuum, 3 a cucumber (it hops)
+        fact ex.$i = 0               // the middle of its feet
+        fact ey.$i = 0
+        fact ed.$i = 1               // which way it goes (a cucumber: how fast it is hopping, 0 to 1)
+        fact es.$i = 0               // landed on: 0 to 1 as it goes flat
+    }
+    fact gx = 0                      // where the last fish was eaten, and the last critter landed on
+    fact gy = 0
+    fact sx = 0
+    fact sy = 0
+    fact newbest = false
+    fact muted = false
+    fact popt = 9                    // seconds since the last shout («100 m», «GOLDEN FISH»)
+    text fishn = "0"
+    text dist = "0"
+    text best = "0"
+    text pop = ""
+    text final = ""
+    event got                        // a fish eaten
+    event gold                       // a golden one
+    event stomp                      // a critter landed on
+    event hurt                       // a heart lost
+    event land                       // Peek came down hard
+    event jumped
+    event power                      // something picked up
+    event healed                     // a heart came back
+    event chomp                      // she bites
+    event boing                      // a cushion bounced on
+    event start ->                   // Enter, or the button: play (again), or go on
+    event reset ->                   // R: a new run, now
+    event bye                        // the logic: close
+    on bye { quit }
+
+    // ── motion ──
+    prop shk = 0 ~spring(420, 13)    // the view jolts when Peek is hurt
+    prop lsq = 0 ~spring(300, 16)    // Peek squashes as she lands, and stretches as she leaves the ground
+    prop joy = 0 ~900ms              // a fish just eaten: happy eyes for a moment
+    prop fpop = 0 ~spring(160, 14)   // the fish count jumps
+    prop hpop = 0 ~spring(160, 12)   // the hearts shake
+    prop dim = 1 ~calm               // the view dims under the title, a pause and the end
+    prop ovk = 1 ~lively             // the card over the view
+    prop nt = 0 ~2s
+    prop bi1 = 0 ~2s                 // how much the far-off is ice, and desert
+    prop bi2 = 0 ~2s
+    prop bg = 0 ~spring(140, 11)     // she grows, and shrinks back
+    prop sk = 0 ~quick               // the star's glow
+    prop hlp = 0 ~spring(200, 10)    // a heart come back hops
+    prop bng = 0 ~spring(260, 9)     // a cushion springs back
+    prop chp = 0 ~260ms               // a bite: the jaws start wide (1) and shut (0)
+    prop sb = 1 ~520ms               // a critter gone: its stars fly out (0 to 1)
+    follow dim = if(state == 1, 0, 1)
+    follow ovk = if(state == 1, 0, 1)
+    follow nt = nite
+    follow bi1 = if(bio == 1, 1, 0)
+    follow bi2 = if(bio == 2, 1, 0)
+    follow bg = if(big, 1, 0)
+    follow sk = if(star, 1, 0)
+    on got { joy: 1 ~0ms; joy: 0 after 30ms; impulse fpop 7 }
+    on gold { impulse fpop 12 }
+    on hurt { impulse shk 300; impulse hpop 9 }
+    on land { impulse lsq 5 }
+    on jumped { impulse lsq -4 }
+    on stomp { impulse lsq -3; sb: 0 ~0ms; sb: 1 after 30ms }
+    on chomp { chp: 1 ~0ms; chp: 0 after 30ms }
+    on power { impulse lsq -6; impulse fpop 6 }
+    on healed { impulse hlp 160 }
+    on boing { impulse bng 9; impulse lsq -7 }
+
+    // ── the shape of the window ──
+    let W = screen.width
+    let H = screen.height
+    let top = 54
+    let bot = 30
+    let cs = max(floor(min((W - 28) / 18, (H - top - bot - 12) / 10)), 10)      // a tile
+    let u = cs / 48
+    let fx0 = round(W / 2 - 9 * cs)                 // the view
+    let fy0 = round(top + (H - top - bot - 10 * cs) / 2)
+    let fw = 18 * cs
+    let fh = 10 * cs
+    let wc = 22 * pick(look, 1, 0.3, 1, 0.27, 1.1, 0.3, 0.2)
+    let pr = pick(look, 16, 5, 18, 4, 18, 4, 5) * u
+    let jy = shk * 0.05
+
+    // ── colours: the world in each look's own ──
+    let cream = #fffdf6
+    let candy = #ffb3dc
+    let candy2 = #ffd0ea
+    let pink_shadow = mix(deep, #ff6ec7, 0.75)
+    let plast = look == 1 or look == 2 or look == 5 or look == 6       // solid looks: plastic and paper
+    let ob = obs or plast
+    let skyA = mix(pick(look, #2c4f8a, #6aa9e9, #ffc9e6, #070a1c, #cfe4ff, #efe4cc, #fffdf6), pick(look, #0a1024, #1a2a5c, #7a5aa8, #020308, #6f86b8, #8a7a6a, #e6e0d0), nt)
+    let skyB0 = mix(pick(look, #7fb4e6, #c4e4fb, #fff0f8, #25104a, #f4faff, #fbf5e6, #fffdf6), pick(look, #1f3358, #3d5a9a, #c79ad6, #12062a, #a9bfe6, #c9b9a0, #f1ecde), nt)
+    let skyB = mix(mix(skyB0, #eef7ff, 0.45 * bi1), #ffdca0, 0.45 * bi2)
+    let soil = pick(look, #2b4a5e, #a8642a, #e79ac4, #0a0f22, #b9d6c6, #c9a877, #fffdf6)
+    let soil2 = mix(soil, #000000, 0.16)
+    let grass = pick(look, #63e6a0, #4caf50, #a8f0d0, #39ff88, #8fdcb8, #7fb069, #4caf7a)
+    let dk = pick(look, #141c2c, #2a1a12, #6b3f6e, #39ff88, #5a6b8a, #4a3b2a, #1c1c1c)        // outlines
+    let olw = pick(look, 0, 2, 3, 1.3, 0, 1.6, 2.4) * u
+    let soilI = mix(soil, #bfe0ff, 0.68)                       // ice: pale blue under snow
+    let snow = mix(grass, #ffffff, 0.88)
+    let soilS = mix(soil, #e2b46a, 0.72)                       // desert: sand, a paler crust on it
+    let sand = mix(grass, #f6dc9a, 0.88)
+    let hill0 = mix(skyB, grass, pick(look, 0.3, 0.45, 0.4, 0.16, 0.3, 0.35, 0.12))
+    let hill1 = mix(hill0, mix(skyB, #f2f8ff, 0.7), bi1)
+    let hill = mix(hill1, mix(skyB, #e0b56c, 0.6), bi2)
+    let mnt0 = mix(skyB, pick(look, #5f7fb8, #5f86c2, #c59ae0, #3a1c6e, #9fb4dc, #9a8f84, #c9c4b6), pick(look, 0.5, 0.55, 0.5, 0.6, 0.5, 0.5, 0.5))
+    let mnt1 = mix(mnt0, mix(skyB, #c4d6ee, 0.75), bi1)
+    let mntc = mix(mnt1, mix(skyB, #c9703a, 0.6), bi2)
+    let trunkc = mix(pick(look, #5a4636, #7a5236, #b07a9a, #25104a, #a08a7a, #8a6a4a, #1c1c1c), skyB, 0.25)
+    let leafc = mix(grass, skyB, 0.22)
+    let leafd = mix(leafc, #000000, 0.18)
+    let firc = mix(pick(look, #2f6a5c, #2f7a5a, #7fc8b0, #0f5a48, #7fb8a8, #5f8a5a, #c9e8d0), skyB, 0.2)
+    let cacf = mix(pick(look, #4fb07a, #3f9c4a, #8fe0b0, #1f8a58, #8fd1a8, #7fb069, #c9e8b0), skyB, 0.3)
+    let cacc = pick(look, #4fb07a, #3f9c4a, #8fe0b0, #39ff88, #8fd1a8, #7fb069, #c9e8b0)
+    let fishc = pick(look, #ffb86b, #f08a2e, #ff9ecf, #00e5ff, #ffb59e, #e9a23b, #f59e0b)
+    let goldc = #ffd84a
+    let watc = pick(look, #5cc8ff, #3fa7f0, #9fd8ff, #00e5ff, #a9dcff, #6a90c9, #9fd4ff)
+    let lavc = pick(look, #ff6a2a, #f0541e, #ff6a8a, #ff2bd6, #ff8a5a, #e0623a, #ff7a3a)
+    let lavh = mix(lavc, #fff2a0, 0.75)
+    let cushc = pick(look, #ff7aa8, #d8452e, #ff8cc6, #ff2bd6, #ffa8c4, #d9594f, #ffb3c8)
+    let nipc = pick(look, #63e6a0, #4caf50, #8fe8b8, #39ff88, #8fdcb8, #7fb069, #4caf7a)
+    let rain = rgb(0.6 + 0.4 * sin(time * 500), 0.6 + 0.4 * sin(time * 500 + 120), 0.6 + 0.4 * sin(time * 500 + 240))      // the star's colours, going round
+    let heartc = pick(look, #ff5c7a, #e63a3a, #ff6ea8, #ff2bd6, #ff8fa8, #d9594f, #e0457b)
+    let bunc = pick(look, #9aa3b5, #8a8f9c, #c9b3ff, #ff2bd6, #b9c2d6, #9a8f84, #fffdf6)      // the dust bunny
+    let bund = mix(bunc, #000000, 0.3)
+    let vacc = pick(look, #39424f, #d8452e, #ff8cc6, #1a1030, #8a97ad, #6a90c9, #fffdf6)      // the robot vacuum
+    let vacd = mix(vacc, #000000, 0.4)
+    let cucc = pick(look, #58b368, #3f9c4a, #9be3a8, #b0ff3a, #8fd19e, #7fb069, #c9e8b0)      // the cucumber
+    let cucd = mix(cucc, #000000, 0.35)
+    let wtx = if(plast, ink, #ffffff)                                                         // words on the card
+
+    // ── the window ──
+    body {
+        color: mix(if(look == 3, mix(tint, #000000, 0.55), tint), #000000, 0.7 * gsmoke)
+        glass: 100%
+        lens: false
+        frost: gclear
+        milk: gmilk
+        smoke: gsmoke
+        tint: 22% + 45% * gsmoke
+        rim: 60% * grim
+        shine: 0, 0
+        opacity: gop
+        show: not ob
+        box { from: 0, 0; size: W, H; corner: wc }
+    }
+    body {
+        color: pick(look, mix(mix(tint, #000000, 0.7), ink, 0.3), tint, tint, mix(tint, #000000, 0.8), mix(tint, #000000, 0.3), tint, tint)
+        rim: 0%
+        show: ob and look != 2
+        box { from: 0, 0; size: W, H; corner: wc }
+    }
+    body {
+        gradient: 0, 0 to W, H, candy, #e6d6ff 38%, #cfeaff 68%, candy2
+        show: look == 2
+        box { from: 0, 0; size: W, H; corner: wc }
+    }
+    box { from: 1.5, 1.5; size: W - 3, H - 3; corner: wc; stroke: pick(look, 0, 2, 3.2, 1.2, 0, 1.6, 2.4); color: pick(look, deep, deep, deep, mint, deep, deep, ink); opacity: if(look == 0 or look == 4, 0, if(look == 3, 55%, if(look == 5, 40%, 100%))) }
+
+    //  The shell's pill (a verb), as Vetris and Settings draw it: a veil, a crooked double outline in pencil that is redrawn under the pointer, and its word.
+    component Pill(cx: number, cy: number, w: number, h: number, hot: number) {
+        prop a = 0 ~calm
+        follow a = hot
+        let fr = if(a > 0.02, floor(time * 5), 0)
+        let jt = (0.18 + 0.25 * a) * u
+        let dd = if(look == 6, 1, 0)
+        let x0 = cx - w / 2
+        let x1 = cx + w / 2
+        let y0 = cy - h / 2
+        let y1 = cy + h / 2
+        let r = h / 2 * (1 - 0.85 * dd)
+        let fo = 26% + 12% * hot
+        let o = clamp(3 * fo, 0, 1)
+        box { at: cx, cy; size: w, h; corner: r; color: mint; opacity: fo }
+        path { at: 0, 0; stroke: 1.3 * u; color: ink; opacity: 0.6 * o; move x0 + r + jt * sin(fr * 57 + 71000), y0 + jt * sin(fr * 62 + 71060); line x1 - r + jt * sin(fr * 64 + 71100), y0 + jt * sin(fr * 69 + 71160); curve x1 + jt * sin(fr * 71 + 71200), y0 + r + jt * sin(fr * 76 + 71260) via x1 + jt * sin(fr * 72 + 71300), y0 + jt * sin(fr * 77 + 71360); line x1 + jt * sin(fr * 47 + 71400), y1 - r + jt * sin(fr * 52 + 71460); curve x1 - r + jt * sin(fr * 48 + 71500), y1 + jt * sin(fr * 53 + 71560) via x1 + jt * sin(fr * 54 + 71600), y1 + jt * sin(fr * 59 + 71660); line x0 + r + jt * sin(fr * 66 + 71700), y1 + jt * sin(fr * 51 + 71760); curve x0 + jt * sin(fr * 58 + 71800), y1 - r + jt * sin(fr * 63 + 71860) via x0 + jt * sin(fr * 49 + 71900), y1 + jt * sin(fr * 55 + 71960); line x0 + jt * sin(fr * 61 + 72000), y0 + r + jt * sin(fr * 46 + 72060); curve x0 + r + jt * sin(fr * 57 + 71000), y0 + jt * sin(fr * 62 + 71060) via x0 + jt * sin(fr * 68 + 72100), y0 + jt * sin(fr * 73 + 72160) }
+        path { at: 0.35 * u, 0.28 * u; stroke: 0.9 * u; color: ink; opacity: 0.2 * o; move x0 + r + jt * sin(fr * 57 + 72000), y0 + jt * sin(fr * 62 + 72060); line x1 - r + jt * sin(fr * 64 + 72100), y0 + jt * sin(fr * 69 + 72160); curve x1 + jt * sin(fr * 71 + 72200), y0 + r + jt * sin(fr * 76 + 72260) via x1 + jt * sin(fr * 72 + 72300), y0 + jt * sin(fr * 77 + 72360); line x1 + jt * sin(fr * 47 + 72400), y1 - r + jt * sin(fr * 52 + 72460); curve x1 - r + jt * sin(fr * 48 + 72500), y1 + jt * sin(fr * 53 + 72560) via x1 + jt * sin(fr * 54 + 72600), y1 + jt * sin(fr * 59 + 72660); line x0 + r + jt * sin(fr * 66 + 72700), y1 + jt * sin(fr * 51 + 72760); curve x0 + jt * sin(fr * 58 + 72800), y1 - r + jt * sin(fr * 63 + 72860) via x0 + jt * sin(fr * 49 + 72900), y1 + jt * sin(fr * 55 + 72960); line x0 + jt * sin(fr * 61 + 73000), y0 + r + jt * sin(fr * 46 + 73060); curve x0 + r + jt * sin(fr * 57 + 72000), y0 + jt * sin(fr * 62 + 72060) via x0 + jt * sin(fr * 68 + 73100), y0 + jt * sin(fr * 73 + 73160) }
+    }
+
+    //  A fish, its nose to the left: `q` its size, `c` its colour, `ph` where its tail is in its wag (degrees). A forked tail with rays, a fin on its
+    //  back and one at its side, a pale belly, scales, a gill, a mouth, and a round eye with a glint.
+    component Fish(x: number, y: number, q: number, c: color, ph: number = 0) {
+        let fd = mix(c, #000000, 0.28)
+        let fl = mix(c, #ffffff, 0.55)
+        let wg = 0.12 * q * sin(ph)
+        //  the tail
+        path { at: x + 0.9 * q, y; color: fd; move -0.2 * q, 0; line 0.85 * q, -0.72 * q + wg; curve 0.85 * q, 0.72 * q + wg via 0.35 * q, wg; close }
+        path { at: x + 0.9 * q, y; stroke: olw; color: dk; show: olw > 0; move 0.1 * q, -0.2 * q; line 0.85 * q, -0.72 * q + wg; curve 0.85 * q, 0.72 * q + wg via 0.35 * q, wg; line 0.1 * q, 0.2 * q }
+        line { from: x + 1.05 * q, y - 0.08 * q; to: x + 1.5 * q, y - 0.4 * q + wg; width: 1.1 * u; color: c; opacity: 80% }
+        line { from: x + 1.05 * q, y + 0.08 * q; to: x + 1.5 * q, y + 0.4 * q + wg; width: 1.1 * u; color: c; opacity: 80% }
+        //  the fin on its back
+        path { at: x + 0.1 * q, y - 0.6 * q; color: fd; move -0.55 * q, 0.1 * q; curve 0.6 * q, 0.12 * q via 0.3 * q, -0.62 * q; close }
+        path { at: x + 0.1 * q, y - 0.6 * q; stroke: olw; color: dk; show: olw > 0; move -0.55 * q, 0.1 * q; curve 0.6 * q, 0.12 * q via 0.3 * q, -0.62 * q }
+        //  the body, its belly, and the light on its back
+        ellipse { at: x, y; radius: q; scale: 1.15, 0.72; color: c }
+        ellipse { at: x - 0.05 * q, y + 0.26 * q; radius: 0.8 * q; scale: 1.12, 0.42; color: fl; opacity: 60% }
+        ellipse { at: x - 0.2 * q, y - 0.36 * q; radius: 0.5 * q; scale: 1.4, 0.3; color: #ffffff; opacity: 40% }
+        //  scales, and the gill
+        repeat k in 0..5 {
+            ellipse { at: x + pick(k, 0.12, 0.48, -0.06, 0.3, 0.66) * q, y + pick(k, -0.14, -0.14, 0.1, 0.1, 0.1) * q; radius: 0.15 * q; stroke: 1.1 * u; color: fd; opacity: 45% }
+        }
+        path { at: x - 0.34 * q, y; stroke: 1.4 * u; color: fd; move 0, -0.36 * q; curve 0, 0.34 * q via 0.24 * q, 0 }
+        //  the fin at its side
+        path { at: x + 0.05 * q, y + 0.22 * q; color: fd; opacity: 85%; move -0.1 * q, 0; curve 0.45 * q, 0.34 * q via 0.3 * q, 0.02 * q; curve -0.1 * q, 0 via 0.05 * q, 0.3 * q; close }
+        ellipse { at: x, y; radius: q; scale: 1.15, 0.72; stroke: olw; color: dk; show: olw > 0 }
+        //  the face
+        ellipse { at: x - 0.62 * q, y - 0.12 * q; radius: 0.21 * q; color: #ffffff }
+        ellipse { at: x - 0.66 * q, y - 0.1 * q; radius: 0.12 * q; color: #1a1a1a }
+        ellipse { at: x - 0.7 * q, y - 0.15 * q; radius: 0.045 * q; color: #ffffff }
+        line { from: x - 1.1 * q, y + 0.14 * q; to: x - 0.9 * q, y + 0.2 * q; width: 1.3 * u; color: #1a1a1a; opacity: 70% }
+    }
+
+    //  A star with a face, `q` from its middle to a point
+    component Star(x: number, y: number, q: number) {
+        path { at: x, y; color: goldc; move 0.000 * q, -1.000 * q; line 0.265 * q, -0.364 * q; line 0.951 * q, -0.309 * q; line 0.428 * q, 0.139 * q; line 0.588 * q, 0.809 * q; line 0.000 * q, 0.450 * q; line -0.588 * q, 0.809 * q; line -0.428 * q, 0.139 * q; line -0.951 * q, -0.309 * q; line -0.265 * q, -0.364 * q; close }
+        path { at: x, y; stroke: max(olw, 1.4 * u); color: mix(goldc, #a85a00, 0.7); move 0.000 * q, -1.000 * q; line 0.265 * q, -0.364 * q; line 0.951 * q, -0.309 * q; line 0.428 * q, 0.139 * q; line 0.588 * q, 0.809 * q; line 0.000 * q, 0.450 * q; line -0.588 * q, 0.809 * q; line -0.428 * q, 0.139 * q; line -0.951 * q, -0.309 * q; line -0.265 * q, -0.364 * q; close }
+        path { at: x - 0.1 * q, y - 0.12 * q; color: #ffffff; opacity: 55%; move 0.000 * q, -0.420 * q; line 0.118 * q, -0.162 * q; line 0.399 * q, -0.130 * q; line 0.190 * q, 0.062 * q; line 0.247 * q, 0.340 * q; line 0.000 * q, 0.200 * q; line -0.247 * q, 0.340 * q; line -0.190 * q, 0.062 * q; line -0.399 * q, -0.130 * q; line -0.118 * q, -0.162 * q; close }
+        ellipse { at: x - 0.2 * q, y + 0.02 * q; radius: 0.09 * q; scale: 1, 1.5; color: #1a1a1a }
+        ellipse { at: x + 0.2 * q, y + 0.02 * q; radius: 0.09 * q; scale: 1, 1.5; color: #1a1a1a }
+        path { at: x, y + 0.26 * q; stroke: 1.5 * u; color: #1a1a1a; move -0.12 * q, 0; curve 0.12 * q, 0 via 0, 0.12 * q }
+    }
+
+    //  A plain star, for a burst of them
+    component Spark5(x: number, y: number, q: number, c: color) {
+        path { at: x, y; color: c; move 0.000 * q, -1.000 * q; line 0.265 * q, -0.364 * q; line 0.951 * q, -0.309 * q; line 0.428 * q, 0.139 * q; line 0.588 * q, 0.809 * q; line 0.000 * q, 0.450 * q; line -0.588 * q, 0.809 * q; line -0.428 * q, 0.139 * q; line -0.951 * q, -0.309 * q; line -0.265 * q, -0.364 * q; close }
+        path { at: x, y; stroke: 1.2 * u; color: mix(c, #a85a00, 0.6); move 0.000 * q, -1.000 * q; line 0.265 * q, -0.364 * q; line 0.951 * q, -0.309 * q; line 0.428 * q, 0.139 * q; line 0.588 * q, 0.809 * q; line 0.000 * q, 0.450 * q; line -0.588 * q, 0.809 * q; line -0.428 * q, 0.139 * q; line -0.951 * q, -0.309 * q; line -0.265 * q, -0.364 * q; close }
+    }
+
+    //  A small shark, its nose to the right: a fin on its back, a forked tail, a pale belly, gills, an eye and a grin of teeth
+    component SharkIcon(x: number, y: number, q: number) {
+        let sc = #6f93b5
+        let sd = mix(sc, #000000, 0.3)
+        path { at: x - 0.8 * q, y; color: sd; move 0.1 * q, 0; line -0.55 * q, -0.6 * q; line -0.3 * q, 0; line -0.55 * q, 0.5 * q; close }
+        path { at: x - 0.1 * q, y - 0.4 * q; color: sd; move -0.35 * q, 0.05 * q; line -0.15 * q, -0.6 * q; line 0.35 * q, 0.05 * q; close }
+        ellipse { at: x, y; radius: q; scale: 1, 0.52; color: sc }
+        ellipse { at: x + 0.1 * q, y + 0.2 * q; radius: 0.8 * q; scale: 1, 0.32; color: #ffffff; opacity: 85% }
+        ellipse { at: x, y; radius: q; scale: 1, 0.52; stroke: max(olw, 1.2 * u); color: sd }
+        repeat g in 0..3 { line { from: x + (0.05 + 0.13 * g) * q, y - 0.2 * q; to: x + (0.0 + 0.13 * g) * q, y + 0.12 * q; width: 1.1 * u; color: sd } }
+        ellipse { at: x + 0.6 * q, y - 0.14 * q; radius: 0.09 * q; color: #1a1a1a }
+        path { at: x + 0.55 * q, y + 0.16 * q; color: #ffffff; move -0.3 * q, 0; line -0.22 * q, 0.14 * q; line -0.14 * q, 0; line -0.06 * q, 0.14 * q; line 0.02 * q, 0; line 0.1 * q, 0.14 * q; line 0.18 * q, 0; line 0.26 * q, 0.12 * q; line 0.32 * q, 0; close }
+        line { from: x + 0.25 * q, y + 0.16 * q; to: x + 0.9 * q, y + 0.14 * q; width: 1.2 * u; color: #1a1a1a }
+    }
+
+    //  A sprig of catnip: a stalk, three pairs of toothed leaves, and a spike of small purple flowers
+    component Nip(x: number, y: number, q: number) {
+        let nd = mix(nipc, #000000, 0.3)
+        path { at: x, y; stroke: 0.12 * q; color: nd; move 0, 0.95 * q; curve 0.04 * q, -0.5 * q via -0.12 * q, 0.2 * q }
+        repeat l in 0..6 {
+            let nl.s = mod(l, 2) * 2 - 1
+            let nl.y = y + (0.55 - 0.36 * floor(l / 2)) * q
+            let nl.w = (0.62 - 0.1 * floor(l / 2)) * q
+            path { at: x, nl.y; color: nipc; move 0, 0; curve nl.s * nl.w, -0.22 * q via nl.s * nl.w * 0.45, -0.42 * q; curve 0, 0 via nl.s * nl.w * 0.6, 0.16 * q; close }
+            path { at: x, nl.y; stroke: max(olw, 1.1 * u); color: nd; move 0, 0; curve nl.s * nl.w, -0.22 * q via nl.s * nl.w * 0.45, -0.42 * q; curve 0, 0 via nl.s * nl.w * 0.6, 0.16 * q }
+            line { from: x, nl.y; to: x + nl.s * nl.w * 0.8, nl.y - 0.17 * q; width: 1 * u; color: nd }
+        }
+        repeat f in 0..5 {
+            ellipse { at: x + 0.04 * q + (mod(f, 2) - 0.5) * 0.2 * q, y - (0.5 + 0.13 * f) * q; radius: (0.13 - 0.012 * f) * q; color: mix(#b48cff, #ffffff, 0.25 * mod(f, 2)) }
+        }
+    }
+
+    //  A heart: `q` its size, `on` 1 when it is still Peek's
+    component Heart(x: number, y: number, q: number, on: number, fill: number = 0) {
+        group {
+            opacity: 0.22 + 0.78 * on
+            ellipse { at: x - 0.5 * q, y - 0.3 * q; radius: 0.58 * q; color: if(on > 0.5, heartc, ink) }
+            ellipse { at: x + 0.5 * q, y - 0.3 * q; radius: 0.58 * q; color: if(on > 0.5, heartc, ink) }
+            path { at: x, y; color: if(on > 0.5, heartc, ink); move -1.04 * q, -0.05 * q; line 1.04 * q, -0.05 * q; line 0, 1.05 * q; close }
+            ellipse { at: x - 0.6 * q, y - 0.45 * q; radius: 0.18 * q; color: #ffffff; opacity: 60% * on }
+        }
+        //  one on its way back: it fills from the foot
+        group {
+            show: fill > 0.01 and on < 0.5
+            opacity: 75%
+            clip box { from: x - 1.2 * q, y + 1.1 * q - 2.05 * q * fill; size: 2.4 * q, 2.05 * q * fill }
+            ellipse { at: x - 0.5 * q, y - 0.3 * q; radius: 0.58 * q; color: heartc }
+            ellipse { at: x + 0.5 * q, y - 0.3 * q; radius: 0.58 * q; color: heartc }
+            path { at: x, y; color: heartc; move -1.04 * q, -0.05 * q; line 1.04 * q, -0.05 * q; line 0, 1.05 * q; close }
+        }
+    }
+
+    // ── the top: its name, and the cross ──
+    text "PEEK RUN" { family: "Space Grotesk"; at: 22, top / 2 + 2; anchor: left center; size: 15; weight: 800; color: ink; opacity: 85% }
+    text if(muted, "sound off", "") { family: "Space Grotesk"; at: W - 58, top / 2 + 2; anchor: right center; size: 11; weight: 600; color: faint }
+    zone box movez { from: 0, 0; size: W, top; label: "Move the window"; role: region; handle: self }
+    prop xh = 0 ~quick
+    follow xh = xz.hover
+    box { at: W - 30, top / 2 + 1; size: 30, 30; corner: pick(look, 15, 4, 15, 3, 15, 4, 4); color: alert; opacity: 85% * xh }
+    path { at: W - 30, top / 2 + 1; stroke: 2; color: mix(ink, #ffffff, xh); move -5, -5; line 5, 5 }
+    path { at: W - 30, top / 2 + 1; stroke: 2; color: mix(ink, #ffffff, xh); move 5, -5; line -5, 5 }
+    zone box xz { at: W - 30, top / 2 + 1; size: 34, 34; cursor: pointer; label: "Close"; role: button }
+    on press xz { quit }
+
+    // ── the view ──
+    box { from: fx0 - 7, fy0 - 7 + jy; size: fw + 14, fh + 14; corner: pr + 5; color: if(look == 3, #000000, deep); opacity: pick(look, 30%, 100%, 100%, 60%, 22%, 0, 0) }
+    box { from: fx0 + 5, fy0 + 6 + jy; size: fw, fh; corner: pr; color: ink; show: look == 6 }
+    body { color: #000000; opacity: 0%; shadow: 2, 5, 12, 34%, deep; show: look == 5; box { from: fx0, fy0 + jy; size: fw, fh; corner: pr } }
+
+    group {
+        clip box { from: fx0, fy0 + jy; size: fw, fh; corner: pr }
+        //  the sky, and what is far away: stars at night, a sun that is a moon by then, clouds and hills going by slower than the ground
+        body { gradient: fx0, fy0 to fx0, fy0 + fh, skyA, skyB; box { from: fx0, fy0 + jy; size: fw, fh } }
+        repeat s in 0..16 {
+            ellipse { at: fx0 + random(s * 3 + 1) * fw, fy0 + random(s * 3 + 2) * fh * 0.55 + jy; radius: (1.2 + 1.6 * random(s * 3 + 3)) * u; color: if(look == 6, ink, #ffffff); opacity: nt * (0.5 + 0.4 * sin(time * 90 + s * 70)) }
+        }
+        ellipse { at: fx0 + 14.6 * cs, fy0 + 1.9 * cs + jy; radius: 0.95 * cs; color: mix(#ffe08a, #f4f6ff, nt); opacity: pick(look, 90%, 100%, 100%, 0, 100%, 80%, 0) }
+        ellipse { at: fx0 + 14.6 * cs, fy0 + 1.9 * cs + jy; radius: 0.95 * cs; stroke: pick(look, 1, 1, 3, 1.5, 1, 1, 2.4) * u; color: pick(look, deep, deep, dk, #ff2bd6, deep, deep, ink); show: look == 2 or look == 3 or look == 6 }
+        ellipse { at: fx0 + 14.95 * cs, fy0 + 1.7 * cs + jy; radius: 0.8 * cs; color: skyA; opacity: nt * if(look == 3 or look == 6, 0, 1) }
+        //  mountains, far off and slow: peaks with snow on them (more of it over the ice), flat-topped mesas over the desert
+        repeat m in 0..6 {
+            let mt.x = fx0 + (mod(m * 5.6 - cam * 0.07, 33.6) - 6) * cs
+            let mt.h = (4.7 + 2.3 * random(m + 90)) * cs
+            let mt.w = (3.3 + 1.3 * random(m + 95)) * cs
+            let mt.b = fy0 + fh + jy
+            path { at: mt.x, mt.b; color: mntc; opacity: 1 - bi2; move -mt.w, 0; line -0.12 * mt.w, -mt.h; line 0.1 * mt.w, -0.97 * mt.h; line mt.w, 0; close }
+            path { at: mt.x, mt.b; color: #000000; opacity: 0.1 * (1 - bi2); move 0.1 * mt.w, -0.97 * mt.h; line mt.w, 0; line 0.22 * mt.w, 0; line -0.02 * mt.w, -0.55 * mt.h; close }
+            path { at: mt.x, mt.b; color: #ffffff; opacity: (0.7 + 0.3 * bi1) * (1 - bi2) * pick(look, 0.8, 1, 1, 0.25, 1, 0.9, 1); move -0.12 * mt.w, -mt.h; line 0.1 * mt.w, -0.97 * mt.h; line 0.34 * mt.w, -0.68 * mt.h; line 0.14 * mt.w, -0.78 * mt.h; line 0, -0.66 * mt.h; line -0.16 * mt.w, -0.79 * mt.h; line -0.36 * mt.w, -0.7 * mt.h; close }
+            path { at: mt.x, mt.b; stroke: olw; color: dk; opacity: 0.4 * (1 - bi2); show: olw > 0; move -mt.w, 0; line -0.12 * mt.w, -mt.h; line 0.1 * mt.w, -0.97 * mt.h; line mt.w, 0 }
+            path { at: mt.x, mt.b; color: mntc; opacity: bi2; move -mt.w, 0; line -0.72 * mt.w, -0.6 * mt.h; line -0.2 * mt.w, -0.6 * mt.h; line -0.12 * mt.w, -0.7 * mt.h; line 0.5 * mt.w, -0.7 * mt.h; line 0.74 * mt.w, -0.52 * mt.h; line mt.w, 0; close }
+            line { from: mt.x - 0.76 * mt.w, mt.b - 0.46 * mt.h; to: mt.x + 0.78 * mt.w, mt.b - 0.46 * mt.h; width: 0.1 * cs; color: #ffffff; opacity: 0.16 * bi2 }
+            line { from: mt.x - 0.86 * mt.w, mt.b - 0.3 * mt.h; to: mt.x + 0.88 * mt.w, mt.b - 0.3 * mt.h; width: 0.16 * cs; color: #000000; opacity: 0.1 * bi2 }
+        }
+        repeat c in 0..5 {
+            let cl.x = fx0 + (mod(c * 5.3 + 2 - cam * 0.12, 25) - 3.5) * cs
+            let cl.y = fy0 + (1 + 1.1 * random(c + 40) + mod(c, 2) * 1.3) * cs + jy
+            group {
+                opacity: pick(look, 30%, 95%, 95%, 0, 90%, 85%, 100%) * (1 - 0.55 * nt)
+                ellipse { at: cl.x, cl.y; radius: 0.55 * cs; scale: 1.9, 0.62; color: if(look == 6, cream, #ffffff) }
+                ellipse { at: cl.x - 0.35 * cs, cl.y - 0.3 * cs; radius: 0.42 * cs; color: if(look == 6, cream, #ffffff) }
+                ellipse { at: cl.x + 0.3 * cs, cl.y - 0.38 * cs; radius: 0.5 * cs; color: if(look == 6, cream, #ffffff) }
+            }
+            path { at: cl.x, cl.y; stroke: 2.2 * u; color: ink; show: look == 6; move -1.05 * cs, 0.1 * cs; curve -0.5 * cs, -0.62 * cs via -1.0 * cs, -0.6 * cs; curve 0.35 * cs, -0.85 * cs via -0.1 * cs, -1.0 * cs; curve 1.05 * cs, 0.1 * cs via 1.15 * cs, -0.7 * cs }
+        }
+        repeat c in 0..7 {
+            let hl.x = fx0 + (mod(c * 4.4 - cam * 0.3, 30.8) - 6) * cs
+            let hl.r = (2.4 + 1.8 * random(c + 70)) * cs
+            ellipse { at: hl.x, fy0 + fh + 0.6 * cs + jy; radius: hl.r; scale: 1.25, 1; color: hill }
+            ellipse { at: hl.x, fy0 + fh + 0.6 * cs + jy; radius: hl.r; scale: 1.25, 1; stroke: olw; color: dk; opacity: 45%; show: olw > 0 }
+        }
+
+        //  a line of trees nearer by, their feet behind the ground: round ones over the meadow, firs with snow on them over the ice, tall
+        //  cactuses over the desert
+        repeat t in 0..9 {
+            let tr.x = fx0 + (mod(t * 3.1 + 1.4 * random(t + 120) - cam * 0.45, 27.9) - 4) * cs
+            let tr.h = (3.5 + 2.3 * random(t + 130)) * cs
+            let tr.b = fy0 + fh + jy
+            let tr.q = (0.8 + 0.35 * random(t + 140)) * cs
+            group {
+                opacity: clamp(1 - bi1 - bi2, 0, 1)
+                show: bi1 + bi2 < 0.99
+                box { from: tr.x - 0.14 * cs, tr.b - tr.h; size: 0.28 * cs, tr.h; color: trunkc }
+                line { from: tr.x, tr.b - tr.h * 0.7; to: tr.x + 0.5 * tr.q, tr.b - tr.h * 0.7 - 0.5 * tr.q; width: 0.12 * cs; color: trunkc }
+                ellipse { at: tr.x - 0.55 * tr.q, tr.b - tr.h - 0.1 * tr.q; radius: 0.75 * tr.q; color: leafd }
+                ellipse { at: tr.x + 0.6 * tr.q, tr.b - tr.h - 0.05 * tr.q; radius: 0.7 * tr.q; color: leafd }
+                ellipse { at: tr.x, tr.b - tr.h - 0.55 * tr.q; radius: 0.95 * tr.q; color: leafc }
+                ellipse { at: tr.x - 0.3 * tr.q, tr.b - tr.h - 0.85 * tr.q; radius: 0.4 * tr.q; color: #ffffff; opacity: 18% }
+                ellipse { at: tr.x, tr.b - tr.h - 0.55 * tr.q; radius: 0.95 * tr.q; stroke: olw; color: dk; opacity: 45%; show: olw > 0 }
+            }
+            group {
+                opacity: bi1
+                show: bi1 > 0.01
+                box { from: tr.x - 0.12 * cs, tr.b - tr.h; size: 0.24 * cs, tr.h; color: trunkc }
+                repeat f in 0..3 {
+                    path { at: tr.x, tr.b - tr.h - (1.9 - 0.75 * f) * tr.q; color: firc; move -(0.55 + 0.3 * f) * tr.q, 1.1 * tr.q; line 0, 0; line (0.55 + 0.3 * f) * tr.q, 1.1 * tr.q; close }
+                    path { at: tr.x, tr.b - tr.h - (1.9 - 0.75 * f) * tr.q; color: #ffffff; opacity: 90%; move -(0.22 + 0.12 * f) * tr.q, 0.44 * tr.q; line 0, 0; line (0.22 + 0.12 * f) * tr.q, 0.44 * tr.q; line 0.1 * tr.q, 0.34 * tr.q; line 0, 0.46 * tr.q; line -0.1 * tr.q, 0.34 * tr.q; close }
+                }
+            }
+            group {
+                opacity: bi2
+                show: bi2 > 0.01
+                box { from: tr.x - 0.2 * cs, tr.b - tr.h - 0.4 * tr.q; size: 0.4 * cs, tr.h + 0.4 * tr.q; corner: 0.2 * cs; color: cacf }
+                path { at: tr.x, tr.b - tr.h + 0.5 * tr.q; stroke: 0.24 * cs; color: cacf; move 0, 0; line -0.6 * tr.q, 0; line -0.6 * tr.q, -0.7 * tr.q }
+                path { at: tr.x, tr.b - tr.h + 0.9 * tr.q; stroke: 0.24 * cs; color: cacf; move 0, 0; line 0.6 * tr.q, 0; line 0.6 * tr.q, -0.9 * tr.q }
+                box { from: tr.x - 0.1 * cs, tr.b - tr.h - 0.3 * tr.q; size: 0.06 * cs, tr.h; corner: 0.03 * cs; color: #ffffff; opacity: 18% }
+            }
+        }
+
+        //  snow, over the ice
+        particles { at: fx0 + fw / 2, fy0 - 6; area: fw * 1.1, 6; count: 90; life: 3s .. 6s; speed: 50 .. 110; direction: 100deg; spread: 24deg
+                    size: 3.5 * u, 2 * u; colors: #ffffff, #eaf4ff; opacity: 85%; shape: dot; emit: bio == 1 }
+
+        //  the ground: soil with a strip of grass on it (snow on ice, a pale crust on sand), and a pebble or two
+        for g in ground key g.id {
+            let gr.x = fx0 + (g.x - cam) * cs
+            let gr.y = fy0 + (10 - g.h) * cs + jy
+            box { from: gr.x, gr.y; size: g.w * cs + 0.5, g.h * cs + 12; color: pick(g.b, soil, soilI, soilS) }
+            ellipse { at: gr.x + (0.5 + random(g.id) * (g.w - 1)) * cs, gr.y + (0.75 + 0.5 * random(g.id + 9)) * cs; radius: 0.13 * cs; scale: 1.5, 1; color: mix(pick(g.b, soil, soilI, soilS), #000000, 0.16) }
+            ellipse { at: gr.x + (0.5 + random(g.id + 3) * (g.w - 1)) * cs, gr.y + (1.2 + 0.6 * random(g.id + 5)) * cs; radius: 0.09 * cs; scale: 1.5, 1; color: mix(pick(g.b, soil, soilI, soilS), #000000, 0.16) }
+            box { from: gr.x, gr.y; size: g.w * cs + 0.5, g.h * cs + 12; stroke: olw; color: dk; show: olw > 0 }
+            box { from: gr.x, gr.y; size: g.w * cs + 0.5, 0.3 * cs; corner: 0.1 * cs; color: pick(g.b, grass, snow, sand) }
+            box { from: gr.x, gr.y; size: g.w * cs + 0.5, 0.3 * cs; corner: 0.1 * cs; stroke: olw; color: dk; show: olw > 0 }
+            box { from: gr.x, gr.y + 0.3 * cs; size: g.w * cs + 0.5, 0.09 * cs; color: #000000; opacity: 10% }
+            box { from: gr.x, gr.y + 2.2 * cs; size: g.w * cs + 0.5, g.h * cs; color: #000000; opacity: 8% }
+            //  what grows on it, three things a stretch: a tuft (of grass; of ice; dry), a bloom on a stalk (a flower; a frost flower; a desert
+            //  one), or a lump (a stone; a heap of snow; sandstone)
+            repeat d in 0..3 {
+                let gd.x = gr.x + (0.35 + (g.w - 0.7) * random(g.id * 7 + d * 13)) * cs
+                let gd.k = floor(random(g.id * 3 + d * 5) * 3)
+                let gd.q = (0.75 + 0.5 * random(g.id + d * 17)) * cs
+                group {
+                    show: g.deco > 0.5 and gd.k == 0
+                    repeat b in 0..3 {
+                        line { from: gd.x + (b - 1) * 0.07 * gd.q, gr.y + 0.03 * cs; to: gd.x + (b - 1) * 0.2 * gd.q, gr.y - (0.3 - 0.07 * abs(b - 1)) * gd.q; width: 2.4 * u; color: pick(g.b, mix(grass, #000000, 0.22), #d8f0ff, #c9a05a) }
+                    }
+                }
+                group {
+                    show: g.deco > 0.5 and gd.k == 1
+                    line { from: gd.x, gr.y + 0.03 * cs; to: gd.x + 0.03 * gd.q, gr.y - 0.34 * gd.q; width: 2 * u; color: pick(g.b, mix(grass, #000000, 0.3), #a9d4f0, #9a8a4a) }
+                    ellipse { at: gd.x + 0.03 * gd.q, gr.y - 0.38 * gd.q; radius: 0.13 * gd.q; color: pick(g.b, pick(floor(random(g.id + d) * 3), #ff8fb8, #ffe08a, #ffffff), #eaf6ff, #ff9a4a) }
+                    ellipse { at: gd.x + 0.03 * gd.q, gr.y - 0.38 * gd.q; radius: 0.13 * gd.q; stroke: olw * 0.7; color: dk; show: olw > 0 }
+                    ellipse { at: gd.x + 0.03 * gd.q, gr.y - 0.38 * gd.q; radius: 0.055 * gd.q; color: pick(g.b, #f08a2e, #7ec8f0, #ffe08a) }
+                }
+                group {
+                    show: g.deco > 0.5 and gd.k == 2
+                    ellipse { at: gd.x, gr.y + 0.02 * cs; radius: 0.26 * gd.q; scale: 1.35, 0.7; color: pick(g.b, #9aa0aa, #ffffff, #d9a066) }
+                    ellipse { at: gd.x, gr.y + 0.02 * cs; radius: 0.26 * gd.q; scale: 1.35, 0.7; stroke: olw * 0.7; color: dk; show: olw > 0 }
+                    ellipse { at: gd.x - 0.08 * gd.q, gr.y - 0.05 * cs; radius: 0.1 * gd.q; scale: 1.5, 0.6; color: #ffffff; opacity: 45% }
+                    box { from: gd.x - 0.4 * gd.q, gr.y + 0.02 * cs; size: 0.8 * gd.q, 0.2 * gd.q; color: pick(g.b, grass, snow, sand) }
+                }
+            }
+        }
+        //  ledges
+        for l in plats key l.id {
+            let lg.x = fx0 + (l.x - cam) * cs
+            let lg.y = fy0 + (10 - l.y) * cs + jy
+            //  one that slides: its rail, with a stop at each end
+            line { from: fx0 + (l.a - cam) * cs, lg.y + 0.25 * cs; to: fx0 + (l.b - cam) * cs, lg.y + 0.25 * cs; width: 2.5 * u; color: if(look == 6, ink, #ffffff); opacity: 40%; show: l.k > 0.5 }
+            ellipse { at: fx0 + (l.a - cam) * cs, lg.y + 0.25 * cs; radius: 0.08 * cs; color: if(look == 6, ink, #ffffff); opacity: 70%; show: l.k > 0.5 }
+            ellipse { at: fx0 + (l.b - cam) * cs, lg.y + 0.25 * cs; radius: 0.08 * cs; color: if(look == 6, ink, #ffffff); opacity: 70%; show: l.k > 0.5 }
+            box { from: lg.x, lg.y; size: l.w * cs, 0.5 * cs; corner: 0.16 * cs; color: pick(l.land, soil, soilI, soilS) }
+            box { from: lg.x, lg.y; size: l.w * cs, 0.24 * cs; corner: 0.12 * cs; color: pick(l.land, grass, snow, sand) }
+            box { from: lg.x, lg.y; size: l.w * cs, 0.5 * cs; corner: 0.16 * cs; stroke: olw; color: dk; show: olw > 0 }
+        }
+        //  what is in the way on the ground
+        for z in haz key z.id {
+            let hz.x = fx0 + (z.x - cam) * cs
+            let hz.y = fy0 + (10 - z.y) * cs + jy
+            //  a pool of lava, let into the ground: a dark scorched rim, the lava glowing in it with a brighter crust that drifts, bubbles that
+            //  swell and burst, embers rising off it, and its light on the air above
+            group {
+                show: z.k == 1
+                ellipse { at: hz.x + z.w * cs / 2, hz.y; radius: z.w * cs * 0.62; scale: 1, 0.5; color: lavc; opacity: 0.13 + 0.05 * sin(time * 260 + z.id * 40) }
+                box { from: hz.x - 0.08 * cs, hz.y - 0.04 * cs; size: z.w * cs + 0.16 * cs, 0.56 * cs; corner: 0.2 * cs; color: #2a1512 }
+                box { from: hz.x, hz.y - 0.04 * cs; size: z.w * cs, 0.46 * cs; corner: 0.16 * cs; color: mix(lavc, #7a0c00, 0.45) }
+                box { from: hz.x + 0.04 * cs, hz.y - 0.04 * cs; size: z.w * cs - 0.08 * cs, 0.3 * cs; corner: 0.14 * cs; color: lavc }
+                repeat c in 0..3 {
+                    let lv.t = fract(time * 0.12 + c * 0.37 + z.id * 0.21)
+                    box { from: hz.x + (0.08 + 0.74 * lv.t) * z.w * cs, hz.y + (0.02 + 0.07 * c) * cs; size: 0.16 * z.w * cs, 0.05 * cs; corner: 0.025 * cs; color: lavh; opacity: 0.9 * clamp(4 * lv.t * (1 - lv.t), 0, 1) }
+                }
+                repeat b in 0..3 {
+                    let lb.t = fract(time * (0.55 + 0.12 * b) + b * 0.4 + z.id * 0.17)
+                    ellipse { at: hz.x + (0.22 + 0.28 * b) * z.w * cs, hz.y + 0.02 * cs; radius: (0.03 + 0.09 * lb.t) * cs; scale: 1, 0.8; color: lavh; opacity: if(lb.t < 0.85, 0.95, 0) }
+                    ellipse { at: hz.x + (0.22 + 0.28 * b) * z.w * cs, hz.y + 0.02 * cs; radius: (0.03 + 0.09 * lb.t) * cs; scale: 1, 0.8; stroke: 1.2 * u; color: #ffffff; opacity: if(lb.t < 0.85, 0.5, 0) }
+                }
+                repeat e in 0..5 {
+                    let le.t = fract(time * (0.5 + 0.07 * e) + e * 0.23 + z.id * 0.13)
+                    ellipse { at: hz.x + (0.12 + 0.19 * e) * z.w * cs + 0.06 * cs * sin(time * 300 + e * 80), hz.y - 0.05 * cs - 0.85 * cs * le.t; radius: (0.04 - 0.02 * le.t) * cs; color: mix(lavh, lavc, le.t); opacity: 1 - le.t }
+                }
+                box { from: hz.x - 0.08 * cs, hz.y - 0.04 * cs; size: z.w * cs + 0.16 * cs, 0.56 * cs; corner: 0.2 * cs; stroke: olw; color: dk; show: olw > 0 }
+            }
+            //  a sprinkler: a jet of water straight up, on and off (`clock`), with a spit of drops before it comes
+            let sp.ph = mod(clock + z.id * 0.37, 3)
+            let sp.lv = clamp(sp.ph / 0.15, 0, 1) * clamp((1.3 - sp.ph) / 0.15, 0, 1)
+            let sp.h = 3 * cs * sp.lv
+            group {
+                show: z.k == 2
+                group {
+                    show: sp.lv > 0.01
+                    box { from: hz.x - 0.2 * cs, hz.y - 0.16 * cs - sp.h; size: 0.4 * cs, sp.h; corner: 0.2 * cs; color: watc; opacity: 80% }
+                    box { from: hz.x - 0.07 * cs + 0.03 * cs * sin(time * 900), hz.y - 0.16 * cs - sp.h; size: 0.14 * cs, sp.h; corner: 0.07 * cs; color: #ffffff; opacity: 75% }
+                    repeat d in 0..6 {
+                        let sd.t = fract(time * 1.6 + d * 0.17)
+                        ellipse { at: hz.x + (d * 2 - 5) * 0.11 * cs * (0.4 + sd.t), hz.y - 0.16 * cs - sp.h + (1.4 * sd.t * sd.t - 0.25 * sd.t) * cs; radius: 0.05 * cs; color: watc; opacity: 0.9 * (1 - sd.t) * sp.lv }
+                    }
+                    ellipse { at: hz.x, hz.y - 0.16 * cs - sp.h; radius: 0.3 * cs; scale: 1, 0.5; color: #ffffff; opacity: 55% }
+                }
+                repeat d in 0..3 {
+                    let sw.t = fract(time * 3 + d * 0.33)
+                    ellipse { at: hz.x + (d - 1) * 0.1 * cs, hz.y - 0.22 * cs - 0.3 * cs * sw.t; radius: 0.035 * cs; color: watc; opacity: (1 - sw.t) * if(sp.ph > 2.3, 1, 0) }
+                }
+                box { at: hz.x, hz.y - 0.02 * cs; size: 0.6 * cs, 0.14 * cs; corner: 0.05 * cs; color: #5a6270 }
+                box { at: hz.x, hz.y - 0.12 * cs; size: 0.3 * cs, 0.2 * cs; corner: 0.06 * cs; color: #8a93a3 }
+                box { at: hz.x, hz.y - 0.12 * cs; size: 0.3 * cs, 0.2 * cs; corner: 0.06 * cs; stroke: olw; color: dk; show: olw > 0 }
+                box { at: hz.x, hz.y - 0.21 * cs; size: 0.2 * cs, 0.07 * cs; corner: 0.03 * cs; color: if(sp.ph > 2.3 or sp.lv > 0.01, #ff4d5e, #2b313c) }
+            }
+            //  a cushion: land on it and it throws her high. Two arrows over it say so.
+            let cu2.q = if(bid == z.id, clamp(bng * 0.05, -0.5, 0.6), 0)
+            group {
+                show: z.k == 3
+                pivot: hz.x, hz.y
+                scale: 1 + 0.5 * cu2.q, 1 - cu2.q
+                ellipse { at: hz.x, hz.y - 0.2 * cs; radius: 0.62 * cs; scale: 1, 0.36; color: mix(cushc, #000000, 0.3) }
+                ellipse { at: hz.x, hz.y - 0.27 * cs; radius: 0.6 * cs; scale: 1, 0.36; color: cushc }
+                ellipse { at: hz.x, hz.y - 0.27 * cs; radius: 0.6 * cs; scale: 1, 0.36; stroke: olw; color: dk; show: olw > 0 }
+                ellipse { at: hz.x - 0.15 * cs, hz.y - 0.35 * cs; radius: 0.3 * cs; scale: 1, 0.25; color: #ffffff; opacity: 35% }
+                repeat t in 0..5 {
+                    line { from: hz.x + (t - 2) * 0.2 * cs, hz.y - 0.44 * cs + 0.03 * cs * abs(t - 2); to: hz.x + (t - 2) * 0.25 * cs, hz.y - 0.1 * cs - 0.03 * cs * abs(t - 2); width: 1.4 * u; color: mix(cushc, #000000, 0.35); opacity: 60% }
+                }
+                ellipse { at: hz.x, hz.y - 0.3 * cs; radius: 0.07 * cs; scale: 1, 0.6; color: #ffe08a }
+            }
+            repeat c in 0..2 {
+                path { at: hz.x, hz.y - (0.85 + 0.3 * c) * cs - 0.08 * cs * sin(time * 300); stroke: 3 * u; color: #ffffff; opacity: 0.75 - 0.3 * c; show: z.k == 3; move -0.14 * cs, 0.1 * cs; line 0, -0.04 * cs; line 0.14 * cs, 0.1 * cs }
+            }
+        }
+        //  a cactus, in the desert: a ribbed trunk with two arms, spines, and a flower. Not to be landed on.
+        for z in haz key z.id {
+            let ca.x = fx0 + (z.x - cam) * cs
+            let ca.y = fy0 + (10 - z.y) * cs + jy
+            let ca.d = mix(cacc, #000000, 0.3)
+            group {
+                show: z.k == 4
+                repeat a in 0..2 {
+                    let ar.s = a * 2 - 1
+                    let ar.y = ca.y - (0.62 + 0.2 * a) * cs
+                    path { at: ca.x, ar.y; stroke: 0.2 * cs + 2 * olw; color: dk; show: olw > 0; move 0, 0; line ar.s * 0.34 * cs, 0; line ar.s * 0.34 * cs, -0.34 * cs }
+                    path { at: ca.x, ar.y; stroke: 0.2 * cs; color: cacc; move 0, 0; line ar.s * 0.34 * cs, 0; line ar.s * 0.34 * cs, -0.34 * cs }
+                    ellipse { at: ca.x + ar.s * 0.34 * cs, ar.y - 0.34 * cs; radius: 0.1 * cs; color: cacc }
+                }
+                box { at: ca.x, ca.y - 0.66 * cs; size: 0.36 * cs, 1.36 * cs; corner: 0.18 * cs; color: cacc }
+                box { at: ca.x + 0.09 * cs, ca.y - 0.64 * cs; size: 0.14 * cs, 1.2 * cs; corner: 0.07 * cs; color: #000000; opacity: 14% }
+                box { at: ca.x - 0.07 * cs, ca.y - 0.66 * cs; size: 0.035 * cs, 1.14 * cs; corner: 0.017 * cs; color: ca.d; opacity: 60% }
+                box { at: ca.x + 0.04 * cs, ca.y - 0.66 * cs; size: 0.035 * cs, 1.18 * cs; corner: 0.017 * cs; color: ca.d; opacity: 60% }
+                box { at: ca.x, ca.y - 0.66 * cs; size: 0.36 * cs, 1.36 * cs; corner: 0.18 * cs; stroke: olw; color: dk; show: olw > 0 }
+                repeat t in 0..8 {
+                    let th.s = mod(t, 2) * 2 - 1
+                    line { from: ca.x + th.s * 0.17 * cs, ca.y - (0.16 + 0.14 * t) * cs; to: ca.x + th.s * 0.27 * cs, ca.y - (0.2 + 0.14 * t) * cs; width: 1.3 * u; color: #ffffff; opacity: 85% }
+                }
+                repeat f in 0..5 {
+                    ellipse { at: ca.x + 0.07 * cs * cos(f * 72), ca.y - 1.38 * cs + 0.07 * cs * sin(f * 72); radius: 0.055 * cs; color: #ff7aa8 }
+                }
+                ellipse { at: ca.x, ca.y - 1.38 * cs; radius: 0.04 * cs; color: #ffd84a }
+            }
+        }
+        //  fish, bobbing
+        for f in fish key f.id {
+            Fish(fx0 + (f.x - cam) * cs, fy0 + (10 - f.y) * cs + jy + 0.08 * cs * sin(time * 200 + f.id * 67), 0.3 * cs, if(f.g > 0.5, goldc, fishc), time * 420 + f.id * 67)
+            ellipse { at: fx0 + (f.x - cam) * cs, fy0 + (10 - f.y) * cs + jy; radius: 0.6 * cs; color: goldc; opacity: 0.16 + 0.1 * sin(time * 300); show: f.g > 0.5 }
+        }
+
+        //  things to pick up, each in a bubble that breathes
+        for it in items key it.id {
+            let pu.x = fx0 + (it.x - cam) * cs
+            let pu.y = fy0 + (10 - it.y) * cs + jy + 0.07 * cs * sin(time * 160 + it.id * 50)
+            ellipse { at: pu.x, pu.y; radius: (0.62 + 0.04 * sin(time * 300)) * cs; color: if(it.k > 2.5, #6fb7e8, if(it.k > 1.5, goldc, nipc)); opacity: 22% }
+            ellipse { at: pu.x, pu.y; radius: 0.52 * cs; color: #ffffff; opacity: 22% }
+            ellipse { at: pu.x, pu.y; radius: 0.52 * cs; stroke: 1.6 * u; color: #ffffff; opacity: 75% }
+            ellipse { at: pu.x - 0.2 * cs, pu.y - 0.26 * cs; radius: 0.1 * cs; scale: 1.5, 0.7; color: #ffffff; opacity: 70% }
+            group { show: it.k > 1.5 and it.k < 2.5; pivot: pu.x, pu.y; rotate: 12deg * sin(time * 200); Star(pu.x, pu.y + 0.02 * cs, 0.36 * cs) }
+            group { show: it.k > 2.5; pivot: pu.x, pu.y; rotate: 8deg * sin(time * 240); SharkIcon(pu.x + 0.03 * cs, pu.y, 0.36 * cs) }
+            group { show: it.k < 1.5; Nip(pu.x, pu.y - 0.06 * cs, 0.36 * cs) }
+        }
+
+        //  the critters
+        repeat i in 0..8 {
+            let en.x = fx0 + (ex.$i - cam) * cs
+            let en.y = fy0 + (10 - ey.$i) * cs + jy
+            let en.w = sin(time * 420 + i * 90)
+            //  a dust bunny: a ball of grey fluff with two floppy ears of it, loose hairs, a scowl with two teeth, quick feet, and motes of dust
+            //  left behind it
+            let bn.y = en.y - 0.47 * cs - 0.02 * cs * abs(en.w)
+            repeat m in 0..3 {
+                ellipse { at: en.x - ed.$i * (0.55 + 0.22 * m + 0.1 * fract(time * 1.3 + m * 0.4)) * cs, en.y - (0.1 + 0.16 * m * fract(time * 1.3 + m * 0.4)) * cs; radius: (0.07 - 0.015 * m) * cs; color: bunc; opacity: 0.5 * (1 - fract(time * 1.3 + m * 0.4)); show: ek.$i == 1 and es.$i < 0.01 }
+            }
+            group {
+                show: ek.$i == 1
+                pivot: en.x, en.y
+                scale: 1 + 0.4 * es.$i, 1 - 0.8 * es.$i
+                ellipse { at: en.x - 0.18 * cs + 0.07 * cs * en.w, en.y - 0.05 * cs; radius: 0.1 * cs; scale: 1.5, 0.8; color: dk }
+                ellipse { at: en.x + 0.18 * cs - 0.07 * cs * en.w, en.y - 0.05 * cs; radius: 0.1 * cs; scale: 1.5, 0.8; color: dk }
+                //  the ears, flopping as it goes
+                repeat e in 0..2 {
+                    let be.x = en.x + (e * 2 - 1) * 0.2 * cs - 0.05 * cs * ed.$i
+                    let be.t = (e * 2 - 1) * 0.1 * cs + 0.04 * cs * en.w
+                    path { at: be.x, bn.y - 0.3 * cs; stroke: 0.2 * cs; color: bund; move 0, 0; curve be.t * 1.6, -0.42 * cs via be.t * 0.2, -0.3 * cs }
+                    path { at: be.x, bn.y - 0.3 * cs; stroke: 0.2 * cs - 2 * olw - 2; color: bunc; move 0, 0; curve be.t * 1.6, -0.42 * cs via be.t * 0.2, -0.3 * cs }
+                    path { at: be.x, bn.y - 0.3 * cs; stroke: 0.07 * cs; color: #ff9bb3; opacity: 55%; move 0, -0.06 * cs; curve be.t * 1.4, -0.36 * cs via be.t * 0.2, -0.26 * cs }
+                }
+                //  loose hairs, then the fluff: a darker ring of tufts behind a lighter one
+                repeat b in 0..6 {
+                    line { from: en.x + 0.36 * cs * cos(b * 60 + 12), bn.y + 0.36 * cs * sin(b * 60 + 12); to: en.x + (0.56 + 0.04 * en.w) * cs * cos(b * 60 + 22), bn.y + (0.56 + 0.04 * en.w) * cs * sin(b * 60 + 22); width: 1.4 * u; color: bund }
+                }
+                repeat b in 0..11 {
+                    ellipse { at: en.x + 0.4 * cs * cos(b * 32.7), bn.y + 0.38 * cs * sin(b * 32.7); radius: 0.13 * cs; color: bund }
+                }
+                repeat b in 0..9 {
+                    ellipse { at: en.x + 0.33 * cs * cos(b * 40 + 15), bn.y + 0.31 * cs * sin(b * 40 + 15); radius: 0.15 * cs; color: bunc }
+                }
+                ellipse { at: en.x, bn.y; radius: 0.38 * cs; color: bunc }
+                ellipse { at: en.x, bn.y; radius: 0.4 * cs; stroke: olw; color: dk; opacity: 70%; show: olw > 0 }
+                ellipse { at: en.x - 0.13 * cs, bn.y - 0.2 * cs; radius: 0.16 * cs; scale: 1.3, 0.6; color: #ffffff; opacity: 30% }
+                repeat b in 0..5 {
+                    path { at: en.x + (random(b + 50) - 0.5) * 0.5 * cs, bn.y + (0.12 + 0.2 * random(b + 60)) * cs; stroke: 1.2 * u; color: bund; opacity: 70%; move -0.04 * cs, 0; curve 0.04 * cs, 0 via 0, 0.05 * cs }
+                }
+                //  the face
+                repeat e in 0..2 {
+                    let bf.x = en.x + (e * 2 - 1) * 0.15 * cs + 0.06 * cs * ed.$i
+                    ellipse { at: bf.x, bn.y - 0.03 * cs; radius: 0.1 * cs; scale: 1, 1.25; color: #ffffff }
+                    ellipse { at: bf.x, bn.y - 0.03 * cs; radius: 0.1 * cs; scale: 1, 1.25; stroke: 1.4 * u; color: #1a1a1a }
+                    ellipse { at: bf.x + 0.03 * cs * ed.$i, bn.y - 0.01 * cs; radius: 0.052 * cs; color: #1a1a1a }
+                    ellipse { at: bf.x + 0.03 * cs * ed.$i + 0.018 * cs, bn.y - 0.03 * cs; radius: 0.018 * cs; color: #ffffff }
+                    line { from: bf.x + (e * 2 - 1) * 0.13 * cs, bn.y - 0.24 * cs; to: bf.x - (e * 2 - 1) * 0.09 * cs, bn.y - 0.12 * cs; width: 3.2 * u; color: #1a1a1a }
+                    ellipse { at: bf.x + (e * 2 - 1) * 0.1 * cs, bn.y + 0.11 * cs; radius: 0.05 * cs; scale: 1.3, 0.8; color: #ff8fc0; opacity: 55% }
+                }
+                path { at: en.x + 0.06 * cs * ed.$i, bn.y + 0.17 * cs; stroke: 2.2 * u; color: #1a1a1a; move -0.1 * cs, 0.03 * cs; curve 0.1 * cs, 0.03 * cs via 0, -0.07 * cs }
+                box { at: en.x + 0.06 * cs * ed.$i - 0.03 * cs, bn.y + 0.185 * cs; size: 0.04 * cs, 0.05 * cs; corner: 0.01 * cs; color: #ffffff }
+                box { at: en.x + 0.06 * cs * ed.$i + 0.03 * cs, bn.y + 0.185 * cs; size: 0.04 * cs, 0.05 * cs; corner: 0.01 * cs; color: #ffffff }
+            }
+            //  a robot vacuum: a low puck with a rubber bumper, a dark visor with two red eyes that scowl, a turret that scans, a spinning brush out
+            //  in front, lights on its lid, and treaded wheels
+            let vc.y = en.y - 0.07 * cs - 0.008 * cs * en.w
+            group {
+                show: ek.$i == 2
+                pivot: en.x, en.y
+                scale: 1 + 0.3 * es.$i, 1 - 0.8 * es.$i
+                //  the brush, spinning ahead of it
+                repeat b in 0..3 {
+                    line { from: en.x + 0.56 * cs * ed.$i, en.y - 0.06 * cs; to: en.x + 0.56 * cs * ed.$i + 0.16 * cs * cos(time * 900 + b * 120), en.y - 0.06 * cs + 0.05 * cs * sin(time * 900 + b * 120); width: 2 * u; color: #ffd84a }
+                }
+                //  the wheels
+                repeat w in 0..2 {
+                    ellipse { at: en.x + (w * 2 - 1) * 0.3 * cs, en.y - 0.1 * cs; radius: 0.1 * cs; color: #1a1a1a }
+                    ellipse { at: en.x + (w * 2 - 1) * 0.3 * cs, en.y - 0.1 * cs; radius: 0.045 * cs; color: #8a8f9c }
+                    line { from: en.x + (w * 2 - 1) * 0.3 * cs, en.y - 0.1 * cs; to: en.x + (w * 2 - 1) * 0.3 * cs + 0.09 * cs * cos(time * 700 * ed.$i), en.y - 0.1 * cs + 0.09 * cs * sin(time * 700 * ed.$i); width: 1.4 * u; color: #8a8f9c }
+                }
+                //  the turret on its lid, and its light
+                box { at: en.x - 0.08 * cs * ed.$i, vc.y - 0.47 * cs; size: 0.3 * cs, 0.14 * cs; corner: 0.05 * cs; color: vacd }
+                box { at: en.x - 0.08 * cs * ed.$i, vc.y - 0.47 * cs; size: 0.3 * cs, 0.14 * cs; corner: 0.05 * cs; stroke: olw; color: dk; show: olw > 0 }
+                box { at: en.x - 0.08 * cs * ed.$i + 0.09 * cs * sin(time * 240), vc.y - 0.475 * cs; size: 0.07 * cs, 0.05 * cs; corner: 0.02 * cs; color: #7ee7ff }
+                //  the body: its lid, a lighter band, the bumper round its foot
+                box { at: en.x, vc.y - 0.22 * cs; size: 1.08 * cs, 0.42 * cs; corner: 0.19 * cs; color: vacc }
+                box { at: en.x, vc.y - 0.33 * cs; size: 0.8 * cs, 0.08 * cs; corner: 0.04 * cs; color: #ffffff; opacity: 28% }
+                box { at: en.x, vc.y - 0.09 * cs; size: 1.08 * cs, 0.16 * cs; corner: 0.08 * cs; color: vacd }
+                box { at: en.x, vc.y - 0.105 * cs; size: 0.98 * cs, 0.03 * cs; corner: 0.015 * cs; color: #ffffff; opacity: 18% }
+                box { at: en.x, vc.y - 0.22 * cs; size: 1.08 * cs, 0.42 * cs; corner: 0.19 * cs; stroke: olw; color: dk; show: olw > 0 }
+                //  the lights at its back: one green, one amber that blinks
+                ellipse { at: en.x - 0.34 * cs * ed.$i, vc.y - 0.27 * cs; radius: 0.028 * cs; color: #63e6a0 }
+                ellipse { at: en.x - 0.25 * cs * ed.$i, vc.y - 0.27 * cs; radius: 0.028 * cs; color: #ffb86b; opacity: 0.35 + 0.65 * clamp(en.w * 8, 0, 1) }
+                //  the visor, and the eyes in it
+                box { at: en.x + 0.2 * cs * ed.$i, vc.y - 0.245 * cs; size: 0.56 * cs, 0.17 * cs; corner: 0.08 * cs; color: #10131a }
+                box { at: en.x + 0.2 * cs * ed.$i, vc.y - 0.29 * cs; size: 0.46 * cs, 0.03 * cs; corner: 0.015 * cs; color: #ffffff; opacity: 14% }
+                repeat e in 0..2 {
+                    let ve.x = en.x + (0.2 + (e * 2 - 1) * 0.12) * cs * ed.$i
+                    let ve.in = (e * 2 - 1) * ed.$i              // 1: its left side is the one next to the other eye (the low one: a scowl)
+                    ellipse { at: ve.x, vc.y - 0.235 * cs; radius: 0.1 * cs; color: #ff4d5e; opacity: 0.16 + 0.1 * en.w }
+                    path { at: ve.x, vc.y - 0.235 * cs; color: #ff4d5e; move -0.06 * cs, (-0.033 + 0.024 * ve.in) * cs; line 0.06 * cs, (-0.033 - 0.024 * ve.in) * cs; line 0.06 * cs, 0.045 * cs; line -0.06 * cs, 0.045 * cs; close }
+                }
+            }
+            //  a cucumber, as tall as a cat is brave: warts down its sides, pale stripes, a flower on its head, a scowl with one fang, and its eyes on
+            //  Peek. It hops on the spot (`ed` says how fast it is going, 0 to 1: it is long on its way up and down), and a cat keeps clear of it.
+            let cu.s = if(ek.$i == 3, ed.$i, 0)
+            let cu.y = en.y - 0.06 * cs
+            let cu.lk = 0.035 * cs * sign(px - ex.$i)
+            group {
+                show: ek.$i == 3
+                pivot: en.x, en.y
+                scale: (1 - 0.08 * cu.s) * (1 + 0.4 * es.$i), (1 + 0.12 * cu.s) * (1 - 0.8 * es.$i)
+                //  two small feet, and the warts that stick out past its sides
+                ellipse { at: en.x - 0.18 * cs, en.y - 0.05 * cs; radius: 0.1 * cs; scale: 1.5, 0.8; color: cucd }
+                ellipse { at: en.x + 0.18 * cs, en.y - 0.05 * cs; radius: 0.1 * cs; scale: 1.5, 0.8; color: cucd }
+                repeat w in 0..8 {
+                    ellipse { at: en.x + (mod(w, 2) * 2 - 1) * 0.385 * cs, cu.y - (0.3 + 0.17 * w) * cs; radius: 0.065 * cs; color: cucc }
+                    ellipse { at: en.x + (mod(w, 2) * 2 - 1) * 0.385 * cs, cu.y - (0.3 + 0.17 * w) * cs; radius: 0.065 * cs; stroke: olw; color: dk; show: olw > 0 }
+                }
+                //  the stalk and its flower
+                box { at: en.x, cu.y - 1.74 * cs; size: 0.11 * cs, 0.2 * cs; corner: 0.04 * cs; color: cucd }
+                repeat f in 0..5 {
+                    ellipse { at: en.x + 0.02 * cs + 0.1 * cs * cos(f * 72 + 18), cu.y - 1.88 * cs + 0.1 * cs * sin(f * 72 + 18); radius: 0.075 * cs; color: #ffd84a }
+                }
+                ellipse { at: en.x + 0.02 * cs, cu.y - 1.88 * cs; radius: 0.06 * cs; color: #f08a2e }
+                //  the body: darker down one side, pale stripes along it, and darker bumps
+                box { at: en.x, cu.y - 0.85 * cs; size: 0.8 * cs, 1.7 * cs; corner: 0.4 * cs; color: cucc }
+                box { at: en.x + 0.2 * cs, cu.y - 0.83 * cs; size: 0.34 * cs, 1.52 * cs; corner: 0.17 * cs; color: #000000; opacity: 13% }
+                box { at: en.x - 0.22 * cs, cu.y - 0.85 * cs; size: 0.07 * cs, 1.3 * cs; corner: 0.035 * cs; color: #ffffff; opacity: 30% }
+                box { at: en.x - 0.04 * cs, cu.y - 0.85 * cs; size: 0.05 * cs, 1.46 * cs; corner: 0.025 * cs; color: #ffffff; opacity: 16% }
+                box { at: en.x + 0.14 * cs, cu.y - 0.85 * cs; size: 0.05 * cs, 1.36 * cs; corner: 0.025 * cs; color: #ffffff; opacity: 12% }
+                repeat w in 0..9 {
+                    ellipse { at: en.x + (random(w * 2 + 11) - 0.5) * 0.52 * cs, cu.y - (0.14 + 0.62 * random(w * 2 + 12) + if(w > 5, 0.95, 0)) * cs; radius: (0.028 + 0.02 * random(w + 30)) * cs; color: cucd; opacity: 75% }
+                }
+                box { at: en.x, cu.y - 0.85 * cs; size: 0.8 * cs, 1.7 * cs; corner: 0.4 * cs; stroke: olw; color: dk; show: olw > 0 }
+                box { at: en.x - 0.2 * cs, cu.y - 1.5 * cs; size: 0.16 * cs, 0.09 * cs; corner: 0.045 * cs; rotate: -35deg; color: #ffffff; opacity: 40% }
+                //  the face: wide eyes that follow Peek under heavy brows, dark cheeks, and a scowl with a fang
+                repeat e in 0..2 {
+                    let ce.x = en.x + (e * 2 - 1) * 0.17 * cs
+                    ellipse { at: ce.x, cu.y - 1.12 * cs; radius: 0.115 * cs; scale: 1, 1.2; color: #ffffff }
+                    ellipse { at: ce.x, cu.y - 1.12 * cs; radius: 0.115 * cs; scale: 1, 1.2; stroke: 1.6 * u; color: #1a1a1a }
+                    ellipse { at: ce.x + cu.lk, cu.y - 1.1 * cs; radius: 0.06 * cs; color: #1a1a1a }
+                    ellipse { at: ce.x + cu.lk + 0.02 * cs, cu.y - 1.125 * cs; radius: 0.02 * cs; color: #ffffff }
+                    line { from: ce.x + (e * 2 - 1) * 0.15 * cs, cu.y - 1.34 * cs; to: ce.x - (e * 2 - 1) * 0.1 * cs, cu.y - 1.2 * cs; width: 3.4 * u; color: #1a1a1a }
+                    ellipse { at: en.x + (e * 2 - 1) * 0.27 * cs, cu.y - 0.93 * cs; radius: 0.06 * cs; scale: 1.3, 0.8; color: cucd; opacity: 60% }
+                }
+                path { at: en.x, cu.y - 0.84 * cs; stroke: 2.8 * u; color: #1a1a1a; move -0.14 * cs, 0.05 * cs; curve 0.14 * cs, 0.05 * cs via 0, -0.11 * cs }
+                path { at: en.x + 0.06 * cs, cu.y - 0.845 * cs; color: #ffffff; move -0.035 * cs, 0; line 0.035 * cs, 0.01 * cs; line 0.005 * cs, 0.085 * cs; close }
+            }
+        }
+
+        //  Peek, as a pixel-art cat girl: one picture of her sheet (peek.png, drawn by make_sprites.py: five poses across, and down it her face as it
+        //  is, happy and hurt, then as a shark and as a shark biting, then the same five facing left). A tile and a half tall, standing on (px, py);
+        //  long as she leaves the ground and flat as she lands (`lsq`), and blinking while nothing can hurt her.
+        let pk.h = 1.5 * cs * (1 + 0.5 * clamp(bg, -0.3, 1.4))
+        let pk.w = pk.h * 32 / 44
+        let pk.x = fx0 + (px - cam) * cs
+        let pk.fy = fy0 + (10 - py) * cs + jy + pk.h / 44
+        let pk.sq = clamp(lsq * 0.05, -0.25, 0.3)
+        let pk.face = if(shark and state != 3, if(bite, 4, 3), if(inv or state == 3, 2, if(joy > 0.2, 1, 0)))
+        //  with a star: a glow in all its colours behind her (it flickers as the star runs out), and sparks
+        ellipse { at: pk.x, pk.fy - pk.h * 0.5; radius: pk.h * 0.62; color: rain; opacity: 0.34 * sk * if(start < 0.25, 0.5 + 0.5 * sin(time * 1400), 1) }
+        ellipse { at: pk.x, pk.fy - pk.h * 0.5; radius: pk.h * 0.44; color: #ffffff; opacity: 0.3 * sk }
+        group {
+            pivot: pk.x, pk.fy
+            scale: (1 + pk.sq) * (1 + 0.14 * chp), (1 - pk.sq) * (1 + 0.14 * chp)
+            opacity: if(inv and state == 1, 0.6 + 0.4 * sin(time * 1500), 1)
+            image peek { at: pk.x - pk.w / 2, pk.fy - pk.h; size: pk.w, pk.h; cell: (pk.face + if(pdir < 0, 5, 0)) * 5 + pose, 5, 10 }
+        }
+
+        //  a bite: two jaws of teeth ahead of her, wide and then shut
+        let jw.x = pk.x + pdir * (0.5 + 0.65 * (1 - chp)) * cs
+        let jw.y = pk.fy - pk.h * 0.45
+        let jw.o = 0.55 * cs * chp
+        group {
+            show: chp > 0.02
+            opacity: clamp(chp * 6, 0, 1)
+            repeat j in 0..2 {
+                let jj.s = j * 2 - 1                          // -1 the upper jaw, 1 the lower
+                path { at: jw.x, jw.y + jj.s * (jw.o + 0.04 * cs); color: #8a1c3a; move -0.62 * cs, 0; curve 0.62 * cs, 0 via 0, jj.s * 0.8 * cs; close }
+                path { at: jw.x, jw.y + jj.s * (jw.o + 0.04 * cs); stroke: 2.2 * u; color: #3a0c1c; move -0.62 * cs, 0; curve 0.62 * cs, 0 via 0, jj.s * 0.8 * cs; close }
+                repeat t in 0..6 {
+                    path { at: jw.x + (t - 2.5) * 0.2 * cs, jw.y + jj.s * (jw.o + 0.04 * cs); color: #ffffff; move -0.1 * cs, 0; line 0.1 * cs, 0; line 0, -jj.s * 0.26 * cs; close }
+                }
+            }
+        }
+
+        //  a critter gone: a ring, and a small burst of stars
+        let sb.x = fx0 + (sx - cam) * cs
+        let sb.y = fy0 + (10 - sy - 0.25) * cs + jy
+        let sb.e = sb * (2 - sb)
+        group {
+            show: sb < 0.985
+            ellipse { at: sb.x, sb.y; radius: (0.2 + 0.7 * sb.e) * cs; stroke: 3 * u * (1 - sb); color: #ffffff; opacity: 0.8 * (1 - sb) }
+            repeat k in 0..7 {
+                group {
+                    pivot: sb.x + (0.2 + 1.15 * sb.e) * cs * cos(k * 51.4 + 15), sb.y + (0.2 + 1.15 * sb.e) * cs * sin(k * 51.4 + 15) + 0.5 * cs * sb * sb
+                    rotate: 200deg * sb * (mod(k, 2) * 2 - 1)
+                    opacity: clamp(3 * (1 - sb), 0, 1)
+                    Spark5(sb.x + (0.2 + 1.15 * sb.e) * cs * cos(k * 51.4 + 15), sb.y + (0.2 + 1.15 * sb.e) * cs * sin(k * 51.4 + 15) + 0.5 * cs * sb * sb, (0.26 - 0.04 * mod(k, 3)) * cs * (1 - 0.45 * sb), if(mod(k, 2) == 0, goldc, #ffffff))
+                }
+            }
+        }
+
+        //  dimmed under the card
+        box { from: fx0, fy0 + jy; size: fw, fh; color: if(plast and look != 1, #ffffff, #000000); opacity: pick(look, 42%, 50%, 45%, 55%, 40%, 45%, 50%) * dim }
+    }
+    box { from: fx0 - 1, fy0 - 1 + jy; size: fw + 2, fh + 2; corner: pr + 1; stroke: pick(look, 1.2, 0, 0, 1.3, 1.2, 0, 2.6); color: pick(look, ink, deep, deep, mint, ink, deep, ink); opacity: pick(look, 22%, 0, 0, 80%, 26%, 0, 100%) }
+
+    //  a fish eaten: a few small bubbles drifting up, and no more
+    particles { at: fx0 + (gx - cam) * cs, fy0 + (10 - gy) * cs; area: 0.4 * cs, 0.3 * cs; count: 7; life: 0.25s .. 0.5s; speed: 15 .. 55; direction: -90deg; spread: 70deg; gravity: 0, -40; drag: 2
+                size: 3 * u, 1; colors: #ffffff, fishc; opacity: 70%; shape: dot; burst: got }
+    //  what flies off a golden fish and a critter landed on, off something picked up, and off Peek while she has a star
+    group {
+        glow: 6, 70%
+        particles { at: fx0 + (px - cam) * cs, fy0 + (10 - py - 0.8) * cs; area: 0.9 * cs, 1.4 * cs; count: 60; life: 0.3s .. 0.7s; speed: 20 .. 90; gravity: 0, -60
+                    size: 4.5 * u, 1; colors: #ffffff, goldc; shape: spark; emit: star and state == 1 }
+        particles { at: fx0 + (px - cam) * cs, fy0 + (10 - py - 0.8) * cs; area: 0.6 * cs, 0.8 * cs; count: 110; life: 0.4s .. 1s; speed: 90 .. 360; gravity: 0, 200; drag: 1.3
+                    size: 5 * u, 1; colors: #ffffff, if(star, goldc, nipc); shape: spark; burst: power }
+        particles { at: fx0 + (gx - cam) * cs, fy0 + (10 - gy) * cs; area: 0.3 * cs, 0.3 * cs; count: 90; life: 0.4s .. 1s; speed: 80 .. 330; gravity: 0, 360; drag: 1.2
+                    size: 5 * u, 1; colors: #ffffff, goldc; shape: spark; burst: gold }
+    }
+
+    // ── over the view: the hearts, the fish eaten, how far ──
+    repeat h in 0..3 {
+        Heart(fx0 + (0.62 + h * 0.66) * cs + if(hearts == h, 0.06 * hpop * u, 0), fy0 + 0.62 * cs - if(hearts == h + 1, 0.05 * hlp * u, 0), 0.21 * cs, if(hearts > h, 1, 0), if(hearts == h, regen, 0))
+    }
+    group {
+        pivot: fx0 + fw - 1.9 * cs, fy0 + 0.6 * cs
+        scale: 1 + clamp(0.03 * fpop, -0.2, 0.4)
+        Fish(fx0 + fw - 2.5 * cs, fy0 + 0.6 * cs, 0.24 * cs, fishc)
+        text fishn { family: "Space Grotesk"; at: fx0 + fw - 1.95 * cs, fy0 + 0.6 * cs; anchor: left center; size: 21 * u; weight: 800; color: #ffffff; outline: 3 * u, #101622 }
+    }
+    //  what she has picked up, and how long it lasts: a row each, under the hearts
+    let hb.s = if(big, 1, 0)
+    let hb.k = hb.s + if(star, 1, 0)
+    group {
+        show: big
+        Nip(fx0 + 0.62 * cs, fy0 + 1.3 * cs, 0.2 * cs)
+        box { from: fx0 + 0.95 * cs, fy0 + 1.24 * cs; size: 1.5 * cs, 0.14 * cs; corner: 0.07 * cs; color: #101622; opacity: 55% }
+        box { from: fx0 + 0.95 * cs, fy0 + 1.24 * cs; size: 1.5 * cs * bigt, 0.14 * cs; corner: 0.07 * cs; color: nipc }
+    }
+    group {
+        show: star
+        Star(fx0 + 0.62 * cs, fy0 + (1.32 + 0.46 * hb.s) * cs, 0.2 * cs)
+        box { from: fx0 + 0.95 * cs, fy0 + (1.24 + 0.46 * hb.s) * cs; size: 1.5 * cs, 0.14 * cs; corner: 0.07 * cs; color: #101622; opacity: 55% }
+        box { from: fx0 + 0.95 * cs, fy0 + (1.24 + 0.46 * hb.s) * cs; size: 1.5 * cs * start, 0.14 * cs; corner: 0.07 * cs; color: goldc }
+    }
+    group {
+        show: shark
+        SharkIcon(fx0 + 0.62 * cs, fy0 + (1.31 + 0.46 * hb.k) * cs, 0.22 * cs)
+        box { from: fx0 + 0.95 * cs, fy0 + (1.24 + 0.46 * hb.k) * cs; size: 1.5 * cs, 0.14 * cs; corner: 0.07 * cs; color: #101622; opacity: 55% }
+        box { from: fx0 + 0.95 * cs, fy0 + (1.24 + 0.46 * hb.k) * cs; size: 1.5 * cs * sharkt, 0.14 * cs; corner: 0.07 * cs; color: #6fb7e8 }
+        text "X  bite" { family: "Space Grotesk"; at: fx0 + 2.6 * cs, fy0 + (1.31 + 0.46 * hb.k) * cs; anchor: left center; size: 12 * u; weight: 800; color: #ffffff; outline: 2.5 * u, #101622 }
+    }
+    text "{dist} m" { family: "Space Grotesk"; at: fx0 + fw / 2, fy0 + 0.6 * cs; anchor: center; size: 17 * u; weight: 800; color: #ffffff; outline: 3 * u, #101622 }
+
+    //  a shout over the view: it rises and goes
+    text pop { family: "Space Grotesk";
+        at: fx0 + fw / 2, fy0 + 3.2 * cs - 40 * u * clamp(popt, 0, 1.4); anchor: center; size: 30 * u * (1 + 0.35 * clamp(1 - popt * 5, 0, 1)); weight: 800
+        color: #ffffff; outline: 3 * u, #101622; opacity: clamp(popt * 12, 0, 1) * clamp((1.3 - popt) * 3, 0, 1); show: popt < 1.3
+    }
+
+    // ── the card over the view: the title, a pause, the end ──
+    let ccx = fx0 + fw / 2
+    let ccy = fy0 + 4.6 * cs
+    let cw = 8.6 * cs
+    let ch = 6.6 * cs
+    group {
+        opacity: clamp(ovk, 0, 1)
+        show: ovk > 0.02
+        move: 0, 18 * (1 - ovk)
+        //  its backing, in the look's material
+        box { at: ccx, ccy; size: cw, ch; corner: pr; color: pick(look, mix(tint, #000000, 0.6), tint, tint, #000000, #ffffff, tint, cream); opacity: pick(look, 84%, 0, 0, 86%, 80%, 0, 0); show: not plast }
+        box { at: ccx, ccy; size: cw, ch; corner: pr; stroke: 1.2; color: if(look == 3, mint, ink); opacity: pick(look, 16%, 0, 0, 70%, 22%, 0, 0); show: not plast }
+        body { color: mix(tint, #ffffff, 0.12); rim: 40%; border: 1.7, deep; shadow: 4, 5, 0, 55%, deep; show: look == 1; box { at: ccx, ccy; size: cw, ch; corner: pr } }
+        body { gradient: ccx - cw / 2, ccy - ch / 2 to ccx + cw / 2, ccy + ch / 2, #fff6fb, #f1e8ff 50%, #e6f4ff; rim: 55%; border: 3, deep; shadow: 4, 5, 0, 90%, pink_shadow; show: look == 2; box { at: ccx, ccy; size: cw, ch; corner: pr } }
+        body { color: mix(tint, #ffffff, 0.5); shadow: 2, 4, 9, 30%, deep; show: look == 5; box { at: ccx, ccy; size: cw, ch; corner: pr } }
+        box { at: ccx + 5, ccy + 6; size: cw, ch; corner: pr; color: ink; show: look == 6 }
+        box { at: ccx, ccy; size: cw, ch; corner: pr; color: cream; show: look == 6 }
+        box { at: ccx, ccy; size: cw, ch; corner: pr; stroke: 2.4; color: ink; show: look == 6 }
+
+        text "PEEK RUN" { family: "Space Grotesk";
+            at: ccx, ccy - 2.25 * cs; anchor: center; size: 44 * u; weight: 800; color: ink
+            gradient: ccx - 3 * cs, 0 to ccx + 3 * cs, 0, fishc, goldc, grass
+            outline: 2.5 * u, if(plast, deep, mix(deep, #000000, 0.6)); shadow: 0, 4 * u, pick(look, 14, 0, 0, 16, 10, 0, 0) * u, 60%, pick(look, #000000, deep, pink_shadow, mint, deep, deep, ink)
+            letter_move: 0, 5 * u * sin(time * 150 - letter * 42)
+            show: state == 0
+        }
+        text pick(state, "", "", "PAUSED", "GAME OVER") { family: "Space Grotesk"; at: ccx, ccy - 2.25 * cs; anchor: center; size: 36 * u; weight: 800; color: wtx; outline: 2.5 * u, if(plast, cream, mix(deep, #000000, 0.6)); show: state >= 2
+                                                          letter_move: 0, if(state == 3, 0, 3 * u * sin(time * 120 - letter * 50)) }
+        text "an endless run, for fish" { family: "Space Grotesk"; at: ccx, ccy - 1.35 * cs; anchor: center; size: 13.5 * u; weight: 600; color: wtx; opacity: 80%; show: state == 0 }
+        text "best {best}" { family: "Space Grotesk"; at: ccx, ccy - 1.35 * cs; anchor: center; size: 13.5 * u; weight: 600; color: wtx; opacity: 80%; show: state == 2 }
+        text final { family: "Space Grotesk"; at: ccx, ccy - 1.45 * cs; anchor: center; size: 15 * u; weight: 700; color: wtx; show: state == 3 }
+        text if(newbest, "a new best!", "best {best}") { family: "Space Grotesk"; at: ccx, ccy - 0.95 * cs; anchor: center; size: 13 * u; weight: 800; color: if(newbest, if(plast, mint, minthi), wtx); opacity: if(newbest, 100%, 70%); show: state == 3; letter_move: 0, if(newbest, 2.5 * u * sin(time * 260 - letter * 60), 0) }
+        //  the button: the shell's pill, and the key that does the same under it
+        zone box go { at: ccx, ccy - 0.05 * cs; size: 136 * u, 32 * u; corner: 16 * u; cursor: pointer; label: pick(state, "Play", "Play", "Go on", "Play again"); role: button; active: state != 1 }
+        Pill(ccx, ccy - 0.05 * cs, 136 * u, 32 * u, go.hover)
+        text pick(state, "Play", "", "Go on", "Play again") { family: "Space Grotesk"; at: ccx, ccy - 0.05 * cs; anchor: center; align: center; size: 16 * u; weight: 600; color: mint }
+        text "or press Enter" { family: "Space Grotesk"; at: ccx, ccy + 0.55 * cs; anchor: center; size: 11 * u; color: if(plast, faint, #ffffff); opacity: if(plast, 100%, 60%) }
+        //  the keys
+        repeat r in 0..4 {
+            text pick(r, "← →", "Space", "hold it", "X") { family: "Space Grotesk"; at: ccx - 0.5 * cs, ccy + (1.2 + r * 0.5) * cs; anchor: right center; size: 12.5 * u; weight: 800; color: wtx }
+            text pick(r, "run", "jump: over a critter, or onto it", "to jump higher", "bite, once she is a shark") { family: "Space Grotesk"; at: ccx - 0.2 * cs, ccy + (1.2 + r * 0.5) * cs; anchor: left center; size: 12.5 * u; weight: 500; color: wtx; opacity: 82% }
+        }
+    }
+    on press go { emit start }
+
+    //  the other keys, as the launcher writes its own: each key in ink, what it does in the faint colour, a dot between them
+    row {
+        at: W / 2, H - bot / 2 - 3; anchor: center middle; gap: 12
+        repeat i in 0..4 {
+            text "·" { family: "Space Grotesk"; size: 12; color: faint; opacity: 70%; show: i > 0 }
+            row {
+                gap: 5
+                text pick(i, "P", "R", "M", "Q") { family: "Space Grotesk"; size: 11.5; weight: 700; color: ink; opacity: 75% }
+                text pick(i, "pause", "start over", "sound", "close") { family: "Space Grotesk"; size: 11.5; color: faint; opacity: 80% }
+            }
+        }
+    }
+}

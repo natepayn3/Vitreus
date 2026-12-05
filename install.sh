@@ -478,7 +478,7 @@ if [ "$action" = uninstall ]; then
         say "an older install commented out «wm: swaybg» in $autostart without a mark: uncomment it if you want it back"
     fi
     if [ -f "$conf/pleamar/session.conf" ] && grep -q 'Vitreus Files floats' "$conf/pleamar/session.conf"; then
-        run sed -i -e '/^# Vitreus Files floats rather than tiling/d' -e '/^window app=vitreus\.files float$/d' -e '/^window app=vitreus\.vetris float$/d' "$conf/pleamar/session.conf"
+        run sed -i -e '/^# Vitreus Files floats rather than tiling/d' -e '/^window app=vitreus\.files float$/d' -e '/^window app=vitreus\.vetris float$/d' -e '/^window app=vitreus\.peekrun float$/d' "$conf/pleamar/session.conf"
         say "pleamar-wm no longer floats Files by a rule of ours"
     fi
     for l in "$conf/pleamar/keys.conf" "$conf/pleamar/wm" "$HOME/.local/bin/hyprctl"; do
@@ -503,6 +503,7 @@ if [ "$action" = uninstall ]; then
     if [ -f "$dest/files/integrate.sh" ]; then run sh "$dest/files/integrate.sh" --remove; fi
     if [ -f "$dest/view/integrate.sh" ]; then run sh "$dest/view/integrate.sh" --remove; fi
     if [ -f "$dest/vetris/integrate.sh" ]; then run sh "$dest/vetris/integrate.sh" --remove; fi
+    if [ -f "$dest/peekrun/integrate.sh" ]; then run sh "$dest/peekrun/integrate.sh" --remove; fi
     if [ -L "$HOME/.local/bin/vitreus-clipimg" ]; then run rm -f "$HOME/.local/bin/vitreus-clipimg"; fi
     if [ -L "$HOME/.local/bin/vitreus-polkit-agent" ]; then run rm -f "$HOME/.local/bin/vitreus-polkit-agent"; fi
     if [ -L "$HOME/.local/bin/vitreus-sysmon" ]; then run rm -f "$HOME/.local/bin/vitreus-sysmon"; fi
@@ -1153,6 +1154,10 @@ if [ -x "$dest/bin/vitreus-clipimg" ] || $dry; then
     if [ -f "$dest/vetris/integrate.sh" ]; then
         run sh "$dest/vetris/integrate.sh" || warn "could not: run  sh $dest/vetris/integrate.sh  yourself"
     fi
+    # and Peek Run, the other one (peekrun/integrate.sh)
+    if [ -f "$dest/peekrun/integrate.sh" ]; then
+        run sh "$dest/peekrun/integrate.sh" || warn "could not: run  sh $dest/peekrun/integrate.sh  yourself"
+    fi
     # Caffeine's idle inhibitor (a few lines of C: the compositor's own idle timer, pleamar-wm's, only listens to a Wayland client). Built here.
     if [ -f "$dest/bin/vitreus-inhibit.c" ]; then
         if $dry; then
@@ -1545,6 +1550,12 @@ if $do_wm && [ -d "$wmdir" ] && { have pleamar-wm || [ -x "$HOME/.local/bin/plea
     if [ -f "$wmconf" ] && ! grep -q '^window app=vitreus\.vetris ' "$wmconf"; then
         if $dry; then would "add to $wmconf: window app=vitreus.vetris float"; else
             printf 'window app=vitreus.vetris float\n' >> "$wmconf"
+        fi
+    fi
+    # and Peek Run, the other game
+    if [ -f "$wmconf" ] && ! grep -q '^window app=vitreus\.peekrun ' "$wmconf"; then
+        if $dry; then would "add to $wmconf: window app=vitreus.peekrun float"; else
+            printf 'window app=vitreus.peekrun float\n' >> "$wmconf"
         fi
     fi
     # hyprctl for a desktop that is not Hyprland (ahead of /usr/bin; on Hyprland it hands over to the real one).
