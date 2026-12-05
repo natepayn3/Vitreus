@@ -363,7 +363,7 @@ on("go", goto_workspace)
 -- you came from, which would take you straight back. So it closes first and the switch comes once it has let go.
 on("ov_go", function(i) after(250, function() goto_workspace(i) end) end)
 
--- The clock, written the way it is read here: 12 hours with am/pm, and the long date.
+-- The clock, written the way it is read here: 12 hours with am/pm (or 24, Settings > Bar), and the long date.
 local days = { [0] = "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }
 local months = { "January", "February", "March", "April", "May", "June", "July",
                  "August", "September", "October", "November", "December" }
@@ -392,16 +392,23 @@ end
 clk_detect()
 every(600000, clk_detect)
 
-sys.watch("clock", function(c)
+-- The bar's clock reads what Settings > Bar > "24-hour clock" says: 12 hours with am/pm (the default) or 24 (23:05).
+-- `bar_clk` is a global table, and `bar_clk_paint` a global function, because this file is at Luau's limit of 200 locals:
+-- logic/bar_clock.luau keeps the choice in bar-clock.json, sets `bar_clk.c24`, and repaints at once through it.
+bar_clk = { c24 = false, c = nil }
+function bar_clk_paint(c)
+    c = c or bar_clk.c      -- (`c` is nil from logic/bar_clock.luau: a module reads a global table as it was at load, so it hands no payload)
+    if not c then return end
+    bar_clk.c = c
     clk_last = c
     local h = c.hour % 12
     if h == 0 then h = 12 end
     text.clock12 = string.format("%d:%02d %s", h, c.minute, c.hour < 12 and "am" or "pm")
-    -- The bar clock's three parts.
-    text.clock_h = tostring(h)
+    -- The bar clock's three parts: the hour (two digits in 24 hours), the minutes, and am/pm (faded out in 24).
+    text.clock_h = bar_clk.c24 and string.format("%02d", c.hour) or tostring(h)
     text.clock_mm = string.format(":%02d", c.minute)
     text.clock_mn = string.format("%02d", c.minute)     -- for the clock stacked down the left bar
-    text.bar_ap = c.hour < 12 and "am" or "pm"
+    text.bar_ap = c.hour < 12 and "am" or "pm"     -- kept in 24 hours too: the scene fades it out (`bar_c24_pill`), and the column keeps its width
     text.bar_ap1 = c.hour < 12 and "a" or "p"
     text.bar_date = days[c.weekday]:sub(1, 3):upper()      -- just the day: MON
     text.datelong = string.format("%s, %s %d, %d", days[c.weekday], months[c.month], c.day, c.year)
@@ -412,7 +419,9 @@ sys.watch("clock", function(c)
     text.clock_ap = c.hour < 12 and "AM" or "PM"
     text.date_wd = days[c.weekday]:upper()
     text.date_md = months[c.month]:sub(1, 3):upper() .. " " .. c.day
-end)
+end
+
+sys.watch("clock", bar_clk_paint)
 
 -- The player: whether there is one, and what the three buttons do.
 -- cava listens to what is playing and prints one line per frame: 24 bars, 0..1000.
@@ -8911,6 +8920,8 @@ require("logic/bar_bulge")()
 
 -- bar layout: see logic/bar_layout.luau
 require("logic/bar_layout")()
+-- the bar's clock, 12 or 24 hours (Settings > Bar): see logic/bar_clock.luau
+require("logic/bar_clock")()
 -- how the shell's pencil is drawn (Settings > Style): see logic/pencil_style.luau
 require("logic/pencil_style")()
 -- Settings > Network, the connection in use and its address (the two cards over the VPN's): see logic/network.luau
