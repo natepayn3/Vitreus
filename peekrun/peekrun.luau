@@ -2,13 +2,13 @@
 --
 -- Peek runs to the right through a level that is made a little ahead of her and forgotten behind her: stretches of ground of different heights,
 -- pits between them, ledges in the air, critters walking their stretch (a dust bunny, a robot vacuum, a cucumber that hops) and fish. Landing on
--- a critter flattens it; touching it any other way costs a heart, and so does a pit. Three hearts. The score is how far she got, plus ten a fish
+-- a critter flattens it; touching it any other way costs a heart, and so does a pit. Three hearts, and one more for every hundred fish (six at most). The score is how far she got, plus ten a fish
 -- (a golden one counts five) and fifteen a critter landed on. Now and then there is something to pick up: catnip makes her big for a
 -- while (taller, and a critter then only makes her small again), a star makes her quicker and flattens every critter she touches, and (seldom) a shark makes her one, who bites what
 -- is in front of her when X is pressed, or the view clicked. None of them
 -- saves her from a pit.
 --
--- The land changes every 1000 m: meadow, ice (she slides), desert (cactuses), a lava cave (more pools of lava, two on a long stretch, wider pits
+-- The land changes every 750 m: meadow, ice (she slides), desert (cactuses), a lava cave (more pools of lava, two on a long stretch, wider pits
 -- more often, and some crossed on two narrow ledges that stay where they are), a neon city (more ledges that slide, and robot vacuums) and a
 -- wasteland (wider pits, more critters, dead cactuses), and round again.
 --
@@ -42,7 +42,8 @@ local st = {
     cols = {},            -- the height of the ground at each tile (0: a pit)
     ground = {}, plats = {}, fish = {}, foes = {}, items = {}, haz = {}, next_item = 0,
     clock = 0,            -- seconds played
-    zone = 1000,          -- how long each land is: meadow, ice, desert, the lava cave, the neon city, the wasteland, and round again
+    zone = 750,           -- how long each land is: meadow, ice, desert, the lava cave, the neon city, the wasteland, and round again
+    skip = 0,             -- lands skipped in this run
     land0 = 0,            -- the land the run starts in (a test's)
     bio = 0,
     regen = 0,            -- the next heart on its way back, 0 to 1
@@ -50,7 +51,7 @@ local st = {
     uid = 0,
     cam = 0,
     p = {},               -- Peek
-    hearts = 3, fish_n = 0, stomps = 0, far = START, best = 0,
+    hearts = 3, max_hearts = 3, fish_n = 0, stomps = 0, far = START, best = 0,
     shown_dist = -1, shown_fish = -1,
     streak = 0, streak_t = 0,
     pop_t = 9,
@@ -230,7 +231,8 @@ function music.tick(dt)
 end
 
 -- The land at a tile: 0 meadow, 1 ice, 2 desert, 3 the lava cave, 4 the neon city, 5 the wasteland.
-local function biome(x) return (math.floor(math.max(x - START, 0) / st.zone) + st.land0) % 6 end
+-- (seven lengths go round: the wasteland, the last, is two of them)
+local function biome(x) return math.min((math.floor(math.max(x - START, 0) / st.zone) + st.land0 + st.skip) % 7, 5) end
 
 -- ── what the scene is told ──
 local dirty = { ground = true, plats = true, fish = true, items = true, haz = true }
@@ -259,6 +261,8 @@ local function show_stats()
     if st.fish_n ~= st.shown_fish then st.shown_fish = st.fish_n; text.fishn = tostring(st.fish_n) end
 end
 
+local FISH_HEART, MAX_HEARTS = 100, 6
+
 local function shout(words)
     text.pop = words
     st.pop_t = 0
@@ -276,6 +280,7 @@ local function show_foes()
         if n >= SLOTS then break end
         if e.x > st.cam - 1.5 and e.x < st.cam + VW + 1.5 and not e.gone then
             fact["ek." .. n] = e.k
+            fact["eb." .. n] = e.land or 0
             fact["ex." .. n] = e.x
             fact["ey." .. n] = e.y
             fact["ed." .. n] = e.dir
@@ -363,8 +368,9 @@ local function piece()
     local cave = land == 3
     -- the city has more ledges that slide; the wasteland wider pits and more critters
     local city, waste = land == 4, land == 5
-    if not st.last_pit and math.random() < (cave and 0.5 or (city or waste) and 0.4 or 0.26 + 0.12 * t) then
-        local w = (cave or waste) and rnd(3, 4) or rnd(2, t > 0.45 and 4 or 3)
+    -- (the wasteland is mostly pits, and long ones: four wide, as far as she can jump with room to spare)
+    if not st.last_pit and math.random() < (cave and 0.5 or waste and 0.85 or city and 0.4 or 0.26 + 0.12 * t) then
+        local w = waste and (math.random() < 0.75 and 4 or 3) or cave and rnd(3, 4) or rnd(2, t > 0.45 and 4 or 3)
         local x = st.gen_x
         -- now and then one too wide to jump, and a ledge that slides from one side to the other; in the cave, as often two narrow ledges that
         -- stay where they are, each a little higher than the last
@@ -390,8 +396,25 @@ local function piece()
             add_ground(cave and rnd(4, 6) or rnd(4, 7), h)
             return
         end
-        if math.random() < 0.65 then
+        if city and math.random() < 0.6 then
+            -- the city: a ledge hanging over the pit, a jump up from either side, fish on it
+            local lw = math.min(w - 1, 2)
+            local lx = x + (w - lw) / 2
+            st.plats[#st.plats + 1] = { id = next_id(), x = lx, y = h + 2.1, w = lw, k = 0, a = 0, b = 0 }
+            dirty.plats = true
+            for i = 0, lw - 1 do add_fish(lx + 0.5 + i, h + 2.8, false) end
+        elseif math.random() < 0.65 then
             for i = -1, 1 do add_fish(x + w / 2 + i * 1.4, h + 2.5 - 0.6 * math.abs(i), false) end
+        end
+        if waste then
+            -- a long jump lands level or lower, never higher; and now and then something waits at the far end of where she lands
+            local nh = clamp(h + (w == 4 and rnd(-1, 0) or rnd(0, 1)), 1, 4)
+            local len = rnd(4, 7)
+            local gx = add_ground(len, nh)
+            if len >= 6 and math.random() < 0.4 then
+                st.foes[#st.foes + 1] = { id = next_id(), k = math.random() < 0.3 and 3 or 1, x = gx + len - 1.5, y = nh, base = nh, dir = -1, lo = gx + len - 2.6, hi = gx + len - 0.7, t = math.random() * 3, land = 5 }
+            end
+            return
         end
         add_ground(cave and rnd(4, 6) or rnd(4, 7), clamp(h + rnd(-1, 1), 1, 4))
         return
@@ -403,13 +426,21 @@ local function piece()
     local len = cave and rnd(4, 7) or rnd(4, 9)
     local x = add_ground(len, h)
     if x < START + 10 then return end
-    local foe = math.random() < (0.34 + 0.42 * t) * (cave and 0.6 or 1) + (waste and 0.2 or 0)
+    -- (the city is full of robot vacuums: one on nearly every stretch, two on a long one, each keeping to its own half)
+    local foe = city and math.random() < 0.9 or math.random() < (0.34 + 0.42 * t) * (cave and 0.6 or 1) + (waste and 0.2 or 0)
     if foe then
         local r, k = math.random(), 1
-        if x > START + 40 and r < 0.2 + 0.12 * t then k = 3
-        elseif (x > START + 70 and r < 0.45 + 0.25 * t) or city then k = 2 end
-        local ex = x + 1.2 + math.random() * (len - 2.4)
-        st.foes[#st.foes + 1] = { id = next_id(), k = k, x = ex, y = h, base = h, dir = -1, lo = x + 0.7, hi = x + len - 0.7, t = math.random() * 3 }
+        if city then k = r < 0.12 and 3 or 2
+        elseif x > START + 40 and r < 0.2 + 0.12 * t then k = 3
+        elseif x > START + 70 and r < 0.45 + 0.25 * t then k = 2 end
+        local span = len
+        if city and k == 2 and len >= 7 then
+            local mid = x + len / 2
+            st.foes[#st.foes + 1] = { id = next_id(), k = 2, x = mid + 1 + math.random() * (len / 2 - 2), y = h, base = h, dir = 1, lo = mid + 0.3, hi = x + len - 0.7, t = math.random() * 3, land = land }
+            span = len / 2 + 0.4          -- (the first keeps to the near half)
+        end
+        local ex = x + 1.2 + math.random() * (span - 2.4)
+        st.foes[#st.foes + 1] = { id = next_id(), k = k, x = ex, y = h, base = h, dir = -1, lo = x + 0.7, hi = x + span - 0.7, t = math.random() * 3, land = land }
     end
     local r = math.random()
     -- or something on the ground in the way: a pool of lava, a sprinkler (two on a long stretch), or a cushion with fish high over it
@@ -438,7 +469,8 @@ local function piece()
             local w = 1.6 + math.random() * 0.9
             local lx = 1.3 + math.random() * (len - 2.6 - w)
             st.haz[#st.haz + 1] = { id = next_id(), k = 1, x = x + lx, y = h, w = w }
-            st.ground[#st.ground].lx, st.ground[#st.ground].lw = lx, w
+            -- (over the ice it is a bed of icicles standing on the ground, not a pool let into it)
+            if land ~= 1 then st.ground[#st.ground].lx, st.ground[#st.ground].lw = lx, w end
             st.ground[#st.ground].deco = 0          -- nothing grows beside lava
             dirty.ground = true
         elseif k < 0.75 or x < START + 50 then
@@ -453,16 +485,29 @@ local function piece()
         end
         dirty.haz = true
     end
-    local ledge = r < 0.32 and len >= 5
+    local ledge = r < (city and 0.75 or 0.32) and len >= 5
+    -- the city is built upwards: most of its ledges have a second one over them, a jump higher and further on, and half of those slide
+    local upper = ledge and city and h <= 3 and len >= 6 and math.random() < 0.7
     -- something to pick up, now and then: over the ground, or over the ledge if there is one
     if x > START + 30 and x > st.next_item then
         st.next_item = x + rnd(45, 80)
-        st.items[#st.items + 1] = { id = next_id(), x = x + rnd(1, len - 2) + 0.5, y = h + (ledge and 4.2 or 1.9), k = pick_item() }
+        st.items[#st.items + 1] = { id = next_id(), x = x + rnd(1, len - 2) + 0.5, y = h + (upper and 6.2 or ledge and 4.2 or 1.9), k = pick_item() }
         dirty.items = true
     end
     if ledge then
-        local w = rnd(2, 4)
-        local lx = x + rnd(1, len - w)
+        local w = upper and rnd(2, 3) or rnd(2, 4)
+        local lx = upper and x + 1 or x + rnd(1, len - w)
+        if upper then
+            local uw = 2
+            local ux = math.min(lx + w + rnd(0, 1), x + len - uw)
+            local uy = h + 4.2
+            if math.random() < 0.5 and x + len - 0.5 - (ux - 0.5) > uw + 1.5 then
+                st.plats[#st.plats + 1] = { id = next_id(), x = ux, y = uy, w = uw, k = 1, a = ux - 0.5, b = x + len - 0.5, spd = 1.2, ph = math.random() * 6 }
+            else
+                st.plats[#st.plats + 1] = { id = next_id(), x = ux, y = uy, w = uw, k = 0, a = 0, b = 0 }
+                for i = 0, 1 do add_fish(ux + 0.5 + i, uy + 0.7, i == 1 and math.random() < 0.3) end
+            end
+        end
         st.plats[#st.plats + 1] = { id = next_id(), x = lx, y = h + 2.1, w = w, k = 0, a = 0, b = 0 }
         dirty.plats = true
         local gold = math.random() < 0.14
@@ -495,16 +540,22 @@ local function forget()
     while st.haz[1] and st.haz[1].x + st.haz[1].w < edge do table.remove(st.haz, 1); dirty.haz = true end
 end
 
-local function new_world()
+-- A world from nothing: the start of a run, or (easy mode, `from` tiles further on) the start of the land she ran out of hearts in, with what
+-- she has eaten and how far she got kept.
+local function new_world(from)
+    local at = from or 0
     st.cols, st.ground, st.plats, st.fish, st.foes, st.items, st.haz = {}, {}, {}, {}, {}, {}, {}
-    st.clock, st.regen, st.bio = 0, 0, 0
-    fact.bio = 0
-    st.next_item = START + rnd(30, 50)
-    st.gen_x, st.gen_h, st.last_pit = -4, 2, true
-    st.cam = 0
+    st.regen = 0
+    if not from then
+        st.clock, st.bio, st.skip = 0, 0, 0
+        fact.bio = 0
+    end
+    st.next_item = at + START + rnd(30, 50)
+    st.gen_x, st.gen_h, st.last_pit = at - 4, 2, true
+    st.cam = at
     add_ground(START + 12 + 4, 2)
-    st.p = { x = START, y = 2, vx = 0, vy = 0, dir = 1, on = true, coy = 0, buf = 0, rising = false, inv = 0, big = 0, star = 0, shark = 0, bite = 0, bite_cd = 0, chomp = 9, step = 0, safe_x = START, safe_y = 2, prev_y = 2 }
-    st.hearts, st.fish_n, st.stomps, st.far = 3, 0, 0, START
+    st.p = { x = at + START, y = 2, vx = 0, vy = 0, dir = 1, on = true, coy = 0, buf = 0, rising = false, inv = 0, big = 0, star = 0, shark = 0, bite = 0, bite_cd = 0, chomp = 9, step = 0, safe_x = at + START, safe_y = 2, prev_y = 2 }
+    if from then st.hearts = st.max_hearts else st.hearts, st.max_hearts, st.fish_n, st.stomps, st.far = 3, 3, 0, 0, START end
     st.streak, st.streak_t = 0, 0
     st.shown_dist, st.shown_fish = -1, -1
     dirty.ground, dirty.plats, dirty.fish, dirty.items, dirty.haz = true, true, true, true, true
@@ -513,14 +564,28 @@ local function new_world()
     show_foes()
     show_peek()
     show_stats()
-    fact.hearts = 3
-    fact.regen, fact.clock = 0, 0
-    fact.nite = 0
+    fact.hearts = st.hearts
+    fact.hmax = st.max_hearts
+    fact.regen = 0
+    if not from then fact.clock, fact.nite = 0, 0 end
     fact.newbest = false
 end
 
 local function save()
-    pcall(sys.call, "files.write", "peekrun.json", { best = st.best })
+    pcall(sys.call, "files.write", "peekrun.json", { best = st.best, easy = st.easy })
+end
+
+-- Easy mode, out of hearts: she is back where the land she is in began (the wasteland, two lengths long: where its first began), with
+-- all her hearts, and the run goes on.
+local function again()
+    local n = math.floor(math.max(st.p.x - START, 0) / st.zone)
+    if n > 0 and biome(START + (n - 0.5) * st.zone) == biome(st.p.x) then n = n - 1 end
+    new_world(n * st.zone)
+    st.p.inv = 2
+    st.bio = biome(st.p.x)
+    fact.bio = st.bio
+    shout("TRY AGAIN")
+    snd.shrink()
 end
 
 local function game_over()
@@ -542,7 +607,7 @@ local function lose_heart()
     snd.hurt()
     st.p.inv = 1.6
     if st.hearts <= 0 then
-        game_over()
+        if st.easy and not st.demo then again() else game_over() end
         return false
     end
     return true
@@ -595,7 +660,14 @@ end
 on("start", go)
 on("snap", function() bite() end)
 on("reset", new_game)
+on("easy", function()
+    if st.state ~= TITLE then return end
+    st.easy = not st.easy
+    fact.easy = st.easy
+    save()
+end)
 
+local typed = ""
 on("key_down", function(name)
     local k = #name == 1 and name:lower() or name
     if k == "q" then emit("bye") return end
@@ -610,6 +682,9 @@ on("key_down", function(name)
         if k == "space" and st.state ~= OVER then go() end
         return
     end
+    -- typed while playing, n y a: on to the next land. The ground already made stays as it is; what comes after is the new land's
+    typed = (typed .. k):sub(-3)
+    if typed == "nya" then typed = ""; local was = biome(st.p.x); repeat st.skip = st.skip + 1 until biome(st.p.x) ~= was end
     if k == "space" or k == "Up" or k == "w" or k == "z" then st.p.buf = 0.12 end
     if k == "x" or k == "f" or k == "j" then bite() end
 end)
@@ -709,7 +784,7 @@ end
 local function step(dt, dir, jump)
     local p = st.p
     local HW = size()
-    local MAXV = p.star > 0 and MAXV * 1.2 or MAXV
+    local MAXV = (p.star > 0 or p.big > 0) and MAXV * 1.2 or MAXV
     -- running
     -- on ice (the ground's, not a ledge's) she is slow to start and slower to stop
     local icy = p.on and not p.ride and biome(p.x) == 1
@@ -845,6 +920,7 @@ local function eat()
             table.remove(st.fish, i)
             dirty.fish = true
             fact.gx, fact.gy = f.x, f.y
+            local had = st.fish_n
             st.streak = st.streak_t > 0 and st.streak + 1 or 1
             st.streak_t = 1.2
             if f.g == 1 then
@@ -855,6 +931,15 @@ local function eat()
             else
                 st.fish_n = st.fish_n + 1
                 snd.fish(st.streak)
+            end
+            -- every hundred fish is one more heart to have, and it comes full (six at most: the room over the view)
+            if math.floor(st.fish_n / FISH_HEART) > math.floor(had / FISH_HEART) and st.max_hearts < MAX_HEARTS then
+                st.max_hearts = st.max_hearts + 1
+                st.hearts = st.hearts + 1
+                fact.hmax, fact.hearts = st.max_hearts, st.hearts
+                emit("healed")
+                snd.star()
+                shout(FISH_HEART .. " FISH  +1 HEART")
             end
             emit("got")
         end
@@ -901,7 +986,7 @@ on("frame", function(dt)
     if st.state ~= PLAY then show_peek(); return end
     eat()
     -- a heart lost comes back, slowly
-    if st.hearts < 3 then
+    if st.hearts < st.max_hearts then
         st.regen = st.regen + dt / REGEN_S
         if st.regen >= 1 then
             st.regen = 0
@@ -967,6 +1052,8 @@ math.randomseed(os.time())
 do
     local ok, saved = pcall(sys.ask, "files.read", "peekrun.json", "json")
     if ok and type(saved) == "table" and type(saved.best) == "number" then st.best = saved.best end
+    st.easy = ok and type(saved) == "table" and saved.easy == true
+    fact.easy = st.easy
     text.best = commas(st.best)
 end
 new_world()
