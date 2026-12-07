@@ -129,7 +129,7 @@ local function on_line(line)
     fact.net_step = fact.net_step + 1
 end
 
--- The AUR: Vitreus asks it, once for the shell (logic/aur.luau, every half hour), and tells this card each time (`aur_txt`, `aur_on`), so the
+-- The updates: Vitreus asks them, once for the shell (logic/aur.luau, every half hour), and tells this card each time (`aur_txt`, `aur_on`), so the
 -- widget and the Desk never ask twice or disagree. Started after Vitreus, or shown again, the card asks Vitreus for the last answer.
 local function ask_aur()
     run("pleamar", { "--say", "vitreus", "get aur_line" }, function(out, code)

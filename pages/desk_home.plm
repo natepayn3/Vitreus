@@ -17,7 +17,7 @@ part DeskHome {
             move: 0, (1 - fd1) * 12 * du
             group { scale: rs; pivot: floor(hm.l + 90 * du + 0.5), floor(dsk_y0 + 62 * du + 0.5); text "myPad" { at: floor(hm.l + 90 * du + 0.5), floor(dsk_y0 + 62 * du + 0.5); anchor: left center; size: 27; weight: 600; color: ink; shadow: 0, 2, 6, 35%; letter_move: letter * 0.4, 0; family: "Space Grotesk" } }
             group { scale: rs; pivot: floor(hm.l + 91 * du + 0.5), floor(dsk_y0 + 83 * du + 0.5); text datelong { at: floor(hm.l + 91 * du + 0.5), floor(dsk_y0 + 83 * du + 0.5); anchor: left center; size: 12; weight: 600; color: minthi; opacity: 80%; letter_move: letter * 0.5, 0; family: "Space Grotesk" } }
-            //  the AUR card, at the right: how many AUR updates there are (logic/aur.luau); pressed, with some, the update runs in Term (to be seen
+            //  the update card, at the right: how many updates there are (system and AUR, logic/aur.luau); pressed, with some, the update runs in Term (to be seen
             //  and confirmed there), with none it checks again. While the pointer is on it, the packages, under it.
             let au.x = hm.r - 40 * du
             let au.y = dsk_y0 + 68 * du
@@ -36,11 +36,11 @@ part DeskHome {
                     ellipse { at: au.x - 12 * du, au.y - 11 * du; radius: 6.5 * du; stroke: 1.4; color: deep }
                     group { scale: rs; pivot: floor(au.x - 12 * du + 0.5), floor(au.y - 11 * du + 0.5); text number(aur_n, 0, "") { at: floor(au.x - 12 * du + 0.5), floor(au.y - 11 * du + 0.5); anchor: center; align: center; size: 9; weight: 600; color: #ffffff; family: "Space Grotesk" } }
                 }
-                //  the words, from a little right of the badge: AUR the title, what it says under it, softer (the accent while there are updates)
-                DTL("AUR", au.x + 1 * du, au.y - 6 * du, 13.5, 600, ink, 1, 40 * du)
+                //  the words, from a little right of the badge: SYS the title, what it says under it, softer (the accent while there are updates)
+                DTL("SYS", au.x + 1 * du, au.y - 6 * du, 13.5, 600, ink, 1, 40 * du)
                 DTL(if(aur_state == 1, "Checking…", aur_msg), au.x + 1 * du, au.y + 7.5 * du, 10, 400, if(au.up > 0.5, mint, faint), if(au.up > 0.5, 1, 0.85), 42 * du)
             }
-            zone box hm_aur { at: au.x, au.y; size: 86 * du, 40 * du; corner: 20 * du; cursor: pointer; label: if(aur_n > 0, "Update the AUR packages in Term", "Check the AUR again") }
+            zone box hm_aur { at: au.x, au.y; size: 86 * du, 40 * du; corner: 20 * du; cursor: pointer; label: if(aur_n > 0, "Update the system packages in Term", "Check for updates again") }
             on press hm_aur while aur_state == 2 and aur_n > 0 { emit aur_update }
             on press hm_aur while not (aur_state == 2 and aur_n > 0) { emit aur_check }
         }
