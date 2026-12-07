@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""hyprctl for Umbriel: `hyprctl [-j] monitors`, answered from `umbriel subscribe outputs` in Hyprland's words (the ones Vitreus reads:
+name, id, size, scale, transform, position and focus, and the workspace active on each). Anything else fails (exit 1), which is what a
+program asking hyprctl has to be ready for on a desktop that is not Hyprland. Reached through pleamar-wm/hyprctl.
+
+Vitreus learns how many monitors there are, and where, this way: `logic/bar_monitors.luau` keeps one copy of the bar per monitor and
+`m[NAME]` gaps under Hyprland, and every desktop widget places itself by it. With no answer, the bar stayed at one copy and only the
+monitor its first name landed on had one."""
+import json, subprocess, sys
+
+# Umbriel's transform names, in Hyprland's numbers (0 normal, 1..3 turned, 4 flipped, 5..7 flipped and turned). "normal" is the one
+# seen here; the rest are Hyprland's order, which is what the scene lays its widgets out by.
+TRANSFORM = {"normal": 0, "90": 1, "180": 2, "270": 3, "flipped": 4, "flipped-90": 5, "flipped-180": 6, "flipped-270": 7}
+
+
+def state(event):
+    """The first line `umbriel subscribe EVENT` writes: what there is now."""
+    p = subprocess.Popen(["umbriel", "subscribe", event], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    try:
+        line = p.stdout.readline()
+    finally:
+        p.kill()
+        p.wait()
+    v = json.loads(line)
+    return v.get("data") or []
+
+
+def monitors():
+    outs = [o for o in state("outputs") if o.get("enabled", True)]
+    outs.sort(key=lambda o: (o.get("position") or {}).get("x", 0))
+    result = []
+    for i, o in enumerate(outs):
+        modes = o.get("modes") or []
+        mode = next((m for m in modes if m.get("current")), modes[0] if modes else {"width": 0, "height": 0, "refresh_mhz": 60000})
+        at = o.get("position") or {}
+        # "DP-3:1": the workspace shown on it.
+        active = str(o.get("active_workspace") or "")
+        index = active.rsplit(":", 1)[-1] if ":" in active else "1"
+        result.append({
+            "id": i,
+            "name": o.get("name", ""),
+            "description": o.get("description", ""),
+            "make": o.get("make", ""),
+            "model": o.get("model", ""),
+            "serial": "",
+            "width": mode.get("width", 0),
+            "height": mode.get("height", 0),
+            "refreshRate": round((mode.get("refresh_mhz") or 60000) / 1000, 3),
+            "x": at.get("x", 0),
+            "y": at.get("y", 0),
+            "scale": o.get("scale", 1.0),
+            "transform": TRANSFORM.get(str(o.get("transform", "normal")).lower(), 0),
+            "focused": bool(o.get("focused")),
+            "activeWorkspace": {"id": int(index) if index.lstrip("-").isdigit() else 1, "name": index},
+            "availableModes": ["%dx%d@%.2fHz" % (m.get("width", 0), m.get("height", 0), (m.get("refresh_mhz") or 0) / 1000) for m in modes],
+        })
+    return result
+
+
+def text(mon):
+    """Hyprland's own words for a monitor, as its `monitors` (no `-j`) prints them: what the programs that read them by eye parse."""
+    out = [
+        "Monitor %s (ID %d):" % (mon["name"], mon["id"]),
+        "\t%sx%s@%.2f at %sx%s" % (mon["width"], mon["height"], mon["refreshRate"], mon["x"], mon["y"]),
+        "\tdescription: %s" % mon["description"],
+        "\tmake: %s" % mon["make"],
+        "\tmodel: %s" % mon["model"],
+        "\tscale: %.2f" % mon["scale"],
+        "\tactiveWorkspace: id: %d" % mon["activeWorkspace"]["id"],
+        "\tfocused: %s" % ("yes" if mon["focused"] else "no"),
+    ]
+    return "\n".join(out)
+
+
+def main(argv):
+    as_json = "-j" in argv
+    what = [a for a in argv if a != "-j"]
+    if what[:1] != ["monitors"]:
+        sys.stderr.write("hyprctl-umbriel: only `monitors` (with or without -j) is answered here\n")
+        return 1
+    mons = monitors()
+    if as_json:
+        print(json.dumps(mons))
+    else:
+        print("\n\n".join(text(m) for m in mons))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
