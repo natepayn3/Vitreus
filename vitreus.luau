@@ -7367,6 +7367,19 @@ do
     -- when the bar is on every monitor (the usual desk) and gives the rest its room on the one without it. Less the gap Umbriel
     -- leaves by itself (`layout.gap`): it puts it on top of the struts, as pleamar-wm does with its own.
     local umb_room = {}
+    -- The theme's roundness of the window corners (`corner_rounding`: what Hyprland takes in `hl.config` and pleamar-wm's scene
+    -- draws). Umbriel draws the decorations itself, so it is told too (`appearance.corner_radius`), and the shell's own corners
+    -- (`hy_round`) follow, as they do under pleamar-wm: the frame and the windows stay concentric. Every theme brings its own.
+    local umb_look = nil
+    function umb_look_sync()
+        if not on_umb then return end
+        local n = math.max(0, math.min(30, math.floor((tonumber(wm.rad) or 0) + 0.5)))
+        pwm_round = n
+        if fact.hy_round ~= n then fact.hy_round = n end
+        if umb_look == n then return end
+        umb_look = n
+        run("umbriel", { "config", "set", "appearance.corner_radius", tostring(n) }, function() end)
+    end
     local function umb_room_sync()
         if not on_umb then return end
         frame_rooms()
@@ -7385,7 +7398,7 @@ do
         end
     end
     function wm_frame_sync()
-        if on_umb then umb_room_sync(); return end
+        if on_umb then umb_room_sync(); umb_look_sync(); return end
         if on_hyprland or on_niri then return end   -- (niri has no window-manager scene to ask either)
         frame_rooms()
         hypr_monitors(30, function(mons)
@@ -7478,6 +7491,7 @@ do
     local function wm_changed()
         wm_show()
         wm_send()
+        if on_umb then umb_look_sync() end
         if wm_waiting then return end
         wm_waiting = true
         after(800, function() wm_waiting = false; wm_save() end)
@@ -7622,6 +7636,7 @@ do
             wm.rad = wm_round_by[wm_theme] or vtheme.round_of(wm_theme) or wm.rad
             wm_show()
             wm_send()
+            if on_umb then umb_look_sync() end
         end
     end)
 
