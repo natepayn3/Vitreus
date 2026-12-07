@@ -9,6 +9,9 @@ part Notifications {
             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
             zone box nt_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
             on scroll nt_wheel { nt_scroll_to = clamp(nt_scroll_to - wheel * 44, 0, max(0, nt.h - set.h)) }
+            //  The same keys, for while the walk holds the keyboard: a page down and a page up.
+            on scroll_down while panel == settings and set_page == pg_nt and scroll_pick != 0 { nt_scroll_to = clamp(nt_scroll_to + 320, 0, max(0, nt.h - set.h)) }
+            on scroll_up while panel == settings and set_page == pg_nt and scroll_pick != 0 { nt_scroll_to = clamp(nt_scroll_to - 320, 0, max(0, nt.h - set.h)) }
             group {
                 move: 0, -nt.off
             //  Quiet hours: Do Not Disturb that turns itself on, by the clock, and while a window is fullscreen.
@@ -348,7 +351,7 @@ part Notifications {
             let nt.thh = set.h * set.h / nt.h
             let nt.thy = nt.thh / 2 + nt.sc / max(1, nt.h - set.h) * (set.h - nt.thh)
             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: 6% }
-            box { at: spx + 442 * pw, sby + nt.thy * pu; size: 3 * pu, nt.thh * pu; corner: 1.5 * pu; color: mint; opacity: 55% }
+            box { at: spx + 442 * pw, sby + nt.thy * pu; size: 3 * pu, nt.thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0); opacity: mix(18%, 55%, scroll_pick != 0) }
             let nt.cue = clamp((nt.h - set.h - nt.sc) / 24, 0, 1)
             let nt.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
             repeat i in 0..16 {

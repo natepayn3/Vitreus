@@ -12,6 +12,9 @@ part Bar {
             //  A scroll goes to the zone declared last under the pointer, and the cards' zones cover most of the page: each one scrolls it too.
             zone box br_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
             on scroll br_wheel { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
+            //  The same keys, for while the walk holds the keyboard: a page down and a page up.
+            on scroll_down while panel == settings and set_page == pg_bar and scroll_pick != 0 { br_scroll_to = clamp(br_scroll_to + 320, 0, max(0, br.h - set.h)) }
+            on scroll_up while panel == settings and set_page == pg_bar and scroll_pick != 0 { br_scroll_to = clamp(br_scroll_to - 320, 0, max(0, br.h - set.h)) }
             group {
             move: 0, -br.off
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
@@ -358,7 +361,7 @@ part Bar {
             let br.thh = set.h * set.h / max(set.h, br.h)
             let br.thy = br.thh / 2 + br.sc / max(1, br.h - set.h) * (set.h - br.thh)
             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(br.h > set.h, 6%, 0%) }
-            box { at: spx + 442 * pw, sby + br.thy * pu; size: 3 * pu, br.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(br.h > set.h, 55%, 0%) }
+            box { at: spx + 442 * pw, sby + br.thy * pu; size: 3 * pu, br.thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0); opacity: if(br.h > set.h, mix(18%, 55%, scroll_pick != 0), 0%) }
             let br.cue = clamp((br.h - set.h - br.sc) / 24, 0, 1)
             let br.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
             repeat i in 0..16 {

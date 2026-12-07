@@ -10,6 +10,9 @@ part Sysmon {
             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
             zone box sm_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
             on scroll sm_wheel { sm_scroll_to = clamp(sm_scroll_to - wheel * 44, 0, max(0, sm.h - set.h)) }
+            //  The same keys, for while the walk holds the keyboard: a page down and a page up.
+            on scroll_down while panel == settings and set_page == pg_sys and scroll_pick != 0 { sm_scroll_to = clamp(sm_scroll_to + 320, 0, max(0, sm.h - set.h)) }
+            on scroll_up while panel == settings and set_page == pg_sys and scroll_pick != 0 { sm_scroll_to = clamp(sm_scroll_to - 320, 0, max(0, sm.h - set.h)) }
             group {
                 move: 0, -sm.off
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
@@ -224,7 +227,7 @@ part Sysmon {
             let sm.thh = set.h * set.h / sm.h
             let sm.thy = sm.thh / 2 + sm.sc / max(1, sm.h - set.h) * (set.h - sm.thh)
             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: 6% }
-            box { at: spx + 442 * pw, sby + sm.thy * pu; size: 3 * pu, sm.thh * pu; corner: 1.5 * pu; color: mint; opacity: 55% }
+            box { at: spx + 442 * pw, sby + sm.thy * pu; size: 3 * pu, sm.thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0); opacity: mix(18%, 55%, scroll_pick != 0) }
             let sm.cue = clamp((sm.h - set.h - sm.sc) / 24, 0, 1)
             let sm.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
             repeat i in 0..16 {

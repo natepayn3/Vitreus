@@ -9,6 +9,9 @@ part Workspaces {
             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
             zone box wsg_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
             on scroll wsg_wheel { wsg_scroll_to = clamp(wsg_scroll_to - wheel * 44, 0, max(0, wsg.h - set.h)) }
+            //  The same keys, for while the walk holds the keyboard: a page down and a page up.
+            on scroll_down while panel == settings and set_page == pg_ws and scroll_pick != 0 { wsg_scroll_to = clamp(wsg_scroll_to + 320, 0, max(0, wsg.h - set.h)) }
+            on scroll_up while panel == settings and set_page == pg_ws and scroll_pick != 0 { wsg_scroll_to = clamp(wsg_scroll_to - 320, 0, max(0, wsg.h - set.h)) }
             group {
             move: 0, -wsg.off
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 13 * pu + 0.5); text "LOOK" { at: floor(spx + 14 * pw + 0.5), floor(sby + 13 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
@@ -251,7 +254,7 @@ part Workspaces {
             let wsg.thh = set.h * set.h / max(set.h, wsg.h)
             let wsg.thy = wsg.thh / 2 + wsg.sc / max(1, wsg.h - set.h) * (set.h - wsg.thh)
             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(wsg.h > set.h, 6%, 0%) }
-            box { at: spx + 442 * pw, sby + wsg.thy * pu; size: 3 * pu, wsg.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(wsg.h > set.h, 55%, 0%) }
+            box { at: spx + 442 * pw, sby + wsg.thy * pu; size: 3 * pu, wsg.thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0); opacity: if(wsg.h > set.h, mix(18%, 55%, scroll_pick != 0), 0%) }
             let wsg.cue = clamp((wsg.h - set.h - wsg.sc) / 24, 0, 1)
             let wsg.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
             repeat i in 0..16 {

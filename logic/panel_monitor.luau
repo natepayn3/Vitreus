@@ -124,6 +124,10 @@ return function()
         -- With an add-on's panel in front the walk is its own (logic/addons.luau tells it): this scene's zones
         -- are behind that panel, and two walkings at once would fight for the keyboard.
         if fact.ax_open == true then return end
+        -- Before the walk: its zones are read when it starts, and the two scroll targets answer
+        -- only while it lasts (`ph_any`). Set after, they were left out of the first walk. If the
+        -- walk never starts, the scene clears it after a moment (`on still ph_any`).
+        fact.ph_any = 1
         emit("panel_hints")
     end)
     on("desk_toggle", function()

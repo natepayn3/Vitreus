@@ -14,6 +14,10 @@ part Theme {
             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
             zone box th_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
             on scroll th_wheel while not tpw_open { th_scroll_to = clamp(th_scroll_to - wheel * 44, 0, max(0, th.h - set.h)) }
+            //  The page's own keys, as on every other Settings page: PageUp/PageDown move it while its
+            //  scroll target is the chosen one (`scroll_pick` 1). With none chosen, they step the font.
+            on scroll_down while panel == settings and set_page == pg_theme and scroll_pick != 0 { th_scroll_to = clamp(th_scroll_to + 320, 0, max(0, th.h - set.h)) }
+            on scroll_up while panel == settings and set_page == pg_theme and scroll_pick != 0 { th_scroll_to = clamp(th_scroll_to - 320, 0, max(0, th.h - set.h)) }
             on change set_page { th_scroll_to = 0; th_pg = floor(max(0, theme_sel) / 8) }
             on change panel { th_scroll_to = 0; th_pg = floor(max(0, theme_sel) / 8) }
             group {
@@ -257,7 +261,7 @@ part Theme {
             let th.thh = set.h * set.h / max(set.h, th.h)
             let th.thy = th.thh / 2 + th.sc / max(1, th.h - set.h) * (set.h - th.thh)
             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(th.h > set.h, 6%, 0%) }
-            box { at: spx + 442 * pw, sby + th.thy * pu; size: 3 * pu, th.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(th.h > set.h, 55%, 0%) }
+            box { at: spx + 442 * pw, sby + th.thy * pu; size: 3 * pu, th.thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0); opacity: if(th.h > set.h, mix(18%, 55%, scroll_pick != 0), 0%) }
             let th.cue = clamp((th.h - set.h - th.sc) / 24, 0, 1) * (1 - tpw_k) * (1 - font_dd)
             let th.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
             repeat i in 0..16 {
