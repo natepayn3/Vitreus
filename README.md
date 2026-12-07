@@ -133,9 +133,6 @@ Extra widgets and panels you switch on in **Settings > Add-ons**. Vitreus comes 
 
 <table>
   <tr>
-    <td align="center" colspan="2"><img src="assets/screenshots/hints.webp" alt="The walk: a small letter over each control that can be pressed, on the launcher and the bar" /><br /><sub><b>The walk</b> (<code>SUPER + F</code>) — a letter on whatever you can press; type it and it is pressed</sub></td>
-  </tr>
-  <tr>
     <td align="center" colspan="2"><img src="assets/screenshots/dashboard.webp" alt="The dashboard: volume and brightness, clock and reminders, weather, notifications, the user and the power state, a system monitor, and what is playing" /><br /><sub><b>Dashboard</b> (<code>SUPER + SHIFT + D</code>) — everything at a glance, surfacing through the glass</sub></td>
   </tr>
   <tr>
