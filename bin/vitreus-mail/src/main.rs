@@ -516,7 +516,14 @@ fn icon_for(a: &Account) -> String {
 }
 
 fn notify(bus: &Connection, a: &Account, m: &Mail) -> zbus::Result<u32> {
-    let body = if m.text.is_empty() { m.from.clone() } else { format!("{}\n\n{}", m.from, m.text) };
+    //  Many mails open with the sender's name (a brand header, "DoorDash"): drop those lines so it is not shown twice under the sender.
+    let same = |l: &str| l.trim().eq_ignore_ascii_case(m.from.trim());
+    let mut text = m.text.trim_start();
+    while let Some(first) = text.lines().next() {
+        if !same(first) { break; }
+        text = text[first.len()..].trim_start();
+    }
+    let body = if text.is_empty() { m.from.clone() } else { format!("{}\n\n{}", m.from, text) };
     let mut actions = vec![];
     actions.extend(["default", "Open"]);
     actions.extend(["read", "Mark read", "archive", "Archive", "trash", "Delete"]);
@@ -961,7 +968,7 @@ fn main() {
         Some("demo") => {
             // (for testing: one made-up message as a notification, and which button was pressed; no account is touched)
             let a = Account { email: "demo@gmail.com".into(), host: "imap.gmail.com".into(), port: 993, label: "Gmail".into(), web: "gmail".into(), user: String::new() };
-            let m = Mail { uid: 1, msgid: "<demo@example.com>".into(), from: "Google".into(), subject: "Security alert".into(), text: "A new sign-in on Linux laptop.\n\nIf this was you, you don't need to do anything.".into() };
+            let m = Mail { uid: 1, msgid: "<demo@example.com>".into(), from: "Google".into(), subject: "Security alert".into(), text: "Google\n\nA new sign-in on Linux laptop.\n\nIf this was you, you don't need to do anything.".into() };
             let bus = Connection::session().expect("session bus");
             let id = notify(&bus, &a, &m).expect("Notify");
             println!("notified: {id}");

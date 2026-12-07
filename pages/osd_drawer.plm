@@ -144,11 +144,12 @@ part OsdDrawer {
             text nt_app { at: floor(ntl + 0.5), floor(ot + 12 * u + 9 * u + 0.5); anchor: left center; size: 13; weight: 700; width: 190 * u; lines: 1; color: faint; family: "Space Grotesk" }
             text nt_title { at: floor(ntl + 0.5), floor(ot + 35 * u + 0.5); anchor: left top; size: 19; weight: 700; width: 236 * u; lines: 3; measure: ntt; color: ink; family: "Space Grotesk" }
             text nt_body { at: floor(ntl + 0.5), floor(ot + (39 + nt_th) * u + 0.5); anchor: left top; size: 15.5; width: 236 * u; lines: 6; measure: ntb; color: faint; family: "Space Grotesk"; show: nt_body_on }
-            //  Its buttons, under the words.
+            //  Its buttons, under the words: two or three share the text column (236) evenly, so the last ends where the words do; one alone is half of it.
+            let ntaw = if(nt_acts.count > 1, (236 - 8 * (nt_acts.count - 1)) / nt_acts.count, 114)
             row nt_row {
                 at: floor(ntl + 0.5), floor(ot + (nt_content + 8) * u + 0.5)
-                gap: 8
-                for a in nt_acts { NtAct(a, click: nt_act) }
+                gap: floor(8 * u + 0.5)
+                for a in nt_acts { NtAct(a, ntaw, click: nt_act) }
             }
             //  Close.
             ellipse { at: os.px + 140 * u, ot + 12 * u + 8 * u; radius: 10 * u; color: ink; opacity: 22% * nt_x.hover }
