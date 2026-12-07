@@ -26,7 +26,7 @@ scene Wptrans {
     fact oy = 540
     fact hex_r = 56                     // the hexagon's radius, in pixels (the picker's tiles are bigger; this is a finer honeycomb)
     fact dur = 1.5                      // seconds
-    fact wp_dec = 1                     // 1 where the screen encodes a shader's output again (Hyprland), 0 where it does not (pleamar-wm): see the shader
+    fact wp_dec = 1                     // 1 on Hyprland (the right press on the wallpaper is heard here), 0 elsewhere
     fact t0 = 0                         // `time` when it began
     prop time = 0
     spin time by if(active or pt_on, 1, 0)       // the clock runs only while a change is on, so that the scene idles at nothing the rest of the time
@@ -118,7 +118,7 @@ scene Wptrans {
     //  (The transition's shader counts from its group's corner, which is the picture's: where it starts is moved by as much.)
     group {
         show: pt_on
-        shader: trans, pq, hex_r, if(pcen, screen.width / 2, pox) + pmx + pmx * px, if(pcen, screen.height / 2, poy) + pmy + pmy * py, 0.8, 0.45, wp_dec, ptk
+        shader: trans, pq, hex_r, if(pcen, screen.width / 2, pox) + pmx + pmx * px, if(pcen, screen.height / 2, poy) + pmy + pmy * py, 0.8, 0.45, 0, ptk
         image pb { at: -pmx - pmx * px, -pmy - pmy * py; size: screen.width + 2 * pmx, screen.height + 2 * pmy; fit: cover; show: pfront == 0 }
         image pa { at: -pmx - pmx * px, -pmy - pmy * py; size: screen.width + 2 * pmx, screen.height + 2 * pmy; fit: cover; show: pfront == 1 }
     }
@@ -126,7 +126,7 @@ scene Wptrans {
     image nimg { at: 0, 0; size: screen.width, screen.height; fit: cover; opacity: 0.4%; show: nstage and not active }
     group {
         show: active
-        shader: trans, prog, hex_r, if(gcen, screen.width / 2, gox), if(gcen, screen.height / 2, goy), 0.8, 0.45, wp_dec, gkind
+        shader: trans, prog, hex_r, if(gcen, screen.width / 2, gox), if(gcen, screen.height / 2, goy), 0.8, 0.45, 0, gkind
         image nimg { at: 0, 0; size: screen.width, screen.height; fit: cover }
     }
 }

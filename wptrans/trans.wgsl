@@ -2,21 +2,13 @@
 //
 // s.a.x progress (0..1) · s.a.y the honeycomb's hexagon radius, in pixels · s.a.z, s.a.w where it starts, in pixels from the group's corner
 // s.b.x the honeycomb: how much of its order is the wave (1) and how much chance (0) · s.b.y how long each hexagon takes to open (0..1 of the whole)
-// s.b.z 1 where the screen encodes a shader's output again (Hyprland), 0 where it does not (pleamar-wm) · s.b.w which: 0 fade, 1 honeycomb,
-// 2 ripple, 3 pixel, 4 wipe, 5 ink
+// s.b.z unused · s.b.w which: 0 fade, 1 honeycomb, 2 ripple, 3 pixel, 4 wipe, 5 ink
 
-// What `inside` gives back is the picture as the screen shows it (sRGB), and what a shader returns is taken as light and encoded again for the
-// screen where s.b.z is 1: decoded to light here, so the screen's own encoding puts it back as it was (the dissolve has always done this).
-fn to_light(c: vec3<f32>) -> vec3<f32> {
-    let v = max(c, vec3<f32>(0.0));
-    return select(pow((v + vec3<f32>(0.055)) / 1.055, vec3<f32>(2.4)), v / 12.92, v <= vec3<f32>(0.04045));
-}
-fn wp_decode(s: Shader, c: vec3<f32>) -> vec3<f32> {
-    return select(c, to_light(c), s.b.z > 0.5);
-}
+// What `inside` gives back is the picture as the screen shows it, and what a shader returns is shown as it is, on Hyprland too: no decoding.
+// (It used to be decoded to light on Hyprland, whose surface was once a float one read as light; since pleamar's surfaces are eight bits a channel
+// everywhere, 2026-10-09, that decoding only darkened the picture for as long as the transition played.)
 fn pic(s: Shader, p: vec2<f32>) -> vec4<f32> {
-    let c = inside(s, clamp(p, vec2<f32>(0.0), s.size - vec2<f32>(1.0)));
-    return vec4<f32>(wp_decode(s, c.rgb), c.a);
+    return inside(s, clamp(p, vec2<f32>(0.0), s.size - vec2<f32>(1.0)));
 }
 
 fn hash(p: vec2<f32>) -> f32 {
