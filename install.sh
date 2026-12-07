@@ -31,6 +31,7 @@
 #                                      vitreus-mail, new mail in the Notifications tab, built with cargo when it is there, and off until an account is added)
 #   5c. Files, as a program            (its icon and entry in ~/.local/share; asked: the file manager for folders and «Show in folder», files/integrate.sh)
 #   5d. View, as a program             (its icon and entry in ~/.local/share; asked: what opens pictures and videos, view/integrate.sh)
+#   5e. Peek Run, the game          (a program of its own, from its own repository: its newest release is fetched and built with cargo into ~/.local/bin, with its icon and entry)
 #   6. its Hyprland key binds         (hypr_vitreus.lua linked into ~/.config/hypr, and loaded from hyprland.lua, which also starts the
 #                                      shell (pleamar --autostart); a hyprland.lua not written yet is made from Hyprland's stock one)
 #   6b. the daemons                   (awww, hypridle and the clipboard history: lines in ~/.config/pleamar/autostart, run on any compositor)
@@ -48,6 +49,8 @@
 set -eu
 
 repo="${VITREUS_REPO:-https://github.com/natepayn3/Vitreus.git}"
+# Peek Run, the game: a program of its own, in its own repository (built here with cargo, from its newest release).
+peekrun_repo="${PEEKRUN_REPO:-https://github.com/natepayn3/peekrun.git}"
 pleamar_installer="${PLEAMAR_INSTALLER:-https://raw.githubusercontent.com/k4ditano/pleamar/main/install.sh}"
 font_url="https://github.com/google/fonts/raw/main/ofl/spacegrotesk/SpaceGrotesk%5Bwght%5D.ttf"
 # The terminal's typeface, Space Mono (Space Grotesk's monospaced sibling; Google Fonts, OFL), for terminal/ghostty.conf.
@@ -120,6 +123,9 @@ if ! cargo --version > /dev/null 2>&1; then
 fi
 # Its passwords go in the keyring through secret-tool, which is libsecret's (without it they are kept in a file only the user can read).
 pacman_pkgs="$pacman_pkgs openssl libsecret"
+# Peek Run (the game, built with cargo too) plays through ALSA and finds game controllers through udev: their headers.
+pacman_pkgs="$pacman_pkgs alsa-lib"
+apt_pkgs="$apt_pkgs libasound2-dev libudev-dev"
 apt_pkgs="$apt_pkgs libssl-dev libsecret-tools"
 # Settings > Display under pleamar-wm changes the monitors at once through wlr-randr (without it, only at the next login).
 pacman_pkgs="$pacman_pkgs wlr-randr"
@@ -478,7 +484,7 @@ if [ "$action" = uninstall ]; then
         say "an older install commented out «wm: swaybg» in $autostart without a mark: uncomment it if you want it back"
     fi
     if [ -f "$conf/pleamar/session.conf" ] && grep -q 'Vitreus Files floats' "$conf/pleamar/session.conf"; then
-        run sed -i -e '/^# Vitreus Files floats rather than tiling/d' -e '/^window app=vitreus\.files float$/d' -e '/^window app=vitreus\.vetris float$/d' -e '/^window app=vitreus\.peekrun float$/d' "$conf/pleamar/session.conf"
+        run sed -i -e '/^# Vitreus Files floats rather than tiling/d' -e '/^window app=vitreus\.files float$/d' -e '/^window app=vitreus\.vetris float$/d' -e '/^window app=vitreus\.peekrun float$/d' -e '/^window app=peekrun float$/d' "$conf/pleamar/session.conf"
         say "pleamar-wm no longer floats Files by a rule of ours"
     fi
     for l in "$conf/pleamar/keys.conf" "$conf/pleamar/wm" "$HOME/.local/bin/hyprctl"; do
@@ -503,7 +509,12 @@ if [ "$action" = uninstall ]; then
     if [ -f "$dest/files/integrate.sh" ]; then run sh "$dest/files/integrate.sh" --remove; fi
     if [ -f "$dest/view/integrate.sh" ]; then run sh "$dest/view/integrate.sh" --remove; fi
     if [ -f "$dest/vetris/integrate.sh" ]; then run sh "$dest/vetris/integrate.sh" --remove; fi
-    if [ -f "$dest/peekrun/integrate.sh" ]; then run sh "$dest/peekrun/integrate.sh" --remove; fi
+    # Peek Run: the program, its icon and its entry (and an older Vitreus's), and where it was built (its best score, in ~/.local/share/peekrun, is left)
+    for f in "$HOME/.local/bin/peekrun" "$HOME/.local/share/applications/peekrun.desktop" "$HOME/.local/share/icons/hicolor/scalable/apps/peekrun.svg" \
+        "$data/applications/vitreus-peekrun.desktop" "$data/icons/hicolor/scalable/apps/vitreus-peekrun.svg"; do
+        if [ -e "$f" ]; then run rm -f "$f"; fi
+    done
+    if [ -d "${XDG_CACHE_HOME:-$HOME/.cache}/vitreus-peekrun" ]; then run rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/vitreus-peekrun"; fi
     if [ -L "$HOME/.local/bin/vitreus-clipimg" ]; then run rm -f "$HOME/.local/bin/vitreus-clipimg"; fi
     if [ -L "$HOME/.local/bin/vitreus-polkit-agent" ]; then run rm -f "$HOME/.local/bin/vitreus-polkit-agent"; fi
     if [ -L "$HOME/.local/bin/vitreus-sysmon" ]; then run rm -f "$HOME/.local/bin/vitreus-sysmon"; fi
@@ -1154,9 +1165,44 @@ if [ -x "$dest/bin/vitreus-clipimg" ] || $dry; then
     if [ -f "$dest/vetris/integrate.sh" ]; then
         run sh "$dest/vetris/integrate.sh" || warn "could not: run  sh $dest/vetris/integrate.sh  yourself"
     fi
-    # and Peek Run, the other one (peekrun/integrate.sh)
-    if [ -f "$dest/peekrun/integrate.sh" ]; then
-        run sh "$dest/peekrun/integrate.sh" || warn "could not: run  sh $dest/peekrun/integrate.sh  yourself"
+    # and Peek Run, the other one: a program of its own (Rust), kept in its own repository ($peekrun_repo). Its newest release (the newest v* tag; its
+    # main branch while it has none) is fetched into the cache and built there by its own install.sh, which puts the program in ~/.local/bin with its
+    # icon and its entry among the desktop's programs. Nothing is built again while the release is the one already built; a build that fails leaves
+    # the game that is there.
+    peek_cache="${XDG_CACHE_HOME:-$HOME/.cache}/vitreus-peekrun"
+    # (what an older Vitreus listed: the scene it came with)
+    for f in "$data/applications/vitreus-peekrun.desktop" "$data/icons/hicolor/scalable/apps/vitreus-peekrun.svg"; do
+        if [ -e "$f" ]; then run rm -f "$f"; fi
+    done
+    if $dry; then
+        would "fetch Peek Run ($peekrun_repo) and build it into $HOME/.local/bin (with cargo)"
+    elif ! cargo --version > /dev/null 2>&1; then
+        if command -v rustup > /dev/null 2>&1; then
+            warn "Peek Run not built: rustup has no Rust chosen (rustup default stable, then run this again)"
+        else
+            log "Peek Run not built (needs cargo)"
+        fi
+    else
+        mkdir -p "$peek_cache" "$(dirname "$installlog")" 2> /dev/null || true
+        peek_tag=$(git ls-remote --tags --refs --sort=-v:refname "$peekrun_repo" 'v*' 2> /dev/null | head -n 1 | sed 's|.*refs/tags/||')
+        rm -rf "$peek_cache/src.new"
+        if git clone --quiet --depth 1 ${peek_tag:+--branch "$peek_tag"} "$peekrun_repo" "$peek_cache/src.new" >> "$installlog" 2>&1; then
+            peek_rev=$(git -C "$peek_cache/src.new" rev-parse HEAD 2> /dev/null)
+            if [ -x "$HOME/.local/bin/peekrun" ] && [ -n "$peek_rev" ] && [ "$peek_rev" = "$(cat "$peek_cache/built" 2> /dev/null)" ]; then
+                rm -rf "$peek_cache/src.new"
+            else
+                rm -rf "$peek_cache/src" && mv "$peek_cache/src.new" "$peek_cache/src"
+                say "building Peek Run${peek_tag:+ $peek_tag} (a minute or two the first time)"
+                if CARGO_TARGET_DIR="$peek_cache/target" PREFIX="$HOME/.local" sh "$peek_cache/src/install.sh" >> "$installlog" 2>&1; then
+                    printf '%s\n' "$peek_rev" > "$peek_cache/built"
+                else
+                    warn "Peek Run did not build (see $installlog): the game is not installed, or stays as it was"
+                fi
+            fi
+        else
+            rm -rf "$peek_cache/src.new"
+            warn "Peek Run could not be fetched from $peekrun_repo: the game is not installed, or stays as it was"
+        fi
     fi
     # Caffeine's idle inhibitor (a few lines of C: the compositor's own idle timer, pleamar-wm's, only listens to a Wayland client). Built here.
     if [ -f "$dest/bin/vitreus-inhibit.c" ]; then
@@ -1553,9 +1599,9 @@ if $do_wm && [ -d "$wmdir" ] && { have pleamar-wm || [ -x "$HOME/.local/bin/plea
         fi
     fi
     # and Peek Run, the other game
-    if [ -f "$wmconf" ] && ! grep -q '^window app=vitreus\.peekrun ' "$wmconf"; then
-        if $dry; then would "add to $wmconf: window app=vitreus.peekrun float"; else
-            printf 'window app=vitreus.peekrun float\n' >> "$wmconf"
+    if [ -f "$wmconf" ] && ! grep -q '^window app=peekrun ' "$wmconf"; then
+        if $dry; then would "add to $wmconf: window app=peekrun float"; else
+            printf 'window app=peekrun float\n' >> "$wmconf"
         fi
     fi
     # hyprctl for a desktop that is not Hyprland (ahead of /usr/bin; on Hyprland it hands over to the real one).
