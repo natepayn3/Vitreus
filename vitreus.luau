@@ -8,18 +8,30 @@ end)
 -- Workspaces only: what moves is moved by the renderer.
 ws_urgent = {}
 addon_scenes = {}                          -- the sockets of the running add-ons (logic/addons.luau), told the palette, the bar's room, the look and the weather
-sys.watch("workspaces", function(w)
+-- Umbriel numbers each monitor's workspaces from 1, so two of them share an `id`: the bar keeps the ones of the monitor it
+-- follows (its own, or the one with the keyboard when it is on every monitor, as under pleamar-wm). Hyprland's ids are one set
+-- for the whole session: there, all of them.
+ws_last = nil                              -- the last `workspaces` report, told again when the monitor the bar follows changes
+ws_follow = ""                             -- that monitor's name, from the `window` service (the one with the focus)
+function ws_apply()
+    local w = ws_last
+    if not w then return end
+    local mine = bar_mon and bar_mon.name
+    if fact.wm_umb and (mine == nil or mine == "all") then mine = ws_follow ~= "" and ws_follow or nil end
     local busy, nwin = {}, {}
-    for _, d in ipairs(w.list) do busy[d.id] = d.windows > 0; nwin[d.id] = d.windows end
+    for _, d in ipairs(w.list) do
+        if not fact.wm_umb or mine == nil or d.monitor == mine then busy[d.id] = d.windows > 0; nwin[d.id] = d.windows end
+    end
     for i = 1, 10 do fact["ws." .. i .. ".busy"] = busy[i] or false; fact["ws." .. i .. ".n"] = nwin[i] or 0 end
     fact["ws.active"] = w.active
     -- No window on the workspace in view (one that is not in the list at all is empty too): see `ws_empty` in the scene.
-    local here = false
-    for _, d in ipairs(w.list) do if d.id == w.active and d.windows > 0 then here = true end end
-    fact.ws_empty = not here
+    fact.ws_empty = not busy[w.active]
     -- Going to a workspace answers whatever was asking for attention on it. (Globals: this chunk is at Luau's limit of locals.)
     if ws_urgent[w.active] then ws_urgent[w.active] = nil; fact["ws." .. w.active .. ".urgent"] = false end
-end)
+end
+sys.watch("workspaces", function(w) ws_last = w; ws_apply() end)
+-- Which monitor has the focus: what the bar follows when it is on every monitor (Umbriel numbers each monitor's workspaces from 1).
+sys.watch("window", function(w) local m = w.monitor or ""; if m ~= ws_follow then ws_follow = m; ws_apply() end end)
 -- Starting a program "on the desktop" (not as this shell's child). On Hyprland that is its own `exec_cmd`, so the program comes from the
 -- compositor; Hyprland's environment says whether this is Hyprland. On any other desktop (pleamar-wm) there is no such command, and the
 -- program is started directly, in a session of its own. Either way it has ~/.local/bin on its PATH, which Hyprland's has not.
@@ -36,9 +48,27 @@ run("printenv", { "HYPRLAND_INSTANCE_SIGNATURE" }, function(out, code)
             on_niri = c == 0 and (o or "") ~= ""
             if on_niri then fact.wm_pwm = false; fact.wm_niri = true end
         end)
+        -- Umbriel: its own socket is in the environment of what it starts. It keeps the
+        -- windows out of the bar's way with `layout.struts` (one number a side, for the
+        -- session), so the shell tells it the room instead of keeping it with a reserved
+        -- strip: a `reserve` is a plain number and cannot follow the bar's size, and this
+        -- bar is not always at 100 % (`umb_room_sync`, below).
+        run("printenv", { "UMBRIEL_SOCKET" }, function(o, c)
+            on_umb = c == 0 and (o or "") ~= ""
+            if on_umb then
+                fact.wm_pwm = false; fact.wm_umb = true
+                run("umbriel", { "config", "get", "layout.gap" }, function(g)
+                    local n = tonumber((g or ""):match("%-?[%d.]+"))
+                    if n then umb_gap = n end
+                end)
+                after(1200, function() if wm_frame_sync then wm_frame_sync() end end)
+            end
+        end)
     end
 end)
 on_niri = false
+on_umb = false
+umb_gap = 8
 -- Asking one of our other scenes (the lock screen, the desktop clock and system monitor) for several of its values at once. `pleamar --say`
 -- answers one question per command, and starting a command from this shell costs about 30 ms, so a settings page that asked ten questions froze
 -- the shell for a third of a second each time it opened. A scene listens on a socket and answers one line per line it is sent, in order: one
@@ -354,7 +384,7 @@ after(1500, function()
     end
 end)
 function goto_workspace(i)
-    if on_hyprland then sys.call("workspaces.focus", i)
+    if on_hyprland or on_umb then sys.call("workspaces.focus", i)
     elseif on_niri then run("hyprctl", { "dispatch", "hl.dsp.focus({ workspace = " .. tonumber(i) .. " })" }, function() niri_workspaces() end)
     else run("pleamar", { "--say", "wm", "emit workspace " .. tonumber(i) }, function() wm_workspaces() end) end
 end
@@ -7333,7 +7363,29 @@ do
     end
     frame_rooms()
     local EDGES = { "top", "right", "bottom", "left" }
+    -- Umbriel keeps the windows out of the bar's way with `layout.struts`: one number a side for the whole session. That is exact
+    -- when the bar is on every monitor (the usual desk) and gives the rest its room on the one without it. Less the gap Umbriel
+    -- leaves by itself (`layout.gap`): it puts it on top of the struts, as pleamar-wm does with its own.
+    local umb_room = {}
+    local function umb_room_sync()
+        if not on_umb then return end
+        frame_rooms()
+        local room = FRAME_ROOMS[fact.bar_anchor] or FRAME_ROOM
+        if fact.bar_seg == true and fact.bar_anchor == "top" then room = FRAME_SEG end
+        local island_min = iris_fx.island_min() and fact.bar_anchor == "top"
+        local dock = dock_fx.room()
+        for _, e in ipairs(EDGES) do
+            local want = fact.bar_frame and math.max(0, (room[e] or 0) - umb_gap) or 0
+            if island_min and e == "top" then want = math.max(0, iris_fx.island_room() - umb_gap) end
+            if dock[e] then want = math.max(want, math.max(0, dock[e] - umb_gap)) end
+            if umb_room[e] ~= want then
+                umb_room[e] = want
+                run("umbriel", { "config", "set", "layout.struts." .. e, tostring(want) }, function() end)
+            end
+        end
+    end
     function wm_frame_sync()
+        if on_umb then umb_room_sync(); return end
         if on_hyprland or on_niri then return end   -- (niri has no window-manager scene to ask either)
         frame_rooms()
         hypr_monitors(30, function(mons)
