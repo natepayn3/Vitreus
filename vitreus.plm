@@ -83,7 +83,7 @@ scene Vitreus {
     //  `rate:` is the rate chosen in Settings > Display (`bar_fps`), or 60 while the music moves the frame (its ripple and waves) or the Island (its swell on the bass, with no panel open: at the
     //  screen's 165 a second that swell alone took half a processor core for as long as anything played). There is no idle cap: a scene with nothing
     //  moving paints nothing, so a cap only ever slowed what was moving (the notches, the drawers, the bar's hovers each needed an exemption from the old 12 a second).
-    surface { size: full, full; anchor: bar_anchor; margin: 0; level: top, overlay while panel == launch or panel == settings or panel == volume or panel == notif; reserve: 62 while bar_anchor == top and not bar_frame and bar_size > 0.995 and bar_size < 1.005 and not bar_ah; rate: 480, 120 while bar_fps == 120 and not (media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) and not sky.calm, 60 while ((media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) or bar_fps == 60) and not sky.calm, 30 while sky.calm; screens: each max 1; open: sb > 0.5 or bar_others; keyboard: on_demand while (panel != none and panel != volume and panel != notif) or wp_picker_open or ov_open or pk_open or desk_kb or (desk_open and ws_empty) or (((cdk_hot > 0.5 and cdk_ga > 0.5) or cdk_down > 0.5) and ws_empty) or dash_open or (axf_on and ax_open) }
+    surface { size: full, full; anchor: bar_anchor; margin: 0; level: top, overlay while panel == launch or panel == settings or panel == volume or panel == notif; reserve: 62 while bar_anchor == top and not bar_frame and bar_size > 0.995 and bar_size < 1.005 and not bar_ah; rate: 480, 120 while bar_fps == 120 and not (media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) and not sky.calm, 60 while ((media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) or bar_fps == 60) and not sky.calm, 30 while sky.calm; screens: each max 1; open: sb > 0.5 or bar_others; keyboard: on_demand while (panel != none and panel != volume and panel != notif) or wp_picker_open or ov_open or pk_open or desk_kb or (desk_open and ws_empty) or (((cdk_hot > 0.5 and cdk_ga > 0.5) or cdk_down > 0.5) and ws_empty) or dash_open or (axf_on and ax_open) or ph_any > 0 }
     permissions { services: "say:*", "files", "files.write", "files.remove", "auth", "clock", "clock.seconds", "thumbnails", "thumbnails.*", "audio", "audio.*", "window", "window.activate", "media", "media.*", "workspaces", "workspaces.focus", "brightness", "brightness.*", "battery", "network", "network.*", "bluetooth", "bluetooth.*", "apps", "tray", "tray.*", "notifications", "notifications.*"
                   run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "socat", "printenv", "awww", "iris", "cp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-zen", "vitreus-wallhaven", "claude", "ollama", "codex", "pacman", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail" }
 
@@ -685,6 +685,7 @@ scene Vitreus {
     event wm_refresh ->
     //  The launcher (SUPER + Space): what is typed, the results, and which one is chosen.
     event launch_toggle ->          // from a key bind (hypr_vitreus.lua)
+    event hints_toggle ->           // from a key bind (Super+F): the letters of whatever is open (logic/panel_monitor.luau)
     event cam_toggle ->             // from the desktop's right-click menu (desktopmenu/): the webcam bubble on or off
     event sticky_new ->             // a new sticker, where `sn_mon`, `sn_x`, `sn_y` say (the menu sets them; -1 is the middle of the first monitor)
     fact sn_mon = 0
@@ -9831,6 +9832,89 @@ scene Vitreus {
         text "Authenticate" { at: floor(pk.x + 88 * u + 0.5), floor(pk.top + 226 * u + 0.5); anchor: center; align: center; size: 12; weight: 700; color: onmint; family: "Space Grotesk" }
         zone box pk_ok_hit { at: pk.x + 88 * u, pk.top + 226 * u; size: 174 * u, 34 * u; corner: 15 * u; cursor: pointer; active: not pk_busy }
         on press pk_ok_hit { pk_go = true }
+    }
+
+    //  ── the shell's walk ────────────────────────────────────────────
+    //  `Super+F`: the engine looks at which zones can be pressed now — the open panel, its
+    //  sidebar, the bar — and gives each a letter or two. Membership is not written here: it is
+    //  everything alive and pressable, so a panel added later is walked without touching this.
+    //  What follows is only drawing: the engine paints nothing.
+    hints panel_hints { keys: "asdfghjkl"; wait: 1600ms; max: 256; except: away_z }
+
+    //  Is there a walk? It is written from inside the badges' group, the only place where
+    //  `panel_hints.count` resolves to the copy that draws: outside it reads another copy and
+    //  was 0, which is why the `Next`/`Prior` rules did not fire on the monitor the panel was on.
+    fact ph_any = 0
+    //  While a page is really scrolling, the pills step aside. Each page has its own scroll
+    //  spring (`wp_scroll`) chasing its target (`wp_scroll_to`): while any of them is behind,
+    //  something is moving, and this follows it with no clocks or timers.
+    let ph_move = abs(ad_scroll - ad_scroll_to) + abs(disp_scroll - disp_scroll_to) + abs(wm_scroll - wm_scroll_to) + abs(ck_scroll - ck_scroll_to) + abs(gl_scroll - gl_scroll_to) + abs(hy_scroll - hy_scroll_to) + abs(br_scroll - br_scroll_to) + abs(wp_scroll - wp_scroll_to) + abs(lk_scroll - lk_scroll_to) + abs(th_scroll - th_scroll_to) + abs(side_scroll - side_scroll_to) + abs(wsg_scroll - wsg_scroll_to) + abs(sty_scroll - sty_scroll_to) + abs(sm_scroll - sm_scroll_to) + abs(vpn_scroll - vpn_scroll_to) + abs(nt_scroll - nt_scroll_to)
+    //  The threshold is low on purpose: the tail of a scroll spring takes a couple of tenths to
+    //  settle, and with it the pills stay aside just long enough to be noticed (about 400 ms)
+    //  and come back once the page is still. All with the scene's own springs: the same on
+    //  Hyprland, pleamar-wm or anywhere else.
+    prop ph_hide = 0 ~90ms
+    follow ph_hide = if(ph_move > 0.05, 1, 0)
+    //  The way in: this spring rises from 0 to 1 when the list appears and falls when it goes,
+    //  and each badge comes in at its zone's height. `time` is NOT used: with the scene asleep
+    //  — the panel settled, nothing else moving — its count does not advance and the cascade
+    //  stays at `ein = 0`, invisible; the spring does move, and that movement wakes the scene
+    //  and brings the pills in.
+    prop ph_in = 0 ~2600ms
+    //  The pop: every pill springs in at once with a little overshoot and a short turn.
+    prop ph_pop = 0 ~420ms
+    follow ph_pop = if(panel_hints.count > 0, 1, 0)
+
+    //  The model's count is aliased per copy (`panel_hints#screen0`), and a `prop` is one for
+    //  every copy: following it from here gave the LAST copy and the opacity stayed at 0 on the
+    //  panel's monitor. Inside the group the name does resolve to the copy that draws.
+    group {
+        //  (The count is aliased per copy: inside here it resolves to the one that draws.)
+        //  The list appears: the wave rises. It goes: back to its place, for next time.
+        on change panel_hints.count { ph_any = panel_hints.count }
+        on change panel_hints.count while panel_hints.count > 0 { ph_in: 1 }
+        on change panel_hints.count while panel_hints.count == 0 { ph_in: 0 }
+        opacity: clamp(panel_hints.count, 0, 1) * (1 - ph_hide)
+        let letras = if(panel_hints.count <= 9, 1, if(panel_hints.count <= 72, 2, 3))
+        for h in panel_hints {
+            //  All at once: every pill comes in when the list appears, and no row waits for the
+            //  wave to reach its height (a panel near the bottom looked like it lagged).
+            //  There is no animated exit: when the walk ends the engine empties the rows and
+            //  there is nothing to fade. It would be done by keeping them published ~150 ms
+            //  after the end (about 15 lines in render.rs/hint.rs) and fading them here with the
+            //  same count backwards. Noted, not done.
+            let ein = clamp(ph_in * 6, 0, 1)
+            //  The pill does not cover what it names. In a genuinely wide zone (a sidebar row,
+            //  a settings row) it goes in its top-right corner, half outside, where it only
+            //  touches the tip; everywhere else (a switch, a swatch, a dock icon) it goes right
+            //  above, in the row's gap; and with no gap above (the panel's X, the bar) to its
+            //  left. It measures what its text measures and no more: in a row of icons or colour
+            //  swatches, three spare pixels are an overlap.
+            //  The engine places it (`h.x`, `h.y`: the pill's centre): it is the only one that
+            //  sees every box at once, so it is the only one that can promise two do not
+            //  overlap.
+            let bw = 4.5 * pu + 6.2 * pu * letras
+            let bh = 13 * pu
+            let bx = floor(h.x - bw * 0.5 + 0.5)
+            let by = floor(h.y - bh * 0.5 + 0.5) + (1 - ein) * 10 * pu
+            //  If the engine had to move it off its zone, a thin thread says which one it
+            //  belongs to: never guess which switch this code opens.
+            let gx = clamp(h.x, h.zx, h.zx + h.w)
+            let gy = clamp(h.y, h.zy, h.zy + h.h)
+            let gd = max(abs(h.x - gx), abs(h.y - gy))
+            //  The thread goes to the CENTRE of the zone, where the press would land: it
+            //  crosses the control a little, but being a thin thread it does not get in the way
+            //  and leaves no doubt where it goes.
+            line { from: floor(h.x + 0.5), floor(h.y + 0.5); to: floor(h.zx + h.w * 0.5 + 0.5), floor(h.zy + h.h * 0.5 + 0.5); width: 2.4 * pu; color: mint; opacity: 70% * ein; show: gd > 1.5 * pu }
+            group {
+                scale: 0.55 + 0.45 * ph_pop
+                rotate: (1 - ph_pop) * -24deg
+                pivot: bx + bw * 0.5, by + bh * 0.5
+                box { from: bx, by; size: bw, bh; corner: bh * 0.5; color: mix(mix(obsidian, ink, 14%), mint, h.lit); opacity: (55% + 35% * h.lit) * ein }
+                box { from: bx, by; size: bw, bh; corner: bh * 0.5; stroke: 1 * pu; color: mint; opacity: (40% + 45% * h.lit) * ein }
+                text "{upper(h.key)}" { at: floor(bx + bw * 0.5 + 0.5), floor(by + bh * 0.5 + 0.5); anchor: center; size: 9.6 * pu; weight: 700; color: mix(mint, obsidian, h.lit); opacity: ein; family: "Space Grotesk" }
+            }
+        }
     }
 
 }

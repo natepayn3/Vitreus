@@ -117,6 +117,15 @@ return function()
     on("launch_toggle", function() panel_toggle("launch") end)
     on("settings_toggle", function() panel_toggle("settings") end)
     on("controls_toggle", function() panel_toggle("controls") end)
+    -- `Super+F`: the letters of whatever is clickable right now. The `hints` element is the scene's own
+    -- (`panel_hints`), so nothing has to be written per panel: there is no list to keep, and a panel added
+    -- later works without touching this file. The bar and the dock are what is left when no panel is out.
+    on("hints_toggle", function()
+        -- With an add-on's panel in front the walk is its own (logic/addons.luau tells it): this scene's zones
+        -- are behind that panel, and two walkings at once would fight for the keyboard.
+        if fact.ax_open == true then return end
+        emit("panel_hints")
+    end)
     on("desk_toggle", function()
         toggle_here(function() return fact.desk_open == true end, function(v)
             if v then fact.desk_tab = tonumber(fact.desk_start) or 6 end   -- it opens on Home, or the tool chosen in Customize
