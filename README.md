@@ -76,6 +76,7 @@ The first time it starts, a short tour shows the keys and where things are. Type
 | `SUPER + D` | Desk |
 | `SUPER + B` | Wallpaper picker |
 | `SUPER + TAB` | Workspace overview |
+| `SUPER + F` | A letter on whatever you can press (the walk) |
 | `SUPER + E` | Files |
 | `SUPER + C` | Control Center |
 | `SUPER + A` / `SUPER + CTRL + A` / `SUPER + SHIFT + A` | Screenshot of a region (Snap) / of the whole screen / screen recording |
@@ -88,6 +89,7 @@ The first time it starts, a short tour shows the keys and where things are. Type
 **Everyday**
 * **Three layouts**: a floating *island* pill, a *frame* round the screen, or *notches* hanging from the top edge.
 * **Launcher**: apps, files, emoji, clipboard, wallpapers, sums and conversions (`5 km to mi`), web searches (`!yt lofi`) and open windows (`@`).
+* **The walk** (`SUPER + F`): a letter on whatever you can press right now — the bar, a panel, an add-on's panel that walks its own — so it can be pressed without reaching for the mouse. `Escape` ends it.
 * **Controls**: Wi-Fi, Bluetooth, brightness, volume per app, Do Not Disturb, Caffeine, and power.
 * **Calendar** with reminders in plain words (`3:30pm Call mom`), the week's weather, and your Google, Nextcloud or Outlook calendars beside them (paste their iCal link in **Settings > Network**).
 * **Notifications** with history, per-app rules and sounds, and quiet hours, and an inbox tab in the dashboard: each app's own icon, the whole message beside the list, and its buttons. New mail can come in too: `vitreus-mail add` (Gmail, iCloud, Yahoo, Fastmail and other IMAP accounts) and each message arrives with Open, Mark read, Archive and Delete.
@@ -130,6 +132,9 @@ Extra widgets and panels you switch on in **Settings > Add-ons**. Vitreus comes 
 ## 📸 Screenshots
 
 <table>
+  <tr>
+    <td align="center" colspan="2"><img src="assets/screenshots/hints.webp" alt="The walk: a small letter over each control that can be pressed, on the launcher and the bar" /><br /><sub><b>The walk</b> (<code>SUPER + F</code>) — a letter on whatever you can press; type it and it is pressed</sub></td>
+  </tr>
   <tr>
     <td align="center" colspan="2"><img src="assets/screenshots/dashboard.webp" alt="The dashboard: volume and brightness, clock and reminders, weather, notifications, the user and the power state, a system monitor, and what is playing" /><br /><sub><b>Dashboard</b> (<code>SUPER + SHIFT + D</code>) — everything at a glance, surfacing through the glass</sub></td>
   </tr>

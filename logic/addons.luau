@@ -167,6 +167,14 @@ return function()
     on("ax_toggle", function()       -- from a key: the first add-on in the pill that has a drawer
         for i, a in ipairs(pins) do if a.drawer then pin_go(i - 1) return end end
     end)
+    -- `Super+F`: while an add-on's panel is in front, the walk is ITS own (`hints` in its scene: its zones are
+    -- its own program's, and the shell cannot see them). This scene walks its own only when no add-on is out.
+    on("hints_toggle", function()
+        if fact.ax_open ~= true then return end
+        local a = cur_pin()
+        local sock = a and a.drawer and a.sock or nil
+        if sock then pcall(sys.call, "say", sock, "emit walk") end
+    end)
     -- (the rules that work out the content's place have run by then)
     on("fact:ax_open", function(v) if v == true then after(40, push_slot) else push_shut() end end)       -- (shut: at once, so the content fades with the glass instead of sitting over it as it shrinks)
     on("fact:ax_hold", function(v) after(150, push_slot) end)

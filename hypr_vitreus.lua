@@ -30,6 +30,10 @@ hl.bind("SUPER + SHIFT + D", hl.dsp.exec_cmd("PATH=\"$HOME/.local/bin:$PATH\" pl
 hl.unbind("SUPER + TAB")
 hl.bind("SUPER + TAB", hl.dsp.exec_cmd("PATH=\"$HOME/.local/bin:$PATH\" pleamar --say vitreus \"emit ov_toggle\""))
 
+-- SUPER + F puts a letter on whatever is pressable (the walk): type it to press it, Escape ends it.
+hl.unbind("SUPER + F")
+hl.bind("SUPER + F", hl.dsp.exec_cmd("PATH=\"$HOME/.local/bin:$PATH\" pleamar --say vitreus \"emit hints_toggle\""))
+
 -- Screenshots and recording are Vitreus's Capture: a region, or the whole screen (copied, and saved in ~/Pictures/Screenshots).
 -- SUPER + C opens or closes the Control Center.
 hl.unbind("SUPER + C")
