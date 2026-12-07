@@ -9839,7 +9839,7 @@ scene Vitreus {
     //  sidebar, the bar — and gives each a letter or two. Membership is not written here: it is
     //  everything alive and pressable, so a panel added later is walked without touching this.
     //  What follows is only drawing: the engine paints nothing.
-    hints panel_hints { keys: "asdfghjkl"; wait: 1600ms; max: 256; except: away_z }
+    hints panel_hints { keys: "asdfghjkl"; wait: 1600ms; max: 256; except: away_z, pk_block }
 
     //  Is there a walk? It is written from inside the badges' group, the only place where
     //  `panel_hints.count` resolves to the copy that draws: outside it reads another copy and
@@ -9861,9 +9861,10 @@ scene Vitreus {
     //  stays at `ein = 0`, invisible; the spring does move, and that movement wakes the scene
     //  and brings the pills in.
     prop ph_in = 0 ~2600ms
-    //  The pop: every pill springs in at once with a little overshoot and a short turn.
+    //  The pop: every pill springs in at once with a little overshoot and a short turn. It is
+    //  moved from inside the badges' group, as `ph_in` is: the count read outside it is another
+    //  copy's and a panel not on the last monitor never popped.
     prop ph_pop = 0 ~420ms
-    follow ph_pop = if(panel_hints.count > 0, 1, 0)
 
     //  The model's count is aliased per copy (`panel_hints#screen0`), and a `prop` is one for
     //  every copy: following it from here gave the LAST copy and the opacity stayed at 0 on the
@@ -9872,8 +9873,8 @@ scene Vitreus {
         //  (The count is aliased per copy: inside here it resolves to the one that draws.)
         //  The list appears: the wave rises. It goes: back to its place, for next time.
         on change panel_hints.count { ph_any = panel_hints.count }
-        on change panel_hints.count while panel_hints.count > 0 { ph_in: 1 }
-        on change panel_hints.count while panel_hints.count == 0 { ph_in: 0 }
+        on change panel_hints.count while panel_hints.count > 0 { ph_in: 1; ph_pop: 1 }
+        on change panel_hints.count while panel_hints.count == 0 { ph_in: 0; ph_pop: 0 }
         opacity: clamp(panel_hints.count, 0, 1) * (1 - ph_hide)
         let letras = if(panel_hints.count <= 9, 1, if(panel_hints.count <= 72, 2, 3))
         for h in panel_hints {
