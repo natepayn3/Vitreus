@@ -683,6 +683,11 @@ scene Vitreus {
     event wm_input_set ->
     event wm_style_set ->
     event wm_refresh ->
+    event umb_rad_set ->            // Settings > Umbriel: the corners' slider, 0..1 along its track
+    event umb_bw_set ->             // the border's
+    event umb_gap_set ->            // the gap's
+    event umb_mode_set ->           // one of the four layout words
+    event umb_refresh ->            // the page opened: ask the compositor what it has
     //  The launcher (SUPER + Space): what is typed, the results, and which one is chosen.
     event launch_toggle ->          // from a key bind (hypr_vitreus.lua)
     event hints_toggle ->           // from a key bind (Super+F): the letters of whatever is open (logic/panel_monitor.luau)
@@ -2284,6 +2289,16 @@ scene Vitreus {
     follow wm_scroll = wm_scroll_to
     text wm_share_text = "56%"
     text wm_gap_text = "12 px"
+    //  Settings > Umbriel (the same window-manager row there): the compositor's own corners, border, gap and layout, read with
+    //  `umbriel config get` and set with `umbriel config set` (see the Umbriel section of vitreus.luau). It has no scene, so there
+    //  is nothing kept here: what the compositor says is what the page shows.
+    fact umb_rad = 10
+    fact umb_bw = 2
+    fact umb_gap = 8
+    fact umb_mode = 0                 // the layout word on the picker: 0 scrolling, 1 dwindle, 2 master, 3 stacking (Umbriel's default is scrolling)
+    text umb_rad_text = "10 px"
+    text umb_bw_text = "2 px"
+    text umb_gap_text = "8 px"
     text wm_ms_text = "0.00"
     text wm_ts_text = "0.00"
     text wm_idle_text = "7 min"
@@ -3285,6 +3300,9 @@ scene Vitreus {
     on change set_page while set_page == pg_wm { emit wm_refresh }
     on change panel while panel == settings and set_page == pg_hypr { emit hy_refresh }
     on change panel while panel == settings and set_page == pg_wm { emit wm_refresh }
+    //  Under Umbriel the same row is the compositor's page: what it has is asked as it opens (the logic does nothing on the others).
+    on change set_page while set_page == pg_wm { emit umb_refresh }
+    on change panel while panel == settings and set_page == pg_wm { emit umb_refresh }
     on change panel { tasks_watch = panel == calendar and dash_tab == dtab_app }
     on change dash_tab { tasks_watch = panel == calendar and dash_tab == dtab_app }
     on pick_out { dd_open = false }

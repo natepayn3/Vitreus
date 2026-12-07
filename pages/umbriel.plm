@@ -1,0 +1,80 @@
+part Umbriel {
+        //  The Umbriel page (System, the window-manager row): how the compositor treats the windows. Their corners and border,
+        //  the gap between them and the way they are laid out are the compositor's own (`appearance.*`, `layout.*` in its config):
+        //  the page asks for them with `umbriel config get` as it opens and sets them with `umbriel config set` (see the Umbriel
+        //  section of vitreus.luau). A `set` is an override the compositor keeps until it exits, so a change holds until the
+        //  session ends. It fits the panel, so it does not scroll.
+        group {
+            show: set_pgw > 0.01 and wm_umb
+            opacity: set_pgw
+            let usl.x0 = spx + 122 * pw
+            let usl.w = 250 * pw
+            let uwh = 12 * pu
+
+            //  Card one: what the page is.
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 31 * pu; size: 438 * pw, 62 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 31 * pu, 438 * pw, 62 * pu, 903.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 31 * pu; size: 438 * pw, 62 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 31 * pu; size: 438 * pw, 62 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 31 * pu; size: 438 * pw, 62 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 22 * pu + 0.5); text "Umbriel" { at: floor(spx + 14 * pw + 0.5), floor(sby + 22 * pu + 0.5); anchor: left center; size: 19; weight: 700; color: ink; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 41 * pu + 0.5); text "The windows' corners, border and layout; a change holds until you log out" { at: floor(spx + 14 * pw + 0.5), floor(sby + 41 * pu + 0.5); anchor: left center; size: 13.5; color: faint; width: (410 * pw) / rs; lines: 1; family: "Space Grotesk" } }
+
+            //  Card two: where the windows go. One of Umbriel's four layouts, each word a choice.
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 96 * pu; size: 438 * pw, 52 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 96 * pu, 438 * pw, 52 * pu, 931.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 96 * pu; size: 438 * pw, 52 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 96 * pu; size: 438 * pw, 52 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 96 * pu; size: 438 * pw, 52 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            measure ldr_umb1
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 96 * pu + 0.5); text "Layout" { at: floor(spx + 14 * pw + 0.5), floor(sby + 96 * pu + 0.5); measure: ldr_umb1; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box umb_mode_hit_sl { at: spx + (144 + 1.5 * 80) * pw, sby + 96 * pu; size: 4 * 80 * pw, 24 * pu }
+            SetPick(spx + 144 * pw, sby + 96 * pu, 80 * pw, 4, 24 * pu, umb_mode, umb_mode_hit_sl.hover, pu)
+            PLeader(spx + 14 * pw + ldr_umb1.width * rs + 8 * pu, spx + 144 * pw - 80 * pw / 2 - 6 * pu, sby + 96 * pu, umb_mode_hit_sl.hover, pu)
+            repeat i in 0..4 {
+                let lx = spx + (144 + i * 80) * pw
+                let ly = sby + 96 * pu
+                box { at: lx, ly; size: 74 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * umb_mode_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Scrolling", "Dwindle", "Master", "Stacking") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (74 * pw) / rs; lines: 1; color: if(umb_mode == i, mint, ink); family: "Space Grotesk" } }
+                zone box umb_mode_hit.$i { at: lx, ly; size: 80 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; label: pick(i, "Layout: scrolling", "Layout: dwindle", "Layout: master", "Layout: stacking") }
+                on press umb_mode_hit.$i { emit umb_mode_set(i) }
+            }
+
+            //  Card three: the windows' corners, their border and the gap between them.
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 192 * pu; size: 438 * pw, 124 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 192 * pu, 438 * pw, 124 * pu, 958.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 192 * pu; size: 438 * pw, 124 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 192 * pu; size: 438 * pw, 124 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 192 * pu; size: 438 * pw, 124 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+
+            //  Corner rounding, 0 to 30 px (the same range as the Hyprland page's).
+            measure ldr_umb2
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 156 * pu + 0.5); text "Corners" { at: floor(spx + 14 * pw + 0.5), floor(sby + 156 * pu + 0.5); measure: ldr_umb2; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 156 * pu, usl.w, clamp(umb_rad / 30, 0, 1), umb_rad_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_umb2.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 156 * pu, umb_rad_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 156 * pu + 0.5); text umb_rad_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 156 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box umb_rad_hit { at: usl.x0 + usl.w / 2, sby + 156 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer }
+            on press umb_rad_hit { emit umb_rad_set(clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag umb_rad_hit { emit umb_rad_set(clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            //  Border thickness, 0 to 10 px.
+            measure ldr_umb3
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 191 * pu + 0.5); text "Border" { at: floor(spx + 14 * pw + 0.5), floor(sby + 191 * pu + 0.5); measure: ldr_umb3; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 191 * pu, usl.w, clamp(umb_bw / 10, 0, 1), umb_bw_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_umb3.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 191 * pu, umb_bw_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 191 * pu + 0.5); text umb_bw_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 191 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box umb_bw_hit { at: usl.x0 + usl.w / 2, sby + 191 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer }
+            on press umb_bw_hit { emit umb_bw_set(clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag umb_bw_hit { emit umb_bw_set(clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            //  The gap between windows, 0 to 30 px.
+            measure ldr_umb4
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 226 * pu + 0.5); text "Gap" { at: floor(spx + 14 * pw + 0.5), floor(sby + 226 * pu + 0.5); measure: ldr_umb4; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 226 * pu, usl.w, clamp(umb_gap / 30, 0, 1), umb_gap_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_umb4.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 226 * pu, umb_gap_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 226 * pu + 0.5); text umb_gap_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 226 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box umb_gap_hit { at: usl.x0 + usl.w / 2, sby + 226 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer }
+            on press umb_gap_hit { emit umb_gap_set(clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag umb_gap_hit { emit umb_gap_set(clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+        }
+}

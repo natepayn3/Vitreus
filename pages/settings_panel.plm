@@ -60,7 +60,8 @@ part SettingsPanel {
         group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Style" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgx; family: "Space Grotesk" } }
         group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); show: wm_hypr; text "Hyprland" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgh; family: "Space Grotesk" } }
         group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); show: wm_niri; text "niri" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgh; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Pleamar-WM" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgw; family: "Space Grotesk" } }
+        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); show: not wm_umb; text "Pleamar-WM" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgw; family: "Space Grotesk" } }
+        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); show: wm_umb; text "Umbriel" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgw; family: "Space Grotesk" } }
         group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Bar" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgb; family: "Space Grotesk" } }
         group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Workspaces" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgws; family: "Space Grotesk" } }
         group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "About" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pga; family: "Space Grotesk" } }
@@ -253,7 +254,7 @@ part SettingsPanel {
                 }
                 group { scale: rs * (1 + 0.1 * set_pgw); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.wm * pu + 0.5); show: wm_pwm; text "Pleamar-WM" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.wm * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgw); opacity: 85% + 15% * set_pgw; family: "Space Grotesk" } }
                 group { scale: rs * (1 + 0.1 * set_pgw); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.wm * pu + 0.5); show: wm_umb; text "Umbriel" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.wm * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgw); opacity: 85% + 15% * set_pgw; family: "Space Grotesk" } }
-                zone box side_wm { at: sl + 75 * pu, sby + side.wm * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; show: wm_pwm; active: sby + side.wm * pu - side.off > sby and sby + side.wm * pu - side.off < sby + set.h * pu }
+                zone box side_wm { at: sl + 75 * pu, sby + side.wm * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; show: wm_pwm or wm_umb; active: sby + side.wm * pu - side.off > sby and sby + side.wm * pu - side.off < sby + set.h * pu }
                 on press side_wm { set_page = pg_wm }
                 //  About: an i in a circle.
                 group {
@@ -466,6 +467,9 @@ part SettingsPanel {
         include "niri.plm"
 
         include "pleamar_wm.plm"
+
+        //  The same row under Umbriel: the compositor's page (its corners, border, gap and layout), pages/umbriel.plm.
+        include "umbriel.plm"
 
         include "notifications.plm"
 

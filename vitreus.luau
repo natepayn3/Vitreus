@@ -7399,6 +7399,10 @@ do
         umb_look = n
         run("umbriel", { "config", "set", "appearance.corner_radius", tostring(n) }, function() end)
     end
+    -- Settings > Umbriel has its own corners' slider, on the same key: the last value sent is kept in step here (and `wm.rad`, which the theme's
+    -- rounding goes through), or the round the theme brings would be put back at the next bar change. The shell's own corners are the page's
+    -- business: it sets `pwm_round` and `fact.hy_round` as `umb_look_sync` does.
+    function umb_round_note(n) wm.rad = n; umb_look = n end
     local function umb_room_sync()
         if not on_umb then return end
         frame_rooms()
@@ -7736,6 +7740,98 @@ do
         in_changed()
     end)
     on("wm_refresh", function() wm_read() end)
+end
+
+-- ── Settings > Umbriel, the window-manager row there ─────────────────────────────────────────────────────────
+-- Under Umbriel the window manager is the compositor itself, and what it has is its own config: the windows' corners and border, the
+-- gap between them and the way they are laid out (`appearance.corner_radius`, `appearance.border_width`, `layout.gap`, `layout.mode`).
+-- The page asks for them with `umbriel config get` and sets them with `umbriel config set`; a `set` is an override the compositor keeps
+-- until it exits (it writes no file), so a change holds until the session ends. It is the same panel row as Settings > Pleamar-WM, and
+-- only one of the two pages is there (see `wm_umb` in vitreus.plm).
+do
+    local KEYS = { "appearance.corner_radius", "appearance.border_width", "layout.gap", "layout.mode" }
+    local MODES = { "scrolling", "dwindle", "master", "stacking" }
+    local ENDS = { 30, 10, 30 }                -- what each slider's end is: 0 to 30 px of corner, 0 to 10 of border, 0 to 30 of gap
+    local want, sent, busy = {}, {}, {}        -- the last value asked for each key, the last written, and whether a write is on its way
+
+    local function whole(v, hi) return math.max(0, math.min(hi, math.floor(v + 0.5))) end
+
+    -- One `umbriel config set` at a time for a key: a drag along a slider asks for a dozen values, and only the last of them is written.
+    local function umb_set(key, v)
+        want[key] = v
+        if busy[key] then return end
+        busy[key] = true
+        local function step()
+            local n = want[key]
+            if n == sent[key] then busy[key] = nil; return end
+            sent[key] = n
+            run("umbriel", { "config", "set", key, tostring(n) }, function()
+                if want[key] == n then busy[key] = nil else step() end
+            end)
+        end
+        step()
+    end
+
+    local function umb_show(i, n)
+        if i == 1 then fact.umb_rad = n; text.umb_rad_text = n .. " px"
+        elseif i == 2 then fact.umb_bw = n; text.umb_bw_text = n .. " px"
+        else fact.umb_gap = n; text.umb_gap_text = n .. " px" end
+    end
+
+    on("umb_rad_set", function(t)
+        local n = whole(math.max(0, math.min(1, t)) * ENDS[1])
+        umb_show(1, n)
+        pwm_round = n                                    -- the shell's own corners follow the windows' (the frame stays concentric)
+        if fact.hy_round ~= n then fact.hy_round = n end
+        if umb_round_note then umb_round_note(n) end
+        umb_set(KEYS[1], n)
+    end)
+    on("umb_bw_set", function(t)
+        local n = whole(math.max(0, math.min(1, t)) * ENDS[2])
+        umb_show(2, n)
+        umb_set(KEYS[2], n)
+    end)
+    local gap_asks = 0
+    on("umb_gap_set", function(t)
+        local n = whole(math.max(0, math.min(1, t)) * ENDS[3])
+        umb_show(3, n)
+        umb_gap = n
+        umb_set(KEYS[3], n)
+        -- The bar's room is the struts less the gap (`umb_room_sync`): it is worked out when the slider rests, not at every step of it.
+        gap_asks = gap_asks + 1
+        local mine = gap_asks
+        after(250, function() if mine == gap_asks and wm_frame_sync then wm_frame_sync() end end)
+    end)
+    on("umb_mode_set", function(i)
+        local k = math.max(0, math.min(#MODES - 1, math.floor(i + 0.5)))
+        fact.umb_mode = k
+        umb_set(KEYS[4], MODES[k + 1])
+    end)
+    -- What the compositor has, as the page opens: four questions, each its own `umbriel config get` (the scene's permissions give no `sh`,
+    -- as logic/nightmode.luau fell foul of). Each answer fills its row as it lands. It prints the value bare today (`13`, `dwindle`); the
+    -- number is taken out of the line and the word stripped of quotes all the same, so a change in its output does not leave the page on
+    -- its first values.
+    local function umb_read()
+        if not on_umb then return end
+        local function num(out) return tonumber((out or ""):match("%-?[%d.]+") or "") end
+        run("umbriel", { "config", "get", KEYS[1] }, function(out)
+            local n = num(out)
+            if n then umb_show(1, whole(n, ENDS[1])) end
+        end)
+        run("umbriel", { "config", "get", KEYS[2] }, function(out)
+            local n = num(out)
+            if n then umb_show(2, whole(n, ENDS[2])) end
+        end)
+        run("umbriel", { "config", "get", KEYS[3] }, function(out)
+            local n = num(out)
+            if n then umb_show(3, whole(n, ENDS[3])); umb_gap = whole(n, ENDS[3]) end
+        end)
+        run("umbriel", { "config", "get", KEYS[4] }, function(out)
+            local mode = (((out or ""):match("%S+") or ""):gsub('"', ""))
+            for i, name in ipairs(MODES) do if mode == name then fact.umb_mode = i - 1 end end
+        end)
+    end
+    on("umb_refresh", umb_read)
 end
 
 -- ── The launcher (SUPER + Space) ──────────────────────────────────────────────────────────────────────────────
@@ -8159,7 +8255,7 @@ end
         { "Game mode: toggle", "action", function() spawn('pleamar --say vitreus "emit game_toggle"') end, "game gaming play performance fullscreen tearing latency fps on off" },
         { "Night mode: toggle", "action", function() spawn('pleamar --say vitreus "emit night_toggle"') end, "nightlight blue light warm tint redshift filter on off" },
         { "Settings: Hyprland", "open", open_settings("pg_hypr"), "window manager gaps border layout animations tearing input keyboard mouse touchpad" },
-        { "Settings: Pleamar-WM", "open", open_settings("pg_wm"), "pleamar wm window manager gaps layout columns rows grid leader floating free rain snow weather pointer mouse touchpad speed natural scroll tap idle screen off keybinds session" },
+        { "Settings: Pleamar-WM", "open", open_settings("pg_wm"), "pleamar wm umbriel window manager gaps layout columns rows grid leader floating free rain snow weather pointer mouse touchpad speed natural scroll tap idle screen off keybinds session corners border round radius" },
         { "Settings: About", "open", open_settings("pg_about"), "version info credits vitreus pleamar" },
         { "Settings: System monitor", "open", open_settings("pg_sys"), "cpu gpu ram memory disk network temperature fan processes task manager performance usage" },
         { "Settings: Notifications", "open", open_settings("pg_nt"), "alerts do not disturb dnd sounds rules apps banner mute" },
