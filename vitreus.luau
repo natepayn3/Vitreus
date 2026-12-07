@@ -7397,7 +7397,10 @@ do
         if fact.hy_round ~= n then fact.hy_round = n end
         if umb_look == n then return end
         umb_look = n
-        run("umbriel", { "config", "set", "appearance.corner_radius", tostring(n) }, function() end)
+        run("umbriel", { "config", "set", "appearance.corner_radius", tostring(n) }, function(_, code)
+            -- A write the compositor refused is not remembered as done: the next sync asks again.
+            if code ~= 0 and umb_look == n then umb_look = nil end
+        end)
     end
     -- Settings > Umbriel has its own corners' slider, on the same key: the last value sent is kept in step here (and `wm.rad`, which the theme's
     -- rounding goes through), or the round the theme brings would be put back at the next bar change. The shell's own corners are the page's
@@ -7415,8 +7418,12 @@ do
             if island_min and e == "top" then want = math.max(0, iris_fx.island_room() - umb_gap) end
             if dock[e] then want = math.max(want, math.max(0, dock[e] - umb_gap)) end
             if umb_room[e] ~= want then
-                umb_room[e] = want
-                run("umbriel", { "config", "set", "layout.struts." .. e, tostring(want) }, function() end)
+                local w = want
+                umb_room[e] = w
+                run("umbriel", { "config", "set", "layout.struts." .. e, tostring(w) }, function(_, code)
+                    -- Refused (no compositor, or the value was not taken): not remembered as applied, so the next sync sends it again.
+                    if code ~= 0 and umb_room[e] == w then umb_room[e] = nil end
+                end)
             end
         end
     end

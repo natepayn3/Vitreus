@@ -1553,9 +1553,17 @@ wmdir="$dest/pleamar-wm"
 # hyprctl for a desktop that is not Hyprland (ahead of /usr/bin; on Hyprland it hands over to the real one). Always, not only with
 # pleamar-wm's step: Umbriel's bar learns how many monitors there are with it, and so does niri's.
 # (An older copy of this file, from before it was linked, is replaced by the link: it would never learn the desktops added since, such as niri.)
-if [ ! -e "$HOME/.local/bin/hyprctl" ] || [ -L "$HOME/.local/bin/hyprctl" ] || grep -q 'hyprctl. for a desktop that is not Hyprland' "$HOME/.local/bin/hyprctl" 2> /dev/null; then
-    run mkdir -p "$HOME/.local/bin"
-    run ln -sf "$wmdir/hyprctl" "$HOME/.local/bin/hyprctl"
+# Only when the file it points at is there: a link to a payload that was not staged is a dangling hyprctl on the PATH, which hides the
+# system one on every desktop (`-e` is false for it, so the old guard would have made it again at every run). A dangling link of ours
+# from such a run is taken away instead.
+if [ -f "$wmdir/hyprctl" ]; then
+    if [ ! -e "$HOME/.local/bin/hyprctl" ] || [ -L "$HOME/.local/bin/hyprctl" ] || grep -q 'hyprctl. for a desktop that is not Hyprland' "$HOME/.local/bin/hyprctl" 2> /dev/null; then
+        run mkdir -p "$HOME/.local/bin"
+        run ln -sf "$wmdir/hyprctl" "$HOME/.local/bin/hyprctl"
+    fi
+elif [ -L "$HOME/.local/bin/hyprctl" ] && [ "$(readlink "$HOME/.local/bin/hyprctl")" = "$wmdir/hyprctl" ]; then
+    run rm -f "$HOME/.local/bin/hyprctl"
+    warn "$wmdir/hyprctl is not there, so the hyprctl link that pointed at it is gone (the system hyprctl is the one in use again)"
 fi
 if $do_wm && [ -d "$wmdir" ] && { have pleamar-wm || [ -x "$HOME/.local/bin/pleamar-wm" ]; }; then
     # `wm:` lines are read by pleamar-wm's session only. Marea is the shell pleamar-wm comes with: with Vitreus as the bar,
