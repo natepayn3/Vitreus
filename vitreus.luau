@@ -17,15 +17,30 @@ function ws_apply()
     local w = ws_last
     if not w then return end
     local mine = bar_mon and bar_mon.name
-    if fact.wm_umb and (mine == nil or mine == "all") then mine = ws_follow ~= "" and ws_follow or nil end
+    if fact.wm_umb then
+        if mine == nil or mine == "all" then
+            -- The monitor whose active workspace is the one the service says is in view (each entry says whether it is the
+            -- active one of its own); with none, the one with the keyboard.
+            for _, d in ipairs(w.list) do
+                if d.active and d.id == w.active then mine = d.monitor; break end
+            end
+            if mine == nil or mine == "all" then mine = ws_follow ~= "" and ws_follow or nil end
+        end
+    end
     local busy, nwin = {}, {}
     for _, d in ipairs(w.list) do
         if not fact.wm_umb or mine == nil or d.monitor == mine then busy[d.id] = d.windows > 0; nwin[d.id] = d.windows end
     end
     for i = 1, 10 do fact["ws." .. i .. ".busy"] = busy[i] or false; fact["ws." .. i .. ".n"] = nwin[i] or 0 end
-    fact["ws.active"] = w.active
+    -- The one in view on the bar's own monitor (Umbriel numbers each one from 1, and the service's `active` is the focused
+    -- monitor's): a bar on the monitor beside must not light the other's.
+    local shown = w.active
+    if fact.wm_umb and mine then
+        for _, d in ipairs(w.list) do if d.active and d.monitor == mine then shown = d.id; break end end
+    end
+    fact["ws.active"] = shown
     -- No window on the workspace in view (one that is not in the list at all is empty too): see `ws_empty` in the scene.
-    fact.ws_empty = not busy[w.active]
+    fact.ws_empty = not busy[shown]
     -- Going to a workspace answers whatever was asking for attention on it. (Globals: this chunk is at Luau's limit of locals.)
     if ws_urgent[w.active] then ws_urgent[w.active] = nil; fact["ws." .. w.active .. ".urgent"] = false end
 end
@@ -7649,7 +7664,7 @@ do
         wm_frame_sync()
     end
     every(5000, function()
-        if on_hyprland or on_niri then return end   -- (niri has no window-manager scene to ask either)
+        if on_hyprland or on_niri or on_umb then return end   -- (niri and Umbriel have no window-manager scene to ask either)
         wm_q.ticks = wm_q.ticks + 1
         if wm_q.live and wm_q.ticks % 6 ~= 0 then return end
         wm_get("vit", function(v)
