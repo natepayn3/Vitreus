@@ -169,12 +169,50 @@ put them back by hand with `mv`.
 
 ## Light and dark themes
 
-In **Theme** mode the variant comes from the palette itself: a bright `tint` (Paper, Milk) means the
-shell is light, and the apps get near-white surfaces derived from that tint with
-the palette's ink as text. A dark `tint` (Glass, Cyber) keeps the quiet dark
-same decision.
+In **Theme** mode the variant comes from the palette itself: a bright `tint`
+(Paper, Milk) means the shell is light, and the apps take the palette's **own**
+paper. An app's window is the palette's `tint` — the colour the shell paints its
+windows and its add-on panels with — and its cards are the palette's `panel`, the
+colour it paints cards with. So a cream theme gives a terminal the same cream as
+the panel beside it, and the hue and saturation the palette carries survive: the
+surfaces are not washed into white.
 
-Noctalia-style palettes with explicit surfaces keep their authored values.
+What cannot match exactly is the shell's glass: a Vitreus window is translucent
+over the wallpaper, so the colour on screen is a few shades off the palette. An
+app window is opaque and gets the palette's colour.
+
+Text and accents are taken to the contrast they need on that paper: 4.5:1 for
+the body text, the dimmed text and any accent used as text, and the same on the
+accent's own fill and its pale chip. The hue is always kept: on a light ground an
+accent is darkened, never tinted grey; on a bright one, the text on it goes dark.
+
+The cards start from the palette's `panel` when it is a step from the window and
+not a world away, and are pushed from there until they can be seen: that is the
+palette's panel as written in a theme whose panel is already a step (Retro), and
+one step further in a theme whose panel is not (Milk's `#e6eaf2` is 1.048, so the
+card is `#dbdee4`). When the panel is a world away — a forced mode carries the
+other mode's panel — the cards are worked out from the window instead. A
+near-white theme's own panel (`#eeeeee`, 1.083 from its paper) is kept, because a
+step of 8 % is a step; one that cannot be seen is not.
+
+A dark `tint` (Glass, Cyber) is the window in the same way, and its `panel` the
+cards. A palette asked for the mode it is not in has no such paper: forcing
+**Light** on a dark palette takes its lightest role as the window, and **Dark**
+on a light one takes its darkest down to a ground; the text follows the same
+rule, because a light palette's ink is invisible on the ground it is being
+forced into. A tint that is neither clearly light nor clearly dark (between 90
+and 140 of luminance) has no paper of its own either, and takes the same way
+out; none of the shipped themes sits there.
+
+The terminal is the one place where a palette with a single accent cannot give
+what a terminal needs: green, yellow, blue, magenta and cyan are placed at the
+hues a terminal expects, carrying the accent's saturation at a lightness that
+reads on the ground, because eight reds are not a terminal. A palette that names
+its own terminal colours keeps them exactly as written.
+
+The palette's own surfaces are what the apps paint with: `tint` is the window and
+`panel` the cards, as written in the theme. `off` is the line, and the steps
+between them are the ones this add-on works out.
 
 ## GTK
 

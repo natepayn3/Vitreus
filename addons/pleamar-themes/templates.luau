@@ -60,7 +60,7 @@ function M.setup()
     return
   end
   base16.setup({
-    base00 = '{{colors.surface.default.hex}}',
+    base00 = '{{colors.background.default.hex}}',
     base01 = '{{colors.surface_container.default.hex}}',
     base02 = '{{colors.surface_container_high.default.hex}}',
     base03 = '{{colors.outline.default.hex}}',
@@ -124,7 +124,7 @@ return M
 # pleamar-theme-engine
 # pleamar-theme-engine
 
-theme[main_bg]="{{colors.surface.default.hex}}"
+theme[main_bg]="{{colors.background.default.hex}}"
 theme[main_fg]="{{colors.on_surface.default.hex}}"
 theme[title]="{{colors.primary.default.hex}}"
 theme[hi_fg]="{{colors.tertiary.default.hex}}"
@@ -290,8 +290,8 @@ ForegroundPositive={{colors.tertiary.default.rgb_csv}}
 ForegroundVisited={{colors.on_secondary_container.default.rgb_csv}}
 
 [Colors:Window]
-BackgroundAlternate={{colors.primary_container.default.rgb_csv}}
-BackgroundNormal={{colors.surface_container.default.rgb_csv}}
+BackgroundAlternate={{colors.surface_container.default.rgb_csv}}
+BackgroundNormal={{colors.background.default.rgb_csv}}
 DecorationFocus={{colors.primary.default.rgb_csv}}
 DecorationHover={{colors.primary.default.rgb_csv}}
 ForegroundActive={{colors.primary.default.rgb_csv}}
@@ -335,7 +335,7 @@ inactive_colors={{colors.on_background.default.hex}}, {{colors.surface.default.h
     "on_surface": "{{colors.on_surface.default.hex}}",
     "surface_variant": "{{colors.surface_variant.default.hex}}",
     "on_surface_variant": "{{colors.on_surface_variant.default.hex}}",
-    "background": "{{colors.surface.default.hex}}",
+    "background": "{{colors.background.default.hex}}",
     "on_background": "{{colors.on_surface.default.hex}}",
     "error": "{{colors.error.default.hex}}",
     "on_error": "{{colors.on_error.default.hex}}",
@@ -384,12 +384,12 @@ inactive_colors={{colors.on_background.default.hex}}, {{colors.surface.default.h
       "light": "background"
     },
     "backgroundPanel": {
-      "dark": "surface_variant",
-      "light": "surface_variant"
+      "dark": "surface",
+      "light": "surface"
     },
     "backgroundElement": {
-      "dark": "surface_variant",
-      "light": "surface_variant"
+      "dark": "surface",
+      "light": "surface"
     },
     "border": {
       "dark": "outline_variant",
@@ -598,7 +598,7 @@ inactive_colors={{colors.on_background.default.hex}}, {{colors.surface.default.h
     ["umbriel/pleamar"] = [==[
 # pleamar-theme-engine
 [colors]
-background = "#{{colors.surface_container.default.hex_stripped}}FF"
+background = "#{{colors.background.default.hex_stripped}}FF"
 text_primary = "#{{colors.on_surface.default.hex_stripped}}FF"
 text_muted = "#{{colors.on_surface_variant.default.hex_stripped}}FF"
 accent_primary = "#{{colors.primary.default.hex_stripped}}FF"
@@ -1849,7 +1849,7 @@ panel[type="autocomplete-richlistbox"],
     ["gimp/pleamar"] = [==[
 /* pleamar-theme-engine */
 @define-color fg-color               {{colors.on_surface.default.hex}};
-@define-color bg-color               {{colors.surface.default.hex}};
+@define-color bg-color               {{colors.background.default.hex}};
 @define-color border-color           {{colors.outline.default.hex}};
 @define-color dimmed-fg-color        {{colors.on_surface_variant.default.hex}};
 @define-color disabled-fg-color      {{colors.outline_variant.default.hex}};
@@ -1872,7 +1872,7 @@ panel[type="autocomplete-richlistbox"],
    fall back to these instead of GIMP's custom palette above. Without
    this they'd stay unthemed since the system gtk.css never loads inside
    a Flatpak sandbox. */
-@define-color theme_bg_color            {{colors.surface.default.hex}};
+@define-color theme_bg_color            {{colors.background.default.hex}};
 @define-color theme_fg_color            {{colors.on_surface.default.hex}};
 @define-color theme_base_color          {{colors.surface_container.default.hex}};
 @define-color theme_text_color          {{colors.on_surface.default.hex}};
@@ -2059,7 +2059,13 @@ popover modelbutton:hover, popover menuitem:hover {
 @define-color pleamar_error {{colors.error.default.hex}};
 @define-color pleamar_border {{colors.outline_variant.default.hex}};
 
-window, button, entry, menubar, headerbar {
+window {
+    background-color: @pleamar_bg;
+    color: @pleamar_fg;
+    border-color: @pleamar_border;
+}
+
+button, entry, menubar, headerbar {
     background-color: @pleamar_surface;
     color: @pleamar_fg;
     border-color: @pleamar_border;
@@ -2082,7 +2088,13 @@ button:checked, row:selected, .suggested-action {
 @define-color pleamar_error {{colors.error.default.hex}};
 @define-color pleamar_border {{colors.outline_variant.default.hex}};
 
-window, button, entry, menubar, headerbar {
+window {
+    background-color: @pleamar_bg;
+    color: @pleamar_fg;
+    border-color: @pleamar_border;
+}
+
+button, entry, menubar, headerbar {
     background-color: @pleamar_surface;
     color: @pleamar_fg;
     border-color: @pleamar_border;
