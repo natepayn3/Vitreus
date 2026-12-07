@@ -19,12 +19,16 @@ function ws_apply()
     local mine = bar_mon and bar_mon.name
     if fact.wm_umb then
         if mine == nil or mine == "all" then
-            -- The monitor whose active workspace is the one the service says is in view (each entry says whether it is the
-            -- active one of its own); with none, the one with the keyboard.
-            for _, d in ipairs(w.list) do
-                if d.active and d.id == w.active then mine = d.monitor; break end
+            -- The monitor with the keyboard first (the focused window's, from the `window` service: the one signal that says
+            -- which of two monitors each numbering from 1 it is). With no window focused, the one whose active workspace is
+            -- the one the service says is in view.
+            if ws_follow ~= "" then
+                mine = ws_follow
+            else
+                for _, d in ipairs(w.list) do
+                    if d.active and d.id == w.active then mine = d.monitor; break end
+                end
             end
-            if mine == nil or mine == "all" then mine = ws_follow ~= "" and ws_follow or nil end
         end
     end
     local busy, nwin = {}, {}
@@ -7455,6 +7459,7 @@ do
     on("fact:bar_others", function() wm_frame_sync() end)
 
     local function wm_send()
+        if on_umb then return end   -- (no window manager's scene there: the room and the look are umb_room_sync/umb_look_sync)
         if not wm_names_ok then
             say_many("wm", { "get monname.0", "get monname.1", "get monname.2", "get monname.3" }, function(r)
                 if not r then return end
@@ -7506,7 +7511,7 @@ do
     local function wm_changed()
         wm_show()
         wm_send()
-        if on_umb then umb_look_sync() end
+        if on_umb then wm_frame_sync() end
         if wm_waiting then return end
         wm_waiting = true
         after(800, function() wm_waiting = false; wm_save() end)

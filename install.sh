@@ -1550,6 +1550,13 @@ fi
 # pleamar-wm is not installed, and each file of yours is only replaced when it is still the stock one.
 stage "pleamar-wm"
 wmdir="$dest/pleamar-wm"
+# hyprctl for a desktop that is not Hyprland (ahead of /usr/bin; on Hyprland it hands over to the real one). Always, not only with
+# pleamar-wm's step: Umbriel's bar learns how many monitors there are with it, and so does niri's.
+# (An older copy of this file, from before it was linked, is replaced by the link: it would never learn the desktops added since, such as niri.)
+if [ ! -e "$HOME/.local/bin/hyprctl" ] || [ -L "$HOME/.local/bin/hyprctl" ] || grep -q 'hyprctl. for a desktop that is not Hyprland' "$HOME/.local/bin/hyprctl" 2> /dev/null; then
+    run mkdir -p "$HOME/.local/bin"
+    run ln -sf "$wmdir/hyprctl" "$HOME/.local/bin/hyprctl"
+fi
 if $do_wm && [ -d "$wmdir" ] && { have pleamar-wm || [ -x "$HOME/.local/bin/pleamar-wm" ]; }; then
     # `wm:` lines are read by pleamar-wm's session only. Marea is the shell pleamar-wm comes with: with Vitreus as the bar,
     # she and swaybg (which needs a wallpaper file that is not there) are turned off, not deleted.
@@ -1603,12 +1610,6 @@ if $do_wm && [ -d "$wmdir" ] && { have pleamar-wm || [ -x "$HOME/.local/bin/plea
         if $dry; then would "add to $wmconf: window app=peekrun float"; else
             printf 'window app=peekrun float\n' >> "$wmconf"
         fi
-    fi
-    # hyprctl for a desktop that is not Hyprland (ahead of /usr/bin; on Hyprland it hands over to the real one).
-    # (An older copy of this file, from before it was linked, is replaced by the link: it would never learn the desktops added since, such as niri.)
-    if [ ! -e "$HOME/.local/bin/hyprctl" ] || [ -L "$HOME/.local/bin/hyprctl" ] || grep -q 'hyprctl. for a desktop that is not Hyprland' "$HOME/.local/bin/hyprctl" 2> /dev/null; then
-        run mkdir -p "$HOME/.local/bin"
-        run ln -sf "$wmdir/hyprctl" "$HOME/.local/bin/hyprctl"
     fi
     # the login-screen entry: needs root, so it is asked for. It installs the session wrapper (/usr/local/bin/pleamar-wm-session), the
     # entry in /usr/share/wayland-sessions and pleamar-wm's portals. The wrapper starts `pleamar-wm session` with the desktop's names and PATH.
