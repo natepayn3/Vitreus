@@ -10,7 +10,7 @@ function M.setup()
     return
   end
   base16.setup({
-    base00 = '{{colors.surface.default.hex}}',
+    base00 = '{{colors.background.default.hex}}',
     base01 = '{{colors.surface_container.default.hex}}',
     base02 = '{{colors.surface_container_high.default.hex}}',
     base03 = '{{colors.outline.default.hex}}',

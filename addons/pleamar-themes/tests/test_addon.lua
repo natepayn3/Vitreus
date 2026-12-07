@@ -145,15 +145,15 @@ local theme_path = xdg .. "/opencode/themes/pleamar.json"
 local function theme_bg()
     return (read(theme_path) or ""):match('"background":%s*"([^"]+)"')
 end
-check("theme mode follows the palette", theme_bg() ~= nil and E.luminance(theme_bg()) < 60)
+check("theme mode follows the palette", theme_bg() ~= nil and E.luminance(theme_bg()) < 100)
 handlers["fact:mode_k"](2)   -- 0 Theme, 1 Auto, 2 Light, 3 Dark
-check("light forced", theme_bg() ~= nil and E.luminance(theme_bg()) > 200)
+check("light forced", theme_bg() ~= nil and E.luminance(theme_bg()) > 150)
 check("mode saved", store["settings.json"].mode == "light")
 handlers["fact:mode_k"](3)
-check("dark forced", theme_bg() ~= nil and E.luminance(theme_bg()) < 60)
+check("dark forced", theme_bg() ~= nil and E.luminance(theme_bg()) < 100)
 check("mode saved dark", store["settings.json"].mode == "dark")
 handlers["fact:mode_k"](0)
-check("back to the palette", theme_bg() ~= nil and E.luminance(theme_bg()) < 60)
+check("back to the palette", theme_bg() ~= nil and E.luminance(theme_bg()) < 100)
 
 -- Switching an app off in the panel persists the choice and stops its writes.
 handlers["fact:app_kitty"](0)

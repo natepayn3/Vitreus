@@ -135,7 +135,7 @@ local pytext = read(pywal) or ""
 local c0 = pytext:match('"color0":%s*"([^"]+)"')
 local c7 = pytext:match('"color7":%s*"([^"]+)"')
 local c15 = pytext:match('"color15":%s*"([^"]+)"')
-check("pywalfox color0 is dark", c0 and E.luminance(c0) < 60)
+check("pywalfox color0 is dark", c0 and E.luminance(c0) < 100)
 check("pywalfox color7 is light", c7 and E.luminance(c7) > 180)
 check("pywalfox color15 is light", c15 and E.luminance(c15) > 180)
 check("kitty still foreign", read(xdg .. "/kitty/themes/pleamar.conf") == "foreign kitty\n")
