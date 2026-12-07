@@ -14,10 +14,12 @@ return function()
     local function update_cmd() return custom or ((helper or "paru") .. " -Syu") end
     local function read_update()
         -- (the scene's own `files` are its folder: the person's config is read as the session reads it)
-        run("printenv", { "HOME" }, function(home)
-            home = (home or ""):gsub("%s+$", "")
-            if home == "" then return end
-            run("cat", { home .. "/.config/pleamar/updates.conf" }, function(out)
+        run("printenv", { "HOME", "XDG_CONFIG_HOME" }, function(out)
+            local home, xdg = (out or ""):match("^([^\n]*)\n?([^\n]*)")
+            home, xdg = (home or ""):gsub("%s+$", ""), (xdg or ""):gsub("%s+$", "")
+            local dir = xdg ~= "" and xdg or (home ~= "" and (home .. "/.config") or nil)
+            if not dir then return end
+            run("cat", { dir .. "/pleamar/updates.conf" }, function(out)
                 local cmd = nil
                 for line in (out or ""):gmatch("[^\n]+") do
                     local v = line:match("^%s*update%s+(.-)%s*$")
