@@ -3498,7 +3498,7 @@ end)
 -- goes to the scene as facts (`pal_*`, three per colour), which `palette-live.plm` turns into its `let` colours with
 -- `rgb(...)`; the lock screen, another program, still gets `palette.plm`. `iris.json` in Vitreus's data folder
 -- holds the two settings: { enabled = true, intensity = "medium" | "subtle" | "bold" }.
-local iris_cfg = { enabled = true, intensity = "bold" }       -- how far the wallpaper's accent is pushed: Subtle, Normal or Vivid on the Wallpaper page (subtle, medium, bold here); Vivid unless chosen
+local iris_cfg = { enabled = true, intensity = "bold", ground = "tinted" }       -- how far the wallpaper's accent is pushed (Subtle, Normal, Vivid: subtle, medium, bold here; Vivid unless chosen) and the ground it takes (Tinted, Plain)
 local iris_last_wp = nil
 local iris_last_text = nil
 
@@ -3581,6 +3581,15 @@ local function intensity_accent(hex, intensity)
     end
     l = math.max(0.15, math.min(0.85, l))
     return rgb_to_hex(hsl_to_rgb(h, s, l))
+end
+
+-- The ground the wallpaper gives, with its hue taken out: "Plain" on the Wallpaper page keeps the
+-- wallpaper's lightness and a tenth of its colour, so a red one no longer paints the desktop red. It
+-- is the ground only; the accent still comes from the wallpaper, as it is (Iris's own accent, not pushed).
+local NEUTRAL_KEEP = 0.10
+local function neutral_ground(hex)
+    local h, s, l = rgb_to_hsl(hex_to_rgb(hex))
+    return rgb_to_hex(hsl_to_rgb(h, s * NEUTRAL_KEEP, l))
 end
 
 -- Where the palette goes, and where Vitreus's data folder is, both resolved from the environment
@@ -4101,6 +4110,11 @@ end
 local function iris_palette(json, raw)       -- `raw`: a named palette, whose accent is not pushed by the intensity
     local surface = json_hex(json, "surface") or "#1e202b"
     local bg = json_hex(json, "bg") or "#12131a"
+    -- "Plain": the ground gives up its hue before anything else is worked out from it, so `deep`
+    -- (blended from the ground) and `off` (blended with the text) come out neutral with it.
+    if not raw and iris_cfg.ground == "plain" then
+        surface, bg = neutral_ground(surface), neutral_ground(bg)
+    end
     local glass = blend(surface, "#ffffff", 0.12)
     local accent = json_hex(json, "accent") or "#94a3b8"
     if not raw then accent = intensity_accent(accent, iris_cfg.intensity) end
@@ -4471,6 +4485,7 @@ do
     if ok and type(saved) == "table" then
         if saved.enabled ~= nil then iris_cfg.enabled = saved.enabled and true or false end
         if saved.intensity == "subtle" or saved.intensity == "medium" or saved.intensity == "bold" then iris_cfg.intensity = saved.intensity end
+        if saved.ground == "tinted" or saved.ground == "plain" then iris_cfg.ground = saved.ground end
         local pr = tonumber(saved.preset)
         if pr and (math.floor(pr) == iris_fx.CASSETTE or math.floor(pr) == iris_fx.UWU or math.floor(pr) == iris_fx.CYBER or math.floor(pr) == iris_fx.MILK or math.floor(pr) == iris_fx.PROXY or math.floor(pr) == iris_fx.PAPER or math.floor(pr) == iris_fx.DOODLE or math.floor(pr) == iris_fx.CUSTOM) then iris_cfg.preset = math.floor(pr) end
         -- The look (the shape of the shell) is its own setting, apart from where the colours come from: Iris may colour a Retro or UwU shell and it stays one.
@@ -4531,9 +4546,10 @@ do
         fact.doodle_on = iris_cfg.look == iris_fx.DOODLE
         if hy_theme_changed then hy_theme_changed(vtheme.current().id) end
         for k, name in ipairs(INTENSITIES) do if name == iris_cfg.intensity then fact.iris_int = k - 1 end end
+        fact.iris_ground = iris_cfg.ground == "plain" and 1 or 0
     end
     local function save()
-        pcall(sys.call, "files.write", "iris.json", { enabled = iris_cfg.enabled, intensity = iris_cfg.intensity, preset = iris_cfg.preset, look = iris_cfg.look, theme = iris_cfg.theme })
+        pcall(sys.call, "files.write", "iris.json", { enabled = iris_cfg.enabled, intensity = iris_cfg.intensity, ground = iris_cfg.ground, preset = iris_cfg.preset, look = iris_cfg.look, theme = iris_cfg.theme })
     end
     local function follow_wallpaper()
         if iris_last_wp then run_iris(iris_last_wp) else check_wallpaper() end
@@ -4626,6 +4642,13 @@ do
         local name = INTENSITIES[math.floor((tonumber(k) or 1) + 0.5) + 1]
         if not name then return end
         iris_cfg.intensity = name
+        save()
+        show()
+        if iris_cfg.enabled and not iris_cfg.preset then follow_wallpaper() elseif iris_last_wp then run_iris(iris_last_wp, true) end
+    end)
+    -- The ground: the wallpaper's own colour as it is (Tinted), or with its hue taken out so only the accents carry it (Plain).
+    on("iris_ground_set", function(k)
+        iris_cfg.ground = (math.floor((tonumber(k) or 0) + 0.5) == 1) and "plain" or "tinted"
         save()
         show()
         if iris_cfg.enabled and not iris_cfg.preset then follow_wallpaper() elseif iris_last_wp then run_iris(iris_last_wp, true) end
