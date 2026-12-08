@@ -132,10 +132,15 @@ return function()
         -- are behind that panel, and two walkings at once would fight for the keyboard.
         if fact.ax_open == true then return end
         -- Before the walk: its zones are read when it starts, and the two scroll targets answer
-        -- only while it lasts (`ph_any`). Set after, they were left out of the first walk. If the
-        -- walk never starts, the scene clears it after a moment (`on still ph_any`).
+        -- only while it lasts (`ph_any`). Set after, they were left out of the first walk. The scene
+        -- sets `ph_ok` when it really has rows; if this one never started (nothing pressable), the
+        -- keyboard and the targets would be kept for nothing, so they are let go here.
         fact.ph_any = 1
+        fact.ph_ok = 0
         emit("panel_hints")
+        after(400, function()
+            if fact.ph_ok ~= 1 then fact.ph_any = 0 end
+        end)
     end)
     on("desk_toggle", function()
         toggle_here(function() return fact.desk_open == true end, function(v)

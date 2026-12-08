@@ -10126,6 +10126,10 @@ scene Vitreus {
     //  `panel_hints.count` resolves to the copy that draws: outside it reads another copy and
     //  was 0, which is why the `Next`/`Prior` rules did not fire on the monitor the panel was on.
     fact ph_any = 0
+    //  The walk has rows (its count went above 0): the logic, that set `ph_any` before asking for
+    //  it, reads this to know it started, and clears `ph_any` itself if it did not. A rule per copy
+    //  cannot: the copy that is not walking has no rows and would clear it while the other walks.
+    fact ph_ok = 0
     //  While a page is really scrolling, the pills step aside. Each page has its own scroll
     //  spring (`wp_scroll`) chasing its target (`wp_scroll_to`): while any of them is behind,
     //  something is moving, and this follows it with no clocks or timers.
@@ -10154,12 +10158,8 @@ scene Vitreus {
         //  (The count is aliased per copy: inside here it resolves to the one that draws.)
         //  The list appears: the wave rises. It goes: back to its place, for next time.
         on change panel_hints.count { ph_any = panel_hints.count }
-        on change panel_hints.count while panel_hints.count > 0 { ph_in: 1; ph_pop: 1 }
+        on change panel_hints.count while panel_hints.count > 0 { ph_in: 1; ph_pop: 1; ph_ok = 1 }
         on change panel_hints.count while panel_hints.count == 0 { ph_in: 0; ph_pop: 0 }
-        //  A walk asked for that never started (nothing pressable): its count never changes, so the
-        //  `ph_any` the logic set before it would keep the keyboard asked for and the two scroll
-        //  targets live. Cleared once it has been still for a moment with no rows.
-        on still ph_any for 600ms while ph_any > 0 and panel_hints.count == 0 { ph_any = 0 }
         opacity: clamp(panel_hints.count, 0, 1) * (1 - ph_hide)
         let letras = if(panel_hints.count <= 9, 1, if(panel_hints.count <= 72, 2, 3))
         for h in panel_hints {
