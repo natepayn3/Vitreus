@@ -323,7 +323,9 @@ out=$(sh "$1/install.sh" --refresh 2>/dev/null)
 m=$(printf '%s\n' "$out" | sed -n 's/^.*vitreus-missing: *//p' | head -n 1)
 case "$m" in
   ""|*[!A-Za-z0-9._+\ -]*) ;;
-  *) setsid -f sh -c 'sleep 10; notify-send -a Vitreus "Vitreus updated" "Some features need packages: sudo pacman -S $1"' sh "$m" </dev/null >/dev/null 2>&1 ;;
+  *) setsid -f sh -c 'o=$(busctl --user status org.freedesktop.Notifications 2>/dev/null | sed -n "s/^PID=//p"); i=0
+     while [ $i -lt 120 ]; do sleep 1; i=$((i+1)); n=$(busctl --user status org.freedesktop.Notifications 2>/dev/null | sed -n "s/^PID=//p"); [ -n "$n" ] && [ "$n" != "$o" ] && break; done
+     sleep 3; notify-send -a Vitreus "Vitreus updated" "Some features need packages: sudo pacman -S $1"' sh "$m" </dev/null >/dev/null 2>&1 ;;
 esac
 exec sh -c "$2" sh "$3" "$4"]]
                             -- Cleared before the reset, not after: the reload the reset sets off ends this logic, and a mark left behind
