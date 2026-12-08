@@ -19,6 +19,9 @@ part Display {
             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
             zone box disp_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
             on scroll disp_wheel { disp_scroll_to = clamp(disp_scroll_to - wheel * 40, 0, max(0, disp.h - set.h)) }
+            //  The same keys as the other pages, for the chosen scroll target.
+            on scroll_down while panel == settings and set_page == pg_disp and scroll_pick != 0 { disp_scroll_to = clamp(disp_scroll_to + 320, 0, max(0, disp.h - set.h)) }
+            on scroll_up while panel == settings and set_page == pg_disp and scroll_pick != 0 { disp_scroll_to = clamp(disp_scroll_to - 320, 0, max(0, disp.h - set.h)) }
             group {
                 move: 0, -disp.off
 
@@ -310,7 +313,7 @@ part Display {
             let thh = set.h * set.h / max(set.h, disp.h)
             let thy = thh / 2 + disp.sc / max(1, disp.h - set.h) * (set.h - thh)
             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(disp.h > set.h, 6%, 0%) }
-            box { at: spx + 442 * pw, sby + thy * pu; size: 3 * pu, thh * pu; corner: 1.5 * pu; color: mint; opacity: if(disp.h > set.h, 55%, 0%) }
+            box { at: spx + 442 * pw, sby + thy * pu; size: 3 * pu, thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0); opacity: if(disp.h > set.h, mix(18%, 55%, scroll_pick != 0), 0%) }
             //  The cue that there is more below: the page fades into the panel and a small "More" pill bobs at the
             //  foot of the view. It goes away at the end of the page, and pressing it scrolls a screenful down.
             let cue = clamp((disp.h - set.h - disp.sc) / 24, 0, 1)

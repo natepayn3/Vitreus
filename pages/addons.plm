@@ -10,6 +10,9 @@ part Addons {
             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
             zone box ad_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
             on scroll ad_wheel { ad_scroll_to = clamp(ad_scroll_to - wheel * 44, 0, max(0, ad.h - set.h)) }
+            //  The same keys, for while the walk holds the keyboard: a page down and a page up.
+            on scroll_down while panel == settings and set_page == pg_addons and scroll_pick != 0 { ad_scroll_to = clamp(ad_scroll_to + 320, 0, max(0, ad.h - set.h)) }
+            on scroll_up while panel == settings and set_page == pg_addons and scroll_pick != 0 { ad_scroll_to = clamp(ad_scroll_to - 320, 0, max(0, ad.h - set.h)) }
             group {
                 move: 0, -ad.off
                 group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 16 * pu + 0.5); text "Turn on the ones you want · drag a card to reorder the dock" { at: floor(spx + 14 * pw + 0.5), floor(sby + 16 * pu + 0.5); anchor: left center; size: 13.5; color: faint; width: (420 * pw) / rs; lines: 1; family: "Space Grotesk" } }
@@ -63,6 +66,6 @@ part Addons {
             let ad.thh = set.h * set.h / max(set.h, ad.h)
             let ad.thy = ad.thh / 2 + ad.sc / max(1, ad.h - set.h) * (set.h - ad.thh)
             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(ad.h > set.h, 6%, 0%) }
-            box { at: spx + 442 * pw, sby + ad.thy * pu; size: 3 * pu, ad.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(ad.h > set.h, 55%, 0%) }
+            box { at: spx + 442 * pw, sby + ad.thy * pu; size: 3 * pu, ad.thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0); opacity: if(ad.h > set.h, mix(18%, 55%, scroll_pick != 0), 0%) }
         }
 }

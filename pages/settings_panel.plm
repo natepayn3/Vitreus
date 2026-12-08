@@ -93,9 +93,12 @@ part SettingsPanel {
         let side.off = floor(side.sc * pu + 0.5)        // whole pixels, as the pages' scroll
         zone box side_wheel { at: sl + 75 * pu, sby + set.h / 2 * pu; size: 150 * pu, set.h * pu }
         on scroll side_wheel { side_scroll_to = clamp(side_scroll_to - wheel * 44, 0, max(0, side.hh - set.h)) }
+        //  The same keys, for while the walk holds the keyboard: a page down and a page up.
+        on scroll_down while panel == settings and scroll_pick == 0 { side_scroll_to = clamp(side_scroll_to + 320, 0, max(0, side.hh - set.h)) }
+        on scroll_up while panel == settings and scroll_pick == 0 { side_scroll_to = clamp(side_scroll_to - 320, 0, max(0, side.hh - set.h)) }
         //  The thumb: where the column is, while there is more of it than shows.
         let side.thh = set.h * set.h / max(set.h, side.hh)
-        box { at: sl + 147 * pu, sby + (side.sc / max(1, side.hh - set.h) * (set.h - side.thh) + side.thh / 2) * pu; size: 3 * pu, (side.thh - 12) * pu; corner: 1.5 * pu; color: ink; opacity: 18%; show: side.hh > set.h }
+        box { at: sl + 147 * pu, sby + (side.sc / max(1, side.hh - set.h) * (set.h - side.thh) + side.thh / 2) * pu; size: 3 * pu, (side.thh - 12) * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick == 0); opacity: 18% + 34% * (scroll_pick == 0); show: side.hh > set.h }
         group {
             clip box { at: sl + 75 * pu, sby + set.h / 2 * pu; size: 150 * pu, set.h * pu; corner: 14 * pu }
             group {
@@ -483,5 +486,14 @@ part SettingsPanel {
         include "sysmon.plm"
 
         include "display.plm"
+
+        //  The two scroll targets: both at the top of their bars, the menu's on the left and the page's on
+        //  the right. Their pills (the walk's letters) are the only square ones, in `alert`; the chosen bar
+        //  lights. A click on the bar chooses one and hands the surface the keyboard; Tab switches.
+        zone box set_scroll_menu { at: sl + 147 * pu, sby + 12 * pu; size: 18 * pu, 18 * pu; corner: 3 * pu; cursor: pointer; label: "Scroll the menu"; active: panel == settings and ph_any > 0 }
+        on press set_scroll_menu { scroll_pick = 0 }
+        zone box set_scroll_page { at: spx + 442 * pw, sby + 12 * pu; size: 18 * pu, 18 * pu; corner: 3 * pu; cursor: pointer; label: "Scroll the page"; active: panel == settings and ph_any > 0 }
+        on press set_scroll_page { scroll_pick = 1 }
+        on key Tab while panel == settings and not kb_cap and not font_dd_open { scroll_pick = if(scroll_pick == 0, 1, 0) }
     }
 }
