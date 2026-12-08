@@ -30,7 +30,7 @@ return function()
         ["vitreus emit wp_picker_toggle"] = "Wallpaper picker",
         ["vitreus emit desk_toggle"] = "myPad",
         ["vitreus emit dash_toggle"] = "Dashboard",
-        ["vitreus emit hints_toggle"] = "The walk",
+        ["vitreus emit hints_toggle"] = "Key hints",
         ["vitreus emit ov_toggle"] = "Workspace overview",
         ["vitreus emit shot 0"] = "Screenshot: region",
         ["vitreus emit shot 1"] = "Screenshot: whole screen",
@@ -207,6 +207,17 @@ return function()
                 return a.order < b.order
             end)
             K.rows = rows
+            -- Settings > Bar > "Key hints" names its key in the line under it: the one the file has now (the first, if there are two), or that there is none.
+            local hk = nil
+            for _, r in ipairs(rows) do
+                if r.act == "vitreus emit hints_toggle" and not hk then
+                    local names = {}
+                    for _, m in ipairs(MODS) do if bit32.band(r.mask, m[1]) ~= 0 then names[#names + 1] = m[2]:upper() end end
+                    names[#names + 1] = disp_key(r.key):upper()
+                    hk = table.concat(names, " + ")
+                end
+            end
+            if code == 0 then text.bar_hints_sub = hk and (hk .. " puts a letter on all you can press") or "No key for it yet: add one in Settings > Keybinds" end
             show()
             if fn then fn() end
         end)
@@ -435,6 +446,8 @@ return function()
             end)
         end)
     end)
+
+    after(4000, refresh)        -- (once the window manager is known: the Bar page's "Key hints" line names its key before the Keybinds page is ever opened)
 
     on("kb_reset", function()
         local r = K.rows[K.sel]

@@ -170,7 +170,7 @@ return function()
     -- `Super+F`: while an add-on's panel is in front, the walk is ITS own (`hints` in its scene: its zones are
     -- its own program's, and the shell cannot see them). This scene walks its own only when no add-on is out.
     on("hints_toggle", function()
-        if fact.ax_open ~= true then return end
+        if fact.ax_open ~= true or fact.bar_hints ~= true then return end       -- (off in Settings > Bar: the key is not the shell's, logic/panel_monitor.luau)
         local a = cur_pin()
         local sock = a and a.drawer and a.sock or nil
         if sock then pcall(sys.call, "say", sock, "emit walk") end

@@ -354,6 +354,27 @@ part Bar {
                 on scroll bar_c24_hit { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
                 on press bar_c24_hit { emit bar_c24_toggle }
             }
+            //  ── Key hints: SUPER + F puts a letter on whatever can be pressed, and typing it presses it ──
+            //  Off until switched on here; kept by logic/key_hints.luau (key-hints.json). While it is off the key is the window manager's.
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 999 * pu + 0.5); text "KEYBOARD" { at: floor(spx + 14 * pw + 0.5), floor(sby + 999 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            let bkhz = sby + 1041 * pu
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, bkhz; size: 438 * pw, 58 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, bkhz, 438 * pw, 58 * pu, 980.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, bkhz; size: 438 * pw, 58 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, bkhz; size: 438 * pw, 58 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, bkhz; size: 438 * pw, 58 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            group {
+                opacity: 1
+                measure ldr_barb10
+                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(bkhz - 6 * pu + 0.5); text "Key hints" { at: floor(spx + 14 * pw + 0.5), floor(bkhz - 6 * pu + 0.5); measure: ldr_barb10; anchor: left center; size: 16.5; color: ink; family: "Space Grotesk" } }
+                measure ldh_barb10
+                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(bkhz + 8 * pu + 0.5); text bar_hints_sub { at: floor(spx + 14 * pw + 0.5), floor(bkhz + 8 * pu + 0.5); measure: ldh_barb10; anchor: left center; size: 13.5; color: faint; family: "Space Grotesk" } }
+                SettingsSwitch(spx + 424 * pw, bkhz, bar_hints_pill, bar_hints_hit.pressed, bar_hints_hit.hover, mint)
+                PLeader(spx + 14 * pw + max(ldr_barb10.width, ldh_barb10.width) * rs + 8 * pu, spx + 424 * pw - 40 * cu, bkhz, bar_hints_hit.hover, pu)
+                zone box bar_hints_hit { at: spx + 424 * pw - 19 * cu, bkhz; size: 44 * cu, 28 * cu; cursor: pointer; active: true; label: "Key hints" }
+                on scroll bar_hints_hit { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
+                on press bar_hints_hit { emit bar_hints_toggle }
+            }
             }
             let br.thh = set.h * set.h / max(set.h, br.h)
             let br.thy = br.thh / 2 + br.sc / max(1, br.h - set.h) * (set.h - br.thh)

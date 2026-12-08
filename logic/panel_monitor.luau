@@ -120,7 +120,14 @@ return function()
     -- `Super+F`: the letters of whatever is clickable right now. The `hints` element is the scene's own
     -- (`panel_hints`), so nothing has to be written per panel: there is no list to keep, and a panel added
     -- later works without touching this file. The bar and the dock are what is left when no panel is out.
+    -- Only while Settings > Bar > "Key hints" is on (`bar_hints`, logic/key_hints.luau). Off, the key is not the shell's: it goes back to what the
+    -- window manager had on it (pleamar-wm's fullscreen, niri's maximized column; Hyprland binds nothing there).
     on("hints_toggle", function()
+        if fact.bar_hints ~= true then
+            if fact.wm_niri == true then run("niri", { "msg", "action", "maximize-column" }, function() end)
+            elseif fact.wm_hypr ~= true then run("pleamar", { "--say", "wm", "emit fullscreen" }, function() end) end
+            return
+        end
         -- With an add-on's panel in front the walk is its own (logic/addons.luau tells it): this scene's zones
         -- are behind that panel, and two walkings at once would fight for the keyboard.
         if fact.ax_open == true then return end

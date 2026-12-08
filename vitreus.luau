@@ -8922,6 +8922,8 @@ require("logic/bar_bulge")()
 require("logic/bar_layout")()
 -- the bar's clock, 12 or 24 hours (Settings > Bar): see logic/bar_clock.luau
 require("logic/bar_clock")()
+-- key hints on SUPER + F, off until switched on (Settings > Bar): see logic/key_hints.luau
+require("logic/key_hints")()
 -- how the shell's pencil is drawn (Settings > Style): see logic/pencil_style.luau
 require("logic/pencil_style")()
 -- Settings > Network, the connection in use and its address (the two cards over the VPN's): see logic/network.luau

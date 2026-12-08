@@ -30,7 +30,8 @@ hl.bind("SUPER + SHIFT + D", hl.dsp.exec_cmd("PATH=\"$HOME/.local/bin:$PATH\" pl
 hl.unbind("SUPER + TAB")
 hl.bind("SUPER + TAB", hl.dsp.exec_cmd("PATH=\"$HOME/.local/bin:$PATH\" pleamar --say vitreus \"emit ov_toggle\""))
 
--- SUPER + F puts a letter on whatever is pressable (the walk): type it to press it, Escape ends it.
+-- SUPER + F puts a letter on whatever is pressable (key hints): type it to press it, Escape ends it. They are off until
+-- Settings > Bar > "Key hints" is on, and the key does nothing until then (to keep a SUPER + F of your own, remove this one in Settings > Keybinds).
 hl.unbind("SUPER + F")
 hl.bind("SUPER + F", hl.dsp.exec_cmd("PATH=\"$HOME/.local/bin:$PATH\" pleamar --say vitreus \"emit hints_toggle\""))
 

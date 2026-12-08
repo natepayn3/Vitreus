@@ -685,7 +685,7 @@ scene Vitreus {
     event wm_refresh ->
     //  The launcher (SUPER + Space): what is typed, the results, and which one is chosen.
     event launch_toggle ->          // from a key bind (hypr_vitreus.lua)
-    event hints_toggle ->           // from a key bind (Super+F): the letters of whatever is open (logic/panel_monitor.luau)
+    event hints_toggle ->           // from a key bind (Super+F): the letters of whatever is open, while Settings > Bar > "Key hints" is on (logic/key_hints.luau)
     event cam_toggle ->             // from the desktop's right-click menu (desktopmenu/): the webcam bubble on or off
     event sticky_new ->             // a new sticker, where `sn_mon`, `sn_x`, `sn_y` say (the menu sets them; -1 is the middle of the first monitor)
     fact sn_mon = 0
@@ -908,6 +908,9 @@ scene Vitreus {
     event cdk_tiles_toggle ->        // Settings > Bar > "Icons match theme color" (logic/dock.luau)
     event bar_c24_toggle ->          // Settings > Bar > "24-hour clock": the bar's clock reads 23:05 instead of 11:05 pm (logic/bar_clock.luau)
     fact bar_c24 = false
+    event bar_hints_toggle ->        // Settings > Bar > "Key hints": SUPER + F puts a letter on whatever can be pressed (logic/key_hints.luau); off until switched on
+    fact bar_hints = false
+    text bar_hints_sub = "SUPER + F puts a letter on all you can press"       // the line under it, with the key as Settings > Keybinds has it now (logic/keybinds.luau)
     //  The bar's layout (Settings > Bar): each piece's place in the row, 0 leftmost, and whether it is shown. The
     //  title is the stretch: what comes before it hugs the left, what comes after it the right.
     //  The bar's pieces are in a fixed order (logic/bar_layout.luau): the workspaces, the clock beside the window title, the tray, search, the gear, the controls.
@@ -2437,6 +2440,8 @@ scene Vitreus {
     follow cdk_tl_pill = if(cdk_tiles, 1, 0)
     prop bar_c24_pill = 0 ~pop         // Settings > Bar > "24-hour clock"
     follow bar_c24_pill = if(bar_c24, 1, 0)
+    prop bar_hints_pill = 0 ~pop       // Settings > Bar > "Key hints"
+    follow bar_hints_pill = if(bar_hints, 1, 0)
     follow dock_mid_pill = if(dock_mid, 1, 0)
     prop dkm = 0 ~calm                 // how far the docks are one centred dock (only on the Island: `dock_mid`, and `bar_frame` off)
     follow dkm = if(dock_mid and not bar_frame, 1, 0)
@@ -6862,7 +6867,7 @@ scene Vitreus {
     let wm.h = 1040                      // the Pleamar-WM page: to the bottom of its last card
     let ad.h = 36 + max(1, addons.count) * 80 + 51 + if(ad_hidn > 0.5, 22, 0)                 // the Add-ons page: a card each (80 apart), and the line under them
     let ck.h = 1296.5                    // the Widgets page: the clock's cards, the system monitor's, the visualiser's, then the Sun Clock's, to the bottom of the last
-    let br.h = 982                     // the Bar page: the bottom of its last card, and 8 below it (its edge shows at the end of the scroll)
+    let br.h = 1078                     // the Bar page: the bottom of its last card, and 8 below it (its edge shows at the end of the scroll)
     let wsg.h = 742                    // the Workspaces page, the same
     let hy.h = 500.5                     // the Hyprland page: to the bottom of its last card
     let gl.h = 1133                    // the Glass page: to the bottom of its last card (its first 40, where a header was, are taken off in `gl.off`)
@@ -7314,7 +7319,9 @@ scene Vitreus {
     //  One centred dock (`dkm`, the Island): the two pills side by side, each on the side it was in, as one piece of glass (the app dock's, `cdk.bw`) the width of both; the add-on pill's own glass is gone.
     let dkm.Wc = cdk.L * cdk_ga * sb
     let dkm.Wa = (adk_pins.count * cdk.p + 8 * dbu) * adk_ga * sb
-    let dkm.W = dkm.Wc + dkm.Wa
+    //  Where the two meet, each pill's end padding (4 * dbu) would stand side by side: 8 * dbu more between the last add-on and the first app than between
+    //  any two icons. With both out they overlap by that much, so the icons are evenly apart across the seam.
+    let dkm.W = dkm.Wc + dkm.Wa - 8 * dbu * min(1, cdk_ga * sb) * min(1, adk_ga * sb)
     let dkm.cx = screen.width / 2
     let cdk.mx = dkm.cx + (2 * cdk.sr - 1) * (dkm.W - dkm.Wc) / 2          // each keeps its side: the app dock on the right if it was in the right corner (`cdk.sr`), else on the left
     let adk.mx = dkm.cx + (1 - 2 * cdk.sr) * (dkm.W - dkm.Wa) / 2
@@ -9839,6 +9846,9 @@ scene Vitreus {
     //  sidebar, the bar — and gives each a letter or two. Membership is not written here: it is
     //  everything alive and pressable, so a panel added later is walked without touching this.
     //  What follows is only drawing: the engine paints nothing.
+    //  Off until Settings > Bar > "Key hints" is on (`bar_hints`, logic/key_hints.luau): the element and its pills are
+    //  idle and cost nothing until `panel_hints` is emitted, and only logic/panel_monitor.luau emits it, with the
+    //  switch on.
     hints panel_hints { keys: "asdfghjkl"; wait: 1600ms; max: 256; except: away_z, pk_block }
 
     //  Is there a walk? It is written from inside the badges' group, the only place where
