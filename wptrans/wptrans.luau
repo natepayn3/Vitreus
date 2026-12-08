@@ -25,8 +25,28 @@ end
 -- Each wallpaper is made ready once (`prep`): turned the way its camera says, made smaller where it is bigger than 4096 a side, kept in its own shape (the
 -- scene covers each monitor with it, `fit: cover`, cut to that monitor's shape). Eight names in turn, remembered by wallpaper: going back to a card
 -- just passed finds its picture made. (A name is only reused eight pictures later; at most three are on screen or on their way.)
-local PREP, RING, ring_at, prep_wait = {}, {}, 0, {}
+-- Most wallpapers need none of that (upright, no bigger than 4096 a side, a plain 8-bit JPEG or PNG): those are drawn from their own file, which saves the
+-- fifth of a second the copy takes (`AS_IS`, asked of `identify` once each, a few milliseconds). Only one big enough to be a texture of its own, though:
+-- a smaller one goes into the atlas, where every new name takes new room, so it still gets one of the eight names.
+local PREP, RING, ring_at, prep_wait, AS_IS = {}, {}, 0, {}, {}
+local make
 local function prep(path, done)
+    if PREP[path] then done(PREP[path]) return end
+    if AS_IS[path] then done(path) return end
+    if AS_IS[path] == false or path:find("?", 1, true) then make(path, done) return end
+    if prep_wait[path] then table.insert(prep_wait[path], done) return end
+    prep_wait[path] = { done }
+    run("magick", { "identify", "-ping", "-format", "%w %h %[orientation] %m %[colorspace] %z", path .. "[0]" }, function(out, code)
+        local w, h, turn, kind, space, depth = (out or ""):match("^(%d+) (%d+) (%S+) (%S+) (%S+) (%d+)")
+        w, h = tonumber(w) or 0, tonumber(h) or 0
+        AS_IS[path] = code == 0 and w <= 4096 and h <= 4096 and (w > 2046 or h > 2046 or w * h > 1100000)
+            and (turn == "Undefined" or turn == "TopLeft") and (kind == "JPEG" or kind == "PNG") and (space == "sRGB" or space == "Gray") and depth == "8"
+        local list = prep_wait[path]
+        prep_wait[path] = nil
+        for _, fn in ipairs(list or {}) do prep(path, fn) end
+    end)
+end
+make = function(path, done)
     if PREP[path] then done(PREP[path]) return end
     if prep_wait[path] then table.insert(prep_wait[path], done) return end
     prep_wait[path] = { done }
@@ -82,7 +102,7 @@ end
 -- One plays at a time. One asked for meanwhile is made ready at once and, when it is, cuts the one playing short (that one jumps to its end) and starts:
 -- going through the cards never waits for the one before to finish. Only the last one asked for is kept waiting.
 local cur, waiting = nil, nil
-local STAGE = 300                  -- ms the new picture is drawn, unseen, before it plays: a picture is only read in while it is drawn
+local STAGE = 120                  -- ms the new picture is drawn, unseen, before it plays: a picture is only read in while it is drawn
 local start
 local function tell_shell(job)
     if not job.try and not job.shell and not job.told then

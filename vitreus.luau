@@ -9789,7 +9789,7 @@ require("logic/keybinds")()
         local t = big_path(f)
         if t and wp_made[t] == nil then
             -- Made once the focus has stayed here for a moment (not for every card passed over); `C.tok` is no use for this, the preview changes it at once.
-            after(instant and 0 or 90, function()
+            after(instant and 0 or 30, function()
                 if C.sel ~= ix or not fact.wp_picker_open then return end
                 wp_crop({ f }, "c", 768, 432, function() card_rows() end)
             end)
@@ -9831,10 +9831,20 @@ require("logic/keybinds")()
         if f then card_focus(f, C.sel, #files) else text.wp_card_name = ""; text.wp_card_info = "No wallpaper matches" end
         act_state((f and not (C.S and C.S.by[f]) and not wpv.url(f)) and f or nil)
     end
+    -- The big pictures of the two cards either side of the focus, made ahead (once each, in the background): a step on to one finds it there.
+    local function card_ahead()
+        if not wp_cache or C.S then return end
+        local near = {}
+        for d = -2, 2 do
+            local f = d ~= 0 and C.list and C.list[C.sel + 1 + d]
+            if f and not wpv.url(f) and wp_made[big_path(f)] == nil then near[#near + 1] = f end
+        end
+        if #near > 0 then wp_crop(near, "c", 768, 432, function() if fact.wp_picker_open then card_rows() end end) end
+    end
     local function card_preview()
         C.tok = C.tok + 1
         local t = C.tok
-        after(170, function()
+        after(60, function()
             if t ~= C.tok or not fact.wp_picker_open then return end
             local f = C.list and C.list[C.sel + 1]
             if not f or f == wp_prev.shown then return end
@@ -9888,6 +9898,7 @@ require("logic/keybinds")()
         if wrap then C.big, C.flip = {}, 0 end
         card_big(C.list[C.sel + 1], C.sel, wrap)
         card_publish()
+        card_ahead()
         if wrap then C.wrap = (C.wrap or 0) + 1; fact.wp_card_wrap = C.wrap end
         card_preview()
         if C.S and C.more and C.sel >= #C.S.list - 6 then C.more() end
