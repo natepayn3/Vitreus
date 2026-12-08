@@ -7758,12 +7758,36 @@ end
 do
     local KEYS = { "appearance.corner_radius", "appearance.border_width", "layout.gap", "layout.mode" }
     local MODES = { "scrolling", "dwindle", "master", "stacking" }
-    local ENDS = { 30, 10, 30 }                -- what each slider's end is: 0 to 30 px of corner, 0 to 10 of border, 0 to 30 of gap
+    -- What each slider's end is (the scene states the three, `umb_rad_max` and the others: one place for the page's arithmetic and this).
+    local ENDS = { fact.umb_rad_max or 30, fact.umb_bw_max or 10, fact.umb_gap_max or 30 }
+    local IDX = { [KEYS[1]] = 1, [KEYS[2]] = 2, [KEYS[3]] = 3, [KEYS[4]] = 4 }
     local want, sent, busy = {}, {}, {}        -- the last value asked for each key, the last written, and whether a write is on its way
 
     local function whole(v, hi) return math.max(0, math.min(hi, math.floor(v + 0.5))) end
 
+    local function umb_show(i, n)
+        if i == 1 then fact.umb_rad = n; text.umb_rad_text = n .. " px"
+        elseif i == 2 then fact.umb_bw = n; text.umb_bw_text = n .. " px"
+        else fact.umb_gap = n; text.umb_gap_text = n .. " px"; umb_gap = n end
+    end
+
+    -- One key as the compositor has it, its row filled when the answer lands. It prints the value bare today (`13`, `dwindle`); the number
+    -- is taken out of the line and the word stripped of quotes all the same, so a change in its output does not leave the page on its
+    -- first values. Also what a refused write asks for, so the row goes back to what is really there.
+    local function umb_get(i)
+        run("umbriel", { "config", "get", KEYS[i] }, function(out)
+            if i == 4 then
+                local mode = (((out or ""):match("%S+") or ""):gsub('"', ""))
+                for k, name in ipairs(MODES) do if mode == name then fact.umb_mode = k - 1 end end
+            else
+                local n = tonumber(((out or ""):match("%-?[%d.]+")) or "")
+                if n then umb_show(i, whole(n, ENDS[i])) end
+            end
+        end)
+    end
+
     -- One `umbriel config set` at a time for a key: a drag along a slider asks for a dozen values, and only the last of them is written.
+    -- One Umbriel refuses (no compositor, or a value it will not take) is not shown as applied: the row goes back to what it has.
     local function umb_set(key, v)
         want[key] = v
         if busy[key] then return end
@@ -7772,17 +7796,13 @@ do
             local n = want[key]
             if n == sent[key] then busy[key] = nil; return end
             sent[key] = n
-            run("umbriel", { "config", "set", key, tostring(n) }, function()
-                if want[key] == n then busy[key] = nil else step() end
+            run("umbriel", { "config", "set", key, tostring(n) }, function(_, code)
+                if want[key] ~= n then step() return end
+                busy[key] = nil
+                if code ~= 0 then sent[key] = nil; umb_get(IDX[key]) end
             end)
         end
         step()
-    end
-
-    local function umb_show(i, n)
-        if i == 1 then fact.umb_rad = n; text.umb_rad_text = n .. " px"
-        elseif i == 2 then fact.umb_bw = n; text.umb_bw_text = n .. " px"
-        else fact.umb_gap = n; text.umb_gap_text = n .. " px" end
     end
 
     on("umb_rad_set", function(t)
@@ -7802,7 +7822,6 @@ do
     on("umb_gap_set", function(t)
         local n = whole(math.max(0, math.min(1, t)) * ENDS[3])
         umb_show(3, n)
-        umb_gap = n
         umb_set(KEYS[3], n)
         -- The bar's room is the struts less the gap (`umb_room_sync`): it is worked out when the slider rests, not at every step of it.
         gap_asks = gap_asks + 1
@@ -7815,28 +7834,10 @@ do
         umb_set(KEYS[4], MODES[k + 1])
     end)
     -- What the compositor has, as the page opens: four questions, each its own `umbriel config get` (the scene's permissions give no `sh`,
-    -- as logic/nightmode.luau fell foul of). Each answer fills its row as it lands. It prints the value bare today (`13`, `dwindle`); the
-    -- number is taken out of the line and the word stripped of quotes all the same, so a change in its output does not leave the page on
-    -- its first values.
+    -- as logic/nightmode.luau fell foul of). Each answer fills its row as it lands.
     local function umb_read()
         if not on_umb then return end
-        local function num(out) return tonumber((out or ""):match("%-?[%d.]+") or "") end
-        run("umbriel", { "config", "get", KEYS[1] }, function(out)
-            local n = num(out)
-            if n then umb_show(1, whole(n, ENDS[1])) end
-        end)
-        run("umbriel", { "config", "get", KEYS[2] }, function(out)
-            local n = num(out)
-            if n then umb_show(2, whole(n, ENDS[2])) end
-        end)
-        run("umbriel", { "config", "get", KEYS[3] }, function(out)
-            local n = num(out)
-            if n then umb_show(3, whole(n, ENDS[3])); umb_gap = whole(n, ENDS[3]) end
-        end)
-        run("umbriel", { "config", "get", KEYS[4] }, function(out)
-            local mode = (((out or ""):match("%S+") or ""):gsub('"', ""))
-            for i, name in ipairs(MODES) do if mode == name then fact.umb_mode = i - 1 end end
-        end)
+        for i = 1, #KEYS do umb_get(i) end
     end
     on("umb_refresh", umb_read)
 end

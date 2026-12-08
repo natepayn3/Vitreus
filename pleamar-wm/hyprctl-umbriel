@@ -15,13 +15,15 @@ TRANSFORM = {"normal": 0, "90": 1, "180": 2, "270": 3, "flipped": 4, "flipped-90
 # What a mode without a rate is taken for (Umbriel always gives one; Hyprland's own default is 60 Hz).
 DEFAULT_REFRESH_MHZ = 60000
 WAIT_S = 5
+MAX_BYTES = 1 << 20        # the answer is one JSON line of a few kilobytes: a peer that streams and never ends the line is cut.
 
 
 def state(event):
     """The first line `umbriel subscribe EVENT` writes, or None when it could not be had: no process, no answer in time, no whole
     line, or no `data` list in it. (A wait, like every question to a compositor: one that is alive but says nothing must not hold the
     caller, which is asked every five seconds by the bar, nor leave the pair running for the rest of the session. The read is bounded
-    too: `readline()` would wait for the end of a line that a stuck peer need not ever write.)"""
+    too: `readline()` would wait for the end of a line that a stuck peer need not ever write, and the buffer for one that writes
+    without ever ending it.)"""
     try:
         p = subprocess.Popen(["umbriel", "subscribe", event], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except OSError:
@@ -39,6 +41,8 @@ def state(event):
             if not chunk:
                 break                                  # end of the stream: what it wrote is all there is
             buf += chunk
+            if len(buf) > MAX_BYTES:
+                return None
     finally:
         p.kill()
         p.wait()
