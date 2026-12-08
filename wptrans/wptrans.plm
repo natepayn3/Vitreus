@@ -6,7 +6,7 @@ language 0.1
 //  full-screen surfaces ~27 MB more per monitor, drawing or not, so the two share one process and one surface per monitor).
 //  It sits on the background layer, over awww's wallpaper (it is started after it) and under every window and every desktop widget, and draws nothing
 //  until it is asked. Asked (see wptrans.luau), it makes the new wallpaper's picture at the screen's size, lets it appear through a honeycomb that opens
-//  in a wave from where it was picked, and, when the picture covers the screen, has awww switch to it at once and takes itself away.
+//  in a sweep from the side nearer where it was picked, and, when the picture covers the screen, has awww switch to it at once and takes itself away.
 
 scene Wptrans {
     surface { size: full, full; anchor: top_left; margin: 0; level: background; screens: each max 4; reserve: -1; keyboard: none }
@@ -118,7 +118,7 @@ scene Wptrans {
     //  (The transition's shader counts from its group's corner, which is the picture's: where it starts is moved by as much.)
     group {
         show: pt_on
-        shader: trans, pq, hex_r, if(pcen, screen.width / 2, pox) + pmx + pmx * px, if(pcen, screen.height / 2, poy) + pmy + pmy * py, 0.8, 0.45, 0, ptk
+        shader: trans, pq, hex_r, if(pcen, screen.width / 2, pox) + pmx + pmx * px, if(pcen, screen.height / 2, poy) + pmy + pmy * py, 0.8, 0.3, 0, ptk
         image pb { at: -pmx - pmx * px, -pmy - pmy * py; size: screen.width + 2 * pmx, screen.height + 2 * pmy; fit: cover; show: pfront == 0 }
         image pa { at: -pmx - pmx * px, -pmy - pmy * py; size: screen.width + 2 * pmx, screen.height + 2 * pmy; fit: cover; show: pfront == 1 }
     }
@@ -126,7 +126,7 @@ scene Wptrans {
     image nimg { at: 0, 0; size: screen.width, screen.height; fit: cover; opacity: 0.4%; show: nstage and not active }
     group {
         show: active
-        shader: trans, prog, hex_r, if(gcen, screen.width / 2, gox), if(gcen, screen.height / 2, goy), 0.8, 0.45, 0, gkind
+        shader: trans, prog, hex_r, if(gcen, screen.width / 2, gox), if(gcen, screen.height / 2, goy), 0.8, 0.3, 0, gkind
         image nimg { at: 0, 0; size: screen.width, screen.height; fit: cover }
     }
 }

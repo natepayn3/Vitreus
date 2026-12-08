@@ -98,7 +98,7 @@ The first time it starts, a short tour shows the keys and where things are. Type
 **Bigger panels**
 * **Dashboard**: one screen of glass cards (clock, weather, notifications, system monitor, what's playing).
 * **myPad** (SUPER + D): the Desk as a tablet out of the frame. A home screen with your picture, a slideshow, your AUR updates, the apps and what is playing, and apps for notes and reminders, drawing, the shelf, the clipboard, focus, a terminal, Ask (an AI chat with whichever assistant you have: Claude Code, Ollama, Codex or Gemini), a camera with live looks, and voice memos.
-* **Wallpaper picker**: a honeycomb of glass hexagons, or a row of cards that previews each wallpaper live. Turn on **One per workspace** (**Settings > Wallpaper**) and each workspace keeps its own.
+* **Wallpaper picker**: a honeycomb of glass hexagons, or a row of cards that previews each wallpaper live. Turn on **One per workspace** (**Settings > Wallpaper**) and each workspace keeps its own. **FILTERS**, at the left end of its search field (or `/`), opens a bar that orders the library (by colour, newest, last used, most or least colourful, largest) and narrows it to pictures or videos, wide or tall, the favourites, or one folder; typing in the field narrows it by name. With the pointer on the focused card, pills over it act on it, and so do the keys (`?` lists them): `F` marks a favourite, `S` leaves one out of the slideshow, `O` shows it in its folder, `C` copies its path and `Delete` sends it to the trash. **Settings > Wallpaper** also offers Bing's picture of the day as a source.
 * **Workspace overview**: a card per workspace; drag windows between them.
 
 **Apps of its own**

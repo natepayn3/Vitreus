@@ -4396,6 +4396,7 @@ function wpv.settle(f, keep_running)
     if wpv.keep and wpv.keep == f then keep_running = true end
     wpv.keep = nil
     wpv.cur = wpv.is(f) and f or nil
+    fact.st_feed = wpv.url(wpv.cur)        -- (the picker's field shows the speaker only while a link plays)
     wpv_save()
     local line = "pkill -9 -x mpvpaper"
     if wpv.cur then
@@ -4468,11 +4469,13 @@ local function check_wallpaper()
         if path and wpv.cur and shown ~= wpv.cur and not wpv.next then
             if wpv.url(wpv.cur) and wpv.forget then wpv.forget(wpv.cur) end
             wpv.cur = nil
+            fact.st_feed = false
             wpv_save()
             exec_on_desktop("pkill -9 -x mpvpaper")
         end
         if path and shown ~= iris_last_wp then
             iris_last_wp = shown
+            if wpl_iris then wpl_iris(shown) end
             lens_image(path)
             if para_fx then para_fx.tell(path, wpv.from_poster(path) ~= nil) end
             wp_on_change(shown)
@@ -4686,6 +4689,19 @@ do
         -- font picker (below) says when the new theme's font is not the one in use and offers Apply, which is what starts the shell again.
         if fonts_refresh then fonts_refresh() end
     end)
+    -- Iris per wallpaper: the intensity and the ground chosen while a wallpaper was up are kept with it (logic/wp_library.luau) and come back when it does; one that
+    -- was never given any takes the pair last chosen by hand. Called as the wallpaper changes, before Iris reads it; it only sets what `run_iris` then uses.
+    function wpl_iris(path)
+        local m = wpl.iris(path)
+        if not m or (m.i == iris_cfg.intensity and m.g == iris_cfg.ground) then return end
+        local known = false
+        for _, name in ipairs(INTENSITIES) do if name == m.i then known = true end end
+        if not known or (m.g ~= "plain" and m.g ~= "tinted") then return end
+        iris_cfg.intensity, iris_cfg.ground = m.i, m.g
+        save()
+        for k, name in ipairs(INTENSITIES) do if name == iris_cfg.intensity then fact.iris_int = k - 1 end end
+        fact.iris_ground = iris_cfg.ground == "plain" and 1 or 0
+    end
     -- How strongly the wallpaper's accent is pushed (Subtle, Medium, Bold): it was only a line in iris.json.
     on("iris_int_set", function(k)
         local name = INTENSITIES[math.floor((tonumber(k) or 1) + 0.5) + 1]
@@ -4693,6 +4709,7 @@ do
         iris_cfg.intensity = name
         save()
         show()
+        wpl.set_iris(iris_last_wp, iris_cfg.intensity, iris_cfg.ground)       -- kept for this wallpaper (and what one with none of its own takes)
         if iris_cfg.enabled and not iris_cfg.preset then follow_wallpaper() elseif iris_last_wp then run_iris(iris_last_wp, true) end
     end)
     -- The ground: the wallpaper's own colour as it is (Tinted), or with its hue taken out so only the accents carry it (Plain).
@@ -4700,6 +4717,7 @@ do
         iris_cfg.ground = (math.floor((tonumber(k) or 0) + 0.5) == 1) and "plain" or "tinted"
         save()
         show()
+        wpl.set_iris(iris_last_wp, iris_cfg.intensity, iris_cfg.ground)
         if iris_cfg.enabled and not iris_cfg.preset then follow_wallpaper() elseif iris_last_wp then run_iris(iris_last_wp, true) end
     end)
 end
@@ -5000,7 +5018,7 @@ with_dirs(function(d)
         wpv.src(f, function(src)
             -- Not found: at login that is nearly always the network not being up yet, so the link is kept, and the watch above (which starts a
             -- link whose player is not running) asks again every 30 s; it is the one that drops a link really gone (`wpv.failed`).
-            if not src then if wpv.url(f) then wpv.cur = f end check_wallpaper() return end
+            if not src then if wpv.url(f) then wpv.cur = f; fact.st_feed = true end check_wallpaper() return end
             wpv.settle(f, true)
             iris_last_wp = nil                       -- awww's poster was taken for the wallpaper before this was known
             check_wallpaper()
@@ -5017,6 +5035,10 @@ end)
 -- above then sees the change, which is also what re-runs Iris.
 local WP_PER_PAGE = 16
 wh_hook = { active = function() return false end }      -- Wallhaven's view of the gallery (logic/wallhaven.luau) fills in the rest
+-- What is remembered of each wallpaper (favourite, left out of the slideshow, how often and when it was put up, its date and size, its Iris) and what the picker's
+-- library bar is set to (logic/wp_library.luau). A global: this chunk is at Luau's limit of locals. `wpl.bright` is the picker's, further down.
+wpl = require("logic/wp_library")()
+fact.wp_dark = wpl.view().dark == true
 local wp_files = {}
 local wp_view = {}                        -- wp_files narrowed by the colour filter: what the gallery pages over
 local wp_page = 0
@@ -5093,21 +5115,24 @@ end
 
 local function wp_count_text()
     local n = #wp_files
-    local t = wp_filter and string.format("%d of %d", #wp_view, n) or (n .. " wallpapers")
+    local t = (wp_filter or wpl.active()) and string.format("%d of %d", #wp_view, n) or (n .. " wallpapers")
     if wp_analysing > 0 then t = t .. " · reading colours" end
     text.wp_count = t
 end
 
+-- What the gallery, Random and the slideshow work on: the folder, narrowed by the colour swatch and by the picker's library bar (kind, shape, favourites, folder).
 local function wp_rebuild_view()
-    if wp_filter then
+    if wp_filter or wpl.active() then
         wp_view = {}
         for _, f in ipairs(wp_files) do
-            for _, tag in ipairs(wp_tags[f] or {}) do
-                if tag == wp_filter then
-                    wp_view[#wp_view + 1] = f
-                    break
+            local keep = wpl.keep(f, wpr.rel(f), wpv.is(f) and true or false, false)
+            if keep and wp_filter then
+                keep = false
+                for _, tag in ipairs(wp_tags[f] or {}) do
+                    if tag == wp_filter then keep = true break end
                 end
             end
+            if keep then wp_view[#wp_view + 1] = f end
         end
     else
         wp_view = wp_files
@@ -5287,12 +5312,14 @@ local function wp_apply(path, how, started, hex, quiet)
         -- (a request an add-on is still working on when a newer one comes is dropped, and says `started` so whoever waits for it is not left waiting)
         if quiet or not wph.frame then show(src) else wph.frame(path, src, show, function() if started then started() end end) end
         if quiet then return end
+        wpl.applied(path)                    -- (the library: how often and when it was put up, for the picker's "Recent")
         wp_on_change(path)
         -- The path is known: Iris starts now, while the fade plays, not when the watcher next notices the
         -- change. Marking it seen stops the watcher running it a second time.
         lens_image(src)
         if iris_last_wp ~= path then
             iris_last_wp = path
+            if wpl_iris then wpl_iris(path) end      -- the intensity and ground this wallpaper was given, before its colours are worked out
             run_iris(src, not (iris_cfg.enabled and not iris_cfg.preset))      -- a named palette or the greys: only the Theme card follows
         end
     end)
@@ -5487,6 +5514,29 @@ local function wp_undo_arm()                  -- the Undo pill stays for 10 s af
     local g = wp_delq.gen
     after(10000, function() if wp_delq.gen == g and #wp_delq.undo > 0 then wp_delq.undo = {}; fact.wp_undo = false end end)
 end
+wp_delq.arm = wp_undo_arm
+wp_delq.reload = function() wp_load() end
+-- (the picker's Delete sends one away through this too)
+function wp_delq.trash(f)
+    run("gio", { "trash", f }, function(_, code)
+        if code == 0 then
+            wp_delq.undo[#wp_delq.undo + 1] = { orig = f }
+            wp_delq.arm()
+            wp_delq.reload()
+            return
+        end
+        with_dirs(function(d)
+            local dest = d.data .. "/removed-wallpapers"
+            run("mkdir", { "-p", dest }, function()
+                run("mv", { "-f", f, dest .. "/" }, function()
+                    wp_delq.undo[#wp_delq.undo + 1] = { orig = f, kept = dest .. "/" .. f:match("[^/]+$") }
+                    wp_delq.arm()
+                    wp_delq.reload()
+                end)
+            end)
+        end)
+    end)
+end
 on("wp_del", function(i)
     if wh_hook.active() then return end
     local f = wp_view[wp_page * WP_PER_PAGE + (tonumber(i) or -1) + 1]
@@ -5498,24 +5548,7 @@ on("wp_del", function(i)
         return
     end
     wp_delq.asked = nil
-    run("gio", { "trash", f }, function(_, code)
-        if code == 0 then
-            wp_delq.undo[#wp_delq.undo + 1] = { orig = f }
-            wp_undo_arm()
-            wp_load()
-            return
-        end
-        with_dirs(function(d)
-            local dest = d.data .. "/removed-wallpapers"
-            run("mkdir", { "-p", dest }, function()
-                run("mv", { "-f", f, dest .. "/" }, function()
-                    wp_delq.undo[#wp_delq.undo + 1] = { orig = f, kept = dest .. "/" .. f:match("[^/]+$") }
-                    wp_undo_arm()
-                    wp_load()
-                end)
-            end)
-        end)
-    end)
+    wp_delq.trash(f)
 end)
 -- Undo: puts the last picture sent away back where it was (from the trash with `gio move`, found by the path it came from; or out of removed-wallpapers/).
 on("wp_undo_do", function()
@@ -5551,9 +5584,26 @@ end)
 -- Seeded once, here, from the time: seeding on every pick from the clock service's time (which only changes now and then) gave the same
 -- number to every press in between, so Random flipped between two wallpapers.
 math.randomseed(os.time())
--- A random one from what the colour filter leaves, never the one already in use.
-local function wp_random_pick()
+-- A random one from what the filters leave, never the one already in use. `auto`: the slideshow's own pick, which leaves out the wallpapers marked so in the picker
+-- ("Skip in slideshow") and, with "Darker at night" on, keeps to the dark ones at night (Night mode on, or from nine to six), when there are at least three.
+local function wp_random_pick(auto)
     local pool = wp_view
+    if auto then
+        local keep = {}
+        for _, f in ipairs(pool) do if not wpl.is(f, "skip") then keep[#keep + 1] = f end end
+        pool = keep
+        if wpl.view().dark and wpl.bright then
+            local hour = os.date("*t").hour
+            if fact.night_on == true or hour >= 21 or hour < 6 then
+                local dark = {}
+                for _, f in ipairs(pool) do
+                    local v = wpl.bright(f)
+                    if v and v < 0.36 then dark[#dark + 1] = f end
+                end
+                if #dark >= 3 then pool = dark end
+            end
+        end
+    end
     if #pool == 0 or (#pool == 1 and pool[1] == wp_cur) then return nil end
     local f
     repeat f = pool[math.random(1, #pool)] until f ~= wp_cur
@@ -5693,7 +5743,7 @@ on("para_ask", function() para_fx.tell() end)
 -- The picker's transition (Settings > Wallpaper > Transition): how a hexagon picked, Random, and a card being tried come in. Played by wptrans/ (trans.wgsl),
 -- on the parallax's leaning picture when that is on. `kind`: 0 fade, 1 honeycomb, 2 ripple, 3 pixel, 4 wipe, 5 ink. A pick plays it from where it was picked,
 -- a card from the middle of the screen, and a card's is shorter, so that going through them stays quick. A global: this chunk is at Luau's limit of locals.
-wtr = { kind = 1, PICK = { 1.0, 1.5, 1.4, 1.3, 1.2, 1.6 }, TRY = { 0.5, 0.9, 0.9, 0.8, 0.7, 0.9 } }
+wtr = { kind = 1, PICK = { 1.0, 3.0, 1.4, 1.3, 1.2, 1.6 }, TRY = { 0.5, 2.0, 0.9, 0.8, 0.7, 0.9 } }   -- seconds, by kind (the honeycomb's front crosses the whole screen: it needs the longest)
 do
     local ok, saved = pcall(sys.ask, "files.read", "wallpaper-transition.json", "json")
     if ok and type(saved) == "table" and type(saved.kind) == "number" and saved.kind >= 0 and saved.kind <= 5 then wtr.kind = math.floor(saved.kind) end
@@ -5713,6 +5763,10 @@ function wtr.try(pic, fallback)
 end
 function wtr.untry() run("pleamar", { "--say", "wptrans", "emit untry" }, function() end) end
 
+on("wp_dark_toggle", function()
+    wpl.set("dark", not wpl.view().dark)
+    fact.wp_dark = wpl.view().dark
+end)
 on("wp_show_toggle", function()
     wp_show = not wp_show
     if wp_show then wp_next = os.time() + wp_mins * 60 end
@@ -5741,7 +5795,7 @@ every(1000, function()
         run("pleamar", { "--say", "lockscreen", "get locked" }, function(locked)
             if tostring(locked):match("true") then return end
             wp_next = os.time() + wp_mins * 60
-            local f = wp_random_pick()
+            local f = wp_random_pick(true)
             -- by the chosen transition (Settings > Wallpaper > Transition), from the middle of each screen
             if f then wp_apply(f, nil, nil, { x = 0, y = 0, cen = true }) end
         end)
@@ -9235,6 +9289,9 @@ require("logic/keybinds")()
     local function name_of(f) return f:match("([^/]+)$") or f end
     local function stem(f) return (wpr.rel(f):gsub("%.%w+$", "")) end
     local key_of = wpr.key
+    local show_bar                                       -- the bar's own, further down
+    local cards_relist = function() end                  -- the cards', further down: the list under them changed (a filter, the order, a picture gone)
+    wpl.bright = function(f) local d = G.data[f]; return d and d.v end      -- how bright a wallpaper is, 0 to 1 (the slideshow's "Darker at night")
 
     local function hsv(r, g, b)                          -- 0..255 in; hue 0..360, saturation and value 0..1
         r, g, b = r / 255, g / 255, b / 255
@@ -9328,10 +9385,21 @@ require("logic/keybinds")()
         pcall(sys.call, "files.write", "wallpaper-picker.json", out)
     end
 
-    -- The tray's order: the colourful ones round the colour wheel, then the greys from dark to light.
+    -- The tray's order: the colourful ones round the colour wheel, then the greys from dark to light; or the library bar's (newest, last used, most or least
+    -- colourful, largest). Only what the bar leaves (kind, shape, favourites, folder) and, while words are in the cards' field, the ones whose name holds them:
+    -- words that none of them holds narrow nothing (`G.q_none`: they are for Wallhaven).
     local function ordered()
-        local files = {}
-        for _, f in ipairs(wp_files) do if G.data[f] and G.have[key_of(f)] then files[#files + 1] = f end end
+        local function pass(words)
+            local out = {}
+            for _, f in ipairs(wp_files) do
+                if G.data[f] and G.have[key_of(f)] and wpl.keep(f, wpr.rel(f), wpv.is(f) and true or false, words) then out[#out + 1] = f end
+            end
+            return out
+        end
+        local files = pass(true)
+        G.q_none = false
+        if #files == 0 and wpl.has_q() then files = pass(false); G.q_none = true end
+        if wpl.view().sort ~= 0 then return wpl.order(files, function(f) return G.data[f] end) end
         local function key(f)
             local d = G.data[f]
             if d.s < 0.12 then return 1000 + d.v * 100 end
@@ -9352,11 +9420,31 @@ require("logic/keybinds")()
     end
     on("fact:wp_picker_hot", function(v) if type(v) == "number" and v >= 0 then set_name(math.floor(v + 0.5)) end end)
 
+    -- The hexagons hold `MAX`: `G.all` is the whole list (the cards go through all of it), `G.files` the `MAX` of it the hexagons show (`G.page`).
     local function build()
+        -- the folders the bar's menu offers, first: one that was chosen and is gone is let go before the list is narrowed by it
+        local rels = {}
+        for _, f in ipairs(wp_files) do rels[#rels + 1] = wpr.rel(f) end
+        G.dirs = wpl.dirs(rels)
+        local menu, at = { { name = "All folders" } }, 0
+        for i, d in ipairs(G.dirs) do
+            menu[i + 1] = { name = d == "." and "Wallpaper folder" or d }
+            if d == wpl.view().dir then at = i end
+        end
+        model.wpl_dirs = #G.dirs > 0 and menu or {}
+        fact.wpl_dir = at
+        text.wpl_dirname = menu[at + 1].name
         local rows = {}
-        local files = ordered()
+        local all = ordered()
+        G.all = all
+        local pages = math.max(1, math.ceil(#all / MAX))
+        G.page = math.max(0, math.min(pages - 1, G.page or 0))
+        local files = {}
+        for i = 1, MAX do files[i] = all[G.page * MAX + i] end
+        fact.wpl_pages = pages
+        text.wpl_pagetext = pages > 1 and string.format("%d–%d of %d", G.page * MAX + 1, G.page * MAX + #files, #all) or ""
+        if G.laid then text.wp_picker_status = (#all == 0 and #wp_files > 0) and "No wallpaper matches these filters" or "" end
         for i, f in ipairs(files) do
-            if i > MAX then break end
             local d = G.data[f]
             local dim = false
             if wp_filter then
@@ -9404,11 +9492,25 @@ require("logic/keybinds")()
         step()
     end
 
+    -- Each file's date and size, for the bar's Newest and Largest and its Wide and Tall: read once, in the background, after the tray is laid out; what was learned
+    -- lays it out again when the order or the filter in use needs it.
+    function G.scan()
+        wpl.scan(wp_files, function(f) return wpv.is(f) and true or false end, function()
+            local v = wpl.view()
+            if v.sort ~= 1 and v.sort ~= 5 and v.shape == 0 then return end
+            wp_rebuild_view()
+            wp_refresh()
+            if G.laid then build() end
+            cards_relist()
+        end)
+    end
     local function finish()
         save()
         G.laid = true
         build()
         recolour_all()
+        cards_relist()
+        G.scan()
     end
 
     local function pump()
@@ -9434,7 +9536,7 @@ require("logic/keybinds")()
             for _, f in ipairs(wp_files) do
                 if not (G.data[f] and G.have[key_of(f)]) then G.data[f] = nil; G.queue[#G.queue + 1] = f; missing = missing + 1 end
             end
-            if missing == 0 then return build() end
+            if missing == 0 then build(); cards_relist(); G.scan(); return end
             G.total = missing
             text.wp_picker_status = string.format("Reading your wallpapers…  0 of %d", missing)
             return pump()
@@ -9467,6 +9569,7 @@ require("logic/keybinds")()
                         G.laid = true
                         build()
                         recolour_all()
+                        G.scan()
                     else
                         G.total = missing
                         text.wp_picker_status = string.format("Reading your wallpapers…  0 of %d", missing)
@@ -9496,7 +9599,7 @@ require("logic/keybinds")()
     -- only the ones of that colour.
     local function card_list()
         local out = {}
-        for _, f in ipairs(G.files or {}) do
+        for _, f in ipairs(G.all or {}) do
             local keep = true
             if wp_filter then
                 keep = false
@@ -9543,9 +9646,9 @@ require("logic/keybinds")()
     end
     -- The strips (small, so every wallpaper gets one), the ones near the focus first, a few at a time, so the shell stays quick.
     local function card_thumbs()
-        if not wp_cache or not G.files or C.thumbs > 0 then return end
+        if not wp_cache or not G.all or C.thumbs > 0 then return end
         local todo = {}
-        for i, f in ipairs(G.files) do
+        for i, f in ipairs(G.all) do
             if wp_made[crop_path(f, "v")] == nil then todo[#todo + 1] = { f = f, d = math.abs(i - 1 - C.sel) } end
         end
         if #todo == 0 then return end
@@ -9581,7 +9684,7 @@ require("logic/keybinds")()
         still = function(f) return C.list and C.list[C.sel + 1] == f end, pos = function() return C.sel + 1 end, n = function() return #(C.list or {}) end }
     local DEST_HEX = { name = "wp_picker_hero_name", info = "wp_hex_info", r = "wp_hex_cr", g = "wp_hex_cg", b = "wp_hex_cb",
         still = function(f) local h = tonumber(fact.wp_picker_hot); return h ~= nil and h >= 0 and G.files ~= nil and G.files[math.floor(h + 0.5) + 1] == f end,
-        pos = function() return math.floor((tonumber(fact.wp_picker_hot) or 0) + 0.5) + 1 end, n = function() return #(G.files or {}) end }
+        pos = function() return (G.page or 0) * MAX + math.floor((tonumber(fact.wp_picker_hot) or 0) + 0.5) + 1 end, n = function() return #(G.all or {}) end }
     -- A Wallhaven result (the search from the field): what was searched, its size, where it is in the results, and its accent from its thumbnail.
     local function describe_result(f, ix, n, dest)
         local r = C.S.by[f]
@@ -9594,6 +9697,22 @@ require("logic/keybinds")()
             local cr, cg, cb = hsv_rgb(d.h, 0.35 + 0.4 * math.min(1, d.s * 1.5), 0.95)
             fact[dest.r], fact[dest.g], fact[dest.b] = cr, cg, cb
         end)
+    end
+    -- What the library knows of one, before its size and weight: a favourite, left out of the slideshow, how often it was put up.
+    local function marks(f)
+        local r = wpl.get(f)
+        if not r then return "" end
+        local t = ""
+        if r.skip then t = t .. "No slideshow  ·  " end
+        if r.n and r.n > 1 then t = t .. "Used " .. r.n .. " ×  ·  " end
+        return t
+    end
+    -- The pills under the cards say what the one in focus is (and whether Delete is waiting for its second press).
+    local function act_state(f)
+        fact.wpl_fav = f ~= nil and wpl.is(f, "fav")
+        fact.wpl_skip = f ~= nil and wpl.is(f, "skip")
+        if C.ask and C.ask ~= f then C.ask = nil end
+        fact.wpl_ask = C.ask ~= nil
     end
     local function describe(f, ix, n, dest)
         if C.S and C.S.by[f] then describe_result(f, ix, n, dest) return end
@@ -9621,11 +9740,11 @@ require("logic/keybinds")()
         local ext = (name_of(f):match("%.(%w+)$") or ""):upper()
         local pos = string.format("%d of %d", ix + 1, n)
         local have = C.info[f]
-        if have then text[dest.info] = have .. pos; return end
-        text[dest.info] = (ext ~= "" and ext .. "  ·  " or "") .. pos
+        if have then text[dest.info] = marks(f) .. have .. pos; return end
+        text[dest.info] = marks(f) .. (ext ~= "" and ext .. "  ·  " or "") .. pos
         local function done(parts)
             C.info[f] = #parts > 0 and (table.concat(parts, "  ·  ") .. "  ·  ") or ""
-            if dest.still(f) then text[dest.info] = C.info[f] .. string.format("%d of %d", dest.pos(), dest.n()) end
+            if dest.still(f) then text[dest.info] = marks(f) .. C.info[f] .. string.format("%d of %d", dest.pos(), dest.n()) end
         end
         local function weight(parts, fn)
             run("stat", { "-L", "-c", "%s", f }, function(sz)
@@ -9658,7 +9777,7 @@ require("logic/keybinds")()
         if type(v) ~= "number" or v < 0 then return end
         local ix = math.floor(v + 0.5)
         local f = G.files and G.files[ix + 1]
-        if f then describe(f, ix, #G.files, DEST_HEX) end
+        if f then describe(f, (G.page or 0) * MAX + ix, #(G.all or {}), DEST_HEX); act_state(f) end
     end)
     -- The focus's big picture: into the slot that is not the one it just left, made if it is not yet (and shown when it is).
     local function card_big(f, ix, instant)
@@ -9709,7 +9828,8 @@ require("logic/keybinds")()
         card_rows()
         local files = C.list or {}
         local f = files[C.sel + 1]
-        if f then card_focus(f, C.sel, #files) else text.wp_card_name = ""; text.wp_card_info = "No wallpaper of this colour" end
+        if f then card_focus(f, C.sel, #files) else text.wp_card_name = ""; text.wp_card_info = "No wallpaper matches" end
+        act_state((f and not (C.S and C.S.by[f]) and not wpv.url(f)) and f or nil)
     end
     local function card_preview()
         C.tok = C.tok + 1
@@ -9755,12 +9875,20 @@ require("logic/keybinds")()
         if C.closing then return end
         local n = #(C.list or {})
         if n == 0 then return end
+        -- Past either end it goes round to the other (the folder's own cards: a search's results end where they end). The row jumps there (`wp_card_wrap`).
+        if i ~= C.sel then fact.wp_card_dir = i > C.sel and 1 or -1 end      -- (the way it went: the row's overshoot carries on that way)
+        local wrap = false
+        if not C.S and n > 1 then
+            if i < 0 then i, wrap = n - 1, true elseif i >= n then i, wrap = 0, true end
+        end
         C.sel = math.max(0, math.min(n - 1, i))
         C.base = C.sel - R
         wp_prev.touched = true
         wp_prev.on = true                    -- from the first step the watcher leaves awww alone, until the picker closes
-        card_big(C.list[C.sel + 1], C.sel)
+        if wrap then C.big, C.flip = {}, 0 end
+        card_big(C.list[C.sel + 1], C.sel, wrap)
         card_publish()
+        if wrap then C.wrap = (C.wrap or 0) + 1; fact.wp_card_wrap = C.wrap end
         card_preview()
         if C.S and C.more and C.sel >= #C.S.list - 6 then C.more() end
     end
@@ -9778,17 +9906,144 @@ require("logic/keybinds")()
     on("wp_filter_set", function()
         after(50, function()
             if G.laid then build() end              -- the hexagons fade the ones not of that colour: laid out again now, not only when the picker next opens
-            if not fact.wp_picker_open then return end
-            local cur = C.list[C.sel + 1]
-            card_list()
-            C.sel = 0
-            for i, f in ipairs(C.list) do if f == cur then C.sel = i - 1 break end end
-            C.base = C.sel - R
-            C.big, C.flip = {}, 0
-            local f = C.list[C.sel + 1]
-            if f then card_big(f, C.sel, true) end
-            card_publish()
+            cards_relist()
+            show_bar()
         end)
+    end)
+    -- The list under the cards changed (a swatch, the library bar, words in the field, a picture sent away, the folder listed again): they are laid out again,
+    -- the focus kept where it is if that one is still among them, else on the one that took its place. Only then is anything tried on the desktop for it, and
+    -- only if the cards were already trying: what shows is always the card in focus.
+    cards_relist = function()
+        if not fact.wp_picker_open or C.S then return end
+        local cur, old = C.list[C.sel + 1], C.sel
+        card_list()
+        C.sel = math.max(0, math.min(#C.list - 1, old))
+        for i, f in ipairs(C.list) do if f == cur then C.sel = i - 1 break end end
+        C.base = C.sel - R
+        C.big, C.flip = {}, 0
+        local f = C.list[C.sel + 1]
+        if f then card_big(f, C.sel, true) end
+        card_publish()
+        card_thumbs()
+        if f and f ~= cur and wp_prev.touched then card_preview() end
+    end
+    -- ── The library bar (the scene's, at the head of the picker; logic/wp_library.luau keeps it) ──
+    -- (and what the pill that opens it reads while it is shut: "Filters", or what is set, "Newest, Videos")
+    function show_bar()
+        local v = wpl.view()
+        fact.wpl_sort, fact.wpl_type, fact.wpl_shape, fact.wpl_favs = v.sort, v.type, v.shape, v.favs
+        local set = {}
+        if v.sort ~= 0 then set[#set + 1] = ({ "Newest", "Recent", "Vivid", "Calm", "Largest" })[v.sort] end
+        if v.type ~= 0 then set[#set + 1] = v.type == 1 and "Pictures" or "Videos" end
+        if v.shape ~= 0 then set[#set + 1] = v.shape == 1 and "Wide" or "Tall" end
+        if v.favs then set[#set + 1] = "Favourites" end
+        if v.dir ~= "" then set[#set + 1] = v.dir == "." and "Wallpaper folder" or v.dir end
+        if wp_filter then set[#set + 1] = wp_filter:sub(1, 1):upper() .. wp_filter:sub(2) end
+        fact.wpl_on = #set > 0
+        text.wpl_summary = #set > 0 and table.concat(set, ", ") or "Filters"
+    end
+    show_bar()
+    -- Something on the bar changed: the gallery, Random and the slideshow follow it (the page's view), the hexagons start at their first 200, the cards are laid out again.
+    local function relist()
+        G.page = 0
+        wp_rebuild_view()
+        wp_page = 0
+        wp_refresh()
+        if G.laid then build() end
+        cards_relist()
+        show_bar()
+    end
+    local function bar_set(key, most)
+        return function(i)
+            i = math.floor((tonumber(i) or 0) + 0.5)
+            if i < 0 or i > most or wpl.view()[key] == i then return end
+            wpl.set(key, i)
+            show_bar()
+            relist()
+        end
+    end
+    on("wpl_sort_set", bar_set("sort", 5))
+    on("wpl_type_set", bar_set("type", 2))
+    on("wpl_shape_set", bar_set("shape", 2))
+    on("wpl_favs_toggle", function()
+        wpl.set("favs", not wpl.view().favs)
+        show_bar()
+        relist()
+    end)
+    on("wpl_dir_set", function(i)
+        i = math.floor((tonumber(i) or 0) + 0.5)
+        local d = i == 0 and "" or (G.dirs or {})[i]
+        if not d or wpl.view().dir == d then return end
+        wpl.set("dir", d)
+        relist()
+    end)
+    on("wpl_page", function(d)
+        local pages = math.max(1, math.ceil(#(G.all or {}) / MAX))
+        if pages < 2 or not G.laid then return end
+        G.page = ((G.page or 0) + math.floor((tonumber(d) or 0) + 0.5)) % pages
+        fact.wp_picker_hot = -1
+        build()
+    end)
+    -- A word for a moment on the field's status line (and, on the hexagons, where the hovered one is described).
+    local function act_note(msg, cards)
+        if not cards then text.wp_hex_info = msg return end
+        text.st_status = msg
+        C.note = (C.note or 0) + 1
+        local mine = C.note
+        after(3200, function() if C.note == mine and text.st_status == msg then text.st_status = "" end end)
+    end
+    -- The pills under the cards, and their keys on either page (F, S, O, C, Delete): on the card in focus, or the hexagon under the pointer. Not on a search's
+    -- result nor on a video link: those are not files of the folder.
+    on("wpl_act", function(k)
+        if not fact.wp_picker_open or C.closing then return end
+        k = math.floor((tonumber(k) or -1) + 0.5)
+        local cards = (tonumber(fact.wp_pg) or 1) > 0.5
+        local f
+        if cards then
+            f = (not C.S) and C.list and C.list[C.sel + 1] or nil
+        else
+            local h = tonumber(fact.wp_picker_hot)
+            f = (h and h >= 0 and G.files) and G.files[math.floor(h + 0.5) + 1] or nil
+        end
+        if not f or wpv.url(f) then return end
+        if k == 0 or k == 1 then
+            local on_now = wpl.toggle(f, k == 0 and "fav" or "skip")
+            if k == 0 and wpl.view().favs then
+                relist()                             -- only the favourites are showing: it joins or leaves them
+            elseif cards then
+                card_publish()
+            else
+                act_state(f)
+            end
+            if k == 0 then act_note(on_now and "Added to the favourites" or "No longer a favourite", cards)
+            else act_note(on_now and "The slideshow leaves this one out" or "Back in the slideshow", cards) end
+        elseif k == 2 then
+            -- the file manager shows it, selected (FileManager1); where there is none to ask, its folder is opened. The picker goes: the old wallpaper comes back.
+            local uri = "file://" .. (f:gsub("[^%w%-%._~/]", function(ch) return string.format("%%%02X", ch:byte()) end))
+            run("busctl", { "--user", "call", "org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1", "ShowItems", "ass", "1", uri, "" }, function(_, code)
+                if code ~= 0 then run("gio", { "open", f:match("^(.*)/") or "/" }, function() end) end
+            end)
+            wp_prev.cancel = true
+            fact.wp_picker_open = false
+            wp_prev.close()
+        elseif k == 3 then
+            run("wl-copy", {}, function() end, { input = f, output = false })
+            act_note("Path copied", cards)
+        elseif k == 4 then
+            if f == wp_cur or f == wp_prev.orig then act_note("That one is in use: pick another first", cards) return end
+            if C.ask ~= f then
+                C.ask = f
+                fact.wpl_ask = true
+                act_note("Delete once more sends it to the trash", cards)
+                after(4000, function() if C.ask == f then C.ask = nil; fact.wpl_ask = false end end)
+                return
+            end
+            C.ask = nil
+            fact.wpl_ask = false
+            wpl.forget(f)
+            wp_delq.trash(f)                         -- (the folder is listed again, which lays the hexagons and the cards out again)
+            act_note("Sent to the trash", cards)
+        end
     end)
     local function cards_open()
         C.S, C.sq, C.kept = nil, (C.sq or 0) + 1, false
@@ -9928,6 +10183,29 @@ require("logic/keybinds")()
     on("text:st_url", function(v)
         local u = (v or ""):gsub("^%s+", ""):gsub("%s+$", "")
         fact.st_islink = u ~= "" and C.is_link(u)
+        -- Words (not a link) also narrow the folder's own wallpapers to the ones whose name or folder holds each of them, as they are typed: the cards and the
+        -- hexagons both. Enter still searches Wallhaven for them. Words that none of them holds narrow nothing.
+        local words = (u ~= "" and not C.is_link(u)) and u or ""
+        if words == (C.q or "") then return end
+        C.q = words
+        C.qt = (C.qt or 0) + 1
+        local mine = C.qt
+        after(180, function()
+            if mine ~= C.qt then return end
+            wpl.set_q(words)
+            if not G.laid then return end
+            G.page = 0
+            build()
+            if C.S or not fact.wp_picker_open then return end
+            cards_relist()
+            if words == "" then
+                if C.qnote then text.st_status = "" end
+                C.qnote = false
+            else
+                text.st_status = G.q_none and "None of yours match  ·  Enter searches Wallhaven" or string.format("%d of yours match  ·  Enter searches Wallhaven", #G.all)
+                C.qnote = true
+            end
+        end)
     end)
     -- A search: Wallhaven's results by relevance, 24 at a time (the purities and the key are Settings > Wallpaper's, wallhaven.json), as the cards. They are tried
     -- on the desktop as the cards are, from a full-size download in the cache; Enter (or a click on the focused one) keeps one, which is copied into the wallpaper

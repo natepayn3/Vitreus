@@ -1,7 +1,9 @@
 // The wallpaper transitions (Settings > Wallpaper > Transition): the picture the group holds comes in over what is under it, one of six ways.
 //
-// s.a.x progress (0..1) · s.a.y the honeycomb's hexagon radius, in pixels · s.a.z, s.a.w where it starts, in pixels from the group's corner
-// s.b.x the honeycomb: how much of its order is the wave (1) and how much chance (0) · s.b.y how long each hexagon takes to open (0..1 of the whole)
+// s.a.x progress (0..1) · s.a.y the honeycomb's hexagon radius, in pixels · s.a.z, s.a.w where it starts, in pixels from the group's corner (the honeycomb
+// takes only the side: it sweeps in from the edge nearer there)
+// s.b.x the honeycomb: how much of its order is the sweep (1) and how much chance (0) · s.b.y how long each hexagon takes to open (0..1 of the whole;
+// the rest is the front's crossing, so a smaller one is a slower sweep)
 // s.b.z unused · s.b.w which: 0 fade, 1 honeycomb, 2 ripple, 3 pixel, 4 wipe, 5 ink
 
 // What `inside` gives back is the picture as the screen shows it, and what a shader returns is shown as it is, on Hyprland too: no decoding.
@@ -40,7 +42,8 @@ fn far_corner(s: Shader, o: vec2<f32>) -> f32 {
     return max(max(length(o), length(o - vec2<f32>(s.size.x, 0.0))), max(length(o - vec2<f32>(0.0, s.size.y)), length(o - s.size)));
 }
 
-// The honeycomb: each hexagon opens from its own middle until it fills its cell, in a wave from the start with a little chance in the order.
+// The honeycomb: each hexagon opens from its own middle until it fills its cell, swept in from the side (the edge nearer the start; the left from the
+// middle) behind a front slanted like the picker's cards, with a little chance in the order.
 fn honeycomb(s: Shader, p: vec2<f32>) -> vec4<f32> {
     let r = s.a.y;
     let sq3 = 1.7320508;
@@ -61,8 +64,12 @@ fn honeycomb(s: Shader, p: vec2<f32>) -> vec4<f32> {
         rz = -rx - ry;
     }
     let centre = vec2<f32>(r * sq3 * (rx + rz * 0.5), r * 1.5 * rz);
-    let reach = length(s.size);
-    let wave = clamp(length(centre - vec2<f32>(s.a.z, s.a.w)) / reach, 0.0, 1.0);
+    let from_right = s.a.z > s.size.x * 0.5 + 1.0;
+    let sp = vec2<f32>(select(centre.x, s.size.x - centre.x, from_right), centre.y);
+    let n = normalize(vec2<f32>(1.0, -0.32));
+    let u0 = min(0.0, dot(vec2<f32>(0.0, s.size.y), n));
+    let u1 = max(dot(vec2<f32>(s.size.x, 0.0), n), dot(s.size, n));
+    let wave = clamp((dot(sp, n) - u0) / (u1 - u0), 0.0, 1.0);
     let chance = hash(vec2<f32>(rx, rz));
     let lead = 1.0 - s.b.y;
     let delay = mix(chance, wave, s.b.x) * lead;

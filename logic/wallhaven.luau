@@ -5,10 +5,14 @@
 -- The Wallhaven card under the gallery draws the three rating switches, the username and key fields (the key auto-saves once a whole one is pasted; Enter saves
 -- either), and Sync: `--sync` downloads every picture of the account's collections that the wallpaper folder lacks, its lines streamed as progress.
 -- vitreus.luau's gallery handlers ask `wh_hook` first: while this is on, the pager, the arrows and the picks are this file's.
+-- The pill's third option is Bing: its picture of the day, the last sixteen (`--bing`), in the same grid; a pick downloads the largest (`--bing-one`) into the
+-- wallpaper folder and sets it. No account, no search, one page; asked for again after an hour.
 return function(with_dirs, reload, apply, refresh_local)
     local W = { sfw = true, sketchy = false, nsfw = false, key = "", user = "" }
     local DIR, CACHE, FOLDER
     local live, page, pages, results, token, busy = false, 0, 1, {}, 0, false
+    local src = 0                         -- the gallery's source: 0 the folder, 1 Wallhaven, 2 Bing (`live`: not the folder)
+    local B = { rows = nil, at = 0 }      -- Bing's sixteen, and when they were asked for
     local SORTS = { { "toplist", "Top" }, { "date_added", "New" }, { "views", "Views" }, { "favorites", "Faves" }, { "random", "Random" }, { "relevance", "Match" } }
     local sort = 1
     local syncing, note_n = false, 0
@@ -91,36 +95,61 @@ return function(with_dirs, reload, apply, refresh_local)
         after(2500, function() if live then text.wp_pager = string.format("%d / %d", page + 1, pages) end end)
     end
 
+    local function bing_load()
+        if not CACHE then return end
+        if B.rows and os.time() - B.at < 3600 then results, page, pages = B.rows, 0, 1; show_page(); return end
+        token = token + 1
+        local mine = token
+        busy = true
+        model.wps = {}
+        fact.wp_sel = -1
+        say("Asking Bing…")
+        run("vitreus-wallhaven", { "--bing", "--thumbs", CACHE }, function(out, code)
+            if mine ~= token then return end
+            busy = false
+            local rows = {}
+            for line in (out or ""):gmatch("[^\n]+") do
+                local id, thumb, res = line:match("^R\t([^\t]+)\t([^\t]+)\t?(.*)$")
+                if id then rows[#rows + 1] = { id = id, thumb = thumb, res = res } end
+            end
+            results, page, pages = rows, 0, 1
+            if code == 0 and #rows > 0 then B.rows, B.at = rows, os.time() end
+            show_page()
+            if #rows == 0 then say("Could not reach Bing: check the network") end
+        end)
+    end
+
     on("wp_src_set", function(i)
         i = math.floor((tonumber(i) or 0) + 0.5)
-        if i == 1 and not live then
-            live = true
-            fact.wp_src = 1
-            if #results == 0 then search(0) else show_page() end
-        elseif i == 0 and live then
-            live = false
-            token = token + 1
-            fact.wp_src = 0
-            refresh_local()
-        end
+        if i == src or i < 0 or i > 2 then return end
+        token = token + 1                 -- (an answer still on its way is for the source that was left)
+        busy = false
+        src = i
+        live = i ~= 0
+        fact.wp_src = i
+        results = {}
+        if i == 0 then refresh_local()
+        elseif i == 1 then search(0)
+        else bing_load() end
     end)
-    on("wh_search", function() if live then search(0) end end)
+    on("wh_search", function() if src == 1 then search(0) end end)
     on("wh_sort_set", function(i)
         i = math.floor((tonumber(i) or 0) + 0.5) + 1
         if not SORTS[i] or i == sort then return end
         sort = i
         show_keys()
-        if live then search(0) end
+        if src == 1 then search(0) end
     end)
 
     wh_hook.active = function() return live end
-    wh_hook.next = function() if live and not busy then search((page + 1) % pages) end end
-    wh_hook.prev = function() if live and not busy then search((page - 1) % pages) end end
+    wh_hook.next = function() if src == 1 and not busy then search((page + 1) % pages) end end
+    wh_hook.prev = function() if src == 1 and not busy then search((page - 1) % pages) end end
     wh_hook.pick = function(i)
         local r = results[i + 1]
         if not r or not FOLDER or FOLDER == "" then return end
         text.wp_pager = "Downloading…"
-        run("vitreus-wallhaven", { "--one", r.id, "--dir", FOLDER, "--config", DIR .. "/wallhaven.json" }, function(out, code)
+        local args = src == 2 and { "--bing-one", r.id, "--dir", FOLDER } or { "--one", r.id, "--dir", FOLDER, "--config", DIR .. "/wallhaven.json" }
+        run("vitreus-wallhaven", args, function(out, code)
             local path = (out or ""):match("[^\n]+")
             if code ~= 0 or not path then leave_busy_note("Download failed"); return end
             reload()
@@ -137,7 +166,7 @@ return function(with_dirs, reload, apply, refresh_local)
         if not (W.sfw or W.sketchy or W.nsfw) then W.sfw = true end        -- (one of them stays on)
         say("")
         show_keys(); save()
-        if live then search(0) end
+        if src == 1 then search(0) end
     end)
 
     local function take_key(quiet)        -- what is in the key field, if it looks like a key: saved, and the field emptied (an empty field changes nothing)

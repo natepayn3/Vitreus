@@ -1039,6 +1039,8 @@ scene Vitreus {
     text wp_mins_text = ""          // 5 min
     event wp_show_toggle ->
     fact wp_ws = false              // each workspace keeps its own wallpaper (logic: wsw in vitreus.luau)
+    fact wp_dark = false            // the slideshow takes the darker wallpapers at night
+    event wp_dark_toggle ->
     event wp_ws_toggle ->
     fact wp_para = false            // the wallpaper leans away from the mouse (drawn by wptrans/, told by logic `para_fx`)
     event wp_para_toggle ->
@@ -1989,6 +1991,7 @@ scene Vitreus {
     prop pow_th = 1 ~pop                // where the power-profile thumb is: 0 saver, 1 balanced, 2 performance
     prop wp_show_pill = 0 ~pop
     prop wp_ws_pill = 0 ~pop
+    prop wp_dark_pill = 0 ~pop
     prop wp_deep_pill = 0 ~pop
     prop iris_pill = 0 ~pop
     prop bar_lm = 0 ~calm
@@ -2170,6 +2173,7 @@ scene Vitreus {
     follow pow_th = if(pow_prof < 0, 1, pow_prof)
     follow wp_show_pill = if(wp_show, 1, 0)
     follow wp_ws_pill = if(wp_ws, 1, 0)
+    follow wp_dark_pill = if(wp_dark, 1, 0)
     follow wp_deep_pill = if(wp_deep, 1, 0)
     prop wp_para_pill = 0 ~pop
     follow wp_para_pill = if(wp_para, 1, 0)
@@ -2393,7 +2397,7 @@ scene Vitreus {
     text wh_keyinfo = ""
     text wp_dirpath = ""
     event wh_toggle ->                  // 0 SFW, 1 sketchy, 2 NSFW
-    fact wp_src = 0                     // the gallery's source: 0 my folder, 1 Wallhaven's search results
+    fact wp_src = 0                     // the gallery's source: 0 my folder, 1 Wallhaven's search results, 2 Bing's picture of the day (the last sixteen)
     prop wp_srcz = 0 ~calm
     follow wp_srcz = wp_src
     text wh_sort_t = "Top"
@@ -2661,6 +2665,7 @@ scene Vitreus {
     fact wp_picker_open = false
     text wp_kb = ""                          // the picker's keyboard catcher (see `wp_kb` in the picker)
     on change wp_picker_open while wp_picker_open { focus wp_kb }
+    on change wp_pg while wp_picker_open and not st_edit { focus wp_kb }      // (and again at each page: the arrows and Enter never go to anything else)
     text wp_picker_status = ""                // "Reading your wallpapers… 42 of 137" while the first analysis runs
     text wp_picker_hero_name = ""             // the name of the hexagon under the pointer
     fact wp_picker_hero_cur = false           // the one under the pointer is the wallpaper in use
@@ -2678,10 +2683,60 @@ scene Vitreus {
     text st_status = ""                       // "Finding the feed…", or why there is none
     fact st_edit = false                      // the field is being typed into: the picker's own keys (arrows, Enter, Esc, Tab) leave it alone
     event st_play ->                          // Enter in the field
+    fact st_feed = false                      // a link is playing as the wallpaper: only then is there a speaker in the field
     fact st_sound = false                     // the feed plays with its sound (off until asked: it is remembered, and a feed comes back at login)
     event st_sound_toggle ->                  // the speaker at the field's right end
+    measure st_ms                             // how wide the field's status line is: with none, what the filters are set to is said there
     measure st_mu                             // how wide what is typed in the field is: the field is slid so its words sit in the middle
     fact wp_picker_leaving = false            // a wallpaper was picked: the tray fades so the desktop's own transition shows
+    //  The library bar at the head of the picker (logic/wp_library.luau, and the picker's part of vitreus.luau): how the wallpapers are ordered, which kind and shape
+    //  are shown, only the favourites, and one folder of the wallpaper folder. Both pages follow it, and so do Settings' gallery, Random and the slideshow. It is
+    //  kept, so the picker opens as it was left.
+    fact wpl_sort = 0                         // 0 colour · 1 newest · 2 last used · 3 vivid · 4 calm · 5 largest
+    fact wpl_type = 0                         // 0 all · 1 pictures · 2 videos
+    fact wpl_shape = 0                        // 0 any · 1 wide · 2 tall
+    fact wpl_favs = false                     // only the favourites
+    prop wpl_favs_pill = 0 ~pop
+    follow wpl_favs_pill = if(wpl_favs, 1, 0)
+    model wpl_dirs max 9 { name: text }       // the folder menu's rows: "All folders", then the folders inside the wallpaper folder
+    fact wpl_dir = 0                          // the row in use
+    text wpl_dirname = "All folders"
+    fact wpl_dd = false                       // the folder menu is open
+    //  The bar is a drawer: shut, one pill beside the field (or over the hexagons) says what is set ("Filters", or "Newest, Videos"); the pill, or /, opens it over the page.
+    fact wpl_open = false
+    prop wpl_k = 0 ~calm
+    follow wpl_k = if(wpl_open, 1, 0)
+    text wpl_summary = "Filters"
+    fact wpl_on = false                       // something is set (the pill is lit)
+    fact wp_help = false                      // the keys, written out under the dots: ? shows and hides them
+    event wpl_sort_set ->
+    event wpl_type_set ->
+    event wpl_shape_set ->
+    event wpl_favs_toggle ->
+    event wpl_dir_set ->
+    //  What can be done with the card in focus (or the hexagon under the pointer, by its key): 0 favourite (F) · 1 left out of the slideshow (S) · 2 shown in its
+    //  folder (O) · 3 its path copied (C) · 4 sent to the trash (Delete; asked twice).
+    event wpl_act ->
+    fact wpl_fav = false                      // the one in focus is a favourite
+    fact wpl_skip = false                     // the slideshow leaves it out
+    fact wpl_ask = false                      // Delete was pressed once: again sends it to the trash
+    //  The hexagons hold 200: a library with more is gone through 200 at a time (Page Down, Page Up, or the two pills at the foot).
+    fact wpl_pages = 1
+    text wpl_pagetext = ""
+    event wpl_page ->
+    fact wp_card_wrap = 0                     // counts the times the cards went round from one end to the other: the row jumps there, it does not run the whole list
+    on key f while wp_picker_open and not st_edit { emit wpl_act(0) }
+    on key s while wp_picker_open and not st_edit { emit wpl_act(1) }
+    on key o while wp_picker_open and not st_edit { emit wpl_act(2) }
+    on key c while wp_picker_open and not st_edit { emit wpl_act(3) }
+    on key Delete while wp_picker_open and not st_edit { emit wpl_act(4) }
+    on key Next while wp_picker_open and wp_pg == 0 and not st_edit { emit wpl_page(1) }
+    on key Prior while wp_picker_open and wp_pg == 0 and not st_edit { emit wpl_page(-1) }
+    on key Escape while wpl_dd { wpl_dd = false }
+    on key Escape while wpl_open and not wpl_dd and not st_edit { wpl_open = false }
+    on key slash while wp_picker_open and not st_edit { toggle wpl_open }
+    on key question while wp_picker_open and not st_edit { toggle wp_help }
+    on change wp_picker_open while not wp_picker_open { wpl_dd = false; wpl_open = false; wp_help = false }
     prop wp_picker_veil = 1 ~calm             // 1 normal, 0 while it is leaving
     follow wp_picker_veil = if(wp_picker_leaving, 0, 1)
     prop wp_picker_show = 0 ~calm             // 0 shut, 1 open
@@ -2715,7 +2770,7 @@ scene Vitreus {
     on change wp_picker_open while not wp_picker_open { wp_picker_hot = -1 }
     on key Escape while st_edit { st_url = ""; st_edit = false; focus wp_kb }
     on change wp_picker_open while not wp_picker_open { st_edit = false; st_url = "" }
-    on key Escape while wp_picker_open and wp_pg == 0 and not st_edit { wp_picker_open = false }
+    on key Escape while wp_picker_open and wp_pg == 0 and not st_edit and not wpl_open { wp_picker_open = false }
     //  The picker has a second page, a row of cards along the foot that changes the wallpaper live as they are shifted through. The two sit side by side and
     //  the whole picker swipes between them: Tab goes from one to the other (the arrows belong to the cards; the two dots at the foot can be pressed too). The cards are the logic's `wp_cards`:
     //  fifteen slots around the one in focus (a window onto the list: the atlas could not hold every picture), `wp_card_base` the position of the first slot
@@ -2752,9 +2807,16 @@ scene Vitreus {
     follow wp_cpos = wp_card_sel
     prop wp_clag = 0 ~136ms                   // the same position, a little behind: `wp_cpos - wp_clag` is how fast the row is moving (the cards bend by it)
     follow wp_clag = wp_cpos
+    //  The overshoot: the same glide on a livelier spring, and only the part of it past the card it was sent to (`wp_card_dir`: the way it went) pushes the
+    //  card coming to the middle on a little, by a share of its width, before it settles back (see `wc.osh`); the slices do not.
+    spring wp_cslide = 260, 22                // about 5 % past, settled in about 0.7 s
+    prop wp_cov = 0 ~wp_cslide
+    follow wp_cov = wp_card_sel
+    fact wp_card_dir = 1                      // the way the last step went: 1 on to the right, -1 back to the left (the logic sets it)
     fact wp_card_rip = 0                      // counts the cards kept: each one sets off the ripple
     prop wp_crip = 1 ~510ms                   // the card's ripple, as the island bar's when a panel closes: 0 just born, 1 gone
     on change wp_card_rip while wp_card_rip > 0 { wp_crip: 0 ~16ms; wp_crip: 1 ~510ms after 30ms }
+    on change wp_card_wrap { wp_cpos: wp_card_sel ~16ms; wp_clag: wp_card_sel ~16ms; wp_cov: wp_card_sel ~16ms }
     //  The cards' entrance: the same spring as Search and Settings drop on (`drip`, underdamped, so each card overshoots where it lands and settles back, as a drop does). One for
     //  each step away from the focused card, started a little after the one before it; they run from 0 to 1 when the picker opens on the cards or the swipe from the hexagons arrives.
     prop wp_ce0 = 0 ~drip
@@ -2802,10 +2864,10 @@ scene Vitreus {
     event wp_card_pick ->                     // keep this one
     event wp_card_cancel ->                   // put the old one back
     on key Right while wp_picker_open and wp_pg == 1 and not st_edit { emit wp_card_step(1) }
-    on key Left while wp_picker_open and wp_pg == 1 and wp_card_sel > 0.5 and not st_edit { emit wp_card_step(-1) }
+    on key Left while wp_picker_open and wp_pg == 1 and not st_edit { emit wp_card_step(-1) }
     on key Tab while wp_picker_open and not st_edit { wp_pg = 1 - wp_pg }
     on key Return while wp_picker_open and wp_pg == 1 and not st_edit { emit wp_card_pick }
-    on key Escape while wp_picker_open and wp_pg == 1 and not st_edit { emit wp_card_cancel }
+    on key Escape while wp_picker_open and wp_pg == 1 and not st_edit and not wpl_open { emit wp_card_cancel }
     on change wp_pg while wp_pg > 0.5 { wp_picker_hot = -1 }
     //  The workspace overview (the button before the bar's workspace dots, or the launcher): a card for each of the five workspaces,
     //  listing the windows on it. The logic fills `ovw` a slot at a time (nine to a workspace, in order) from `hyprctl clients`, each with a
@@ -4367,6 +4429,7 @@ scene Vitreus {
     //  The switch of the Settings, drawn exactly like the Control Center's (the Notifications tile's, say) without the little icon on the knob: a track that is
     //  a dark hollow off and raised and lit from inside on, a solid knob that swells while it moves and under the finger, and the light that travels with it.
     //  `rx` is the track's right edge, `cy` its middle, `k` how on it is (0 to 1, a spring), `press` how pressed (the row's zone `.pressed`), `hot` its hover (`.hover`), `acc` the colour on.
+
     component SettingsSwitch(rx: number, cy: number, k: number, press: number, hot: number, acc: color) {
         let sm = clamp(4 * k * (1 - k), 0, 1)             // how much it is moving (0 at rest, 1 half way)
         let sw = (34 + 4 * k) * cu
@@ -6915,7 +6978,7 @@ scene Vitreus {
     let th_pgc = clamp(th_pg, 0, th_np - 1)
     let th_ex = min(1, max(0, floor((themes.count + 3) / 4) - 1)) + if(th_np > 1, 14 / 88, 0)
     let sty.h = 483.75                    // the Style page: to the bottom of its last card
-    let wp.h = 1170.75                   // the Wallpaper page: to the bottom of the Wallhaven card (it scrolls inside the panel when the panel is shorter)
+    let wp.h = 1206.75                   // the Wallpaper page: to the bottom of the Wallhaven card (it scrolls inside the panel when the panel is shorter)
     let set.h = 480                    // the sidebar's and the page's height: one height for every page, short enough for a 1080 p screen with the Island and the dock (what is longer scrolls)
     //  The sidebar's thumb (the page that is open): the row it is on, followed by its two edges as the pickers' thumb is (SetPick), the leading one
     //  quickly and the trailing one late, so it stretches from the old row to the new one and gathers there.
@@ -9446,7 +9509,8 @@ scene Vitreus {
     //  from a few column counts around the one that N and the tray's shape suggest.
     let g.n = max(1, wp_picker.count)
     let g.aw = min(screen.width - 168, 2400)              // the room for the hexagons
-    let g.ah = vh - 260                        // and the height: the bar above, the foot below, some air
+    let g.top = 74                             // what the bar takes at the head
+    let g.ah = vh - 264 - 22 * if(wpl_pages > 1, 1, 0) - g.top                // and the height: the bar above, the foot below (the search bar, its line or the hovered one's name, the dots), some air
     let g.c0 = floor(g.aw / (1.7321 * sqrt(g.aw * g.ah / (2.6 * g.n))))
     let g.c1 = max(1, min(g.n, g.c0 - 2))
     let g.c2 = max(1, min(g.n, g.c0 - 1))
@@ -9463,7 +9527,7 @@ scene Vitreus {
     let g.R = min(g.rb, 120)                              // a hexagon's radius, corner to middle
     let g.w = 1.7321 * g.R
     let g.rows = floor((g.n + g.cols - 1) / g.cols)
-    let g.gw = (g.cols + 0.5) * g.w
+    let g.gw = (g.cols + 0.5 * min(g.rows - 1, 1)) * g.w      // (every other row sits half a tile over: with one row there is none, and the row is centred as it is)
     let g.gh = (g.rows - 1) * 1.5 * g.R + 2 * g.R
     let g.pgx = wp_pgp * screen.width                   // the swipe: the hexagons leave to the right as the cards come in from the left
     let g.x0 = cx - g.gw / 2 + g.pgx
@@ -9471,8 +9535,9 @@ scene Vitreus {
     //  off) and the ring next to it shrinks a little. The hovered one grows on its own spring (`gt`). `sg` is how far this reaches.
     let g.K = 0.55 * clamp(wp_picker_hs, 0, 1.1)
     let g.sg = 1.5 * g.w
-    let g.foot = 0.8 * g.R + 80                      // what the foot line takes below the hexagons: the hovered one in the last row swells down over 0.7 of a radius, and the line goes under that
-    let g.y0 = yo + (vh - g.gh - g.foot) / 2          // centred on the screen
+    let g.foot = 0.8 * g.R + 82 + 22 * if(wpl_pages > 1, 1, 0)      // what goes under the hexagons: the hovered one in the last row swells down over 0.7 of a radius, then the search bar, its line, (the pager,) the dots: the dots 64 under the bar, as under the cards
+    let g.y0 = yo + max(74, (vh - (g.gh + g.foot)) / 2)          // the hexagons and their foot are one stack, centred on the screen (never under the shell's bar)
+    let g.sy = g.y0 + g.gh + 0.8 * g.R + 34                      // the middle of the search bar under them (the same bar as under the cards)
 
     group {
         show: wp_picker_show > 0.01 and panel_scr == screen.index       // only on the monitor it was opened on (the logic sets `panel_scr` to the focused one)
@@ -9543,12 +9608,8 @@ scene Vitreus {
             on press wp_picker_z.$i { wp_picker_px = bxl; wp_picker_py = mh - byl; emit wp_picker_pick(i) }
         }
 
-        //  The foot: the name of the one under the pointer, or a line of help; and Random.
-        let fy = g.y0 + g.gh + g.foot - 22
-        //  The words are the cards' words: the name in the wallpaper's own accent (24, bold), and under it what it is (14), in the same faces and sizes.
-        text wp_picker_hero_name { at: floor(cx + g.pgx + 0.5), floor(fy - 6 + 0.5); anchor: center; align: center; size: 24; weight: 700; width: 900; lines: 1; color: rgb(wp_hr, wp_hg, wp_hb); family: "Space Grotesk"; show: wp_picker_hot >= 0 }
-        text wp_hex_info { at: floor(cx + g.pgx + 0.5), floor(fy + 22 + 0.5); anchor: center; align: center; size: 14; weight: 500; width: 900; lines: 1; color: #ffffff; opacity: 80%; family: "Space Grotesk"; show: wp_picker_hot >= 0 }
-        text "Pick a wallpaper  ·  Tab goes back to the cards  ·  Esc or a click outside closes" { at: floor(cx + g.pgx + 0.5), floor(fy + 0.5); anchor: center; align: center; size: 13; color: #ffffff; opacity: 45%; family: "Space Grotesk"; show: wp_picker_hot < 0 and wp_picker.count > 0 }
+        //  The one under the pointer: its name and what it is, on the search bar's line (in place of its help), in the wallpaper's own accent.
+        text "{wp_picker_hero_name}  ·  {wp_hex_info}" { at: floor(cx + g.pgx + 0.5), floor(g.sy + 34 + 0.5); anchor: center; align: center; size: 13; weight: 600; width: 900; lines: 1; color: mix(#ffffff, rgb(wp_hr, wp_hg, wp_hb), 55%); outline: 1, #0a0a0a; family: "Space Grotesk"; show: wp_picker_hot >= 0 }
         text wp_picker_status { at: floor(cx + g.pgx + 0.5), floor(yo + vh / 2 + 0.5); anchor: center; align: center; size: 16; weight: 600; width: 600; lines: 1; color: #ffffff; opacity: 70%; family: "Space Grotesk"; show: wp_picker.count < 1 }
 
         //  ── the cards ────────────────────────────────────────────────
@@ -9557,6 +9618,7 @@ scene Vitreus {
         //  place comes from its distance `d` to `wp_cpos`, which glides, so a slice keeps moving when the slots are refilled one place along. The focused
         //  picture is `wp_big`, drawn over its slice in the same shape; there are two of them, so the one that has just lost the focus can shrink back.
         let wc.px = -(1 - wp_pgp) * screen.width        // the cards are the first page: they wait off to the left
+        let wc.osh = -max(0, (wp_cov - wp_card_sel) * wp_card_dir) * wp_card_dir * clamp(screen.width * 0.34, 400, 660)      // the overshoot: the card coming to the middle carries on past it, and back (px; only that card)
         let wc.cxm = cx + wc.px
         let wc.W = clamp(screen.width * 0.34, 400, 660)              // the focused card
         let wc.H = wc.W * 9 / 16
@@ -9565,7 +9627,9 @@ scene Vitreus {
         let wc.gap = -wc.sw * 0.28                                   // they overlap
         let wc.sk = wc.sw * 0.26                                     // how far the top is slanted over
         let wc.step = wc.sw + wc.gap
-        let wc.yb = yo + vh - 264                                    // the bottom of the focused card (high enough that the field and the page dots under it clear the app dock)
+        //  The cards' page is one stack, centred on the screen (never under the shell's bar): the cards, the field with the Filters pill beside it, and the dots.
+        let wc.top = yo + max(74, (vh - (wc.H + 114)) / 2)
+        let wc.yb = wc.top + wc.H                                    // the bottom of the focused card
         let wc.yc = wc.yb - wc.H / 2
         let wc.ext = 0                                               // (the focused card used to have a panel hanging under its picture; its words are now over the picture's foot, and this is 0)
         //  The slices are centred on the focused card as a whole, its panel too: `wc.ext / 2` lower than the picture's middle, which is where they come from (the focus moves up
@@ -9576,19 +9640,6 @@ scene Vitreus {
         let wc.acc = rgb(wc.ar, wc.ag, wc.ab)
         //  The wobble: a card bows against the way the row is going (the middle of its sides leads, top and foot trail), and as the spring overshoots and the speed turns, it bows back and settles. `wc.bnd` px.
         let wc.bnd = clamp((wp_cpos - wp_clag) * wc.sw * 0.9, -wc.sw * 0.4, wc.sw * 0.4)
-        //  The colour filter, under the cards, the same twelve swatches as the Settings' wallpaper page (and the same filter): the cards narrow to the wallpapers of the lit colour; it is
-        //  pressed again to clear it.
-        repeat i in 0..12 {
-            let sw.x = wc.cxm + (i - 5.5) * 28
-            let sw.y = wc.yb + wc.ext + 30                          // under the card's panel
-            let sw.lit = if(wp_filter == i, 1, 0)
-            let sw.a = clamp(wp_ce3 * 1.6, 0, 1)
-            box { at: sw.x, sw.y; size: 18 + 4 * sw.lit, 18 + 4 * sw.lit; corner: 5; color: pick(i, #e53935, #fb8c00, #fdd835, #43a047, #00acc1, #1e88e5, #8e24aa, #ec407a, #6d4c41, #f5f5f5, #9e9e9e, #212121); opacity: sw.a }
-            box { at: sw.x, sw.y; size: 18 + 4 * sw.lit, 18 + 4 * sw.lit; corner: 5; stroke: 1; color: #000000; opacity: 35% * sw.a }
-            box { at: sw.x, sw.y; size: 26, 26; corner: 7; stroke: 2; color: wc.acc; opacity: sw.lit * sw.a }
-            zone box wp_cswatch.$i { at: sw.x, sw.y; size: 26, 26; corner: 7; cursor: pointer; active: wp_pg == 1 and wp_pgp > 0.6 and wp_picker_show > 0.5 }
-            on press wp_cswatch.$i { emit wp_filter_set(i) }
-        }
         repeat s in 0..15 {
             let wc.d = wp_cards.$s.ix - wp_cpos
             let wc.e = 1 - min(1, abs(wc.d))
@@ -9645,7 +9696,7 @@ scene Vitreus {
             let wb.k = wc.sk * wb.f
             let wb.w = mix(wc.sw * wb.f, wc.W, wb.e) * (0.5 + 0.5 * wb.ep)
             let wb.h = mix(wc.sh * wb.f, wc.H, wb.e) * (0.5 + 0.5 * wb.ep)
-            let wb.l = if(wb.d < -1, wc.cxm - wc.W / 2 - wc.gap - wb.fx * 0.72 * wc.sw - wb.w, if(wb.d < 0, wc.cxm - wc.W / 2 + wb.d * wc.step, mix(wc.cxm - wc.W / 2, wc.cxm + wc.W / 2 + wc.gap, min(wb.d, 1)) + wb.fx * 0.72 * wc.sw))
+            let wb.l = if(wb.d < -1, wc.cxm - wc.W / 2 - wc.gap - wb.fx * 0.72 * wc.sw - wb.w, if(wb.d < 0, wc.cxm - wc.W / 2 + wb.d * wc.step, mix(wc.cxm - wc.W / 2, wc.cxm + wc.W / 2 + wc.gap, min(wb.d, 1)) + wb.fx * 0.72 * wc.sw)) + wc.osh * wb.e
             let wb.t = wc.yc + wc.ext / 2 * (1 - wb.e) - wb.h / 2 + (1 - wb.ep) * 170
             let wb.a = clamp(8 - abs(wb.d), 0, 1) * clamp(wp_pgp * 3, 0, 1) * wb.en
             //  The focused card has a dark panel hanging under its picture (its name and what it is), and rounded corners. Its sides go on slanting at the same angle.
@@ -9688,6 +9739,12 @@ scene Vitreus {
                     box { at: wb.l + wb.k + 52, wb.t + 26; size: 84, 24; corner: 12; stroke: 1.5; color: wc.acc; opacity: 90% * wb.e * wb.a }
                     text "IN USE" { at: floor(wb.l + wb.k + 52 + 0.5), floor(wb.t + 26 + 0.5); anchor: center; align: center; size: 12; weight: 700; color: wc.acc; outline: 1, #0a0a0a; opacity: wb.e * wb.a; family: "Space Grotesk" }
                 }
+                //  A heart on a favourite, in the other corner.
+                group {
+                    show: wpl_fav and not st_found and wb.e > 0.6 and wa_hov.hover < 0.5          // (with the pointer on the card, the row of icons has it)
+                    ellipse { at: wb.l + wb.w - 34, wb.t + 26; radius: 14; color: #05070d; opacity: 62% * wb.e * wb.a }
+                    path { at: wb.l + wb.w - 34, wb.t + 27; color: wc.acc; opacity: wb.e * wb.a; move 0, 7; curve -8, -2 via -7, 2; curve -4, -7 via -8, -7; curve 0, -3 via -1, -7; curve 4, -7 via 1, -7; curve 8, -2 via 8, -7; curve 0, 7 via 7, 2; close }
+                }
                 //  Its name in its own accent, and what it is. (Both are the focus's: while the old one shrinks back they fade out with its panel.)
                 group {
                     show: wb.e > 0.5
@@ -9697,14 +9754,13 @@ scene Vitreus {
                 }
             }
         }
-        //  Under the card: the keys.
-        text "Left and Right browse  ·  Enter keeps one  ·  Esc puts the old one back  ·  Tab for the hexagons" { at: floor(wc.cxm + 0.5), floor(wc.yb + wc.ext + 66 + 0.5); anchor: center; align: center; size: 13; color: #ffffff; outline: 1, #0a0a0a; opacity: 80% * clamp(wp_pgp * 3, 0, 1); family: "Space Grotesk"; show: not st_found }
-        text "Left and Right browse  ·  Enter downloads and keeps one  ·  Esc back to your wallpapers" { at: floor(wc.cxm + 0.5), floor(wc.yb + wc.ext + 66 + 0.5); anchor: center; align: center; size: 13; color: #ffffff; outline: 1, #0a0a0a; opacity: 80% * clamp(wp_pgp * 3, 0, 1); family: "Space Grotesk"; show: st_found }
-        //  A link or a search: a field between the keys and the dots. A press puts the cursor in it (and the picker's keys leave it alone); Enter on a link finds the feed
+        //  A link or a search: one field for both pages, under the hexagons or under the cards (it stays in the middle while they swipe past). A press puts the cursor in it (and the picker's keys leave it alone); Enter on a link finds the feed
         //  and plays it, and the picker goes as it does for a card kept; Enter on words searches Wallhaven and the results become the cards; Esc leaves the field.
-        let st.y = yo + vh - 150
-        let st.a = clamp(wp_pgp * 3, 0, 1) * clamp(wp_ce4 * 1.6, 0, 1)
+        let st.y = mix(g.sy, wc.yb + 40, wp_pgp)
+        let st.a = mix(1, clamp(wp_ce4 * 1.6, 0, 1), wp_pgp)
+        let st.ac = mix(mint, wc.acc, wp_pgp)                       // the shell's accent over the hexagons, the card's over the cards
         let st.on = if(st_edit, 1, 0)
+        let st.hl = not (wp_pg == 0 and wp_picker_hot >= 0)          // (the line under the bar gives way to the name of the hexagon under the pointer)
         group {
             show: st.a > 0.01
             //  Slanted like the cards, at their angle (`wc.sk` over `wc.sh`): the top leans right, the corners rounded a little, so the slant still reads at the ends.
@@ -9713,42 +9769,219 @@ scene Vitreus {
             let st.nx = -st.k / st.ln
             let st.ny = 46 / st.ln
             let st.r = 12
-            path { at: wc.cxm, st.y; color: #14171f; opacity: st.a; move -220 + st.k / 2 + st.r, -23; line 220 + st.k / 2 - st.r, -23; curve 220 + st.k / 2 + st.r * st.nx, -23 + st.r * st.ny via 220 + st.k / 2, -23; line 220 - st.k / 2 - st.r * st.nx, 23 - st.r * st.ny; curve 220 - st.k / 2 - st.r, 23 via 220 - st.k / 2, 23; line -220 - st.k / 2 + st.r, 23; curve -220 - st.k / 2 - st.r * st.nx, 23 - st.r * st.ny via -220 - st.k / 2, 23; line -220 + st.k / 2 + st.r * st.nx, -23 + st.r * st.ny; curve -220 + st.k / 2 + st.r, -23 via -220 + st.k / 2, -23; close }
-            path { at: wc.cxm, st.y; stroke: 1.5; color: wc.acc; opacity: (25% + 65% * st.on + 20% * st_z.hover) * st.a; move -220 + st.k / 2 + st.r, -23; line 220 + st.k / 2 - st.r, -23; curve 220 + st.k / 2 + st.r * st.nx, -23 + st.r * st.ny via 220 + st.k / 2, -23; line 220 - st.k / 2 - st.r * st.nx, 23 - st.r * st.ny; curve 220 - st.k / 2 - st.r, 23 via 220 - st.k / 2, 23; line -220 - st.k / 2 + st.r, 23; curve -220 - st.k / 2 - st.r * st.nx, 23 - st.r * st.ny via -220 - st.k / 2, 23; line -220 + st.k / 2 + st.r * st.nx, -23 + st.r * st.ny; curve -220 + st.k / 2 + st.r, -23 via -220 + st.k / 2, -23; close }
-            text "LINK" { at: floor(wc.cxm - 192 + 0.5), floor(st.y + 0.5); anchor: center; align: center; size: 11; weight: 700; color: wc.acc; opacity: st.a; family: "Space Grotesk"; show: st_islink }
-            text "SEARCH" { at: floor(wc.cxm - 188 + 0.5), floor(st.y + 0.5); anchor: center; align: center; size: 10; weight: 700; color: wc.acc; opacity: st.a; family: "Space Grotesk"; show: not st_islink }
+            path { at: cx, st.y; color: #14171f; opacity: st.a; move -220 + st.k / 2 + st.r, -23; line 220 + st.k / 2 - st.r, -23; curve 220 + st.k / 2 + st.r * st.nx, -23 + st.r * st.ny via 220 + st.k / 2, -23; line 220 - st.k / 2 - st.r * st.nx, 23 - st.r * st.ny; curve 220 - st.k / 2 - st.r, 23 via 220 - st.k / 2, 23; line -220 - st.k / 2 + st.r, 23; curve -220 - st.k / 2 - st.r * st.nx, 23 - st.r * st.ny via -220 - st.k / 2, 23; line -220 + st.k / 2 + st.r * st.nx, -23 + st.r * st.ny; curve -220 + st.k / 2 + st.r, -23 via -220 + st.k / 2, -23; close }
+            path { at: cx, st.y; stroke: 1.5; color: st.ac; opacity: (25% + 65% * st.on + 20% * st_z.hover) * st.a; move -220 + st.k / 2 + st.r, -23; line 220 + st.k / 2 - st.r, -23; curve 220 + st.k / 2 + st.r * st.nx, -23 + st.r * st.ny via 220 + st.k / 2, -23; line 220 - st.k / 2 - st.r * st.nx, 23 - st.r * st.ny; curve 220 - st.k / 2 - st.r, 23 via 220 - st.k / 2, 23; line -220 - st.k / 2 + st.r, 23; curve -220 - st.k / 2 - st.r * st.nx, 23 - st.r * st.ny via -220 - st.k / 2, 23; line -220 + st.k / 2 + st.r * st.nx, -23 + st.r * st.ny; curve -220 + st.k / 2 + st.r, -23 via -220 + st.k / 2, -23; close }
+            text "LINK" { at: floor(cx - 96 + 0.5), floor(st.y + 0.5); anchor: center; align: center; size: 11; weight: 700; color: st.ac; opacity: st.a; family: "Space Grotesk"; show: st_islink }
+            text "SEARCH" { at: floor(cx - 92 + 0.5), floor(st.y + 0.5); anchor: center; align: center; size: 10; weight: 700; color: st.ac; opacity: st.a; family: "Space Grotesk"; show: not st_islink }
             //  (a field cannot centre its words: what is typed is measured and the field starts half that left of the middle, so an empty one has its cursor in the
             //  middle and the words grow out from it; a long link starts at the pill's left, past the tag. The hint is drawn here, centred, while the field is empty
             //  and not being typed into: the field's own placeholder put the cursor at the hint's start, and it jumped to the middle at the first letter.)
             text st_url { at: 0, 0; size: 14; family: "Space Grotesk"; opacity: 0; measure: st_mu }
-            text "Paste a video link, or type to search wallpapers" { at: floor(wc.cxm + 0.5), floor(st.y + 0.5); anchor: center; align: center; size: 14; color: #ffffff; opacity: 45% * st.a; family: "Space Grotesk"; show: st_mu.width < 0.5 and not st_edit }
-            input st_url { at: floor(max(wc.cxm - 172, wc.cxm - st_mu.width / 2) + 0.5), floor(st.y - 8 + 0.5); width: 350; size: 14; color: #ffffff; opacity: st.a; family: "Space Grotesk" }
+            text "Paste a video link, or search" { at: floor(cx + 70 - 12 * if(st_feed, 1, 0) + 0.5), floor(st.y + 0.5); anchor: center; align: center; size: 14; color: #ffffff; opacity: 45% * st.a; family: "Space Grotesk"; show: st_mu.width < 0.5 and not st_edit }
+            input st_url { at: floor(max(cx - 68, cx + 70 - st_mu.width / 2) + 0.5), floor(st.y - 8 + 0.5); width: 276 - 30 * if(st_feed, 1, 0); size: 14; color: #ffffff; opacity: st.a; family: "Space Grotesk" }
             //  The speaker at the right end: the feed's sound on (waves, in the card's accent) or off (a cross). It changes at once, while the feed plays.
-            let st.sx = wc.cxm + 190
+            //  The filters: the field's left end, set off by a line slanted as the cards are. Lit in the card's accent (with a dot) while something is set,
+            //  tinted while the drawer is open. The speaker sits at the right end, only while a link plays as the wallpaper.
+            let st.dv = -124                                          // where the line crosses the middle
+            let st.fd = if(st_feed, 1, 0)
+            let st.fl = if(wpl_on, 1, 0)
+            let st.fo = if(wpl_open, 1, 0)
+            path { at: cx, st.y; color: st.ac; opacity: (6% * st_flt_z.hover + 12% * st.fo) * st.a; move st.dv + st.k / 2, -23; line st.dv - st.k / 2, 23; line -220 - st.k / 2 + st.r, 23; curve -220 - st.k / 2 - st.r * st.nx, 23 - st.r * st.ny via -220 - st.k / 2, 23; line -220 + st.k / 2 + st.r * st.nx, -23 + st.r * st.ny; curve -220 + st.k / 2 + st.r, -23 via -220 + st.k / 2, -23; close }
+            path { at: cx, st.y; stroke: 1.2; color: #ffffff; opacity: 22% * st.a; move st.dv + st.k * 13 / 46, -13; line st.dv - st.k * 13 / 46, 13 }
+            text "FILTERS" { at: floor(cx - 172 + 0.5), floor(st.y + 0.5); anchor: center; align: center; size: 10; weight: 700; color: mix(#ffffff, st.ac, max(st.fl, st.fo)); opacity: (75% + 25% * st_flt_z.hover) * st.a; family: "Space Grotesk" }
+            ellipse { at: cx - 146, st.y - 7; radius: 2.5; color: st.ac; opacity: st.a; show: wpl_on }
+            let st.sx = cx + 190
             let st.so = if(st_sound, 1, 0)
-            let st.sh = 70% + 30% * st_snd_z.hover
+            let st.sh = (70% + 30% * st_snd_z.hover) * st.fd
             path { at: st.sx, st.y; color: #ffffff; opacity: st.sh * st.a; move 0, -3; line 3, -3; line 7, -7; line 7, 7; line 3, 3; line 0, 3; close }
-            path { at: st.sx, st.y; stroke: 1.6; color: wc.acc; opacity: st.so * st.a; move 10, -3; curve 10, 3 via 13, 0 }
-            path { at: st.sx, st.y; stroke: 1.6; color: wc.acc; opacity: st.so * st.a; move 12.5, -6.5; curve 12.5, 6.5 via 18.5, 0 }
+            path { at: st.sx, st.y; stroke: 1.6; color: st.ac; opacity: st.so * st.a * st.fd; move 10, -3; curve 10, 3 via 13, 0 }
+            path { at: st.sx, st.y; stroke: 1.6; color: st.ac; opacity: st.so * st.a * st.fd; move 12.5, -6.5; curve 12.5, 6.5 via 18.5, 0 }
             path { at: st.sx, st.y; stroke: 1.6; color: #ffffff; opacity: (1 - st.so) * st.sh * st.a; move 10.5, -3.5; line 17, 3.5 }
             path { at: st.sx, st.y; stroke: 1.6; color: #ffffff; opacity: (1 - st.so) * st.sh * st.a; move 17, -3.5; line 10.5, 3.5 }
-            text st_status { at: floor(wc.cxm + 0.5), floor(st.y + 38 + 0.5); anchor: center; align: center; size: 12.5; width: 440; lines: 1; color: #ffffff; outline: 1, #0a0a0a; opacity: 85% * st.a; family: "Space Grotesk" }
+            text st_status { at: floor(cx + 0.5), floor(st.y + 34 + 0.5); anchor: center; align: center; size: 12.5; width: 440; lines: 1; color: #ffffff; outline: 1, #0a0a0a; opacity: 85% * st.a; family: "Space Grotesk"; show: st.hl }
+            text st_status { at: 0, 0; size: 12.5; family: "Space Grotesk"; opacity: 0; measure: st_ms }
+            text wpl_summary { at: floor(cx + 0.5), floor(st.y + 34 + 0.5); anchor: center; align: center; size: 12.5; width: 440; lines: 1; color: st.ac; outline: 1, #0a0a0a; opacity: 90% * st.a; family: "Space Grotesk"; show: wpl_on and st_ms.width < 0.5 and st.hl }
+            text pick(if(wp_pg == 1, 1, 0), "Pick a wallpaper  ·  Tab goes back to the cards  ·  ? shows the keys", "Left and Right browse  ·  Enter keeps one  ·  Tab for the hexagons  ·  ? shows the keys") { at: floor(cx + 0.5), floor(st.y + 34 + 0.5); anchor: center; align: center; size: 13; color: #ffffff; outline: 1, #0a0a0a; opacity: 55% * st.a; family: "Space Grotesk"; show: not wpl_on and st_ms.width < 0.5 and st.hl and not wp_help }
         }
-        zone box st_z { at: wc.cxm, st.y; size: 440, 46; corner: 12; cursor: text; label: "Play a video link, or search for wallpapers"; active: wp_pg == 1 and wp_pgp > 0.6 and wp_picker_show > 0.5 }
+        zone box st_z { at: cx, st.y; size: 440, 46; corner: 12; cursor: text; label: "Play a video link, or search for wallpapers"; active: (wp_pgp > 0.6 or wp_pgp < 0.4) and wp_picker_show > 0.5 }
         on press st_z { st_edit = true; focus st_url }
-        zone box st_snd_z { at: wc.cxm + 199, st.y; size: 30, 30; corner: 15; cursor: pointer; label: if(st_sound, "Mute the video feed", "Play the video feed's sound"); active: wp_pg == 1 and wp_pgp > 0.6 and wp_picker_show > 0.5 }
+        zone box st_snd_z { at: cx + 199, st.y; size: 30, 30; corner: 15; cursor: pointer; label: if(st_sound, "Mute the video feed", "Play the video feed's sound"); active: st_feed and wp_pg == 1 and wp_pgp > 0.6 and wp_picker_show > 0.5 }
         on press st_snd_z { emit st_sound_toggle }
+        zone box st_flt_z { at: cx - 174, st.y; size: 92, 46; corner: 12; cursor: pointer; label: "Filters: how the wallpapers are ordered and which are shown"; active: (wp_pgp > 0.6 or wp_pgp < 0.4) and wp_picker_show > 0.5 }
+        on press st_flt_z { toggle wpl_open }
         on submit st_url { emit st_play; st_edit = false; focus wp_kb }
+        on submit st_url while wp_pg == 0 and not st_islink and st_mu.width > 0.5 { wp_pg = 1 }      // (a search's results are cards)
         //  Which page it is on: two dots under the field and its status line (clear of the app dock), the cards' on the left, the hexagons' on the right.
-        ellipse { at: cx + 9, yo + vh - 90; radius: 3.5 + 1.5 * (1 - wp_pgp); color: mint; opacity: 35% + 65% * (1 - wp_pgp) }
-        ellipse { at: cx - 9, yo + vh - 90; radius: 3.5 + 1.5 * wp_pgp; color: mint; opacity: 35% + 65% * wp_pgp }
-        zone box wp_pg_dot0 { at: cx + 9, yo + vh - 90; size: 18, 18; corner: 9; cursor: pointer; active: wp_picker_show > 0.5 }
-        zone box wp_pg_dot1 { at: cx - 9, yo + vh - 90; size: 18, 18; corner: 9; cursor: pointer; active: wp_picker_show > 0.5 }
+        let pd.y = min(yo + vh - 90, mix(g.y0 + g.gh + g.foot + 16, wc.yb + 104, wp_pgp))       // under the hexagons' foot, or under the cards' field
+        ellipse { at: cx + 9, pd.y; radius: 3.5 + 1.5 * (1 - wp_pgp); color: mint; opacity: 35% + 65% * (1 - wp_pgp) }
+        ellipse { at: cx - 9, pd.y; radius: 3.5 + 1.5 * wp_pgp; color: mint; opacity: 35% + 65% * wp_pgp }
+        zone box wp_pg_dot0 { at: cx + 9, pd.y; size: 18, 18; corner: 9; cursor: pointer; active: wp_picker_show > 0.5 }
+        zone box wp_pg_dot1 { at: cx - 9, pd.y; size: 18, 18; corner: 9; cursor: pointer; active: wp_picker_show > 0.5 }
         on press wp_pg_dot0 { wp_pg = 0 }
         on press wp_pg_dot1 { wp_pg = 1 }
+        //  ── what can be done with the card in focus: a row of pencil icons along its top right corner, there only while the pointer is on the card (the same by
+        //  key on either page: F, S, O, C, Delete). From the corner in: favourite (the heart a favourite always shows there), leave out of the slideshow, show in
+        //  its folder, copy its path, delete (the Settings gallery's bin). Each on a dark disc; at rest the pencil holds still, and the one under the pointer boils and
+        //  says what it does under it. One that is on (a favourite, left out) is in the card's accent; the bin is lit once Delete has been asked. A press on the card elsewhere still keeps it. ──
+        let wa.y = wc.top + 26
+        let wa.r = wc.cxm + wc.W / 2 - 34 + wc.osh                            // the corner's icon (the heart's place)
+        let wa.on = wp_pg == 1 and wp_pgp > 0.6 and wp_picker_show > 0.5 and not st_found and not wpl_open
+        zone box wa_hov { at: wc.cxm + wc.osh, wc.yc; size: wc.W - 36, wc.H; cursor: pointer; active: wa.on }
+        on press wa_hov { emit wp_card_go(wp_card_sel) }
+        let wa.a = wa_hov.hover * clamp(wp_ce0 * 1.6, 0, 1) * clamp(wp_pgp * 3, 0, 1) * if(st_found, 0, 1)
+        let wa.z = 18 / 24
+        let wa.bf = floor(time * 8 * pn_rate)
+        repeat i in 0..5 {
+            let wx = wa.r - i * 38
+            let whv = pick(i, wa_z0.hover, wa_z1.hover, wa_z2.hover, wa_z3.hover, wa_z4.hover)
+            ellipse { at: wx, wa.y; radius: 15; color: #05070d; opacity: (62% + 18% * whv) * wa.a }
+            ellipse { at: wx, wa.y; radius: 15; stroke: 1.2; color: #ffffff; opacity: 30% * whv * wa.a }
+        }
+        let wa.c0 = if(wpl_fav, wc.acc, #ffffff)
+        let wa.c1 = if(wpl_skip, wc.acc, #ffffff)
+        GHeart(wa.r, wa.y + 0.5, wa.z, wa.c0, wa.a, if(wa_z0.hover > 0.5, wa.bf, 0))
+        GBan(wa.r - 38, wa.y, wa.z, wa.c1, wa.a, if(wa_z1.hover > 0.5, wa.bf, 0))
+        GFolder(wa.r - 76, wa.y, wa.z, #ffffff, wa.a, if(wa_z2.hover > 0.5, wa.bf, 0))
+        GCopy(wa.r - 114, wa.y, wa.z, #ffffff, wa.a, if(wa_z3.hover > 0.5, wa.bf, 0))
+        PBin(wa.r - 152, wa.y + 1, max(wa_z4.hover, if(wpl_ask, 1, 0)), wa.a, 1.3)          // (the Settings gallery's bin: lit while under the pointer or asked once)
+        //  What the one under the pointer does, under it.
+        let wa.k = if(wa_z0.hover > 0.5, 0, if(wa_z1.hover > 0.5, 1, if(wa_z2.hover > 0.5, 2, if(wa_z3.hover > 0.5, 3, 4))))
+        let wa.t = pick(wa.k, if(wpl_fav, 1, 0), 2 + if(wpl_skip, 1, 0), 4, 5, 6 + if(wpl_ask, 1, 0))
+        text pick(wa.t, "Add to favourites", "Favourite", "Leave out of the slideshow", "Left out of the slideshow", "Show in its folder", "Copy its path", "Send to the trash", "Press again to delete") { at: floor(wa.r - 38 * wa.k + 0.5), floor(wa.y + 30 + 0.5); anchor: center; align: center; size: 12; weight: 600; width: 220; lines: 1; color: #ffffff; outline: 1, #0a0a0a; opacity: wa.a; family: "Space Grotesk"; show: wa_z0.hover + wa_z1.hover + wa_z2.hover + wa_z3.hover + wa_z4.hover > 0.5 }
+        zone box wa_z0 { at: wa.r, wa.y; size: 32, 32; corner: 16; cursor: pointer; label: "Favourite: keep this wallpaper among the favourites"; active: wa.on and wa_hov.hover > 0.5 }
+        zone box wa_z1 { at: wa.r - 38, wa.y; size: 32, 32; corner: 16; cursor: pointer; label: "Leave this wallpaper out of the slideshow"; active: wa.on and wa_hov.hover > 0.5 }
+        zone box wa_z2 { at: wa.r - 76, wa.y; size: 32, 32; corner: 16; cursor: pointer; label: "Show this wallpaper in its folder"; active: wa.on and wa_hov.hover > 0.5 }
+        zone box wa_z3 { at: wa.r - 114, wa.y; size: 32, 32; corner: 16; cursor: pointer; label: "Copy this wallpaper's path"; active: wa.on and wa_hov.hover > 0.5 }
+        zone box wa_z4 { at: wa.r - 152, wa.y; size: 32, 32; corner: 16; cursor: pointer; label: "Send this wallpaper to the trash"; agent: no; active: wa.on and wa_hov.hover > 0.5 }
+        on press wa_z0 { emit wpl_act(0) }
+        on press wa_z1 { emit wpl_act(1) }
+        on press wa_z2 { emit wpl_act(2) }
+        on press wa_z3 { emit wpl_act(3) }
+        on press wa_z4 { emit wpl_act(4) }
+
+        //  ── the keys, on ? ──
+        let hp.y = pd.y + 40                                // under the dots, on either page
+        text "Left and Right browse  ·  Enter keeps one  ·  Esc puts the old one back  ·  Tab swaps cards and hexagons  ·  / filters  ·  Page Down: the next 200" { at: floor(cx + 0.5), floor(hp.y - 9 + 0.5); anchor: center; align: center; size: 13; width: 1500; lines: 1; color: #ffffff; outline: 1, #0a0a0a; opacity: 85%; family: "Space Grotesk"; show: wp_help }
+        text "F favourite  ·  S skip in the slideshow  ·  O show in its folder  ·  C copy its path  ·  Delete to the trash" { at: floor(cx + 0.5), floor(hp.y + 9 + 0.5); anchor: center; align: center; size: 13; width: 1200; lines: 1; color: #ffffff; outline: 1, #0a0a0a; opacity: 85%; family: "Space Grotesk"; show: wp_help }
+
+        //  ── the library bar, a drawer: over the cards, or over the head of the hexagons. Three rows of Settings' own controls on a plate: the order (and, when the
+        //  wallpaper folder has folders in it, which one), then the kind, the shape and the favourites, then the colour swatches (Settings' wallpaper page's, the same filter). ──
+        let fb.h = 108 * pu
+        let fb.t = mix(g.sy - 30 - fb.h, max(yo + 70, wc.top - 12 - fb.h), wp_pgp) - 10 * (1 - wpl_k)
+        let fb.d = if(wpl_dirs.count > 1, 1, 0)
+        //  Every row is the plate's width: the order (less the folder's chip, when there is one), then three pickers, then the swatches.
+        let fb.W = 492 * pu
+        let fb.l = cx - fb.W / 2
+        let fb.sp = (fb.W - fb.d * 112 * pu) / 6
+        let fb.y1 = fb.t + 19 * pu
+        let fb.y2 = fb.t + 49 * pu
+        let fb.y3 = fb.t + 84 * pu
+        let fb.on = wp_picker_show > 0.5 and wpl_open and not wpl_dd
+        //  A press anywhere else shuts it (and is not a press on what is under it).
+        zone box wpl_catch { at: cx, yo + vh / 2; size: screen.width, vh; active: wpl_open and wp_picker_show > 0.5 }
+        on press wpl_catch { wpl_open = false }
+        //  What opens it: FILTERS at the left end of the search bar (under the hexagons the drawer opens upward from it).
+        let fp.lit = if(wpl_on, 1, 0)
+        //  A library of more than 200: which 200 the hexagons are, a chevron either side, under the search bar's line.
+        let fp.pg = if(wpl_pages > 1, 1, 0)
+        let fp.hx = cx + g.pgx
+        let fp.hy = g.sy + 58
+        let fp.ha = clamp(1 - wp_pgp * 3, 0, 1)
+        group {
+            show: fp.pg > 0.5 and fp.ha > 0.01 and wp_picker_hot < 0 and not wp_help
+            path { at: fp.hx - 84, fp.hy; stroke: 1.8; color: #ffffff; opacity: (55% + 45% * wpl_pg_prev.hover) * fp.ha; move 3, -5; line -3, 0; line 3, 5 }
+            text wpl_pagetext { at: floor(fp.hx + 0.5), floor(fp.hy + 0.5); anchor: center; align: center; size: 12.5; weight: 600; width: 140; lines: 1; color: #ffffff; outline: 1, #0a0a0a; opacity: 85% * fp.ha; family: "Space Grotesk" }
+            path { at: fp.hx + 84, fp.hy; stroke: 1.8; color: #ffffff; opacity: (55% + 45% * wpl_pg_next.hover) * fp.ha; move -3, -5; line 3, 0; line -3, 5 }
+        }
+        zone box wpl_pg_prev { at: fp.hx - 84, fp.hy; size: 30, 30; corner: 15; cursor: pointer; label: "The 200 wallpapers before these"; active: wp_pg == 0 and wp_pgp < 0.4 and wp_picker_show > 0.5 and fp.pg > 0.5 and not wpl_open }
+        zone box wpl_pg_next { at: fp.hx + 84, fp.hy; size: 30, 30; corner: 15; cursor: pointer; label: "The next 200 wallpapers"; active: wp_pg == 0 and wp_pgp < 0.4 and wp_picker_show > 0.5 and fp.pg > 0.5 and not wpl_open }
+        on press wpl_pg_prev { emit wpl_page(-1) }
+        on press wpl_pg_next { emit wpl_page(1) }
+        //  The drawer itself.
+        group {
+            show: wpl_k > 0.01
+            opacity: wpl_k
+        box { at: cx, fb.t + fb.h / 2; size: fb.W + 24 * pu, fb.h; corner: 16 * pu; color: deep; opacity: 94% }
+        box { at: cx, fb.t + fb.h / 2; size: fb.W + 24 * pu, fb.h; corner: 16 * pu; stroke: 1 * pu; color: ink; opacity: 14% }
+        zone box wpl_plate { at: cx, fb.t + fb.h / 2; size: fb.W + 24 * pu, fb.h; active: fb.on }
+        //  The order.
+        zone box wpl_s_sl { at: fb.l + 3 * fb.sp, fb.y1; size: 6 * fb.sp, 22 * pu }
+        SetPick(fb.l + fb.sp / 2, fb.y1, fb.sp, 6, 22 * pu, wpl_sort, wpl_s_sl.hover, pu)
+        repeat i in 0..6 {
+            let fbs = if(wpl_sort == i, 1, 0)
+            group { scale: rs; pivot: floor(fb.l + (i + 0.5) * fb.sp + 0.5), floor(fb.y1 + 0.5); text pick(i, "Colour", "Newest", "Recent", "Vivid", "Calm", "Largest") { at: floor(fb.l + (i + 0.5) * fb.sp + 0.5), floor(fb.y1 + 0.5); anchor: center; size: 14; weight: 600; color: ink; align: center; opacity: 55% + 45% * fbs; family: "Space Grotesk" } }
+            zone box wpl_sz.$i { at: fb.l + (i + 0.5) * fb.sp, fb.y1; size: fb.sp, 26 * pu; cursor: pointer; label: pick(i, "Order: by colour", "Order: the newest files first", "Order: the ones used last first", "Order: the most colourful first", "Order: the calmest first", "Order: the largest first"); active: fb.on }
+            on press wpl_sz.$i { emit wpl_sort_set(i) }
+        }
+        //  The folder: a chip that opens the menu of them (drawn last, below).
+        let fb.fx = fb.l + fb.W - 50 * pu
+        group {
+            show: fb.d > 0.5
+            box { at: fb.fx, fb.y1; size: 100 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: mint; opacity: 16% + 12% * wpl_dir_hit.hover }
+            group { scale: rs; pivot: floor(fb.fx + 0.5), floor(fb.y1 + 0.5); text wpl_dirname { at: floor(fb.fx + 0.5), floor(fb.y1 + 0.5); anchor: center; align: center; size: 12.5; weight: 700; color: mint; width: (92 * pu) / rs; lines: 1; family: "Space Grotesk" } }
+        }
+        zone box wpl_dir_hit { at: fb.fx, fb.y1; size: 100 * pu, 24 * pu; corner: 12 * pu; cursor: pointer; label: "Choose a folder of the wallpaper folder"; active: wp_picker_show > 0.5 and wpl_open and fb.d > 0.5 }
+        on press wpl_dir_hit { toggle wpl_dd }
+        //  The kind.
+        zone box wpl_t_sl { at: fb.l + 84 * pu, fb.y2; size: 168 * pu, 22 * pu }
+        SetPick(fb.l + 28 * pu, fb.y2, 56 * pu, 3, 22 * pu, wpl_type, wpl_t_sl.hover, pu)
+        repeat i in 0..3 {
+            let fbt = if(wpl_type == i, 1, 0)
+            group { scale: rs; pivot: floor(fb.l + 28 * pu + i * 56 * pu + 0.5), floor(fb.y2 + 0.5); text pick(i, "All", "Pictures", "Videos") { at: floor(fb.l + 28 * pu + i * 56 * pu + 0.5), floor(fb.y2 + 0.5); anchor: center; size: 14; weight: 600; color: ink; align: center; opacity: 55% + 45% * fbt; family: "Space Grotesk" } }
+            zone box wpl_tz.$i { at: fb.l + 28 * pu + i * 56 * pu, fb.y2; size: 56 * pu, 26 * pu; cursor: pointer; label: pick(i, "Show pictures and videos", "Show only pictures", "Show only videos"); active: fb.on }
+            on press wpl_tz.$i { emit wpl_type_set(i) }
+        }
+        //  The shape.
+        zone box wpl_h_sl { at: fb.l + 252 * pu, fb.y2; size: 144 * pu, 22 * pu }
+        SetPick(fb.l + 204 * pu, fb.y2, 48 * pu, 3, 22 * pu, wpl_shape, wpl_h_sl.hover, pu)
+        repeat i in 0..3 {
+            let fbh = if(wpl_shape == i, 1, 0)
+            group { scale: rs; pivot: floor(fb.l + 204 * pu + i * 48 * pu + 0.5), floor(fb.y2 + 0.5); text pick(i, "Any", "Wide", "Tall") { at: floor(fb.l + 204 * pu + i * 48 * pu + 0.5), floor(fb.y2 + 0.5); anchor: center; size: 14; weight: 600; color: ink; align: center; opacity: 55% + 45% * fbh; family: "Space Grotesk" } }
+            zone box wpl_hz.$i { at: fb.l + 204 * pu + i * 48 * pu, fb.y2; size: 48 * pu, 26 * pu; cursor: pointer; label: pick(i, "Any shape", "Only wide wallpapers", "Only tall wallpapers"); active: fb.on }
+            on press wpl_hz.$i { emit wpl_shape_set(i) }
+        }
+        //  Every one, or only the favourites: a picker like the others.
+        zone box wpl_v_sl { at: fb.l + 414 * pu, fb.y2; size: 156 * pu, 22 * pu }
+        SetPick(fb.l + 375 * pu, fb.y2, 78 * pu, 2, 22 * pu, if(wpl_favs, 1, 0), wpl_v_sl.hover, pu)
+        repeat i in 0..2 {
+            let fbv = if(wpl_favs, i, 1 - i)
+            group { scale: rs; pivot: floor(fb.l + 375 * pu + i * 78 * pu + 0.5), floor(fb.y2 + 0.5); text pick(i, "All", "Favourites") { at: floor(fb.l + 375 * pu + i * 78 * pu + 0.5), floor(fb.y2 + 0.5); anchor: center; size: 14; weight: 600; color: ink; align: center; opacity: 55% + 45% * fbv; family: "Space Grotesk" } }
+            zone box wpl_vz.$i { at: fb.l + 375 * pu + i * 78 * pu, fb.y2; size: 78 * pu, 26 * pu; cursor: pointer; label: pick(i, "Show every wallpaper", "Show only the favourites"); active: fb.on }
+        }
+        on press wpl_vz.0 while wpl_favs { emit wpl_favs_toggle }
+        on press wpl_vz.1 while not wpl_favs { emit wpl_favs_toggle }
+        //  The colour: the twelve swatches; the lit one, pressed again, clears it.
+        repeat i in 0..12 {
+            let sw.x = fb.l + (i + 0.5) * 41 * pu
+            let sw.lit = if(wp_filter == i, 1, 0)
+            box { at: sw.x, fb.y3; size: (28 + 3 * sw.lit) * pu, (28 + 3 * sw.lit) * pu; corner: 7 * pu; color: pick(i, #e53935, #fb8c00, #fdd835, #43a047, #00acc1, #1e88e5, #8e24aa, #ec407a, #6d4c41, #f5f5f5, #9e9e9e, #212121) }
+            box { at: sw.x, fb.y3; size: (28 + 3 * sw.lit) * pu, (28 + 3 * sw.lit) * pu; corner: 7 * pu; stroke: 1 * pu; color: #000000; opacity: 35% }
+            box { at: sw.x, fb.y3; size: 36 * pu, 36 * pu; corner: 10 * pu; stroke: 2 * pu; color: mint; opacity: sw.lit * 100% }
+            zone box wp_cswatch.$i { at: sw.x, fb.y3; size: 38 * pu, 36 * pu; corner: 8 * pu; cursor: pointer; label: "Only the wallpapers of this colour"; active: fb.on }
+            on press wp_cswatch.$i { emit wp_filter_set(i) }
+        }
+        }
+        //  The folder menu, under its chip: a press anywhere else puts it away.
+        zone box wpl_dd_catch { at: cx, yo + vh / 2; size: screen.width, vh; active: wpl_dd }
+        on press wpl_dd_catch { wpl_dd = false }
+        group {
+            show: wpl_dd
+            body { color: mix(obsidian, ink, 8%); shadow: 0, 4 * pu, 14 * pu, 55%, #000000; box { at: fb.fx, fb.y1 + 16 * pu + (wpl_dirs.count * 24 * pu + 8 * pu) / 2; size: 156 * pu, wpl_dirs.count * 24 * pu + 8 * pu; corner: 14 * pu } }
+            box { at: fb.fx, fb.y1 + 16 * pu + (wpl_dirs.count * 24 * pu + 8 * pu) / 2; size: 156 * pu, wpl_dirs.count * 24 * pu + 8 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: 18% }
+            repeat i in 0..9 {
+                let fbr = fb.y1 + 32 * pu + i * 24 * pu
+                group {
+                    show: wpl_dirs.count > i
+                    box { at: fb.fx, fbr; size: 148 * pu, 22 * pu; corner: 11 * pu; color: mint; opacity: if(wpl_dir == i, 24%, 0%) + 14% * wpl_dd_r.$i.hover }
+                    group { scale: rs; pivot: floor(fb.fx + 0.5), floor(fbr + 0.5); text wpl_dirs.$i.name { at: floor(fb.fx + 0.5), floor(fbr + 0.5); anchor: center; align: center; size: 13; weight: 600; color: if(wpl_dir == i, mint, ink); width: (138 * pu) / rs; lines: 1; family: "Space Grotesk" } }
+                }
+                zone box wpl_dd_r.$i { at: fb.fx, fbr; size: 152 * pu, 24 * pu; corner: 11 * pu; cursor: pointer; label: "Show this folder"; active: wpl_dd and wpl_dirs.count > i }
+                on press wpl_dd_r.$i { emit wpl_dir_set(i); wpl_dd = false }
+            }
+        }
         //  Only here to be focused when the picker opens: it has Hyprland lend the keyboard to this copy of the shell (opened from SUPER+B, the focus stayed on the
         //  window below, and the arrows did nothing until the pointer was over a card). `passive`: it takes no key, so the arrows, Tab, Enter and Esc reach the rules below.
-        input wp_kb { at: cx - 2, yo + vh - 90; width: 4; size: 10; color: ink; opacity: 0; passive: true }
+        input wp_kb { at: cx - 2, pd.y; width: 4; size: 10; color: ink; opacity: 0; passive: true }
     }
 
     include "pages/overview.plm"

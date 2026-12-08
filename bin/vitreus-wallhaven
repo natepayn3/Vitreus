@@ -16,6 +16,10 @@ Browsing, for the picker's Wallhaven view (no picture is downloaded but the thum
   --sync USERNAME --dir DIR --config FILE      downloads every picture in the account's collections that DIR lacks; prints "S<TAB>status",
                                                "P<TAB>done<TAB>total" as it goes and "D<TAB>new<TAB>total<TAB>failed" at the end (needs the key)
 
+Bing's picture of the day (bing.com, no account), for the gallery's Bing view:
+  --bing --thumbs DIR                          the last sixteen, as --list prints them: "META<TAB>1" and one "R<TAB>id<TAB>thumbnail file<TAB>UHD" line each
+  --bing-one ID --dir DIR                      downloads that picture at its largest into DIR, as bing-<name>.jpg, and prints its path
+
 Files are named wallhaven-<id>.<ext>, the site's own name, so one saved from the site is not fetched twice. Each is written as .part and renamed when whole.
 Prints one line per picture that is there at the end: its path. Exit 1 when the search itself fails. Wallhaven allows 45 requests a minute; this makes one + one per new picture."""
 import argparse, json, os, re, subprocess, sys, urllib.error, urllib.parse, urllib.request
@@ -35,6 +39,8 @@ ap.add_argument("--purity", default="100")
 ap.add_argument("--config", default="")
 ap.add_argument("--ratios", default="landscape")
 ap.add_argument("--sync", default="")
+ap.add_argument("--bing", action="store_true")
+ap.add_argument("--bing-one", default="")
 a = ap.parse_args()
 if not re.fullmatch(r"[01]{3}", a.purity) or a.purity == "000":
     sys.exit("bad --purity")
@@ -62,6 +68,53 @@ def download(url, dest):
     with urllib.request.urlopen(req(url), timeout=60) as r, open(dest + ".part", "wb") as f:
         while chunk := r.read(1 << 16): f.write(chunk)
     os.replace(dest + ".part", dest)
+
+BING = r"OHR\.[A-Za-z0-9_-]{3,120}"                    # a picture of the day's id, as Bing's own addresses carry it (it becomes part of an address and a file name)
+if a.bing:                                             # the last sixteen pictures of the day, with their thumbnails made ready
+    items = []
+    try:
+        for idx in (0, 8):                             # (eight a call is Bing's most, and idx 8 the furthest back it starts)
+            d = get_json("https://www.bing.com/HPImageArchive.aspx?format=js&idx=%d&n=8&mkt=en-US" % idx)
+            for it in d.get("images", []):
+                m = re.fullmatch(r"/th\?id=(%s)" % BING, it.get("urlbase", ""))
+                if m and m.group(1) not in [i for i, _ in items]: items.append((m.group(1), it))
+    except Exception as e:
+        if not items: sys.exit("bing failed: %s" % e)
+    os.makedirs(a.thumbs, exist_ok=True)
+    from concurrent.futures import ThreadPoolExecutor
+    def bthumb(pair):
+        bid = pair[0]
+        dest = os.path.join(a.thumbs, "bing-" + bid[4:] + ".w.jpg")
+        if not os.path.exists(dest):
+            try:
+                raw = dest + ".raw"
+                download("https://www.bing.com/th?id=%s_800x480.jpg" % bid, raw)
+                try:
+                    r = subprocess.run(["magick", raw, "-gravity", "center", "-crop", "16:9", "+repage", "-resize", "320x180!", dest], capture_output=True, timeout=20)
+                    made = r.returncode == 0 and os.path.exists(dest)
+                except (OSError, subprocess.SubprocessError):
+                    made = False
+                if not made: os.replace(raw, dest)
+                elif os.path.exists(raw): os.unlink(raw)
+            except Exception: return None
+        return dest
+    with ThreadPoolExecutor(8) as ex: files = list(ex.map(bthumb, items[:16]))
+    print("META\t1")
+    for (bid, it), f in zip(items[:16], files):
+        if f: print("R\t%s\t%s\tUHD" % (bid, f))
+    sys.exit(0)
+
+if a.bing_one:                                         # one picture of the day, at its largest
+    if not re.fullmatch(BING, a.bing_one): sys.exit("bad id")
+    os.makedirs(a.dir, exist_ok=True)
+    dest = os.path.join(a.dir, "bing-%s.jpg" % a.bing_one[4:].split("_")[0])
+    if not os.path.exists(dest):
+        try: download("https://www.bing.com/th?id=%s_UHD.jpg" % a.bing_one, dest)
+        except Exception as e:
+            try: os.remove(dest + ".part")
+            except OSError: pass
+            sys.exit("download failed: %s" % e)
+    print(dest); sys.exit(0)
 
 if a.one:                                              # one picture, full size, by its id
     if not re.fullmatch(r"[a-z0-9]{4,10}", a.one): sys.exit("bad id")
