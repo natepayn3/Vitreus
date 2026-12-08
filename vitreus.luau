@@ -8,18 +8,49 @@ end)
 -- Workspaces only: what moves is moved by the renderer.
 ws_urgent = {}
 addon_scenes = {}                          -- the sockets of the running add-ons (logic/addons.luau), told the palette, the bar's room, the look and the weather
-sys.watch("workspaces", function(w)
+-- Umbriel numbers each monitor's workspaces from 1, so two of them share an `id`: the bar keeps the ones of the monitor it
+-- follows (its own, or the one with the keyboard when it is on every monitor, as under pleamar-wm). Hyprland's ids are one set
+-- for the whole session: there, all of them.
+ws_last = nil                              -- the last `workspaces` report, told again when the monitor the bar follows changes
+ws_follow = ""                             -- that monitor's name, from the `window` service (the one with the focus)
+function ws_apply()
+    local w = ws_last
+    if not w then return end
+    local mine = bar_mon and bar_mon.name
+    if fact.wm_umb then
+        if mine == nil or mine == "all" then
+            -- The monitor with the keyboard first (the focused window's, from the `window` service: the one signal that says
+            -- which of two monitors each numbering from 1 it is). With no window focused, the one whose active workspace is
+            -- the one the service says is in view.
+            if ws_follow ~= "" then
+                mine = ws_follow
+            else
+                for _, d in ipairs(w.list) do
+                    if d.active and d.id == w.active then mine = d.monitor; break end
+                end
+            end
+        end
+    end
     local busy, nwin = {}, {}
-    for _, d in ipairs(w.list) do busy[d.id] = d.windows > 0; nwin[d.id] = d.windows end
+    for _, d in ipairs(w.list) do
+        if not fact.wm_umb or mine == nil or d.monitor == mine then busy[d.id] = d.windows > 0; nwin[d.id] = d.windows end
+    end
     for i = 1, 10 do fact["ws." .. i .. ".busy"] = busy[i] or false; fact["ws." .. i .. ".n"] = nwin[i] or 0 end
-    fact["ws.active"] = w.active
+    -- The one in view on the bar's own monitor (Umbriel numbers each one from 1, and the service's `active` is the focused
+    -- monitor's): a bar on the monitor beside must not light the other's.
+    local shown = w.active
+    if fact.wm_umb and mine then
+        for _, d in ipairs(w.list) do if d.active and d.monitor == mine then shown = d.id; break end end
+    end
+    fact["ws.active"] = shown
     -- No window on the workspace in view (one that is not in the list at all is empty too): see `ws_empty` in the scene.
-    local here = false
-    for _, d in ipairs(w.list) do if d.id == w.active and d.windows > 0 then here = true end end
-    fact.ws_empty = not here
+    fact.ws_empty = not busy[shown]
     -- Going to a workspace answers whatever was asking for attention on it. (Globals: this chunk is at Luau's limit of locals.)
     if ws_urgent[w.active] then ws_urgent[w.active] = nil; fact["ws." .. w.active .. ".urgent"] = false end
-end)
+end
+sys.watch("workspaces", function(w) ws_last = w; ws_apply() end)
+-- Which monitor has the focus: what the bar follows when it is on every monitor (Umbriel numbers each monitor's workspaces from 1).
+sys.watch("window", function(w) local m = w.monitor or ""; if m ~= ws_follow then ws_follow = m; ws_apply() end end)
 -- Starting a program "on the desktop" (not as this shell's child). On Hyprland that is its own `exec_cmd`, so the program comes from the
 -- compositor; Hyprland's environment says whether this is Hyprland. On any other desktop (pleamar-wm) there is no such command, and the
 -- program is started directly, in a session of its own. Either way it has ~/.local/bin on its PATH, which Hyprland's has not.
@@ -36,9 +67,27 @@ run("printenv", { "HYPRLAND_INSTANCE_SIGNATURE" }, function(out, code)
             on_niri = c == 0 and (o or "") ~= ""
             if on_niri then fact.wm_pwm = false; fact.wm_niri = true end
         end)
+        -- Umbriel: its own socket is in the environment of what it starts. It keeps the
+        -- windows out of the bar's way with `layout.struts` (one number a side, for the
+        -- session), so the shell tells it the room instead of keeping it with a reserved
+        -- strip: a `reserve` is a plain number and cannot follow the bar's size, and this
+        -- bar is not always at 100 % (`umb_room_sync`, below).
+        run("printenv", { "UMBRIEL_SOCKET" }, function(o, c)
+            on_umb = c == 0 and (o or "") ~= ""
+            if on_umb then
+                fact.wm_pwm = false; fact.wm_umb = true
+                run("umbriel", { "config", "get", "layout.gap" }, function(g)
+                    local n = tonumber((g or ""):match("%-?[%d.]+"))
+                    if n then umb_gap = n end
+                end)
+                after(1200, function() if wm_frame_sync then wm_frame_sync() end end)
+            end
+        end)
     end
 end)
 on_niri = false
+on_umb = false
+umb_gap = 8
 -- Asking one of our other scenes (the lock screen, the desktop clock and system monitor) for several of its values at once. `pleamar --say`
 -- answers one question per command, and starting a command from this shell costs about 30 ms, so a settings page that asked ten questions froze
 -- the shell for a third of a second each time it opened. A scene listens on a socket and answers one line per line it is sent, in order: one
@@ -354,7 +403,7 @@ after(1500, function()
     end
 end)
 function goto_workspace(i)
-    if on_hyprland then sys.call("workspaces.focus", i)
+    if on_hyprland or on_umb then sys.call("workspaces.focus", i)
     elseif on_niri then run("hyprctl", { "dispatch", "hl.dsp.focus({ workspace = " .. tonumber(i) .. " })" }, function() niri_workspaces() end)
     else run("pleamar", { "--say", "wm", "emit workspace " .. tonumber(i) }, function() wm_workspaces() end) end
 end
@@ -7356,7 +7405,53 @@ do
     end
     frame_rooms()
     local EDGES = { "top", "right", "bottom", "left" }
+    -- Umbriel keeps the windows out of the bar's way with `layout.struts`: one number a side for the whole session. That is exact
+    -- when the bar is on every monitor (the usual desk) and gives the rest its room on the one without it. Less the gap Umbriel
+    -- leaves by itself (`layout.gap`): it puts it on top of the struts, as pleamar-wm does with its own.
+    local umb_room = {}
+    -- The theme's roundness of the window corners (`corner_rounding`: what Hyprland takes in `hl.config` and pleamar-wm's scene
+    -- draws). Umbriel draws the decorations itself, so it is told too (`appearance.corner_radius`), and the shell's own corners
+    -- (`hy_round`) follow, as they do under pleamar-wm: the frame and the windows stay concentric. Every theme brings its own.
+    local umb_look = nil
+    function umb_look_sync()
+        if not on_umb then return end
+        local n = math.max(0, math.min(30, math.floor((tonumber(wm.rad) or 0) + 0.5)))
+        pwm_round = n
+        if fact.hy_round ~= n then fact.hy_round = n end
+        if umb_look == n then return end
+        umb_look = n
+        run("umbriel", { "config", "set", "appearance.corner_radius", tostring(n) }, function(_, code)
+            -- A write the compositor refused is not remembered as done: the next sync asks again.
+            if code ~= 0 and umb_look == n then umb_look = nil end
+        end)
+    end
+    -- Settings > Umbriel has its own corners' slider, on the same key: the last value sent is kept in step here (and `wm.rad`, which the theme's
+    -- rounding goes through), or the round the theme brings would be put back at the next bar change. The shell's own corners are the page's
+    -- business: it sets `pwm_round` and `fact.hy_round` as `umb_look_sync` does.
+    function umb_round_note(n) wm.rad = n; umb_look = n end
+    local function umb_room_sync()
+        if not on_umb then return end
+        frame_rooms()
+        local room = FRAME_ROOMS[fact.bar_anchor] or FRAME_ROOM
+        if fact.bar_seg == true and fact.bar_anchor == "top" then room = FRAME_SEG end
+        local island_min = iris_fx.island_min() and fact.bar_anchor == "top"
+        local dock = dock_fx.room()
+        for _, e in ipairs(EDGES) do
+            local want = fact.bar_frame and math.max(0, (room[e] or 0) - umb_gap) or 0
+            if island_min and e == "top" then want = math.max(0, iris_fx.island_room() - umb_gap) end
+            if dock[e] then want = math.max(want, math.max(0, dock[e] - umb_gap)) end
+            if umb_room[e] ~= want then
+                local w = want
+                umb_room[e] = w
+                run("umbriel", { "config", "set", "layout.struts." .. e, tostring(w) }, function(_, code)
+                    -- Refused (no compositor, or the value was not taken): not remembered as applied, so the next sync sends it again.
+                    if code ~= 0 and umb_room[e] == w then umb_room[e] = nil end
+                end)
+            end
+        end
+    end
     function wm_frame_sync()
+        if on_umb then umb_room_sync(); umb_look_sync(); return end
         if on_hyprland or on_niri then return end   -- (niri has no window-manager scene to ask either)
         frame_rooms()
         hypr_monitors(30, function(mons)
@@ -7398,6 +7493,7 @@ do
     on("fact:bar_others", function() wm_frame_sync() end)
 
     local function wm_send()
+        if on_umb then return end   -- (no window manager's scene there: the room and the look are umb_room_sync/umb_look_sync)
         if not wm_names_ok then
             say_many("wm", { "get monname.0", "get monname.1", "get monname.2", "get monname.3" }, function(r)
                 if not r then return end
@@ -7449,6 +7545,7 @@ do
     local function wm_changed()
         wm_show()
         wm_send()
+        if on_umb then wm_frame_sync() end
         if wm_waiting then return end
         wm_waiting = true
         after(800, function() wm_waiting = false; wm_save() end)
@@ -7593,6 +7690,7 @@ do
             wm.rad = wm_round_by[wm_theme] or vtheme.round_of(wm_theme) or wm.rad
             wm_show()
             wm_send()
+            if on_umb then umb_look_sync() end
         end
     end)
 
@@ -7605,7 +7703,7 @@ do
         wm_frame_sync()
     end
     every(5000, function()
-        if on_hyprland or on_niri then return end   -- (niri has no window-manager scene to ask either)
+        if on_hyprland or on_niri or on_umb then return end   -- (niri and Umbriel have no window-manager scene to ask either)
         wm_q.ticks = wm_q.ticks + 1
         if wm_q.live and wm_q.ticks % 6 ~= 0 then return end
         wm_get("vit", function(v)
@@ -7672,6 +7770,99 @@ do
         in_changed()
     end)
     on("wm_refresh", function() wm_read() end)
+end
+
+-- ── Settings > Umbriel, the window-manager row there ─────────────────────────────────────────────────────────
+-- Under Umbriel the window manager is the compositor itself, and what it has is its own config: the windows' corners and border, the
+-- gap between them and the way they are laid out (`appearance.corner_radius`, `appearance.border_width`, `layout.gap`, `layout.mode`).
+-- The page asks for them with `umbriel config get` and sets them with `umbriel config set`; a `set` is an override the compositor keeps
+-- until it exits (it writes no file), so a change holds until the session ends. It is the same panel row as Settings > Pleamar-WM, and
+-- only one of the two pages is there (see `wm_umb` in vitreus.plm).
+do
+    local KEYS = { "appearance.corner_radius", "appearance.border_width", "layout.gap", "layout.mode" }
+    local MODES = { "scrolling", "dwindle", "master", "stacking" }
+    -- What each slider's end is (the scene states the three, `umb_rad_max` and the others: one place for the page's arithmetic and this).
+    local ENDS = { fact.umb_rad_max or 30, fact.umb_bw_max or 10, fact.umb_gap_max or 30 }
+    local IDX = { [KEYS[1]] = 1, [KEYS[2]] = 2, [KEYS[3]] = 3, [KEYS[4]] = 4 }
+    local want, sent, busy = {}, {}, {}        -- the last value asked for each key, the last written, and whether a write is on its way
+
+    local function whole(v, hi) return math.max(0, math.min(hi, math.floor(v + 0.5))) end
+
+    local function umb_show(i, n)
+        if i == 1 then fact.umb_rad = n; text.umb_rad_text = n .. " px"
+        elseif i == 2 then fact.umb_bw = n; text.umb_bw_text = n .. " px"
+        else fact.umb_gap = n; text.umb_gap_text = n .. " px"; umb_gap = n end
+    end
+
+    -- One key as the compositor has it, its row filled when the answer lands. It prints the value bare today (`13`, `dwindle`); the number
+    -- is taken out of the line and the word stripped of quotes all the same, so a change in its output does not leave the page on its
+    -- first values. Also what a refused write asks for, so the row goes back to what is really there.
+    local function umb_get(i)
+        run("umbriel", { "config", "get", KEYS[i] }, function(out)
+            if i == 4 then
+                local mode = (((out or ""):match("%S+") or ""):gsub('"', ""))
+                for k, name in ipairs(MODES) do if mode == name then fact.umb_mode = k - 1 end end
+            else
+                local n = tonumber(((out or ""):match("%-?[%d.]+")) or "")
+                if n then umb_show(i, whole(n, ENDS[i])) end
+            end
+        end)
+    end
+
+    -- One `umbriel config set` at a time for a key: a drag along a slider asks for a dozen values, and only the last of them is written.
+    -- One Umbriel refuses (no compositor, or a value it will not take) is not shown as applied: the row goes back to what it has.
+    local function umb_set(key, v)
+        want[key] = v
+        if busy[key] then return end
+        busy[key] = true
+        local function step()
+            local n = want[key]
+            if n == sent[key] then busy[key] = nil; return end
+            sent[key] = n
+            run("umbriel", { "config", "set", key, tostring(n) }, function(_, code)
+                if want[key] ~= n then step() return end
+                busy[key] = nil
+                if code ~= 0 then sent[key] = nil; umb_get(IDX[key]) end
+            end)
+        end
+        step()
+    end
+
+    on("umb_rad_set", function(t)
+        local n = whole(math.max(0, math.min(1, t)) * ENDS[1])
+        umb_show(1, n)
+        pwm_round = n                                    -- the shell's own corners follow the windows' (the frame stays concentric)
+        if fact.hy_round ~= n then fact.hy_round = n end
+        if umb_round_note then umb_round_note(n) end
+        umb_set(KEYS[1], n)
+    end)
+    on("umb_bw_set", function(t)
+        local n = whole(math.max(0, math.min(1, t)) * ENDS[2])
+        umb_show(2, n)
+        umb_set(KEYS[2], n)
+    end)
+    local gap_asks = 0
+    on("umb_gap_set", function(t)
+        local n = whole(math.max(0, math.min(1, t)) * ENDS[3])
+        umb_show(3, n)
+        umb_set(KEYS[3], n)
+        -- The bar's room is the struts less the gap (`umb_room_sync`): it is worked out when the slider rests, not at every step of it.
+        gap_asks = gap_asks + 1
+        local mine = gap_asks
+        after(250, function() if mine == gap_asks and wm_frame_sync then wm_frame_sync() end end)
+    end)
+    on("umb_mode_set", function(i)
+        local k = math.max(0, math.min(#MODES - 1, math.floor(i + 0.5)))
+        fact.umb_mode = k
+        umb_set(KEYS[4], MODES[k + 1])
+    end)
+    -- What the compositor has, as the page opens: four questions, each its own `umbriel config get` (the scene's permissions give no `sh`,
+    -- as logic/nightmode.luau fell foul of). Each answer fills its row as it lands.
+    local function umb_read()
+        if not on_umb then return end
+        for i = 1, #KEYS do umb_get(i) end
+    end
+    on("umb_refresh", umb_read)
 end
 
 -- ── The launcher (SUPER + Space) ──────────────────────────────────────────────────────────────────────────────
@@ -8095,7 +8286,7 @@ end
         { "Game mode: toggle", "action", function() spawn('pleamar --say vitreus "emit game_toggle"') end, "game gaming play performance fullscreen tearing latency fps on off" },
         { "Night mode: toggle", "action", function() spawn('pleamar --say vitreus "emit night_toggle"') end, "nightlight blue light warm tint redshift filter on off" },
         { "Settings: Hyprland", "open", open_settings("pg_hypr"), "window manager gaps border layout animations tearing input keyboard mouse touchpad" },
-        { "Settings: Pleamar-WM", "open", open_settings("pg_wm"), "pleamar wm window manager gaps layout columns rows grid leader floating free rain snow weather pointer mouse touchpad speed natural scroll tap idle screen off keybinds session" },
+        { "Settings: Pleamar-WM", "open", open_settings("pg_wm"), "pleamar wm umbriel window manager gaps layout columns rows grid leader floating free rain snow weather pointer mouse touchpad speed natural scroll tap idle screen off keybinds session corners border round radius" },
         { "Settings: About", "open", open_settings("pg_about"), "version info credits vitreus pleamar" },
         { "Settings: System monitor", "open", open_settings("pg_sys"), "cpu gpu ram memory disk network temperature fan processes task manager performance usage" },
         { "Settings: Notifications", "open", open_settings("pg_nt"), "alerts do not disturb dnd sounds rules apps banner mute" },

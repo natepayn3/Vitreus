@@ -85,7 +85,7 @@ scene Vitreus {
     //  moving paints nothing, so a cap only ever slowed what was moving (the notches, the drawers, the bar's hovers each needed an exemption from the old 12 a second).
     surface { size: full, full; anchor: bar_anchor; margin: 0; level: top, overlay while panel == launch or panel == settings or panel == volume or panel == notif; reserve: 62 while bar_anchor == top and not bar_frame and bar_size > 0.995 and bar_size < 1.005 and not bar_ah; rate: 480, 120 while bar_fps == 120 and not (media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) and not sky.calm, 60 while ((media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) or bar_fps == 60) and not sky.calm, 30 while sky.calm; screens: each max 1; open: sb > 0.5 or bar_others; keyboard: on_demand while (panel != none and panel != volume and panel != notif) or wp_picker_open or ov_open or pk_open or desk_kb or (desk_open and ws_empty) or (((cdk_hot > 0.5 and cdk_ga > 0.5) or cdk_down > 0.5) and ws_empty) or dash_open or (axf_on and ax_open) or ph_any > 0 }
     permissions { services: "say:*", "files", "files.write", "files.remove", "auth", "clock", "clock.seconds", "thumbnails", "thumbnails.*", "audio", "audio.*", "window", "window.activate", "media", "media.*", "workspaces", "workspaces.focus", "brightness", "brightness.*", "battery", "network", "network.*", "bluetooth", "bluetooth.*", "apps", "tray", "tray.*", "notifications", "notifications.*"
-                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "socat", "printenv", "awww", "iris", "cp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-zen", "vitreus-wallhaven", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail" }
+                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-zen", "vitreus-wallhaven", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail" }
 
     model wifi_nets max 16 { ssid: text; strength: number; secure: bool; known: bool; active: bool; band: number; bands: text; bandw: number; chan: number; rate: number; sec: text; busy: number }
     model bat_devs max 6 { name: text; level: number }
@@ -683,6 +683,11 @@ scene Vitreus {
     event wm_input_set ->
     event wm_style_set ->
     event wm_refresh ->
+    event umb_rad_set ->            // Settings > Umbriel: the corners' slider, 0..1 along its track
+    event umb_bw_set ->             // the border's
+    event umb_gap_set ->            // the gap's
+    event umb_mode_set ->           // one of the four layout words
+    event umb_refresh ->            // the page opened: ask the compositor what it has
     //  The launcher (SUPER + Space): what is typed, the results, and which one is chosen.
     event launch_toggle ->          // from a key bind (hypr_vitreus.lua)
     event hints_toggle ->           // from a key bind (Super+F): the letters of whatever is open, while Settings > Bar > "Key hints" is on (logic/key_hints.luau)
@@ -2246,6 +2251,7 @@ scene Vitreus {
     fact wm_hypr = false             // the session is Hyprland: the Hyprland page is in the Settings (set by the logic)
     fact wm_pwm = false              // the session is pleamar-wm: the Pleamar-WM page is in the Settings
     fact wm_niri = false             // the session is niri: neither of those pages is, and the Keybinds and Night mode pages work on niri's files (set by the logic)
+    fact wm_umb = false              // the session is Umbriel: the room round the windows is its `layout.struts` and the Settings name it (set by the logic)
     fact wm_layout = 0                // the layout of the monitor picked below it
     fact wm_mon_sel = 0               // which monitor's layout the chips set: its slot, 0 and up
     repeat i in 0..4 {
@@ -2288,6 +2294,21 @@ scene Vitreus {
     follow wm_scroll = wm_scroll_to
     text wm_share_text = "56%"
     text wm_gap_text = "12 px"
+    //  Settings > Umbriel (the same window-manager row there): the compositor's own corners, border, gap and layout, read with
+    //  `umbriel config get` and set with `umbriel config set` (see the Umbriel section of vitreus.luau). It has no scene, so there
+    //  is nothing kept here: what the compositor says is what the page shows.
+    fact umb_rad = 10
+    fact umb_bw = 2
+    fact umb_gap = 8
+    fact umb_mode = 0                 // the layout word on the picker: 0 scrolling, 1 dwindle, 2 master, 3 stacking (Umbriel's default is scrolling)
+    //  What each slider's end is: 0 to 30 px of corner, 0 to 10 of border, 0 to 30 of gap. Stated here once, for the page and for the logic that
+    //  writes the values (`ENDS` in the Umbriel section of vitreus.luau reads them).
+    fact umb_rad_max = 30
+    fact umb_bw_max = 10
+    fact umb_gap_max = 30
+    text umb_rad_text = "10 px"
+    text umb_bw_text = "2 px"
+    text umb_gap_text = "8 px"
     text wm_ms_text = "0.00"
     text wm_ts_text = "0.00"
     text wm_idle_text = "7 min"
@@ -3291,6 +3312,9 @@ scene Vitreus {
     on change set_page while set_page == pg_wm { emit wm_refresh }
     on change panel while panel == settings and set_page == pg_hypr { emit hy_refresh }
     on change panel while panel == settings and set_page == pg_wm { emit wm_refresh }
+    //  Under Umbriel the same row is the compositor's page: what it has is asked as it opens (the logic does nothing on the others).
+    on change set_page while set_page == pg_wm { emit umb_refresh }
+    on change panel while panel == settings and set_page == pg_wm { emit umb_refresh }
     on change panel { tasks_watch = panel == calendar and dash_tab == dtab_app }
     on change dash_tab { tasks_watch = panel == calendar and dash_tab == dtab_app }
     on pick_out { dd_open = false }
@@ -6848,8 +6872,8 @@ scene Vitreus {
     let side.h4 = if(gr_sddm, 500, 472)
     let side.hy = 524
     let side.wm = side.hy + if(wm_hypr or wm_niri, 28, 0)    // the Hyprland row is only there on Hyprland (and the niri one on niri), and the Pleamar-WM one only under pleamar-wm
-    let side.ky = side.wm + if(wm_pwm, 28, 0)              // the Keybinds row
-    let side.vpn = side.ky + 28
+    let side.ky = side.wm + if(wm_pwm or wm_umb, 28, 0)              // the Keybinds row
+    let side.vpn = side.ky + if(wm_umb, 0, 28)              // (the Keybinds row is not there on Umbriel: its binds are not read)
     let side.mon = side.vpn + 28
     let side.last = side.mon
     let side.ab = side.last + 28

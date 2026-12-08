@@ -147,11 +147,18 @@ return function(repaint, quiet, time12)
             end, { input = table.concat(urls, "\n") .. "\n" })
         end
         if S.cache then go(S.cache) return end
-        run("sh", { "-c", 'printf %s "${XDG_CACHE_HOME:-$HOME/.cache}"' }, function(h)
-            h = (h or ""):gsub("%s+$", "")
-            if h == "" then return end
-            S.cache = h .. "/pleamar/vitreus/calsync"
-            go(S.cache)
+        -- The cache folder is XDG_CACHE_HOME, or ~/.cache. Asked with `printenv` (`sh` is not in this scene's permissions, so the toggles said
+        -- "no permission to run 'sh'" here and the calendar never looked its cache up).
+        run("printenv", { "XDG_CACHE_HOME" }, function(h, code)
+            h = (code == 0) and (h or "") or ""
+            h = h:gsub("%s+$", "")
+            if h ~= "" then S.cache = h .. "/pleamar/vitreus/calsync"; go(S.cache); return end
+            run("printenv", { "HOME" }, function(home)
+                home = (home or ""):gsub("%s+$", "")
+                if home == "" then return end
+                S.cache = home .. "/.cache/pleamar/vitreus/calsync"
+                go(S.cache)
+            end)
         end)
     end
 
