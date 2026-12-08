@@ -1,7 +1,7 @@
 part Systab {
     //  ── The dashboard's System tab ──
     //  Read from the top down, from the whole machine to what is using it:
-    //    the header      the host, its system, the AUR (its chip opens the updater, at the foot of this file) and the uptime
+    //    the header      the host, its system, the updates (its chip opens the updater, at the foot of this file) and the uptime
     //    the rings       how full each resource is: processor, memory, graphics (swap without a GPU) and the main disk
     //    temperatures    every sensor as a tile, coloured by how hot it is
     //    the detail      the busiest programs beside the processor itself (its number, its cores, the last minute)
@@ -34,10 +34,10 @@ part Systab {
             at: floor(sys_x0 + syw * cu + 0.5), syh
             anchor: right center
             gap: floor(6 * cu + 0.5)
-            //  the AUR: how it stands (the accent while there are updates); pressed, the updater opens over the tab
+            //  the updates: how they stand (the accent while there are updates); pressed, the updater opens over the tab
             row sy_aur_z { padding: floor(6 * cu + 0.5); gap: floor(6 * cu + 0.5); fill: if(aur_state == 2 and aur_n > 0, mint, ink) if(aur_state == 2 and aur_n > 0, 22%, 10%); corner: 12 * cu * (1 - 0.7 * dd_k); cursor: pointer
                 space floor(3 * cu + 0.5)
-                text "AUR" { size: 10; weight: 700; color: faint; family: "Space Grotesk" }
+                text "SYS" { size: 10; weight: 700; color: faint; family: "Space Grotesk" }
                 text "checking…" { size: 12; weight: 700; color: ink; family: "Space Grotesk"; show: aur_state < 2 }
                 text aur_msg { size: 12; weight: 700; width: 120 * cu; tight: true; lines: 1; color: if(aur_state == 2 and aur_n > 0, mint, ink); family: "Space Grotesk"; show: aur_state >= 2 }
                 space floor(3 * cu + 0.5)
@@ -156,7 +156,7 @@ part Systab {
         box { from: cx3 + 18 * cu, ck + (r3y + r3h - 14) * cu; size: (cw3 - 36) * cu, 0.8 * cu; color: ink; opacity: 10% }
         SyChart(cx3 + 18 * cu, ck + (r3y + r3h - 14) * cu, (cw3 - 36) * cu, 34 * cu, 0, mint, 1, 0.22)
 
-        //  ── The AUR updater: a panel over the tab, risen from the header's chip (as Settings > Wallpaper's folder browser is over its page) ──
+        //  ── The system updater: a panel over the tab, risen from the header's chip (as Settings > Wallpaper's folder browser is over its page) ──
         //  The packages, each with its version and the new one, down the left; at the right, a button to update them all, and once pressed the terminal
         //  it runs in, which takes the keyboard (paru asks for the password there, and to go ahead). Escape, the cross, or another tab put it away.
         group {
@@ -172,8 +172,8 @@ part Systab {
             //  the title: a package, what this is, and how it stands
             box { at: ap.l + 34 * cu, ap.t + 34 * cu; size: 36 * cu, 36 * cu; corner: 11 * cu * (1 - 0.7 * dd_k); color: mint; opacity: 18% }
             PBoxK(ap.l + 34 * cu, ap.t + 35 * cu, ink, mint, 1, 0.78 * cu, 0)
-            text "AUR updates" { at: floor(ap.l + 62 * cu + 0.5), floor(ap.t + 26 * cu + 0.5); anchor: left center; size: 17; weight: 700; color: ink; family: "Space Grotesk" }
-            text if(aur_state == 1, "Asking the AUR…", aur_msg) { at: floor(ap.l + 62 * cu + 0.5), floor(ap.t + 45 * cu + 0.5); anchor: left center; size: 11.5; weight: 600; width: 200 * cu; lines: 1; color: if(aur_state == 2 and aur_n > 0, mint, faint); family: "Space Grotesk" }
+            text "System updates" { at: floor(ap.l + 62 * cu + 0.5), floor(ap.t + 26 * cu + 0.5); anchor: left center; size: 17; weight: 700; color: ink; family: "Space Grotesk" }
+            text if(aur_state == 1, "Checking…", aur_msg) { at: floor(ap.l + 62 * cu + 0.5), floor(ap.t + 45 * cu + 0.5); anchor: left center; size: 11.5; weight: 600; width: 200 * cu; lines: 1; color: if(aur_state == 2 and aur_n > 0, mint, faint); family: "Space Grotesk" }
             //  check again, and the cross
             let apc.x = ap.l + ap.w - 104 * cu
             box { at: apc.x, ap.t + 34 * cu; size: 108 * cu, 30 * cu; corner: 15 * cu * (1 - 0.7 * dd_k); color: ink; opacity: 8% + 8% * aup_chk.hover }
@@ -181,11 +181,11 @@ part Systab {
                 PRetryK(apc.x - 36 * cu, ap.t + 35 * cu, ink, mint, 1, 0.62 * cu, if(aup_chk.hover > 0.5 or aur_state == 1, floor(time * 8 * pn_rate), 0))
                 text "Check again" { at: floor(apc.x + 8 * cu + 0.5), floor(ap.t + 34 * cu + 0.5); anchor: center; align: center; size: 12; weight: 700; color: ink; family: "Space Grotesk" }
             }
-            zone box aup_chk { at: apc.x, ap.t + 34 * cu; size: 108 * cu, 30 * cu; corner: 15 * cu; cursor: pointer; active: aup_open and aur_state != 1; label: "Check the AUR again" }
+            zone box aup_chk { at: apc.x, ap.t + 34 * cu; size: 108 * cu, 30 * cu; corner: 15 * cu; cursor: pointer; active: aup_open and aur_state != 1; label: "Check again" }
             on press aup_chk { emit aur_check }
             ellipse { at: ap.l + ap.w - 30 * cu, ap.t + 34 * cu; radius: 15 * cu; color: ink; opacity: 8% + 10% * aup_x.hover }
             PCloseK(ap.l + ap.w - 30 * cu, ap.t + 34 * cu, ink, mint, 1, 0.62 * cu, if(aup_x.hover > 0.5, floor(time * 8 * pn_rate), 0))
-            zone ellipse aup_x { at: ap.l + ap.w - 30 * cu, ap.t + 34 * cu; radius: 15 * cu; cursor: pointer; active: aup_open; label: "Close the AUR updater" }
+            zone ellipse aup_x { at: ap.l + ap.w - 30 * cu, ap.t + 34 * cu; radius: 15 * cu; cursor: pointer; active: aup_open; label: "Close the updater" }
             on press aup_x { aup_open = false }
             //  ── the packages ──
             let apl.x = ap.l + 12 * cu
@@ -207,7 +207,7 @@ part Systab {
                 PCheckK(apl.x + 98 * cu, apl.y + apl.h / 2 - 18 * cu, ink, mint, 1, 0.95 * cu, 0)
                 text "Everything is up to date" { at: floor(apl.x + 98 * cu + 0.5), floor(apl.y + apl.h / 2 + 18 * cu + 0.5); anchor: center; align: center; size: 12.5; weight: 700; color: ink; family: "Space Grotesk" }
             }
-            text if(aur_state == 1, "Asking the AUR…", aur_msg) { at: floor(apl.x + 98 * cu + 0.5), floor(apl.y + apl.h / 2 + 0.5); anchor: center; align: center; size: 12.5; width: 176 * cu; lines: 2; color: faint; family: "Space Grotesk"; show: aur_state == 1 or aur_state == 3 or aur_state == 4 }
+            text if(aur_state == 1, "Checking…", aur_msg) { at: floor(apl.x + 98 * cu + 0.5), floor(apl.y + apl.h / 2 + 0.5); anchor: center; align: center; size: 12.5; width: 176 * cu; lines: 2; color: faint; family: "Space Grotesk"; show: aur_state == 1 or aur_state == 3 or aur_state == 4 }
             //  ── the update: a button until it is pressed, then the terminal it runs in ──
             let apt.x = ap.l + 218 * cu
             let apt.w = ap.w - 230 * cu
@@ -224,8 +224,8 @@ part Systab {
                 //  what there is
                 text aur_msg { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y - 22 * cu + 0.5); anchor: center; align: center; size: 18; weight: 700; width: apt.w - 30 * cu; lines: 1; color: ink; family: "Space Grotesk"; show: apb.on }
                 text "Nothing to update" { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y - 22 * cu + 0.5); anchor: center; align: center; size: 18; weight: 700; color: ink; family: "Space Grotesk"; show: aur_state == 2 and aur_n == 0 }
-                text "Couldn't reach the AUR" { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y - 22 * cu + 0.5); anchor: center; align: center; size: 18; weight: 700; color: ink; family: "Space Grotesk"; show: aur_state == 3 }
-                text "Asking the AUR…" { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y - 22 * cu + 0.5); anchor: center; align: center; size: 18; weight: 700; color: ink; family: "Space Grotesk"; show: aur_state < 2 }
+                text "Couldn't check for updates" { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y - 22 * cu + 0.5); anchor: center; align: center; size: 18; weight: 700; color: ink; family: "Space Grotesk"; show: aur_state == 3 }
+                text "Checking…" { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y - 22 * cu + 0.5); anchor: center; align: center; size: 18; weight: 700; color: ink; family: "Space Grotesk"; show: aur_state < 2 }
                 text "An AUR helper is needed" { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y - 22 * cu + 0.5); anchor: center; align: center; size: 18; weight: 700; color: ink; family: "Space Grotesk"; show: apb.none }
                 //  and what the button will do
                 text "Runs “{aur_cmd}” right here, in a terminal: it asks for your password, then whether to go ahead." { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y + 8 * cu + 0.5); anchor: center; align: center; size: 11.5; width: apt.w - 60 * cu; lines: 3; color: faint; family: "Space Grotesk"; show: not apb.none and aur_state != 3 }
@@ -235,7 +235,7 @@ part Systab {
                 box { at: apt.x + apt.w / 2, apb.y + 64 * cu; size: 160 * cu, 38 * cu; corner: 19 * cu * (1 - 0.7 * dd_k); color: #ffffff; opacity: 10% * aup_go_z.hover }
                 text "Update all" { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y + 64 * cu + 0.5); anchor: center; align: center; size: 14; weight: 800; color: onmint; opacity: if(apb.on, 100%, 60%); family: "Space Grotesk"; show: not apb.none }
                 text "Install paru" { at: floor(apt.x + apt.w / 2 + 0.5), floor(apb.y + 64 * cu + 0.5); anchor: center; align: center; size: 14; weight: 800; color: onmint; family: "Space Grotesk"; show: apb.none }
-                zone box aup_go_z { at: apt.x + apt.w / 2, apb.y + 64 * cu; size: 160 * cu, 38 * cu; corner: 19 * cu; cursor: pointer; active: aup_open and apb.lit and not aup_run; label: if(apb.none, "Install paru", "Update every AUR package"); agent: no }
+                zone box aup_go_z { at: apt.x + apt.w / 2, apb.y + 64 * cu; size: 160 * cu, 38 * cu; corner: 19 * cu; cursor: pointer; active: aup_open and apb.lit and not aup_run; label: if(apb.none, "Install paru", "Update every package"); agent: no }
                 on press aup_go_z while apb.on { aup_scr = screen.index; emit aup_go }
                 on press aup_go_z while apb.none { aup_scr = screen.index; emit aup_install }
             }
@@ -248,7 +248,7 @@ part Systab {
                 cursor: mint; selection: mint
                 run: aup_run and aup_scr == screen.index
                 show: aup_run and aup_scr == screen.index
-                label: "The AUR update's terminal"
+                label: "The update's terminal"
             }
             //  The update has ended and there is more to update (a later check found it): the same line again, in the shell that is still there.
             group {
@@ -256,7 +256,7 @@ part Systab {
                 box { at: apt.x + apt.w - 74 * cu, apl.y + apl.h - 28 * cu; size: 120 * cu, 30 * cu; corner: 15 * cu * (1 - 0.7 * dd_k); color: mint }
                 box { at: apt.x + apt.w - 74 * cu, apl.y + apl.h - 28 * cu; size: 120 * cu, 30 * cu; corner: 15 * cu * (1 - 0.7 * dd_k); color: #ffffff; opacity: 10% * aup_again_z.hover }
                 text "Update again" { at: floor(apt.x + apt.w - 74 * cu + 0.5), floor(apl.y + apl.h - 28 * cu + 0.5); anchor: center; align: center; size: 12.5; weight: 800; color: onmint; family: "Space Grotesk" }
-                zone box aup_again_z { at: apt.x + apt.w - 74 * cu, apl.y + apl.h - 28 * cu; size: 120 * cu, 30 * cu; corner: 15 * cu; cursor: pointer; active: aup_open and aup_run and aup_scr == screen.index and not aup_busy and aur_state == 2 and aur_n > 0; label: "Update the AUR packages again"; role: button }
+                zone box aup_again_z { at: apt.x + apt.w - 74 * cu, apl.y + apl.h - 28 * cu; size: 120 * cu, 30 * cu; corner: 15 * cu; cursor: pointer; active: aup_open and aup_run and aup_scr == screen.index and not aup_busy and aur_state == 2 and aur_n > 0; label: "Update every package again"; role: button }
                 on press aup_again_z { emit aup_go }
             }
         }
