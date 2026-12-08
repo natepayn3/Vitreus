@@ -16,6 +16,9 @@ part Vpn {
             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
             zone box vpn_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
             on scroll vpn_wheel while not (vpn_mode == vpm_imp and vpn_fmore and vpn_fwheel.hover) { vpn_scroll_to = clamp(vpn_scroll_to - wheel * 44, 0, max(0, vpn.h - set.h)) }
+            //  The same keys as the other pages, for the chosen scroll target.
+            on scroll_down while panel == settings and set_page == pg_vpn and scroll_pick != 0 { vpn_scroll_to = clamp(vpn_scroll_to + 320, 0, max(0, vpn.h - set.h)) }
+            on scroll_up while panel == settings and set_page == pg_vpn and scroll_pick != 0 { vpn_scroll_to = clamp(vpn_scroll_to - 320, 0, max(0, vpn.h - set.h)) }
             group {
                 move: 0, -vpn.off
             //  ── the connection in use, and its address (logic/network.luau) ──
@@ -525,7 +528,7 @@ part Vpn {
             let vpn.thh = set.h * set.h / vpn.h
             let vpn.thy = vpn.thh / 2 + vpn.sc / max(1, vpn.h - set.h) * (set.h - vpn.thh)
             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: 6% }
-            box { at: spx + 442 * pw, sby + vpn.thy * pu; size: 3 * pu, vpn.thh * pu; corner: 1.5 * pu; color: mint; opacity: 55% }
+            box { at: spx + 442 * pw, sby + vpn.thy * pu; size: 3 * pu, vpn.thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0); opacity: mix(18%, 55%, scroll_pick != 0) }
             let vpn.cue = clamp((vpn.h - set.h - vpn.sc) / 24, 0, 1)
             let vpn.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
             repeat i in 0..16 {

@@ -8,6 +8,9 @@ part Wallpaper {
             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
             zone box wp_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
             on scroll wp_wheel { wp_scroll_to = clamp(wp_scroll_to - wheel * 44, 0, max(0, wp.h - set.h)) }
+            //  The same keys, for while the walk holds the keyboard: a page down and a page up.
+            on scroll_down while panel == settings and set_page == pg_wall and scroll_pick != 0 { wp_scroll_to = clamp(wp_scroll_to + 320, 0, max(0, wp.h - set.h)) }
+            on scroll_up while panel == settings and set_page == pg_wall and scroll_pick != 0 { wp_scroll_to = clamp(wp_scroll_to - 320, 0, max(0, wp.h - set.h)) }
             group {
                 move: 0, -wp.off
             //  The wallpaper page. Card one: the wallpaper in use, and Random.
@@ -476,4 +479,9 @@ part Wallpaper {
                 on press wd_def { emit wp_dir_default; wpd_open = false }
             }
         }
+            //  The page's bar: every other page draws it; the Wallpaper page was the one without it.
+            let wp.thh = set.h * set.h / max(set.h, wp.h)
+            let wp.thy = wp.thh / 2 + wp.sc / max(1, wp.h - set.h) * (set.h - wp.thh)
+            box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(wp.h > set.h, 6%, 0%) }
+            box { at: spx + 442 * pw, sby + wp.thy * pu; size: 3 * pu, wp.thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0); opacity: if(wp.h > set.h, mix(18%, 55%, scroll_pick != 0), 0%) }
 }

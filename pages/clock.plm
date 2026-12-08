@@ -14,6 +14,9 @@ part Clock {
             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
             zone box ck_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
             on scroll ck_wheel { ck_scroll_to = clamp(ck_scroll_to - wheel * 44, 0, max(0, ck.h - set.h)) }
+            //  The same keys, for while the walk holds the keyboard: a page down and a page up.
+            on scroll_down while panel == settings and set_page == pg_clock and scroll_pick != 0 { ck_scroll_to = clamp(ck_scroll_to + 320, 0, max(0, ck.h - set.h)) }
+            on scroll_up while panel == settings and set_page == pg_clock and scroll_pick != 0 { ck_scroll_to = clamp(ck_scroll_to - 320, 0, max(0, ck.h - set.h)) }
             group {
             move: 0, -ck.off
             let cks0 = if(ck_px < 85, 1, 0)
@@ -403,7 +406,7 @@ part Clock {
             let ck.thh = set.h * set.h / max(set.h, ck.h)
             let ck.thy = ck.thh / 2 + ck.sc / max(1, ck.h - set.h) * (set.h - ck.thh)
             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(ck.h > set.h, 6%, 0%) }
-            box { at: spx + 442 * pw, sby + ck.thy * pu; size: 3 * pu, ck.thh * pu; corner: 1.5 * pu; color: mint; opacity: if(ck.h > set.h, 55%, 0%) }
+            box { at: spx + 442 * pw, sby + ck.thy * pu; size: 3 * pu, ck.thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0); opacity: if(ck.h > set.h, mix(18%, 55%, scroll_pick != 0), 0%) }
             let ck.cue = clamp((ck.h - set.h - ck.sc) / 24, 0, 1)
             let ck.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
             repeat i in 0..16 {

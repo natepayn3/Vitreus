@@ -691,6 +691,9 @@ scene Vitreus {
     //  The launcher (SUPER + Space): what is typed, the results, and which one is chosen.
     event launch_toggle ->          // from a key bind (hypr_vitreus.lua)
     event hints_toggle ->           // from a key bind (Super+F): the letters of whatever is open, while Settings > Bar > "Key hints" is on (logic/key_hints.luau)
+    event scroll_up ->              // PageUp, or any bind that emits it: the area `scroll_pick` names
+    event scroll_down ->
+    on change panel while panel != settings { scroll_pick = -1 }     // back to the page when Settings closes
     event cam_toggle ->             // from the desktop's right-click menu (desktopmenu/): the webcam bubble on or off
     event sticky_new ->             // a new sticker, where `sn_mon`, `sn_x`, `sn_y` say (the menu sets them; -1 is the middle of the first monitor)
     fact sn_mon = 0
@@ -827,6 +830,7 @@ scene Vitreus {
     //  The pages of the settings panel, and how far the second is in (for the sidebar's highlight and the
     //  panel's height, which follows the page).
     fact set_page: pg_wall | pg_glass | pg_disp | pg_bar | pg_ws | pg_night | pg_hypr | pg_about | pg_sys | pg_nt | pg_lock | pg_wm | pg_vpn | pg_clock | pg_theme | pg_keys | pg_addons | pg_idle | pg_greeter | pg_style = pg_wall
+    fact scroll_pick = -1           // which area PageUp/PageDown scroll in Settings: -1 none yet (the page), 0 the menu, 1 the page
     //  The Bar page: which monitors the bar is on, one or two (logic/bar_monitors.luau). `bar_sel.i` is whether monitor tile i is chosen, and `bar_rest`
     //  whether some plugged-in monitor is not (the ones that can keep the frame alone).
     fact bar_rest = false
@@ -9400,10 +9404,12 @@ scene Vitreus {
     on key Escape while kb_cap { emit kb_cancel }
     //  The font picker on the Theme page, from the keyboard: the arrows, Page Up and Down, Home and End move the chosen typeface whether the dropdown is open or
     //  not; typing a letter opens it and searches (`font_q`); Return closes it.
+    //  The font steps with the arrows and PageUp/PageDown while no scroll target has been chosen
+    //  (`scroll_pick` is -1): once one is, those keys belong to the scroll, on this page too.
     on key Down while panel == settings and set_page == pg_theme { emit font_step(1) }
     on key Up while panel == settings and set_page == pg_theme { emit font_step(-1) }
-    on key Page_Down while panel == settings and set_page == pg_theme { emit font_step(8) }
-    on key Page_Up while panel == settings and set_page == pg_theme { emit font_step(-8) }
+    on key Page_Down while panel == settings and set_page == pg_theme and scroll_pick < 0 { emit font_step(8) }
+    on key Page_Up while panel == settings and set_page == pg_theme and scroll_pick < 0 { emit font_step(-8) }
     on key Home while panel == settings and set_page == pg_theme { emit font_step(-100000) }
     on key End while panel == settings and set_page == pg_theme { emit font_step(100000) }
     on key Return while font_dd_open { font_dd_open = false; blur }
@@ -9867,6 +9873,12 @@ scene Vitreus {
         on press pk_ok_hit { pk_go = true }
     }
 
+    //  The two keys the walk lends to scrolling. Written once, here: any other bind can `emit scroll_up` /
+    //  `scroll_down` (Settings > Keybinds), which is how a person changes them without touching this file.
+    //  `kb_cap` is left out: Settings > Keybinds is recording a shortcut and the key is its.
+    on key Prior while panel == settings and (set_page != pg_theme or scroll_pick >= 0) and not kb_cap { emit scroll_up }
+    on key Next while panel == settings and (set_page != pg_theme or scroll_pick >= 0) and not kb_cap { emit scroll_down }
+
     //  ── the shell's walk ────────────────────────────────────────────
     //  `Super+F`: the engine looks at which zones can be pressed now — the open panel, its
     //  sidebar, the bar — and gives each a letter or two. Membership is not written here: it is
@@ -9911,6 +9923,10 @@ scene Vitreus {
         on change panel_hints.count { ph_any = panel_hints.count }
         on change panel_hints.count while panel_hints.count > 0 { ph_in: 1; ph_pop: 1 }
         on change panel_hints.count while panel_hints.count == 0 { ph_in: 0; ph_pop: 0 }
+        //  A walk asked for that never started (nothing pressable): its count never changes, so the
+        //  `ph_any` the logic set before it would keep the keyboard asked for and the two scroll
+        //  targets live. Cleared once it has been still for a moment with no rows.
+        on still ph_any for 600ms while ph_any > 0 and panel_hints.count == 0 { ph_any = 0 }
         opacity: clamp(panel_hints.count, 0, 1) * (1 - ph_hide)
         let letras = if(panel_hints.count <= 9, 1, if(panel_hints.count <= 72, 2, 3))
         for h in panel_hints {
@@ -9921,6 +9937,11 @@ scene Vitreus {
             //  after the end (about 15 lines in render.rs/hint.rs) and fading them here with the
             //  same count backwards. Noted, not done.
             let ein = clamp(ph_in * 6, 0, 1)
+            //  The two scroll targets (their zones' places): their pill is the only square one, in `alert`.
+            //  The two scroll targets, by where their zones sit (the scene has no text comparison): if
+            //  either moves, this stops matching and the pill is drawn round — it does not break, it
+            //  just loses the square.
+            let is_scroll = if(abs(h.zx + h.w * 0.5 - (sl + 147 * pu)) < 2 and abs(h.zy + h.h * 0.5 - (sby + 12 * pu)) < 2, 1, if(abs(h.zx + h.w * 0.5 - (spx + 442 * pw)) < 2 and abs(h.zy + h.h * 0.5 - (sby + 12 * pu)) < 2, 1, 0))
             //  The pill does not cover what it names. In a genuinely wide zone (a sidebar row,
             //  a settings row) it goes in its top-right corner, half outside, where it only
             //  touches the tip; everywhere else (a switch, a swatch, a dock icon) it goes right
@@ -9947,9 +9968,9 @@ scene Vitreus {
                 scale: 0.55 + 0.45 * ph_pop
                 rotate: (1 - ph_pop) * -24deg
                 pivot: bx + bw * 0.5, by + bh * 0.5
-                box { from: bx, by; size: bw, bh; corner: bh * 0.5; color: mix(mix(obsidian, ink, 14%), mint, h.lit); opacity: (55% + 35% * h.lit) * ein }
-                box { from: bx, by; size: bw, bh; corner: bh * 0.5; stroke: 1 * pu; color: mint; opacity: (40% + 45% * h.lit) * ein }
-                text "{upper(h.key)}" { at: floor(bx + bw * 0.5 + 0.5), floor(by + bh * 0.5 + 0.5); anchor: center; size: 9.6 * pu; weight: 700; color: mix(mint, obsidian, h.lit); opacity: ein; family: "Space Grotesk" }
+                box { from: bx, by; size: bw, bh; corner: if(is_scroll, 0, bh * 0.5); color: mix(if(is_scroll, alert, mix(obsidian, ink, 14%)), mint, h.lit); opacity: (55% + 35% * h.lit) * ein }
+                box { from: bx, by; size: bw, bh; corner: if(is_scroll, 0, bh * 0.5); stroke: 1 * pu; color: mix(if(is_scroll, alert, mint), mint, h.lit); opacity: (40% + 45% * h.lit) * ein }
+                text "{upper(h.key)}" { at: floor(bx + bw * 0.5 + 0.5), floor(by + bh * 0.5 + 0.5); anchor: center; size: 9.6 * pu; weight: 700; color: mix(if(is_scroll, ink, mix(mint, obsidian, h.lit)), onmint, h.lit); opacity: ein; family: "Space Grotesk" }
             }
         }
     }
