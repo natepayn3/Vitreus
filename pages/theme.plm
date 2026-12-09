@@ -8,9 +8,12 @@ part Theme {
             //  The page scrolls inside the panel, as the Lock screen page does (the panel keeps one height): the wheel, the thumb at the side, and More.
             let zn.n = min(zen_prof.count, 3)
             let zn.ch = 58 + 36 * max(0, zn.n - 1)       // Zen Browser's card: a row of 58, and 36 for each one after it
-            let keep.t = 484 + 88 * th_ex                  // the palette's keep switch: 14 under the colour card
-            let snd.t = 740 + 88 * th_ex                  // Panel sound's line: the last card when there is no Zen
-            let zn.t = 797 + 88 * th_ex                   // Zen Browser's card top: 30 under Panel sound's bottom
+            let pcd.h = 65 + 72 * pal_rows                   // the colour card: its title line, a row of 72 for every five palettes, and its note
+            let pcd.c = 245 + pcd.h / 2                      // its middle (its top stays at 245)
+            let pcd.ex = pcd.h - 198                         // how much further down than with two short rows everything under it sits
+            let keep.t = 484 + 88 * th_ex + pcd.ex                  // the palette's keep switch: 14 under the colour card
+            let snd.t = 740 + 88 * th_ex + pcd.ex                  // Panel sound's line: the last card when there is no Zen
+            let zn.t = 797 + 88 * th_ex + pcd.ex                   // Zen Browser's card top: 30 under Panel sound's bottom
             //  The page's height is not a number to keep in step by hand: it is where the last card ends, plus the air
             //  under it (10, so the edge of a card never sits on the edge of the panel). The 32 above the themes' card
             //  is taken off in `th.off`.
@@ -22,8 +25,8 @@ part Theme {
             //  The wheel reaches every zone under the pointer (the engine says so), so a card that turns its own
             //  pages says when the page's scroll must keep its hands off: while the card under the pointer still has
             //  a page that way it pages; once it has none, the page scrolls as usual.
-            on scroll th_wheel while wheel < 0 and not tpw_open and not (th_cards.hover and th_pgc < th_np - 1) and not (pal_wheel.hover and pal_page < pal_np - 1) { th_scroll_to = clamp(th_scroll_to - wheel * 44, 0, max(0, th.h - set.h)) }
-            on scroll th_wheel while wheel > 0 and not tpw_open and not (th_cards.hover and th_pgc > 0) and not (pal_wheel.hover and pal_page > 0) { th_scroll_to = clamp(th_scroll_to - wheel * 44, 0, max(0, th.h - set.h)) }
+            on scroll th_wheel while wheel < 0 and not tpw_open and not (th_cards.hover and th_pgc < th_np - 1) { th_scroll_to = clamp(th_scroll_to - wheel * 44, 0, max(0, th.h - set.h)) }
+            on scroll th_wheel while wheel > 0 and not tpw_open and not (th_cards.hover and th_pgc > 0) { th_scroll_to = clamp(th_scroll_to - wheel * 44, 0, max(0, th.h - set.h)) }
             //  The page's own keys, as on every other Settings page: PageUp/PageDown move it while its
             //  scroll target is the chosen one (`scroll_pick` 1). With none chosen, they step the font.
             on scroll_down while panel == settings and set_page == pg_theme and scroll_pick != 0 { th_scroll_to = clamp(th_scroll_to + 320, 0, max(0, th.h - set.h)) }
@@ -162,103 +165,84 @@ part Theme {
             zone box twg_hit { at: spx + 424 * pw - 19 * du, tpw.y; size: 44 * du, 28 * du; cursor: pointer; label: "Pin the widgets to this theme"; active: set_page == pg_theme and not tpw_open and tpw.vis }
             on press twg_hit { emit twg_toggle }
             //  Colour: a palette chosen over the theme, or none (the theme's own). It sits under the themes because it
-            //  is the same question a second time — which shape, which colours. Each chip wears the palette's own paper,
-            //  its name in its own ink and three of its colours; the chosen one has a ring, and pressing it again gives
-            //  the colours back to the theme. Its credit (where it came from) is on the card's top line.
-            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + (344 + 88 * th_ex) * pu; size: 438 * pw, 198 * pu; corner: 14 * pu } }
-            DdCard(spx + 219 * pw, sby + (344 + 88 * th_ex) * pu, 438 * pw, 198 * pu, 433.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
-            box { at: spx + 219 * pw, sby + (344 + 88 * th_ex) * pu; size: 438 * pw, 198 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
-            box { at: spx + 219 * pw, sby + (344 + 88 * th_ex) * pu; size: 438 * pw, 198 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
-            box { at: spx + 219 * pw, sby + (344 + 88 * th_ex) * pu; size: 438 * pw, 198 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
-            //  The wheel over the card turns its page (the groups are not mixed). The zone is declared before the chips':
-            //  a press goes to the zone declared last, and the chips must keep theirs.
-            zone box pal_wheel { at: spx + 219 * pw, sby + (344 + 88 * th_ex) * pu; size: 438 * pw, 198 * pu; active: pal_np > 1 and (sby + (344 + 88 * th_ex) * pu) - th.off > sby and (sby + (344 + 88 * th_ex) * pu) - th.off < sby + set.h * pu }
-            on scroll pal_wheel while wheel < 0 and abs(pal_pgs - pal_page) < 0.25 { emit pal_scroll(1) }
-            on scroll pal_wheel while wheel > 0 and abs(pal_pgs - pal_page) < 0.25 { emit pal_scroll(-1) }
+            //  is the same question a second time — which shape, which colours — and its cards are the themes' cards:
+            //  the same five leaning stripes, the name, five dots, and the ring and tick on the chosen one (pressing it
+            //  again gives the colours back to the theme). A kind is all on the one page, five to a row (so they are a little smaller
+            //  than the themes'), and the card grows by a row for every five (`pal_rows`; what is under it moves down by `pcd.ex`).
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + (pcd.c + 88 * th_ex) * pu; size: 438 * pw, pcd.h * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + (pcd.c + 88 * th_ex) * pu, 438 * pw, pcd.h * pu, 433.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + (pcd.c + 88 * th_ex) * pu; size: 438 * pw, pcd.h * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + (pcd.c + 88 * th_ex) * pu; size: 438 * pw, pcd.h * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + (pcd.c + 88 * th_ex) * pu; size: 438 * pw, pcd.h * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
             measure ldr_palc
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (266 + 88 * th_ex) * pu + 0.5); text pal_cap { at: floor(spx + 14 * pw + 0.5), floor(sby + (266 + 88 * th_ex) * pu + 0.5); anchor: left center; size: 13.5; weight: 700; color: faint; measure: ldr_palc; family: "Space Grotesk" } }
-            //  The group's picker on the title line, and the chosen palette's credit on the card's bottom line (as the
-            //  themes card says where its files live).
-            PLeader(spx + 14 * pw + ldr_palc.width * rs + 8 * pu, spx + 186 * pw - 6 * pu, sby + (266 + 88 * th_ex) * pu, pal_grl.hover, pu)
-            SetPick(spx + 224 * pw, sby + (266 + 88 * th_ex) * pu, 76 * pw, 3, 22 * pu, pal_group, pal_grl.hover, pu)
-            repeat g in 0..3 {
+            //  Vitreus's own palettes, or the reader's (~/.config/pleamar/vitreus-palettes): the picker on the title line.
+            //  Its zones are declared before the cards': a press goes to the zone declared last.
+            PLeader(spx + 14 * pw + ldr_palc.width * rs + 8 * pu, spx + 262 * pw - 6 * pu, sby + (266 + 88 * th_ex) * pu, pal_grl.hover, pu)
+            SetPick(spx + 300 * pw, sby + (266 + 88 * th_ex) * pu, 76 * pw, 2, 22 * pu, pal_group, pal_grl.hover, pu)
+            repeat g in 0..2 {
                 let ggm = if(pal_group == g, 1, 0)
-                group { scale: rs; pivot: floor(spx + (224 + g * 76) * pw + 0.5), floor(sby + (266 + 88 * th_ex) * pu + 0.5); text pick(g, "Common", "Less common", "Yours") { at: floor(spx + (224 + g * 76) * pw + 0.5), floor(sby + (266 + 88 * th_ex) * pu + 0.5); anchor: center; size: 12.5; weight: 600; color: ink; align: center; opacity: 55% + 45% * ggm; family: "Space Grotesk" } }
+                group { scale: rs; pivot: floor(spx + (300 + g * 76) * pw + 0.5), floor(sby + (266 + 88 * th_ex) * pu + 0.5); text pick(g, "Built in", "Yours") { at: floor(spx + (300 + g * 76) * pw + 0.5), floor(sby + (266 + 88 * th_ex) * pu + 0.5); anchor: center; size: 12.5; weight: 600; color: ink; align: center; opacity: 55% + 45% * ggm; family: "Space Grotesk" } }
             }
-            zone box pal_grl { at: spx + 224 * pw + 76 * pw, sby + (266 + 88 * th_ex) * pu; size: 228 * pw, 24 * pu }
-            repeat g in 0..3 {
-                zone box pal_grz.$g { at: spx + (224 + g * 76) * pw, sby + (266 + 88 * th_ex) * pu; size: 76 * pw, 24 * pu; cursor: pointer; label: pick(g, "Colour: the common palettes", "Colour: the less common palettes", "Colour: your own palettes"); active: set_page == pg_theme and not tpw_open and not font_dd_open }
+            zone box pal_grl { at: spx + 338 * pw, sby + (266 + 88 * th_ex) * pu; size: 152 * pw, 24 * pu }
+            repeat g in 0..2 {
+                zone box pal_grz.$g { at: spx + (300 + g * 76) * pw, sby + (266 + 88 * th_ex) * pu; size: 76 * pw, 24 * pu; cursor: pointer; label: pick(g, "Colour: the palettes Vitreus comes with", "Colour: your own palettes"); active: set_page == pg_theme and not tpw_open and not font_dd_open }
                 on press pal_grz.$g { emit pal_group_set(g) }
             }
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (424 + 88 * th_ex) * pu + 0.5); text pal_note { at: floor(spx + 14 * pw + 0.5), floor(sby + (424 + 88 * th_ex) * pu + 0.5); anchor: left center; size: 11.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
-            //  The chips live in a group of their own because a clip reaches past the block it looks like
-            //  it belongs to, up to the next surface: loose, it took the font card and everything under it away.
-            group {
-                clip inset 0 box { at: spx + 219 * pw, sby + (341 + 88 * th_ex) * pu; size: 410 * pw, 100 * pu }
-                repeat i in 0..32 {
-                    let ppa = floor(i / 8)                                     // its page
-                    let ppl = mod(i, 8)                                        // and its place in it
-                    let ppk = clamp(1 - abs(ppa - pal_pgs), 0, 1)              // how much this page is the one in view
-                    let px = spx + (62 + mod(ppl, 4) * 104.67 + 420 * (ppa - pal_pgs)) * pw
-                    let py = sby + (314 + 88 * th_ex + 54 * floor(ppl / 4)) * pu + (1 - ppk) * 10 * pu
-                    let sa = rgb(paletas.$i.c0r, paletas.$i.c0g, paletas.$i.c0b)      // its paper
-                    let sb = rgb(paletas.$i.c1r, paletas.$i.c1g, paletas.$i.c1b)      // its cards
-                    let sc = rgb(paletas.$i.c4r, paletas.$i.c4g, paletas.$i.c4b)      // its ink
-                    let sd = rgb(paletas.$i.c2r, paletas.$i.c2g, paletas.$i.c2b)      // its accent
-                    let se = rgb(paletas.$i.c3r, paletas.$i.c3g, paletas.$i.c3b)      // and what it flags
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (pcd.c + pcd.h / 2 - 17 + 88 * th_ex) * pu + 0.5); text pal_note { at: floor(spx + 14 * pw + 0.5), floor(sby + (pcd.c + pcd.h / 2 - 17 + 88 * th_ex) * pu + 0.5); anchor: left center; size: 11.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
+            repeat i in 0..32 {
+                //  The themes' card at 76 wide instead of 96 (everything in it by the same 0.79), so five fit a row.
+                let cx = spx + (52 + 84 * mod(i, 5)) * pw
+                let cy = sby + (318 + 88 * th_ex + 72 * floor(i / 5)) * pu
+                let sa = rgb(paletas.$i.c0r, paletas.$i.c0g, paletas.$i.c0b)      // its paper
+                let sb = rgb(paletas.$i.c1r, paletas.$i.c1g, paletas.$i.c1b)      // its cards
+                let sc = rgb(paletas.$i.c4r, paletas.$i.c4g, paletas.$i.c4b)      // its ink
+                let sd = rgb(paletas.$i.c2r, paletas.$i.c2g, paletas.$i.c2b)      // its accent
+                let se = rgb(paletas.$i.c3r, paletas.$i.c3g, paletas.$i.c3b)      // and what it flags
+                group {
+                    show: i < paletas.count
                     group {
-                        show: i < paletas.count and abs(ppa - pal_pgs) < 1       // only the two pages in flight are drawn
-                        opacity: ppk
-                        //  The themes' card, squashed: the same five stripes, a shade of the shell taken out of each so the
-                        //  name reads over them, and its name and where it came from on top.
-                        clip inset 0 box { at: px, py; size: 96 * pu, 46 * pu; corner: 10 * pu }
-                        body { gradient: px - 48 * pu, py to px + 48 * pu, py, mix(sa, mix(#000000, tint, pk), 0.66), mix(sa, mix(#000000, tint, pk), 0.54) 55%, mix(sa, mix(#000000, tint, pk), 0.1); path { at: px, py; move -72.4 * pu, -23 * pu; line -44.3 * pu, -23 * pu; line -65.0 * pu, 23 * pu; line -93.0 * pu, 23 * pu; close } }
-                        body { gradient: px - 48 * pu, py to px + 48 * pu, py, mix(sb, mix(#000000, tint, pk), 0.66), mix(sb, mix(#000000, tint, pk), 0.54) 55%, mix(sb, mix(#000000, tint, pk), 0.1); path { at: px, py; move -47.3 * pu, -23 * pu; line -19.2 * pu, -23 * pu; line -39.9 * pu, 23 * pu; line -67.9 * pu, 23 * pu; close } }
-                        body { gradient: px - 48 * pu, py to px + 48 * pu, py, mix(sc, mix(#000000, tint, pk), 0.66), mix(sc, mix(#000000, tint, pk), 0.54) 55%, mix(sc, mix(#000000, tint, pk), 0.1); path { at: px, py; move -22.2 * pu, -23 * pu; line 5.9 * pu, -23 * pu; line -14.8 * pu, 23 * pu; line -42.8 * pu, 23 * pu; close } }
-                        body { gradient: px - 48 * pu, py to px + 48 * pu, py, mix(sd, mix(#000000, tint, pk), 0.66), mix(sd, mix(#000000, tint, pk), 0.54) 55%, mix(sd, mix(#000000, tint, pk), 0.1); path { at: px, py; move 3.0 * pu, -23 * pu; line 31.1 * pu, -23 * pu; line 10.4 * pu, 23 * pu; line -17.6 * pu, 23 * pu; close } }
-                        body { gradient: px - 48 * pu, py to px + 48 * pu, py, mix(se, mix(#000000, tint, pk), 0.66), mix(se, mix(#000000, tint, pk), 0.54) 55%, mix(se, mix(#000000, tint, pk), 0.1); path { at: px, py; move 28.1 * pu, -23 * pu; line 56.2 * pu, -23 * pu; line 35.5 * pu, 23 * pu; line 7.5 * pu, 23 * pu; close } }
-                        box { at: px, py; size: 96 * pu, 46 * pu; color: #ffffff; opacity: 8% * pal_hit.$i.hover }
-                        //  The name on a band of the palette's own paper, in its own ink: a pair made to be read, whatever the
-                        //  stripes behind it are (a light palette's ink is cream, and white over it was lost).
-                        box { at: px, py + 12 * pu; size: 96 * pu, 22 * pu; color: sa }
-                        group { scale: rs; pivot: floor(px - 42 * pu + 0.5), floor(py + 12 * pu + 0.5); text paletas.$i.name { at: floor(px - 42 * pu + 0.5), floor(py + 12 * pu + 0.5); anchor: left center; size: 12.5; weight: 700; color: sc; family: "Space Grotesk" } }
-                        box { at: px, py; size: 96 * pu, 46 * pu; corner: 10 * pu; stroke: 1 * pu; color: ink; opacity: hair * 1.6 }
-                        ellipse { at: px - 28 * pu, py - 7 * pu; radius: 4.2 * pu; color: sa }
-                        ellipse { at: px - 28 * pu, py - 7 * pu; radius: 4.2 * pu; stroke: 1 * pu; color: ink; opacity: 26% }
-                        ellipse { at: px - 14 * pu, py - 7 * pu; radius: 4.2 * pu; color: sb }
-                        ellipse { at: px - 14 * pu, py - 7 * pu; radius: 4.2 * pu; stroke: 1 * pu; color: ink; opacity: 26% }
-                        ellipse { at: px, py - 7 * pu; radius: 4.2 * pu; color: sc }
-                        ellipse { at: px, py - 7 * pu; radius: 4.2 * pu; stroke: 1 * pu; color: ink; opacity: 26% }
-                        ellipse { at: px + 14 * pu, py - 7 * pu; radius: 4.2 * pu; color: sd }
-                        ellipse { at: px + 14 * pu, py - 7 * pu; radius: 4.2 * pu; stroke: 1 * pu; color: ink; opacity: 26% }
-                        ellipse { at: px + 28 * pu, py - 7 * pu; radius: 4.2 * pu; color: se }
-                        ellipse { at: px + 28 * pu, py - 7 * pu; radius: 4.2 * pu; stroke: 1 * pu; color: ink; opacity: 26% }
-                        box { at: px, py; size: 96 * pu, 46 * pu; corner: 10 * pu; stroke: 1.8 * pu; color: mint; opacity: if(pal_sel == i, 100%, 0) }
-                        zone box pal_hit.$i { at: px, py; size: 96 * pu, 48 * pu; corner: 10 * pu; cursor: pointer; active: i < paletas.count and px - 48 * pu >= spx + 14 * pw and px + 48 * pu <= spx + 424 * pw and py - th.off > sby and py - th.off < sby + set.h * pu; label: paletas.$i.name }
-                        on press pal_hit.$i { emit pal_pick(i) }
+                        clip inset 0 box { at: cx, cy; size: 76 * pu, 60 * pu; corner: 11 * pu }
+                        body { gradient: cx - 38 * pu, cy to cx + 38 * pu, cy, mix(sa, mix(#000000, tint, pk), 0.66), mix(sa, mix(#000000, tint, pk), 0.54) 55%, mix(sa, mix(#000000, tint, pk), 0.1); path { at: cx, cy; move -57.3 * pu, -30 * pu; line -35.1 * pu, -30 * pu; line -51.5 * pu, 30 * pu; line -73.6 * pu, 30 * pu; close } }
+                        body { gradient: cx - 38 * pu, cy to cx + 38 * pu, cy, mix(sb, mix(#000000, tint, pk), 0.66), mix(sb, mix(#000000, tint, pk), 0.54) 55%, mix(sb, mix(#000000, tint, pk), 0.1); path { at: cx, cy; move -37.4 * pu, -30 * pu; line -15.2 * pu, -30 * pu; line -31.6 * pu, 30 * pu; line -53.8 * pu, 30 * pu; close } }
+                        body { gradient: cx - 38 * pu, cy to cx + 38 * pu, cy, mix(sc, mix(#000000, tint, pk), 0.66), mix(sc, mix(#000000, tint, pk), 0.54) 55%, mix(sc, mix(#000000, tint, pk), 0.1); path { at: cx, cy; move -17.6 * pu, -30 * pu; line 4.7 * pu, -30 * pu; line -11.7 * pu, 30 * pu; line -33.9 * pu, 30 * pu; close } }
+                        body { gradient: cx - 38 * pu, cy to cx + 38 * pu, cy, mix(sd, mix(#000000, tint, pk), 0.66), mix(sd, mix(#000000, tint, pk), 0.54) 55%, mix(sd, mix(#000000, tint, pk), 0.1); path { at: cx, cy; move 2.4 * pu, -30 * pu; line 24.6 * pu, -30 * pu; line 8.2 * pu, 30 * pu; line -13.9 * pu, 30 * pu; close } }
+                        body { gradient: cx - 38 * pu, cy to cx + 38 * pu, cy, mix(se, mix(#000000, tint, pk), 0.66), mix(se, mix(#000000, tint, pk), 0.54) 55%, mix(se, mix(#000000, tint, pk), 0.1); path { at: cx, cy; move 22.2 * pu, -30 * pu; line 44.5 * pu, -30 * pu; line 28.1 * pu, 30 * pu; line 5.9 * pu, 30 * pu; close } }
+                        box { at: cx, cy; size: 76 * pu, 60 * pu; color: #ffffff; opacity: 8% * pal_hit.$i.hover }
                     }
+                    box { at: cx, cy; size: 76 * pu, 60 * pu; corner: 11 * pu; stroke: 1 * pu; color: ink; opacity: if(pal_sel == i, 0, hair * 1.6) }
+                    box { at: cx, cy; size: 76 * pu, 60 * pu; corner: 11 * pu; stroke: 1.6 * pu; color: mint; opacity: if(pal_sel == i, 90%, 0) }
+                    //  The name may take two lines (a palette's is longer than a theme's: "Catppuccin Lavender"), so it is
+                    //  smaller than a theme's and there is no line under it: one line or two, it sits half way between the
+                    //  card's top and the dots.
+                    group { scale: rs; pivot: floor(cx - 32 * pu + 0.5), floor(cy - 8 * pu + 0.5); text paletas.$i.name { at: floor(cx - 32 * pu + 0.5), floor(cy - 8 * pu + 0.5); anchor: left center; size: 12; weight: 700; width: (if(pal_sel == i, 52, 65) * pu) / rs; lines: 2; color: ink; family: "Space Grotesk" } }
+                    ellipse { at: cx + -27 * pu, cy + 19 * pu; radius: 5 * pu; color: sa }
+                    ellipse { at: cx + -27 * pu, cy + 19 * pu; radius: 5 * pu; stroke: 1 * pu; color: ink; opacity: 28% }
+                    ellipse { at: cx + -13.5 * pu, cy + 19 * pu; radius: 5 * pu; color: sb }
+                    ellipse { at: cx + -13.5 * pu, cy + 19 * pu; radius: 5 * pu; stroke: 1 * pu; color: ink; opacity: 28% }
+                    ellipse { at: cx + 0 * pu, cy + 19 * pu; radius: 5 * pu; color: sc }
+                    ellipse { at: cx + 0 * pu, cy + 19 * pu; radius: 5 * pu; stroke: 1 * pu; color: ink; opacity: 28% }
+                    ellipse { at: cx + 13.5 * pu, cy + 19 * pu; radius: 5 * pu; color: sd }
+                    ellipse { at: cx + 13.5 * pu, cy + 19 * pu; radius: 5 * pu; stroke: 1 * pu; color: ink; opacity: 28% }
+                    ellipse { at: cx + 27 * pu, cy + 19 * pu; radius: 5 * pu; color: se }
+                    ellipse { at: cx + 27 * pu, cy + 19 * pu; radius: 5 * pu; stroke: 1 * pu; color: ink; opacity: 28% }
+                    ellipse { at: cx + 28.5 * pu, cy - 20 * pu; radius: 5.5 * pu; color: mint; opacity: if(pal_sel == i, 100%, 0) }
+                    path { at: cx + 28.5 * pu, cy - 20 * pu; stroke: 1.3 * pu; color: onmint; opacity: if(pal_sel == i, 100%, 0); move -2.4 * pu, 0; line -0.7 * pu, 2 * pu; line 2.5 * pu, -2.1 * pu }
+                    zone box pal_hit.$i { at: cx, cy; size: 76 * pu, 60 * pu; corner: 11 * pu; cursor: pointer; active: i < paletas.count and set_page == pg_theme and not tpw_open and not font_dd_open and cy - th.off > sby and cy - th.off < sby + set.h * pu; label: paletas.$i.name }
+                    on press pal_hit.$i { emit pal_pick(i) }
                 }
             }
-            //  A dot for each page, under the chips: which one is in view, and how many there are; pressing one goes
-            //  to it. Same as the dots under the themes, so the two cards page the same way.
-            repeat d in 0..4 {
-                let pda = clamp(1 - abs(pal_pgs - d), 0, 1)                 // how much this one is the page in view
-                let pdx = spx + (219 + (d - (pal_np - 1) / 2) * 14.4) * pw      // (18 * pu, in the card's own horizontal unit)
-                box { at: pdx, sby + (402 + 88 * th_ex) * pu; size: (6 + 10 * pda) * pu, 6 * pu; corner: 3 * pu; color: mix(ink, mint, pda); opacity: if(d < pal_np and pal_np > 1, 30% + 60% * pda + 25% * pal_grl.hover, 0) }
-                zone box pal_dot.$d { at: pdx, sby + (402 + 88 * th_ex) * pu; size: 18 * pu, 18 * pu; corner: 9 * pu; cursor: pointer; active: d < pal_np and pal_np > 1 and not tpw_open and not font_dd_open; label: "Colour page" }
-                on press pal_dot.$d { pal_page = d }
-            }
             //  The font: a dropdown of the installed typefaces, a picture of the chosen one under it, and Apply (the shell starts again with it).
-            let fnt_y = sby + (559 + 88 * th_ex) * pu                       // the trigger's top: 14 inside the font card
+            let fnt_y = sby + (559 + 88 * th_ex + pcd.ex) * pu                       // the trigger's top: 14 inside the font card
             let fnt_x = spx + 14 * pw
             let fnt_w = 410 * pw - if(font_dirty, 88 * pu, 0)   // as wide as the three looks above, less Apply's room while it shows
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (532 + 88 * th_ex) * pu + 0.5); text font_for { at: floor(spx + 14 * pw + 0.5), floor(sby + (532 + 88 * th_ex) * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (532 + 88 * th_ex + pcd.ex) * pu + 0.5); text font_for { at: floor(spx + 14 * pw + 0.5), floor(sby + (532 + 88 * th_ex + pcd.ex) * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             //  The font card: the typeface's selector on top and, under it, the preview of the one chosen (Apply sits beside the selector, the note on the label's row).
-            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + (622 + 88 * th_ex) * pu; size: 438 * pw, 154 * pu; corner: 14 * pu } }
-            DdCard(spx + 219 * pw, sby + (622 + 88 * th_ex) * pu, 438 * pw, 154 * pu, 885.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
-            box { at: spx + 219 * pw, sby + (622 + 88 * th_ex) * pu; size: 438 * pw, 154 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
-            box { at: spx + 219 * pw, sby + (622 + 88 * th_ex) * pu; size: 438 * pw, 154 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
-            box { at: spx + 219 * pw, sby + (622 + 88 * th_ex) * pu; size: 438 * pw, 154 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + (622 + 88 * th_ex + pcd.ex) * pu; size: 438 * pw, 154 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + (622 + 88 * th_ex + pcd.ex) * pu, 438 * pw, 154 * pu, 885.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + (622 + 88 * th_ex + pcd.ex) * pu; size: 438 * pw, 154 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + (622 + 88 * th_ex + pcd.ex) * pu; size: 438 * pw, 154 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + (622 + 88 * th_ex + pcd.ex) * pu; size: 438 * pw, 154 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
             body { color: mix(mix(obsidian, ink, (7% + 5% * font_hit.hover + 5% * font_dd) * 1.6), dd_p3, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { from: fnt_x, fnt_y; size: fnt_w, 34 * pu; corner: 12 * pu } }
             DdCard(fnt_x + (fnt_w) / 2, fnt_y + (34 * pu) / 2, fnt_w, 34 * pu, 738.5, mix(mix(obsidian, ink, (7% + 5% * font_hit.hover + 5% * font_dd) * 1.6), dd_p3, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
             box { from: fnt_x, fnt_y; size: fnt_w, 34 * pu; corner: 12 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
@@ -279,8 +263,8 @@ part Theme {
                 on press font_apply_hit { emit font_apply }
             }
             //  The preview: the typeface drawn as it will be, with what it will say.
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + (532 + 88 * th_ex) * pu + 0.5); text font_note { at: floor(spx + 424 * pw + 0.5), floor(sby + (532 + 88 * th_ex) * pu + 0.5); anchor: right center; align: right; size: 14; width: (260 * pw) / rs; lines: 1; color: mint; opacity: if(font_dirty, 0, 1); family: "Space Grotesk" } }
-            image font_prev { at: spx + 14 * pw, sby + (601 + 88 * th_ex) * pu; size: 410 * pw, 84 * pu; tint: ink }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + (532 + 88 * th_ex + pcd.ex) * pu + 0.5); text font_note { at: floor(spx + 424 * pw + 0.5), floor(sby + (532 + 88 * th_ex + pcd.ex) * pu + 0.5); anchor: right center; align: right; size: 14; width: (260 * pw) / rs; lines: 1; color: mint; opacity: if(font_dirty, 0, 1); family: "Space Grotesk" } }
+            image font_prev { at: spx + 14 * pw, sby + (601 + 88 * th_ex + pcd.ex) * pu; size: 410 * pw, 84 * pu; tint: ink }
             //  The palette's policy, in the page's own row: while the switch is on, a new theme keeps the colours chosen over
             //  it; with it off, choosing a theme takes its colours back (the same as pressing the chosen palette again).
             body { color: mix(mix(obsidian, ink, (6%) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + keep.t * pu; size: 438 * pw, 54 * pu; corner: 14 * pu } }

@@ -1088,19 +1088,17 @@ scene Vitreus {
     //  numbers a colour, 0 to 1: a model has no colour field). `live`: the stripes are the wallpaper's (Glass), which the scene already holds.
     model themes max 16 { name: text; tag: text; live: bool; c0r: number; c0g: number; c0b: number; c1r: number; c1g: number; c1b: number; c2r: number; c2g: number; c2b: number; c3r: number; c3g: number; c3b: number; c4r: number; c4g: number; c4b: number }
     //  The palettes of Settings > Theme: a colour set of its own, chosen over the theme's (bin/vitreus-palettes):
-    //  its name, and its paper, its cards and its accent as the three dots on its chip.
+    //  its name, and its paper, its cards, its accent, what it flags and its ink as the stripes and dots of its card.
     model paletas max 32 { name: text; tag: text; c0r: number; c0g: number; c0b: number; c1r: number; c1g: number; c1b: number; c2r: number; c2g: number; c2b: number; c3r: number; c3g: number; c3b: number; c4r: number; c4g: number; c4b: number }
     fact pal_sel = -1                // the palette in use, by its place in the list (-1: the theme's own)
-    event pal_scroll ->
-    fact pal_page = 0                // the card's page in view: eight chips a page, four to a row
-    fact pal_np = 1                  // how many pages the group shown fills
-    fact pal_group = 0               // the group the card shows: 0 common, 1 less common, 2 your own
+    fact pal_group = 0               // which palettes the card shows: 0 the ones Vitreus comes with, 1 your own
+    fact pal_rows = 2                // how many rows of five the colour card has: a kind of palette is all on the one page
     fact pal_keep = true             // a new theme keeps the palette chosen over it (off: the theme's own colours win)
     event pal_group_set ->
     event pal_pick_all ->            // a palette by its place in the whole list (the command palette's way)
     event pal_keep_toggle ->          // the palette's keep switch: a new theme keeps these colours, or takes its own back
-    text pal_note = ""               // its credit, or how many are left out of the row
-    text pal_cap = "COLOUR"          // the card's title, with how many palettes its group hasOURS)
+    text pal_note = ""               // where a person's own palettes go
+    text pal_cap = "COLOUR"          // the card's title, with how many palettes it shows
     fact th_first = 0                // the first card in view (four are, of however many themes there are)
     prop th_pos = 0 ~calm            // ... and where the strip is, travelling there
     follow th_pos = clamp(th_first, 0, max(0, themes.count - 4))
@@ -2661,8 +2659,6 @@ scene Vitreus {
     fact th_pg = 0                     // the page of theme cards in view (Settings > Theme), and where the cards have slid to
     prop th_pgs = 0 ~quick
     follow th_pgs = th_pgc
-    prop pal_pgs = 0 ~quick
-    follow pal_pgs = pal_page
     prop lk_scroll = 0 ~quick
     follow lk_scroll = lk_scroll_to
     event night_toggle ->

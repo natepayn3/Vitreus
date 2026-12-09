@@ -4671,21 +4671,17 @@ do
         end
         fact.th_err = #errs > 0
     end
-    -- The palettes, one group at a time: the common ones, the less common ones, and the reader's own
-    -- (~/.config/pleamar/vitreus-palettes). Eight chips a page, four to a row and two rows; the pages
-    -- slide sideways (`pal_pgs`, the spring). The model holds the whole group and `pal_view` remembers
-    -- which palette each chip is, for `pal_pick` (an event carries one number, not a name).
+    -- The palettes, each kind on one page: Vitreus's own (the common ones first), or the reader's
+    -- (~/.config/pleamar/vitreus-palettes; `pal_group` 1). Five cards to a row, the themes' a little smaller, and the card grows by a row for
+    -- every five (`pal_rows`). `pal_view` remembers which palette each card is, for `pal_pick` (an
+    -- event carries one number, not a name).
     function fill_palettes()
-        local names = { "common", "less common", "own" }
-        local want = names[(fact.pal_group or 0) + 1] or "common"
+        local own = fact.pal_group == 1
         local all = {}
         for _, q in ipairs(vpal.list) do
-            local g = (q.builtin == false) and "own" or (q.group or "common")
-            if g == want then all[#all + 1] = q end
+            if (q.builtin == false) == own then all[#all + 1] = q end
         end
-        local pages = math.max(1, math.ceil(#all / 8))
-        fact.pal_np = pages
-        fact.pal_page = math.max(0, math.min(fact.pal_page or 0, pages - 1))
+        fact.pal_rows = math.max(1, math.ceil(math.min(#all, 32) / 5))
         local chips = {}
         pal_view = {}
         fact.pal_sel = -1
@@ -4787,11 +4783,6 @@ do
         local q = vpal.list[math.floor((tonumber(k) or -1) + 0.5) + 1]
         if q then apply_palette(q.id) end
     end)
-    -- The card under the themes turns its page: eight chips a page, and the pages slide (`pal_pgs`).
-    on("pal_scroll", function(k)
-        local step = (tonumber(k) or 0) > 0 and 1 or -1
-        fact.pal_page = math.max(0, math.min((fact.pal_np or 1) - 1, (fact.pal_page or 0) + step))
-    end)
     -- The palette's policy: while it is kept, choosing another theme leaves the colours alone; with it off, the theme
     -- takes its own back (which is the same as pressing the chosen palette again).
     on("pal_keep_toggle", function()
@@ -4800,10 +4791,9 @@ do
         save()
         show()
     end)
-    -- And the group it shows: common, less common, or the reader's own.
+    -- And which ones it shows: the ones Vitreus comes with, or the reader's own.
     on("pal_group_set", function(k)
-        fact.pal_group = math.max(0, math.min(2, math.floor((tonumber(k) or 0) + 0.5)))
-        fact.pal_page = 0
+        fact.pal_group = (tonumber(k) or 0) >= 0.5 and 1 or 0
         fill_palettes()
         show()
     end)
