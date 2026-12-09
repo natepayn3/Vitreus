@@ -9118,7 +9118,9 @@ end)()
             for _, s in ipairs(list) do
                 local p = s.properties or {}
                 local name = p["application.name"] or p["media.name"] or "Unknown"
-                if #rows < 6 and not (name == "quickshell" and not p["application.name"]) then
+                -- (not the shell's own sounds: a panel's click or a notification's chime is a `pw-play` that lasts a moment, and its row came and went each time)
+                local own_sound = name == "pw-play" or p["application.process.binary"] == "pw-play" or p["node.name"] == "pw-play"
+                if #rows < 6 and not own_sound and not (name == "quickshell" and not p["application.name"]) then
                     local vol = s.volume and (s.volume["front-left"] or s.volume["mono"] or select(2, next(s.volume)))
                     local pct = vol and tonumber((tostring(vol.value_percent or "0")):match("(%d+)")) or 0
                     ids[#ids + 1] = s.index

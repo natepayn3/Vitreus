@@ -12,6 +12,9 @@ part MediaFloat {
     on trackchange { wk_cas: 1 ~255ms; wk_cas: 0 ~323ms after 440ms }
     text wk_src = ""                    // what is playing it, as the program names itself (Chrome, Spotify): the logic asks the player
     fact wk_v0 = 0                      // the volume when its wheel was taken
+    prop wk_wl = 0 ~1ms                 // 1 for a moment after a wheel's step: the scrolls that come with it are not more steps
+    fact wk_a0 = 0                      // and an app's, when its own wheel was
+    let wk_bw = md_bk * cu * (1 - clamp(mfl, 0, 1))      // the room the apps' wheels take, right of the case (none while it floats)
     let mfc = max(clamp(mfl, 0, 1), if(mf_hold, 1, 0)) * mf.mine
     let wk_e = 1 - media_open             // nothing playing: the player is empty (the cassette out, Peek where the cover goes); it stays in its panel
     group {
@@ -28,11 +31,11 @@ part MediaFloat {
 
             //  The plate it has in the panel: the volume plate's veil. Floating, the glass under it is its plate.
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
-            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs * (1 - mfl)) * (1 - dd_k); border: 2.4 * cu * dd_k, ink; shadow: 0, 2 * cu, 7 * cu, 40% * (1 - dd_k), #000000; show: obs * (1 - mfl) > 0.004; box { at: mf.cx, mf.cy; size: 288 * cu, 148 * cu; corner: pr } }
-            DdCard(mf.cx, mf.cy, 288 * cu, 148 * cu, 815.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs * (1 - mfl)) * dd_k, cu) { show: dd_k > 0.004 and (obs * (1 - mfl) > 0.004) }      // Doodle: the hand-drawn card
-            box { at: mf.cx, mf.cy; size: 288 * cu, 148 * cu; corner: pr; color: obsidian; opacity: card_fill * (1 - obs) * (1 - mfl) }      // the card's deeper backing (see `card_fill`)
-            box { at: mf.cx, mf.cy; size: 288 * cu, 148 * cu; corner: pr; color: ink; opacity: (veil) * (1 - obs) * (1 - mfl) }
-            box { at: mf.cx, mf.cy; size: 288 * cu, 148 * cu; corner: pr; stroke: 1 * cu; color: ink; opacity: hair * (1 - dd_k) * (1 - mfl) }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs * (1 - mfl)) * (1 - dd_k); border: 2.4 * cu * dd_k, ink; shadow: 0, 2 * cu, 7 * cu, 40% * (1 - dd_k), #000000; show: obs * (1 - mfl) > 0.004; box { at: mf.cx + wk_bw / 2, mf.cy; size: 288 * cu + wk_bw, 148 * cu; corner: pr } }
+            DdCard(mf.cx + wk_bw / 2, mf.cy, 288 * cu + wk_bw, 148 * cu, 815.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs * (1 - mfl)) * dd_k, cu) { show: dd_k > 0.004 and (obs * (1 - mfl) > 0.004) }      // Doodle: the hand-drawn card
+            box { at: mf.cx + wk_bw / 2, mf.cy; size: 288 * cu + wk_bw, 148 * cu; corner: pr; color: obsidian; opacity: card_fill * (1 - obs) * (1 - mfl) }      // the card's deeper backing (see `card_fill`)
+            box { at: mf.cx + wk_bw / 2, mf.cy; size: 288 * cu + wk_bw, 148 * cu; corner: pr; color: ink; opacity: (veil) * (1 - obs) * (1 - mfl) }
+            box { at: mf.cx + wk_bw / 2, mf.cy; size: 288 * cu + wk_bw, 148 * cu; corner: pr; stroke: 1 * cu; color: ink; opacity: hair * (1 - dd_k) * (1 - mfl) }
 
             //  Take it by anywhere that is not a button, and pull it off the panel; let go over the open panel and it goes back. While it is held its zone is the
             //  whole screen: the surface's input region is only what has a zone, so with no panel open a drag would be lost where the card is not. The buttons and the seek bar are declared after it, so they win.
@@ -378,18 +381,20 @@ part MediaFloat {
                 }
             }
 
-            //  The volume: a ridged thumbwheel let into the case's right edge, as tall as the panel beside it. The wheel over it, or dragging it up and down, turns it
+            //  The volume: a ridged thumbwheel let into the case's right edge, as tall as the panel beside it (the master: thicker than the apps' own wheels, further down). The wheel over it, or dragging it up and down, turns it
             //  (its ridges roll as the volume moves), and a strip beside it shows how far up it is.
             let wk_vy = mf.cy - 12.5 * cu                          // its middle
-            zone box wk_vol { at: mf.cx + 140.4 * cu, wk_vy; size: 9 * cu, 108 * cu; cursor: ns_resize; label: "Volume"; role: slider; value: audio.volume }
-            on scroll wk_vol { emit setvol(clamp(audio.volume + wheel * 0.05, 0, 1)) }
+            zone box wk_vol { at: mf.cx + 140 * cu, wk_vy; size: 10 * cu, 108 * cu; cursor: ns_resize; label: "Volume"; role: slider; value: audio.volume }
+            //  (a tick of the wheel is one step of 5%, onto the fives, as the volume keys': whatever the wheel says a tick is worth, and a tick heard twice still lands on the same step)
+            //  (and a mouse may send one tick as several scrolls: after a step the wheels are deaf for a moment, `wk_wl`, so a burst is one step)
+            on scroll wk_vol while wk_wl < 0.5 { wk_wl: 1 ~1ms; wk_wl: 0 ~1ms after 110ms; emit setvol(clamp(round((audio.volume + sign(wheel) * 0.05) * 20) / 20, 0, 1)) }
             on press wk_vol { wk_v0 = audio.volume }
             on drag wk_vol { emit setvol(clamp(wk_v0 - drag.dy / (150 * cu), 0, 1)) }
             let wk_vh = max(wk_vol.hover, wk_vol.pressed)
-            box { at: mf.cx + 140.4 * cu, wk_vy; size: 6.4 * cu, 105 * cu; corner: 2.6 * cu * wk_r; color: deep; opacity: 70% }
-            box { at: mf.cx + 140.4 * cu, wk_vy; size: 4.6 * cu, 102 * cu; corner: 2 * cu * wk_r; color: mix(mix(tint, ink, 0.34), mint, 0.35 * wk_vh) }
-            repeat j in 0..22 { box { at: mf.cx + 140.4 * cu, wk_vy + (-48.6 + j * 4.4 + mod(clamp(audio.volume, 0, 1) * 88, 4.4)) * cu; size: 4.6 * cu, 1; color: deep; opacity: 70% } }
-            box { from: mf.cx + 135.4 * cu, wk_vy + 51 * cu - 102 * cu * clamp(audio.volume, 0, 1); size: 1.1 * cu, 102 * cu * clamp(audio.volume, 0, 1); corner: 0.5 * cu; color: mint; opacity: if(audio.muted, 25%, 55% + 40% * wk_vh) }
+            box { at: mf.cx + 140.1 * cu, wk_vy; size: 7.8 * cu, 105 * cu; corner: 3 * cu * wk_r; color: deep; opacity: 70% }
+            box { at: mf.cx + 140.1 * cu, wk_vy; size: 6 * cu, 102 * cu; corner: 2.4 * cu * wk_r; color: mix(mix(tint, ink, 0.34), mint, 0.35 * wk_vh) }
+            repeat j in 0..22 { box { at: mf.cx + 140.1 * cu, wk_vy + (-48.6 + j * 4.4 + mod(clamp(audio.volume, 0, 1) * 88, 4.4)) * cu; size: 6 * cu, 1; color: deep; opacity: 70% } }
+            box { from: mf.cx + 134.5 * cu, wk_vy + 51 * cu - 102 * cu * clamp(audio.volume, 0, 1); size: 1.1 * cu, 102 * cu * clamp(audio.volume, 0, 1); corner: 0.5 * cu; color: mint; opacity: if(audio.muted, 25%, 55% + 40% * wk_vh) }
 
             //  The foot: the tape counter (how long it has played), a slider in a slot filled as far as the song has gone, and the song's length. Pressed or dragged
             //  along, the slider follows the pointer and seeks where it is let go. A stream with no end has no knob: the slot glows the whole way, and the length says Live.
@@ -424,6 +429,34 @@ part MediaFloat {
                     box { at: s0 + sf * sw_, mfk_y + 1 * cu; size: 9.6 * cu, 15 * cu; corner: 2.6 * cu * wk_r; color: deep; opacity: 55% }
                     box { at: s0 + sf * sw_, mfk_y; size: 9.6 * cu, 15 * cu; corner: 2.6 * cu * wk_r; color: mix(ink, mint, 0.5 * mfk_hot) }
                     repeat t in 0..3 { box { at: s0 + sf * sw_ + (t - 1) * 2.4 * cu, mfk_y; size: 1, 9 * cu; color: deep; opacity: 55% } }
+                }
+            }
+
+            //  The apps' wheels, in the panel only: right of the master wheel the case goes on (`md_bk` wide, the player made that much smaller to fit: vitreus.plm) and
+            //  has a thinner wheel for each app that is playing sound, the app's icon at its foot. Each turns as the master does (the wheel over it, or a drag up and
+            //  down) and sets that app alone; its icon is its mute. They are the Control Center's mixer (`mixer`, `mix_set`, `mix_mute`). Floating, the player has the master only.
+            group {
+                show: md_bk > 0.05 and mfl < 0.98
+                opacity: (1 - clamp(mfl * 2, 0, 1)) * clamp(md_bk / 8, 0, 1)
+                for m in mixer {
+                    let ax_ = mf.cx + (151.5 + m.index * 10) * cu       // this wheel's middle
+                    let ay_ = mf.cy - 18 * cu
+                    let al = clamp(m.pct / 100, 0, 1)
+                    let ah = max(wk_app.hover, wk_app.pressed)
+                    let adim = if(m.corked, 0.55, 1)
+                    zone box wk_app { at: ax_, ay_; size: 9.6 * cu, 97 * cu; cursor: ns_resize; label: m.name; role: slider; value: al }
+                    on scroll wk_app while wk_wl < 0.5 { wk_wl: 1 ~1ms; wk_wl: 0 ~1ms after 110ms; emit mix_set(m.index * 4 + clamp(round((al + sign(wheel) * 0.05) * 20) / 20, 0, 1)) }
+                    on press wk_app { wk_a0 = al }
+                    on drag wk_app { emit mix_set(m.index * 4 + clamp(wk_a0 - drag.dy / (150 * cu), 0, 1)) }
+                    box { at: ax_, ay_; size: 5.6 * cu, 94 * cu; corner: 2.4 * cu * wk_r; color: deep; opacity: 70% }
+                    box { at: ax_, ay_; size: 4 * cu, 91 * cu; corner: 1.8 * cu * wk_r; color: mix(mix(tint, ink, 0.34), mint, 0.35 * ah); opacity: adim }
+                    repeat j in 0..20 { box { at: ax_, ay_ + (-43.2 + j * 4.4 + mod(al * 88, 4.4)) * cu; size: 4 * cu, 1; color: deep; opacity: 70% } }
+                    box { from: ax_ - 4.3 * cu, ay_ + 45.5 * cu - 91 * cu * al; size: 0.9 * cu, 91 * cu * al; corner: 0.4 * cu; color: mint; opacity: if(m.muted, 25%, 55% + 40% * ah) * adim }
+                    //  its icon, at the wheel's foot: pressed, the app is silenced (dimmed, a stroke through it)
+                    image m.icon { at: ax_ - 4.25 * cu, mf.cy + 31.7 * cu; size: 8.5 * cu, 8.5 * cu; opacity: if(m.muted, 35%, 80% + 20% * wk_amute.hover) * adim }
+                    line { from: ax_ - 4 * cu, mf.cy + 40 * cu; to: ax_ + 4 * cu, mf.cy + 32 * cu; width: 1.2 * cu; color: wk_hot; opacity: if(m.muted, 90%, 0%) }
+                    zone box wk_amute { at: ax_, mf.cy + 36 * cu; size: 9.6 * cu, 10 * cu; cursor: pointer; label: "Mute this app"; role: toggle; checked: m.muted }
+                    on press wk_amute { emit mix_mute(m.index) }
                 }
             }
 

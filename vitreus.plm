@@ -1643,6 +1643,7 @@ scene Vitreus {
     prop ring  = 1 ~510ms          // a ripple crossing the bar: 0 born, 1 gone
     prop dd    = 0 ~calm           // the output dropdown, 0 shut .. 1 open
     prop vm    = 0 ~calm           // the per-app mixer, 0 shut .. 1 open
+    prop md_bk = 0 ~calm           // the room the apps' volume wheels take beside the player, in the Media tab
     prop mvis  = 0 ~calm           // 1 while there is an app playing sound (or the mixer is open): the dots show
     prop swap  = 1 ~595ms          // the cover popping in on a new song: 0 just changed, 1 settled
     prop playf = 0 ~calm           // 1 while playing: the cover is full and colourful
@@ -4396,7 +4397,7 @@ scene Vitreus {
         zone box track { at: 166 * cu, 14 * cu; size: 112 * cu, 24 * cu; cursor: pointer }
         on press track { emit set(m.index * 4 + clamp((local.x - 116 * cu) / (100 * cu), 0, 1)) }
         on drag track { emit set(m.index * 4 + clamp((local.x - 116 * cu) / (100 * cu), 0, 1)) }
-        text number(m.pct, 0, "%") { at: floor(252 * cu + 0.5), floor(14 * cu + 0.5); anchor: right center; align: right; size: 12; width: 30 * cu; lines: 1; color: faint; family: "Space Grotesk" }
+        text number(m.pct, 0, "%") { at: floor(252 * cu + 0.5), floor(14 * cu + 0.5); anchor: right center; align: right; size: 12; width: 36 * cu; lines: 1; color: faint; family: "Space Grotesk" }
         //  The speaker that silences it: the pencil one of the volume row (PSpk), smaller, its waves following this app's level and a red slash while it is silenced.
         group {
             pivot: 258 * cu, 14 * cu
@@ -7030,7 +7031,9 @@ scene Vitreus {
     let dtb_rail_u = 5 * dtb_pill_u + 4 * 4 + 6
     let ni_wd = max(426, dtb_rail_u)                  // the Notifications tab is as wide as the others (the Calendar's)
     //  The Media tab: the player's card (288 by 148) made as wide as the dashboard, 1.48 at its narrowest.
-    let md_k = ni_wd / 288
+    //  With apps playing sound it is made a little smaller, to leave room at its right for their volume wheels (`md_bk`, in the card's own units: pages/media_float.plm).
+    follow md_bk = if(mixer.count > 0, mixer.count * 10 + 4, 0)
+    let md_k = ni_wd / (288 + md_bk)
     let md_ch = 148 * md_k
     let ni_lw = clamp(floor(ni_wd * 0.42), 188, 236)   // and its list takes about two fifths of it, the reader the rest
     follow dc_wu = max(426, dtb_rail_u)
@@ -7971,7 +7974,7 @@ scene Vitreus {
     //  Docked, its place is where the panel's contents are drawn on the screen: on the right (and along the bottom) that is the mirror image of where the
     //  panel is laid out, so the card starts from there and does not jump when it is picked up.
     let mf.mine = if(mf_scr == screen.index, 1, 0)             // this copy is the monitor the floating card is on
-    let mf.cx = mix(mdx + rt * (screen.width - 2 * pcx), mf_px, mfl)
+    let mf.cx = mix(mdx - md_bk / 2 * cu * md_k + rt * (screen.width - 2 * pcx), mf_px, mfl)
     let mf.cy = mix(ck + (44 + 8 + 74 * md_k) * cu + bt * (yo + vb - 2 * (th.t + lp.hd / 2)), mf_py, mfl)
     let mf.k  = mix(md_k, mf_s, clamp(mfl, 0, 1))                  // its scale
     //  A zone that is the whole screen once the card is scaled about its middle (while it is held, so the drag is not lost where there is no zone).
