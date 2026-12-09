@@ -1097,6 +1097,7 @@ scene Vitreus {
     fact pal_group = 0               // the group the card shows: 0 common, 1 less common, 2 your own
     fact pal_keep = true             // a new theme keeps the palette chosen over it (off: the theme's own colours win)
     event pal_group_set ->
+    event pal_pick_all ->            // a palette by its place in the whole list (the command palette's way)
     event pal_keep_toggle ->          // the palette's keep switch: a new theme keeps these colours, or takes its own back
     text pal_note = ""               // its credit, or how many are left out of the row
     text pal_cap = "COLOUR"          // the card's title, with how many palettes its group hasOURS)
@@ -4221,7 +4222,7 @@ scene Vitreus {
                     zone box renbtn { at: 234 * cu, 92 * cu; size: 56 * cu, 26 * cu; corner: 8 * cu; cursor: pointer }
                     on press renbtn { emit bt_rename_go }
                     text "Reconnect automatically" { at: floor(14 * cu + 0.5), floor(130 * cu + 0.5); anchor: left center; size: 12.5; color: ink; opacity: 90%; family: "Space Grotesk" }
-                    SettingsSwitch(267 * cu, 130 * cu, bt_trust_t, trustbtn.pressed, trustbtn.hover, mint)
+                    SettingsSwitch(267 * cu, 130 * cu, bt_trust_t, trustbtn.pressed, trustbtn.hover, mint, cu)
                     zone box trustbtn { at: 138 * cu, 130 * cu; size: 248 * cu, 24 * cu; corner: 8 * cu; cursor: pointer; label: "Reconnect automatically" }
                     on press trustbtn { emit bt_trust_toggle }
                 }
@@ -4448,40 +4449,40 @@ scene Vitreus {
     //  a dark hollow off and raised and lit from inside on, a solid knob that swells while it moves and under the finger, and the light that travels with it.
     //  `rx` is the track's right edge, `cy` its middle, `k` how on it is (0 to 1, a spring), `press` how pressed (the row's zone `.pressed`), `hot` its hover (`.hover`), `acc` the colour on.
 
-    component SettingsSwitch(rx: number, cy: number, k: number, press: number, hot: number, acc: color) {
+    component SettingsSwitch(rx: number, cy: number, k: number, press: number, hot: number, acc: color, u: number = u) {
         let sm = clamp(4 * k * (1 - k), 0, 1)             // how much it is moving (0 at rest, 1 half way)
-        let sw = (34 + 4 * k) * du
+        let sw = (34 + 4 * k) * u
         let scx = rx - sw / 2
         let sl = scx - sw / 2
-        let skx = sl + 11 * du + k * (sw - 22 * du)
-        let skw = (17 + 9 * sm + 7 * press) * du
-        let skh = (17 - 3 * sm - 2 * press) * du
+        let skx = sl + 11 * u + k * (sw - 22 * u)
+        let skw = (17 + 9 * sm + 7 * press) * u
+        let skh = (17 - 3 * sm - 2 * press) * u
         body {
             color: mix(off, acc, clamp(k, 0, 1))
-            shadow: 0, 0, 10 * du * k, 48% * k, acc
+            shadow: 0, 0, 10 * u * k, 48% * k, acc
             rim: 16% * k
-            box { at: scx, cy; size: sw, 22 * du; corner: (11 - 2 * k) * du }
+            box { at: scx, cy; size: sw, 22 * u; corner: (11 - 2 * k) * u }
         }
         group {
-            clip inset 0 box { at: scx, cy; size: sw, 22 * du; corner: (11 - 2 * k) * du }
-            box { from: sl - 6 * du, cy - 18 * du; size: sw + 12 * du, 9 * du; color: #000000; opacity: 55% * (1 - k) * 0.5 }
-            box { from: sl - 6 * du, cy - 15 * du; size: sw + 12 * du, 5 * du; color: #000000; opacity: 55% * (1 - k) * 0.45 }
-            box { from: sl, cy + 9.5 * du; size: sw, 1.5 * du; color: ink; opacity: 12% * (1 - k) }
-            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * du) * 1.3; color: ink; opacity: (22% * k + 28% * sm) * 0.28 }
-            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * du) * 0.95; color: ink; opacity: (22% * k + 28% * sm) * 0.34 }
-            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * du) * 0.62; color: ink; opacity: (22% * k + 28% * sm) * 0.4 }
+            clip inset 0 box { at: scx, cy; size: sw, 22 * u; corner: (11 - 2 * k) * u }
+            box { from: sl - 6 * u, cy - 18 * u; size: sw + 12 * u, 9 * u; color: #000000; opacity: 55% * (1 - k) * 0.5 }
+            box { from: sl - 6 * u, cy - 15 * u; size: sw + 12 * u, 5 * u; color: #000000; opacity: 55% * (1 - k) * 0.45 }
+            box { from: sl, cy + 9.5 * u; size: sw, 1.5 * u; color: ink; opacity: 12% * (1 - k) }
+            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * u) * 1.3; color: ink; opacity: (22% * k + 28% * sm) * 0.28 }
+            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * u) * 0.95; color: ink; opacity: (22% * k + 28% * sm) * 0.34 }
+            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * u) * 0.62; color: ink; opacity: (22% * k + 28% * sm) * 0.4 }
             repeat i in 0..8 {
-                box { at: sl + (4.5 + 5 * i - (k - 0.5) * 9) * du, cy; size: 1.2 * du, 9 * du; corner: 0.6 * du; color: ink; opacity: 24% * sm }
+                box { at: sl + (4.5 + 5 * i - (k - 0.5) * 9) * u, cy; size: 1.2 * u, 9 * u; corner: 0.6 * u; color: ink; opacity: 24% * sm }
             }
         }
-        PSwitchTrack(scx, cy, sw, skx, hot, k, du)
+        PSwitchTrack(scx, cy, sw, skx, hot, k, u)
         body {
             color: ink
             opacity: 1 - uwu_k
-            shadow: 0, 2 * du, 5 * du, 26%
-            box { at: skx, cy; size: skw, skh; corner: (8.5 - 2 * clamp(k, 0, 1) - 1.5 * sm) * du }
+            shadow: 0, 2 * u, 5 * u, 26%
+            box { at: skx, cy; size: skw, skh; corner: (8.5 - 2 * clamp(k, 0, 1) - 1.5 * sm) * u }
         }
-        CatPawKnob(skx, cy, skw, du)
+        CatPawKnob(skx, cy, skw, u)
     }
     //  An envelope, for the notifications: `o` how open its flap is (0 sealed, 1 open, a spring), `letter` 1 for a letter that comes up out of it, 0 for an
     //  empty one, `op` how much of it shows. `s` is the size (26 * s wide). Flat parts only, so it is the same on glass and obsidian. Back to front: the

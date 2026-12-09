@@ -22,6 +22,19 @@ off     = "#6c7086"
 alert   = "#f38ba8"
 """
 
+
+def luminance(hex_colour):
+    def channel(i):
+        c = int(hex_colour[i:i + 2], 16) / 255
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
+
+
+def contrast(a, b):
+    la, lb = luminance(a), luminance(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
 failures = 0
 
 
@@ -108,6 +121,26 @@ eq("and the shipped ones survive", "catppuccin-mocha" in [p["id"] for p in bad["
 term = run({"termi.toml": palette(terminal='\n[palette.terminal.normal]\ngreen = "#a6e3a1"\n')})
 p = [q for q in term["palettes"] if q["id"] == "termi"]
 eq("the terminal block is kept", p[0]["palette"]["terminal"]["normal"]["green"], "#a6e3a1")
+
+# ── what the review caught ────────────────────────────────────────────────────────────────────────────────
+# The template ships with `group` left blank, and a copied one must not be thrown away for it.
+blank = run({"copied.toml": 'name = "Copied"\ngroup = ""\n\n[palette]\n' + ELEVEN})
+copied = [q for q in blank["palettes"] if q["id"] == "copied"]
+eq("a blank template group is accepted", len(copied), 1)
+if copied:
+    eq("a blank template group means yours", copied[0]["group"], None)
+
+# Text has to read on the cards too, and a mid grey card is the case one direction cannot fix.
+mid = run({"mid.toml": palette("Mid").replace('panel   = "#313244"', 'panel   = "#777777"')})
+got = [q for q in mid["palettes"] if q["id"] == "mid"]
+eq("a mid-gray card is accepted", len(got), 1)
+if got:
+    # A paper and a card this close cannot both reach 4.5: what must hold is that the paper still does, and
+    # that the card gets as close as the two grounds allow instead of the loader lying about it.
+    for role in ("ink", "faint"):
+        eq("%s on a mid-gray card is as close as it can be" % role,
+           round(contrast(got[0]["palette"][role], "#777777"), 2) >= 4.45, True)
+    eq("ink on the paper still reaches 4.5:1", round(contrast(got[0]["palette"]["ink"], "#1e1e2e"), 2) >= 4.5, True)
 
 if failures > 0:
     print("%d failure(s)" % failures)

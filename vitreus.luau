@@ -4712,7 +4712,7 @@ do
     local function refresh_themes()
         local folder = sys.ask("files.folder")
         if type(folder) ~= "string" then return end
-        run("vitreus-palettes", { folder }, function() vpal.load() end)
+        run("vitreus-palettes", { folder }, function() vpal.load(); fill_palettes() end)
         run("vitreus-themes", { folder }, function(_, code)
             local first = not vtheme.loaded
             if code ~= 0 or not vtheme.load() then return end
@@ -4744,12 +4744,15 @@ do
     -- let go too: the switch says Iris is off while one is in use, and turning it on is asking for the wallpaper's colours). The look stays: Retro or UwU
     -- with the wallpaper's colours is still Retro or UwU.
     on("iris_toggle", function()
-        if iris_cfg.preset then
+        if iris_cfg.palette then
+            iris_cfg.palette, iris_cfg.enabled = nil, true       -- the palette lets go: Iris takes the wallpaper's colours
+        elseif iris_cfg.preset then
             iris_cfg.preset, iris_cfg.palette, iris_cfg.enabled = nil, nil, true
         else
             iris_cfg.enabled = not iris_cfg.enabled
         end
         save()
+        fill_palettes()                                      -- the card's ring goes with the palette
         show()
         if iris_cfg.enabled then follow_wallpaper() else iris_fx.apply_mono() end
     end)
@@ -4757,19 +4760,32 @@ do
     -- event carries its place in the list (an event's payload is one number, not a name); -1 is "the theme's own".
     -- Choosing one switches Iris off (the palette is the colours now); choosing "the theme's own" gives them back
     -- to the theme, or to the wallpaper when the theme has none.
-    on("pal_pick", function(k)
-        local i = math.floor((tonumber(k) or -1) + 0.5)
-        local id = pal_view[i + 1]
-        if i < 0 or not id then return end
-        if iris_cfg.palette == id then
-            iris_cfg.palette, iris_cfg.enabled = nil, true      -- the same one again: back to the theme's colours
+    -- Choosing one switches Iris off (a palette is the colours now); giving the id back as nil returns them to the
+    -- theme, or to the wallpaper when the theme has none. Pressing the one in use does the same.
+    function apply_palette(id)
+        if id == nil or iris_cfg.palette == id then
+            iris_cfg.palette, iris_cfg.enabled = nil, true
         else
-            iris_cfg.palette, iris_cfg.enabled = id, false      -- a palette is the colours now, so Iris lets go
+            iris_cfg.palette, iris_cfg.enabled = id, false
         end
         save()
         fill_palettes()
         show()
         paint_source(true)
+    end
+    -- The chips: the event carries the place of the chip in the view (an event is one number, not a name); -1 is
+    -- "the theme's own", which the command palette sends by that number.
+    on("pal_pick", function(k)
+        local i = math.floor((tonumber(k) or -1) + 0.5)
+        if i < 0 then return apply_palette(nil) end
+        local id = pal_view[i + 1]
+        if id then apply_palette(id) end
+    end)
+    -- The same from the command palette, which knows a palette by its place in the whole list (a person's ones
+    -- included), not by the chip in view.
+    on("pal_pick_all", function(k)
+        local q = vpal.list[math.floor((tonumber(k) or -1) + 0.5) + 1]
+        if q then apply_palette(q.id) end
     end)
     -- The card under the themes turns its page: eight chips a page, and the pages slide (`pal_pgs`).
     on("pal_scroll", function(k)
@@ -8545,7 +8561,7 @@ end
     }
     COMMANDS[#COMMANDS + 1] = { "Colour: the theme's own", "palette", function() spawn('pleamar --say vitreus "emit pal_pick -1"'); return true end, "colours palette theme own default" }
     for k, q in ipairs(vpal.list) do
-        COMMANDS[#COMMANDS + 1] = { "Colour: " .. q.name, "palette", function() spawn('pleamar --say vitreus "emit pal_pick ' .. (k - 1) .. '"'); return true end,
+        COMMANDS[#COMMANDS + 1] = { "Colour: " .. q.name, "palette", function() spawn('pleamar --say vitreus "emit pal_pick_all ' .. (k - 1) .. '"'); return true end,
             "colours palette theme " .. (q.credit and q.credit.from and (q.credit.from .. " ") or "") .. q.name:lower() }
     end
     local function search_commands(q)
