@@ -8,6 +8,8 @@ end)
 -- Workspaces only: what moves is moved by the renderer.
 ws_urgent = {}
 addon_scenes = {}                          -- the sockets of the running add-ons (logic/addons.luau), told the palette, the bar's room, the look and the weather
+lang_hooks = {}                            -- what must be written again when the language changes (logic/language.luau runs it; a module adds with `table.insert`)
+
 -- Umbriel numbers each monitor's workspaces from 1, so two of them share an `id`: the bar keeps the ones of the monitor it
 -- follows (its own, or the one with the keyboard when it is on every monitor, as under pleamar-wm). Hyprland's ids are one set
 -- for the whole session: there, all of them.

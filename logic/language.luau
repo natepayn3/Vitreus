@@ -13,12 +13,13 @@ return function()
                 return value:sub(1, 2):lower() == "es" and "es" or "en"
             end
         end
+        log("language · the session's language could not be asked: LC_ALL, LC_MESSAGES and LANG are empty or refused (the scene asks for the `env` service). English, which is how the scene is written")
         return "en"
     end
     local function speak()
         fact.locale = LOCALES[fact.language] or system_locale()
     end
-    local hooks = {}
+    local hooks = lang_hooks or {}          -- made here if nothing made it yet (vitreus.luau leaves it empty for the modules)
     lang_hooks = hooks
     local function run_hooks()
         for _, fn in ipairs(hooks) do
