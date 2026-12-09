@@ -44,6 +44,13 @@ return function(set_panel)
             start_snap(mode == 1, mode == 1 and 800 or 450, "")
             return
         end
+        --  3: the same region, with the panels and drawers left open. Snap freezes what is on screen, so they come out in the
+        --  picture and are still there when Snap closes: for shooting Settings itself, or anything with the panel in it. The
+        --  wait is shorter than the drawer's, since nothing is closing.
+        if mode == 3 then
+            start_snap(false, 300, "")
+            return
+        end
         after_closed(function()
             spawn(sh('d="$HOME/Pictures/Screenshots"; mkdir -p "$d"; f="$d/screenshot_$(date +%F_%H-%M-%S).png"; '
                 .. 'grim "$f" && wl-copy < "$f" && pleamar --say vitreus "text shot_path $f" && pleamar --say vitreus "emit shot_done"'))

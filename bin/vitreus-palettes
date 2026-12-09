@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""vitreus-palettes DATADIR: reads every palette (*.toml) and writes DATADIR/palettes.json for the shell.
+
+A palette is colours only: the eleven roles the shell paints itself with, and, when the palette
+carries them, the wider set of names the add-on's templates already read (surface_container_high,
+outline_variant, hover...), which go to the apps exactly as they come. Vitreus's own are in
+<palettes>; a person's are in ~/.config/pleamar/vitreus-palettes (the template is
+palettes/_template.toml). `group` says where it is shown on Settings > Theme: "common", "less
+common", or left out for a person's own. `from`, `home` and `licence` are the credit a card and
+the README show. A file that starts with "_" is skipped; a broken one is left out and named in
+"errors", so one bad palette never costs the others. Prints nothing; exit 1 only when it cannot
+write the result."""
+import colorsys, json, os, re, sys, tomllib
+
+data = sys.argv[1]
+here = os.path.dirname(os.path.realpath(__file__))
+own = os.path.join(here, "..", "palettes")
+user = os.path.join(os.path.expanduser("~"), ".config", "pleamar", "vitreus-palettes")
+
+ROLES = ["ink", "faint", "mint", "mintlo", "minthi", "onmint", "tint", "panel", "deep", "off", "alert"]
+# Every name the engine knows besides the eleven (its own vocabulary, read out of engine.luau:
+# `Palette.new(...).variants.dark`), so a typo is said out loud instead of stored and ignored.
+# The terminal's own colours go under [palette.terminal], not here.
+WIDE = [
+        "alert", "background", "deep", "error", "error_container",
+        "error_fixed_dim", "faint", "hover", "ink", "mint",
+        "minthi", "mintlo", "off", "on_background", "on_error",
+        "on_error_container", "on_hover", "on_primary", "on_primary_container", "on_secondary",
+        "on_secondary_container", "on_surface", "on_surface_variant", "on_tertiary", "on_tertiary_container",
+        "onmint", "outline", "outline_variant", "panel", "primary",
+        "primary_container", "primary_fixed_dim", "secondary", "secondary_container", "secondary_fixed",
+        "secondary_fixed_dim", "shadow", "surface", "surface_bright", "surface_container",
+        "surface_container_high", "surface_container_highest", "surface_container_low", "surface_container_lowest", "surface_variant",
+        "tertiary", "tertiary_container", "tertiary_fixed_dim", "tint",
+]
+ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"]
+TERMINAL = ["background", "foreground", "cursor", "cursor_text", "selection_bg", "selection_fg"]
+GROUPS = ("common", "less common")
+
+
+def luminance(hex_colour):
+    def channel(v):
+        c = int(hex_colour[v:v + 2], 16) / 255.0
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
+
+
+def contrast(a, b):
+    la, lb = luminance(a), luminance(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def readable(colour, ground, ratio=4.5):
+    """The colour moved away from its ground until it reads, and only that far: the shell paints its
+    own text with `ink` and `faint` and has no contrast pass of its own (the add-on's engine has one,
+    the shell does not), so a palette whose dim text was picked for a picture would be unreadable on
+    the bar. Lightness only, along the colour's own hue: nothing turns grey."""
+    if contrast(colour, ground) >= ratio:
+        return colour
+    dark = luminance(ground) < 0.5
+    step = 0.04 if dark else -0.04
+    h, l, sat = colorsys.rgb_to_hls(*[int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)])
+    for _ in range(60):
+        l = max(0.0, min(1.0, l + step))
+        moved = "#%02x%02x%02x" % tuple(max(0, min(255, round(v * 255))) for v in colorsys.hls_to_rgb(h, l, sat))
+        if contrast(moved, ground) >= ratio:
+            return moved
+    return "#ffffff" if dark else "#000000"
+
+
+def terminal(v, where):
+    if not isinstance(v, dict):
+        raise ValueError("%s has to be a table" % where)
+    for key, value in v.items():
+        if key in ("normal", "bright"):
+            if not isinstance(value, dict):
+                raise ValueError("%s.%s has to be a table" % (where, key))
+            for name, colour_v in value.items():
+                if name not in ANSI:
+                    raise ValueError("%s.%s has no colour called %s (the names are %s)" % (where, key, name, ", ".join(ANSI)))
+                colour(colour_v, "%s.%s.%s" % (where, key, name))
+        elif key in TERMINAL:
+            colour(value, "%s.%s" % (where, key))
+        else:
+            raise ValueError("%s has no colour called %s (the names are %s, normal.*, bright.*)" % (where, key, ", ".join(TERMINAL)))
+    return v
+
+
+def colour(v, where):
+    if isinstance(v, str):
+        m = re.fullmatch(r"#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", v.strip())
+        if m:
+            h = m.group(1).lower()
+            if len(h) == 3:
+                h = "".join(c * 2 for c in h)
+            return "#" + h
+    raise ValueError('%s: "%s" is not a colour like #1e1e2e' % (where, v))
+
+
+def read(path, builtin):
+    with open(path, "rb") as f:
+        t = tomllib.load(f)
+    stem = os.path.splitext(os.path.basename(path))[0]
+    pid = re.sub(r"[^a-z0-9_-]+", "-", stem.lower()).strip("-") or "palette"
+    name = str(t.get("name", stem))[:24]
+    if not isinstance(t.get("palette"), dict):
+        raise ValueError("[palette] has to be a table of colours")
+    pal = {}
+    for key, value in t["palette"].items():
+        if key == "terminal":
+            pal["terminal"] = terminal(value, "palette.terminal")   # the add-on reads it as it comes (see engine.luau)
+            continue
+        if key not in ROLES and key not in WIDE:
+            raise ValueError("palette has no colour called %s (the eleven are %s, and a palette may also name %s)"
+                             % (key, ", ".join(ROLES), ", ".join(WIDE)))
+        pal[key] = colour(value, "palette." + key)
+    missing = [k for k in ROLES if k not in pal]
+    if not missing:
+        # `ink` is the body text and `faint` the dimmed one: some schemes ship them the other way round
+        # (Everforest's on_surface is the dimmer). On a dark paper the body text is the lighter of the two.
+        dark = luminance(pal["tint"]) < 0.5
+        if (luminance(pal["ink"]) < luminance(pal["faint"])) == dark:
+            pal["ink"], pal["faint"] = pal["faint"], pal["ink"]
+        # And both read on the paper and on the cards: the shell paints its own text with them and has no
+        # contrast pass of its own (the add-on's engine has one; the shell does not).
+        for role in ("ink", "faint"):
+            pal[role] = readable(pal[role], pal["tint"])
+            pal[role] = readable(pal[role], pal["panel"])
+        pal["onmint"] = readable(pal["onmint"], pal["mint"], 3.0)
+    if missing:
+        raise ValueError("palette is missing " + ", ".join(missing))
+    group = t.get("group")
+    if group is None:
+        group = None if not builtin else "less common"
+    if group is not None and group not in GROUPS:
+        raise ValueError('group has to be "common" or "less common"')
+    credit = {
+        "from": str(t["from"])[:32] if t.get("from") else None,
+        "home": str(t["home"])[:120] if t.get("home") else None,
+        "licence": str(t["licence"])[:24] if t.get("licence") else None,
+    }
+    return {"id": pid, "name": name, "builtin": builtin, "group": group, "palette": pal,
+            "credit": credit, "file": path}
+
+
+palettes, errors, seen = [], [], {}
+# The person's own first: a file of theirs that is named like a shipped one replaces it, which is
+# the first thing anyone does to try a change (the shipped one is then read and skipped).
+for folder, builtin in ((user, False), (own, True)):
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.endswith(".toml") and not n.startswith("_"))
+    except OSError:
+        continue
+    for n in names:
+        try:
+            p = read(os.path.join(folder, n), builtin)
+            if p["id"] in seen:
+                if builtin:
+                    continue                    # (the person's own already took this name)
+                raise ValueError("another palette is already called " + p["id"])
+            seen[p["id"]] = p
+            palettes.append(p)
+        except tomllib.TOMLDecodeError as e:
+            errors.append("%s: %s" % (n, e))
+        except Exception as e:                   # (anything else a wrong-typed value raises: this palette is left out, the others stay)
+            errors.append("%s: %s" % (n, e))
+
+# Vitreus's own by group, then the person's, each by file name.
+rank = {"common": 0, "less common": 1}
+palettes.sort(key=lambda p: (0, rank.get(p["group"], 2)) if p["builtin"] else (1, 0))
+os.makedirs(data, exist_ok=True)
+tmp = os.path.join(data, "palettes.json.tmp.%d" % os.getpid())      # (one name for all: two runs at once wrote into each other's file)
+with open(tmp, "w") as f:
+    json.dump({"palettes": palettes, "errors": errors, "folder": user}, f)
+os.replace(tmp, os.path.join(data, "palettes.json"))

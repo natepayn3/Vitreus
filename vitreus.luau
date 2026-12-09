@@ -3547,9 +3547,10 @@ end)
 -- goes to the scene as facts (`pal_*`, three per colour), which `palette-live.plm` turns into its `let` colours with
 -- `rgb(...)`; the lock screen, another program, still gets `palette.plm`. `iris.json` in Vitreus's data folder
 -- holds the two settings: { enabled = true, intensity = "medium" | "subtle" | "bold" }.
-local iris_cfg = { enabled = true, intensity = "bold", ground = "tinted" }       -- how far the wallpaper's accent is pushed (Subtle, Normal, Vivid: subtle, medium, bold here; Vivid unless chosen) and the ground it takes (Tinted, Plain)
+local iris_cfg = { enabled = true, intensity = "bold", ground = "tinted", palette = nil, keep = true }       -- how far the wallpaper's accent is pushed (Subtle, Normal, Vivid: subtle, medium, bold here; Vivid unless chosen) and the ground it takes (Tinted, Plain)
 local iris_last_wp = nil
 local iris_last_text = nil
+local iris_last_sig = nil
 
 local function hex_to_rgb(h)
     return tonumber(h:sub(2, 3), 16) / 255, tonumber(h:sub(4, 5), 16) / 255, tonumber(h:sub(6, 7), 16) / 255
@@ -3793,6 +3794,19 @@ do
     end
 end
 
+local function palette_signature(t)
+    local keys = {}
+    for k in pairs(t) do keys[#keys + 1] = tostring(k) end
+    table.sort(keys)
+    local parts = {}
+    for _, k in ipairs(keys) do
+        local v = t[k]
+        if type(v) == "table" then v = palette_signature(v) end
+        parts[#parts + 1] = k .. "=" .. tostring(v)
+    end
+    return table.concat(parts, ";")
+end
+
 function iris_fx.apply_palette(pal)
     iris_fx.last_pal = pal
     local order = iris_fx.order
@@ -3810,19 +3824,18 @@ function iris_fx.apply_palette(pal)
     -- (Retro, UwU), whose ink is dark and would be lost on a wallpaper: then a near-white, which the widgets' own shadow lifts.)
     lines[#lines + 1] = "}"
     local text_out = table.concat(lines, "\n") .. "\n"
-    if text_out == iris_last_text then return end
-    iris_last_text = text_out
-    iris_fx.set_facts(pal)
-    iris_fx.push_pal(pal)
-    local same_as_saved = iris_fx.saved ~= nil
-    if same_as_saved then
-        for _, k in ipairs(order) do if iris_fx.saved[k] ~= pal[k] then same_as_saved = false end end
-        if iris_fx.saved.wink ~= wink then same_as_saved = false end
-    end
-    if same_as_saved then iris_fx.apply_hypr(); return end
     local keep = {}
     for _, k in ipairs(order) do keep[k] = pal[k] end
     keep.wink = wink
+    for k, v in pairs(pal) do
+        if keep[k] == nil and type(v) == "string" then keep[k] = v end
+    end
+    if type(pal.terminal) == "table" then keep.terminal = pal.terminal end
+    local sig = palette_signature(keep)
+    if sig == iris_last_sig then return end
+    iris_last_sig, iris_last_text = sig, text_out
+    iris_fx.set_facts(pal)
+    iris_fx.push_pal(pal)
     iris_fx.saved = keep
     pcall(sys.call, "files.write", "palette.json", keep)
     with_dirs(function(d)
@@ -4524,6 +4537,30 @@ if not vtheme.load() then
     vtheme.list = { { id = "glass", name = "Glass", tagline = "Wallpaper", base = "glass", font = "Space Grotesk", round = 22, builtin = true } }
     vtheme.by_id = { glass = vtheme.list[1] }
 end
+-- Settings > Theme also has palettes: a colour set of its own, chosen over whatever shape the theme gives. A theme and a
+-- palette answer two questions (the shape, the colours). bin/vitreus-palettes reads the files and leaves `palettes.json`
+-- in the data folder; this is that list.
+vpal = { list = {}, by_id = {}, errors = {}, folder = "" }
+pal_view = {}      -- which palette each chip in view is (an event carries a number, not a name)
+function vpal.load()
+    local ok, f = pcall(sys.ask, "files.read", "palettes.json", "json")
+    if not ok or type(f) ~= "table" or type(f.palettes) ~= "table" then return false end
+    local list, by_id = {}, {}
+    for _, q in ipairs(f.palettes) do
+        if type(q) == "table" and type(q.id) == "string" and type(q.name) == "string" and type(q.palette) == "table" and not by_id[q.id] then
+            list[#list + 1] = q
+            by_id[q.id] = q
+        end
+    end
+    if #list == 0 then return false end
+    vpal.list, vpal.by_id = list, by_id
+    vpal.loaded = true
+    vpal.errors = type(f.errors) == "table" and f.errors or {}
+    vpal.folder = type(f.folder) == "string" and f.folder or ""
+    return true
+end
+vpal.loaded = false
+vpal.load()
 function vtheme.of_look(look) return vtheme.look_id[look] or "glass" end
 function vtheme.current()
     local id = iris_cfg.theme or "glass"
@@ -4538,6 +4575,8 @@ do
         if saved.enabled ~= nil then iris_cfg.enabled = saved.enabled and true or false end
         if saved.intensity == "subtle" or saved.intensity == "medium" or saved.intensity == "bold" then iris_cfg.intensity = saved.intensity end
         if saved.ground == "tinted" or saved.ground == "plain" then iris_cfg.ground = saved.ground end
+        if type(saved.palette) == "string" and vpal.by_id[saved.palette] then iris_cfg.palette = saved.palette end
+        if saved.keep ~= nil then iris_cfg.keep = saved.keep and true or false end
         local pr = tonumber(saved.preset)
         if pr and (math.floor(pr) == iris_fx.CASSETTE or math.floor(pr) == iris_fx.UWU or math.floor(pr) == iris_fx.CYBER or math.floor(pr) == iris_fx.MILK or math.floor(pr) == iris_fx.PROXY or math.floor(pr) == iris_fx.PAPER or math.floor(pr) == iris_fx.DOODLE or math.floor(pr) == iris_fx.CUSTOM) then iris_cfg.preset = math.floor(pr) end
         -- The look (the shape of the shell) is its own setting, apart from where the colours come from: Iris may colour a Retro or UwU shell and it stays one.
@@ -4587,7 +4626,7 @@ do
     local function show()
         push_look()
         after(1200, push_look)         -- the palette file is rewritten with the theme and the desktop widgets reload: tell them again once they are back
-        fact.iris_on = iris_cfg.enabled and not iris_cfg.preset
+        fact.iris_on = iris_cfg.enabled and not iris_cfg.preset and not iris_cfg.palette
         fact.theme_sel = iris_cfg.theme and (vtheme.index(vtheme.current()) - 1) or (iris_cfg.enabled and 0 or -1)       -- the card's place on the Theme page (-1: Iris switched off on the Wallpaper page, greys)
         fact.cas = iris_cfg.look == iris_fx.CASSETTE
         fact.uwu = iris_cfg.look == iris_fx.UWU
@@ -4601,7 +4640,7 @@ do
         fact.iris_ground = iris_cfg.ground == "plain" and 1 or 0
     end
     local function save()
-        pcall(sys.call, "files.write", "iris.json", { enabled = iris_cfg.enabled, intensity = iris_cfg.intensity, ground = iris_cfg.ground, preset = iris_cfg.preset, look = iris_cfg.look, theme = iris_cfg.theme })
+        pcall(sys.call, "files.write", "iris.json", { enabled = iris_cfg.enabled, intensity = iris_cfg.intensity, ground = iris_cfg.ground, palette = iris_cfg.palette, preset = iris_cfg.preset, look = iris_cfg.look, theme = iris_cfg.theme, keep = iris_cfg.keep })
     end
     local function follow_wallpaper()
         if iris_last_wp then run_iris(iris_last_wp) else check_wallpaper() end
@@ -4632,17 +4671,55 @@ do
         end
         fact.th_err = #errs > 0
     end
+    -- The palettes, one group at a time: the common ones, the less common ones, and the reader's own
+    -- (~/.config/pleamar/vitreus-palettes). Eight chips a page, four to a row and two rows; the pages
+    -- slide sideways (`pal_pgs`, the spring). The model holds the whole group and `pal_view` remembers
+    -- which palette each chip is, for `pal_pick` (an event carries one number, not a name).
+    function fill_palettes()
+        local names = { "common", "less common", "own" }
+        local want = names[(fact.pal_group or 0) + 1] or "common"
+        local all = {}
+        for _, q in ipairs(vpal.list) do
+            local g = (q.builtin == false) and "own" or (q.group or "common")
+            if g == want then all[#all + 1] = q end
+        end
+        local pages = math.max(1, math.ceil(#all / 8))
+        fact.pal_np = pages
+        fact.pal_page = math.max(0, math.min(fact.pal_page or 0, pages - 1))
+        local chips = {}
+        pal_view = {}
+        fact.pal_sel = -1
+        for i = 1, math.min(#all, 32) do
+            local q = all[i]
+            local row = { name = q.name }
+            for j, role in ipairs({ "tint", "panel", "mint", "alert", "ink" }) do
+                local r, g, b = hex_to_rgb(q.palette[role] or "#808080")
+                row["c" .. (j - 1) .. "r"], row["c" .. (j - 1) .. "g"], row["c" .. (j - 1) .. "b"] = r, g, b
+            end
+            chips[#chips + 1] = row
+            pal_view[i] = q.id
+            if iris_cfg.palette == q.id then fact.pal_sel = i - 1 end
+        end
+        model.paletas = chips
+        fact.pal_keep = iris_cfg.keep and true or false
+        --  Where the reader's own go, as the themes' card says where its own live. The credit each
+        --  palette carries stays in its file and in palettes.json: it is not the panel's business.
+        text.pal_note = "Your palettes: ~/.config/pleamar/vitreus-palettes"
+        text.pal_cap = "COLOUR  (" .. #all .. ")"
+    end
+
     -- The files are read again (a person's file may have been added or changed): the list, the cards and, if the theme in use was edited, its colours.
     local function refresh_themes()
         local folder = sys.ask("files.folder")
         if type(folder) ~= "string" then return end
+        run("vitreus-palettes", { folder }, function() vpal.load() end)
         run("vitreus-themes", { folder }, function(_, code)
             local first = not vtheme.loaded
             if code ~= 0 or not vtheme.load() then return end
             if iris_cfg.theme and not vtheme.by_id[iris_cfg.theme] then iris_cfg.theme, iris_cfg.look, iris_cfg.preset = nil, nil, nil; save(); follow_wallpaper() end
             local cur = vtheme.current()
-            if iris_cfg.preset and not cur.palette then iris_cfg.preset = nil; save(); follow_wallpaper()
-            elseif iris_cfg.preset then iris_fx.apply_palette(cur.palette) end
+            if iris_cfg.preset and not cur.palette then iris_cfg.preset = nil; save() end
+            paint_source(true)       -- a palette chosen on the page outlives both the theme and its refresh
             fill_cards()
             show()
             if fonts_refresh then fonts_refresh(first) end
@@ -4651,23 +4728,68 @@ do
     on("themes_refresh", refresh_themes)
     if vtheme.loaded and iris_cfg.preset and not vtheme.current().palette then iris_cfg.preset = nil end      -- a theme that has lost its palette follows the wallpaper
     fill_cards()
+    fill_palettes()
     fact.th_first = math.max(0, math.min((iris_cfg.theme and vtheme.index(vtheme.current()) or 1) - 4, #vtheme.list - 4))       -- the strip opens with the theme in use in view
     after(500, refresh_themes)       -- a shell started by hand may have no themes.json yet
     show()
-    if iris_cfg.preset and vtheme.current().palette then iris_fx.apply_palette(vtheme.current().palette)       -- (before the list is there, palette.json already has the colours)
-    elseif not iris_cfg.enabled then iris_fx.apply_mono() end
+    function paint_source(live)
+        local q = iris_cfg.palette and vpal.by_id[iris_cfg.palette]
+        if q then iris_fx.apply_palette(q.palette)
+        elseif iris_cfg.preset and vtheme.current().palette then iris_fx.apply_palette(vtheme.current().palette)
+        elseif not iris_cfg.enabled then iris_fx.apply_mono()
+        elseif live then follow_wallpaper() end
+    end
+    paint_source(false)
     -- The switch on the Wallpaper page. Off: greys at once. On: Iris is run on the wallpaper in use, and the colours come back (a theme's own palette is
     -- let go too: the switch says Iris is off while one is in use, and turning it on is asking for the wallpaper's colours). The look stays: Retro or UwU
     -- with the wallpaper's colours is still Retro or UwU.
     on("iris_toggle", function()
         if iris_cfg.preset then
-            iris_cfg.preset, iris_cfg.enabled = nil, true
+            iris_cfg.preset, iris_cfg.palette, iris_cfg.enabled = nil, nil, true
         else
             iris_cfg.enabled = not iris_cfg.enabled
         end
         save()
         show()
         if iris_cfg.enabled then follow_wallpaper() else iris_fx.apply_mono() end
+    end)
+    -- Settings > Theme: a palette is a colour set of its own, chosen over whatever shape the theme gives. The
+    -- event carries its place in the list (an event's payload is one number, not a name); -1 is "the theme's own".
+    -- Choosing one switches Iris off (the palette is the colours now); choosing "the theme's own" gives them back
+    -- to the theme, or to the wallpaper when the theme has none.
+    on("pal_pick", function(k)
+        local i = math.floor((tonumber(k) or -1) + 0.5)
+        local id = pal_view[i + 1]
+        if i < 0 or not id then return end
+        if iris_cfg.palette == id then
+            iris_cfg.palette, iris_cfg.enabled = nil, true      -- the same one again: back to the theme's colours
+        else
+            iris_cfg.palette, iris_cfg.enabled = id, false      -- a palette is the colours now, so Iris lets go
+        end
+        save()
+        fill_palettes()
+        show()
+        paint_source(true)
+    end)
+    -- The card under the themes turns its page: eight chips a page, and the pages slide (`pal_pgs`).
+    on("pal_scroll", function(k)
+        local step = (tonumber(k) or 0) > 0 and 1 or -1
+        fact.pal_page = math.max(0, math.min((fact.pal_np or 1) - 1, (fact.pal_page or 0) + step))
+    end)
+    -- The palette's policy: while it is kept, choosing another theme leaves the colours alone; with it off, the theme
+    -- takes its own back (which is the same as pressing the chosen palette again).
+    on("pal_keep_toggle", function()
+        iris_cfg.keep = not iris_cfg.keep
+        fact.pal_keep = iris_cfg.keep and true or false
+        save()
+        show()
+    end)
+    -- And the group it shows: common, less common, or the reader's own.
+    on("pal_group_set", function(k)
+        fact.pal_group = math.max(0, math.min(2, math.floor((tonumber(k) or 0) + 0.5)))
+        fact.pal_page = 0
+        fill_palettes()
+        show()
     end)
     -- Settings > Theme: a card is a theme, by its place in the list (0 is Glass, the wallpaper's colours).
     on("theme_pick", function(k)
@@ -4676,15 +4798,12 @@ do
         iris_cfg.theme = t.id ~= "glass" and t.id or nil
         iris_cfg.look = t.look
         iris_cfg.enabled = true
-        if t.palette then
-            iris_cfg.preset = t.look or iris_fx.CUSTOM
-            iris_fx.apply_palette(t.palette)
-        else
-            iris_cfg.preset = nil
-            follow_wallpaper()
-        end
+        if not iris_cfg.keep then iris_cfg.palette = nil end      -- the switch says a new theme takes its colours back
+        if not iris_cfg.keep then fill_palettes() end              -- and the card's ring goes with it
+        iris_cfg.preset = t.palette and (t.look or iris_fx.CUSTOM) or nil
         save()
         show()
+        paint_source(true)
         -- A theme switch is live: nothing restarts. The typeface is the one thing a scene cannot change while it runs (its font names are fixed), so the
         -- font picker (below) says when the new theme's font is not the one in use and offers Apply, which is what starts the shell again.
         if fonts_refresh then fonts_refresh() end
@@ -8424,6 +8543,11 @@ end
         { "Suspend", "action", function() run("systemctl", { "suspend" }, function() end) end, "sleep standby" },
         { "Reload Hyprland", "action", function() run("hyprctl", { "reload" }, function() end) end, "restart config refresh compositor" },
     }
+    COMMANDS[#COMMANDS + 1] = { "Colour: the theme's own", "palette", function() spawn('pleamar --say vitreus "emit pal_pick -1"'); return true end, "colours palette theme own default" }
+    for k, q in ipairs(vpal.list) do
+        COMMANDS[#COMMANDS + 1] = { "Colour: " .. q.name, "palette", function() spawn('pleamar --say vitreus "emit pal_pick ' .. (k - 1) .. '"'); return true end,
+            "colours palette theme " .. (q.credit and q.credit.from and (q.credit.from .. " ") or "") .. q.name:lower() }
+    end
     local function search_commands(q)
         q = q:lower()
         local qn = q:gsub("%s+", "")
