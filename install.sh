@@ -28,7 +28,8 @@
 #   4. the shell                      (into ~/.config/pleamar/shells/vitreus: cloned, or updated)
 #   5. your palette, autostart entry  (made once and never written over)
 #   5b. the helpers                  (bin/vitreus-clipimg, vitreus-polkit-agent, vitreus-sysmon, vitreus-nettraf, vitreus-battery, vitreus-greeter, vitreus-vpn-split, vitreus-term, vitreus-files, vitreus-edit, vitreus-report, vitreus-btnwait and vitfetch, linked into ~/.local/bin; vitreus-inhibit and vitreus-watch, built there;
-#                                      vitreus-mail, new mail in the Notifications tab, built with cargo when it is there, and off until an account is added)
+#                                      vitreus-mail, new mail in the Notifications tab, built with cargo when it is there, and off until an account is added;
+#                                      vitreus-wallscan, which reads the wallpapers for the picker, built with cargo too: without it ImageMagick does)
 #   5c. Files, as a program            (its icon and entry in ~/.local/share; asked: the file manager for folders and «Show in folder», files/integrate.sh)
 #   5d. View, as a program             (its icon and entry in ~/.local/share; asked: what opens pictures, videos and music, view/integrate.sh)
 #   5e. Peek Run, the game          (a program of its own, from its own repository: its newest release is fetched and built with cargo into ~/.local/bin, with its icon and entry)
@@ -546,6 +547,7 @@ if [ "$action" = uninstall ]; then
         run rm -f "$conf/systemd/user/vitreus-mail.service"
     fi
     if [ -f "$HOME/.local/bin/vitreus-mail" ]; then run rm -f "$HOME/.local/bin/vitreus-mail"; fi
+    if [ -f "$HOME/.local/bin/vitreus-wallscan" ]; then run rm -f "$HOME/.local/bin/vitreus-wallscan"; fi
     if [ -L "$HOME/.local/bin/vitfetch" ]; then run rm -f "$HOME/.local/bin/vitfetch"; fi
     # the terminal: the include line in Ghostty's config, and vitfetch's line in the shell's rc files (both marked)
     for gc in "$conf/ghostty/config.ghostty" "$conf/ghostty/config"; do   # both: an older install wrote to the plain one
@@ -1273,6 +1275,26 @@ if [ -x "$dest/bin/vitreus-clipimg" ] || $dry; then
             else
                 log "vitreus-mail not built (needs cargo): new mail will not show in the Notifications tab"
             fi
+        fi
+    fi
+    # The wallpapers' reader (bin/vitreus-wallscan, a Cargo crate: the decoders are libraries): the picker's hexagons and every wallpaper's colours
+    # from one program, instead of two ImageMagicks a wallpaper. Built as the mail watcher is; without it the shell asks ImageMagick, as it did before.
+    if [ -f "$dest/bin/vitreus-wallscan/Cargo.toml" ]; then
+        scan_build="${XDG_CACHE_HOME:-$HOME/.cache}/vitreus-wallscan-build"
+        if $dry; then
+            would "build: vitreus-wallscan into $HOME/.local/bin (with cargo)"
+        elif cargo --version > /dev/null 2>&1; then
+            mkdir -p "$(dirname "$installlog")" 2> /dev/null || true
+            if cargo build --release --locked --quiet --manifest-path "$dest/bin/vitreus-wallscan/Cargo.toml" --target-dir "$scan_build" >> "$installlog" 2>&1 \
+                && cp -f "$scan_build/release/vitreus-wallscan" "$HOME/.local/bin/vitreus-wallscan.new" \
+                && mv -f "$HOME/.local/bin/vitreus-wallscan.new" "$HOME/.local/bin/vitreus-wallscan"; then
+                :
+            else
+                rm -f "$HOME/.local/bin/vitreus-wallscan.new"
+                log "vitreus-wallscan did not build (see above): the wallpapers are read with ImageMagick, more slowly"
+            fi
+        else
+            log "vitreus-wallscan not built (needs cargo): the wallpapers are read with ImageMagick, more slowly"
         fi
     fi
     case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) warn "$HOME/.local/bin is not in your PATH: the launcher's clipboard pictures need it" ;; esac

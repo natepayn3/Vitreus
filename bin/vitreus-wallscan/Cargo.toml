@@ -1,0 +1,18 @@
+[package]
+name = "vitreus-wallscan"
+description = "Reads a folder of wallpapers for Vitreus's picker in one process: each one's hexagon and its colours"
+edition = "2021"
+version = "0.1.0"
+license = "MIT"
+
+[dependencies]
+# Every decoder but JPEG's, and the resizing. Without rayon: the threads here are its own, one picture each.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+# JPEG, for the one thing image's own decoder does not do: shrinking while it decodes (a 4K picture read at an eighth of its size).
+jpeg-decoder = { version = "0.3", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

@@ -5038,6 +5038,9 @@ wh_hook = { active = function() return false end }      -- Wallhaven's view of t
 -- What is remembered of each wallpaper (favourite, left out of the slideshow, how often and when it was put up, its date and size, its Iris) and what the picker's
 -- library bar is set to (logic/wp_library.luau). A global: this chunk is at Luau's limit of locals. `wpl.bright` is the picker's, further down.
 wpl = require("logic/wp_library")()
+-- bin/vitreus-wallscan (logic/wallscan.luau): the wallpapers read by one program instead of an ImageMagick each. `wsc.scan` answers nil where it
+-- cannot (not installed, a picture it does not read), and ImageMagick is asked as before.
+wsc = require("logic/wallscan")()
 fact.wp_dark = wpl.view().dark == true
 local wp_files = {}
 local wp_view = {}                        -- wp_files narrowed by the colour filter: what the gallery pages over
@@ -5141,7 +5144,7 @@ local function wp_rebuild_view()
 end
 
 local wp_load_tags                        -- set below, once the analysis is defined
-local wp_picker_start = function() end   -- the picker takes this over, further down: it builds as soon as the folder is listed
+local wp_picker_start = function() if wph.tags_go then wph.tags_go() end end   -- the picker takes this over, further down: it builds as soon as the folder is listed (and starts the colour tags, `wph.tags_go`, when it has read what it lacks)
 
 -- Thumbnails are cropped to exactly 16:9 by ImageMagick into a cache folder (`$XDG_CACHE_HOME/pleamar/
 -- vitreus/wp`, else under `$HOME/.cache`), once each: every tile the scene draws is then the same shape and
@@ -5334,11 +5337,8 @@ end
 
 local WP_NEUTRAL = { black = true, white = true, gray = true, brown = true }
 
-local function wp_analyse_one(f, done)
-  wpv.src(f, function(src)
-    if not src then done() return end
-    run("magick", { src .. "[0]", "-thumbnail", "100x100", "-colors", "32", "-format", "%c", "histogram:info:" }, function(out, code)
-        if code == 0 and out then
+-- A wallpaper's colour tags, from a 32-colour histogram of the whole picture (ImageMagick's, or bin/vitreus-wallscan's in the same words).
+function wph.tag_from(f, out)
             local area, vivid, soft_pink, total = {}, {}, 0, 0
             for count, r, g, b in out:gmatch("(%d+):%s*%(%s*([%d%.]+)%s*,%s*([%d%.]+)%s*,%s*([%d%.]+)") do
                 local n = tonumber(count)
@@ -5364,13 +5364,28 @@ local function wp_analyse_one(f, done)
             end
             if #tags == 0 and order[1] then tags[1] = order[1] end
             if #tags > 0 then wp_tags[f] = tags end
-        end
-        done()
+end
+
+local function wp_analyse_one(f, done)
+  wpv.src(f, function(src)
+    if not src then done() return end
+    wsc.scan(src, nil, function(_, whole)
+        if whole then wph.tag_from(f, whole); done() return end
+        run("magick", { src .. "[0]", "-thumbnail", "100x100", "-colors", "32", "-format", "%c", "histogram:info:" }, function(out, code)
+            if code == 0 and out then wph.tag_from(f, out) end
+            done()
+        end)
     end)
   end)
 end
 
 local function wp_analyse_missing()
+    -- (the picker's own reading of a new wallpaper gives its tags too, `wph.tags_new`: kept now, and the page told)
+    if wph.tags_new then
+        wph.tags_new = false
+        wp_tags_write()
+        if wp_filter then wp_rebuild_view(); wp_refresh() end
+    end
     local todo = {}
     for _, f in ipairs(wp_files) do
         if wp_tags[f] == nil then todo[#todo + 1] = f end
@@ -5384,7 +5399,7 @@ local function wp_analyse_missing()
     local nexti, active, finished = 1, 0, 0
     local function pump()
         if mine ~= wph.an_gen then return end
-        while active < 3 and nexti <= #todo do
+        while nexti <= #todo and active < wsc.wide(3) do
             local f = todo[nexti]
             nexti = nexti + 1
             active = active + 1
@@ -5408,6 +5423,9 @@ local function wp_analyse_missing()
     end
     pump()
 end
+-- Started by the picker (`start`, further down) once it has read the wallpapers it lacks: with bin/vitreus-wallscan that one reading gives the tags
+-- too, so only what it did not read is left for this one. It was started beside it, and every new wallpaper was decoded twice.
+wph.tags_go = wp_analyse_missing
 
 wp_load_tags = function()
     local ok, saved = pcall(sys.ask, "files.read", "wallpaper-colors.json", "json")
@@ -5417,7 +5435,6 @@ wp_load_tags = function()
         end
     end
     wp_rebuild_view()
-    wp_analyse_missing()
 end
 
 local function wp_load()
@@ -9272,7 +9289,7 @@ require("logic/mail")(with_dirs)
 require("logic/keybinds")()
 
 -- The wallpaper picker (SUPER + B): every wallpaper as a glass hexagon in a tray under the bar. This is the logic side: one
--- ImageMagick pass per wallpaper makes its hexagon picture (already cut to the shape) and reads its
+-- reading of each wallpaper (bin/vitreus-wallscan's, or an ImageMagick pass without it) makes its hexagon picture (already cut to the shape) and reads its
 -- colours (the same 32-colour histogram the colour filter uses), the wallpapers are ordered by hue (greys last, by
 -- brightness) so the tray reads as a colour ramp, and what was learned is kept in the data folder so this happens
 -- once. How big the hexagons are, and where each one goes, is worked out by the scene from how many there are (see
@@ -9351,9 +9368,20 @@ require("logic/keybinds")()
     -- One wallpaper: its square picture and its colours (one ImageMagick pass), then its hexagon: that picture cut to the
     -- shape, with a little gloss on it. One small picture per wallpaper, already the right shape, keeps the atlas (one
     -- texture for every image and letter on screen) from filling up.
+    -- bin/vitreus-wallscan is asked first (logic/wallscan.luau): the same hexagon and the same histogram from one program that reads them all,
+    -- a JPEG shrunk while it is decoded, and the whole picture's histogram with them, which is its colour tags (`wph.tag_from`). Where it cannot,
+    -- ImageMagick as before.
     local function analyse(f, done)
       wpv.src(f, function(src)
         if not src then done() return end
+       wsc.scan(src, { path = hex_of(f), w = TW, h = TH, pad = PAD }, function(sq, whole)
+        local d = sq and colours_of(f, sq)
+        if d then
+            G.data[f] = d
+            if whole and wp_tags[f] == nil then wph.tag_from(f, whole); wph.tags_new = true end
+            done()
+            return
+        end
         local hw = TW / 2
         local poly = string.format("polygon %g,0 %d,%g %d,%g %g,%d 0,%g 0,%g", hw, TW, TH * 0.25, TW, TH * 0.75, hw, TH, TH * 0.75, TH * 0.25)
         -- One pass, one thread: the picture is read once (shrunk while it is decoded, `jpeg:size`), cut to the hexagon and written,
@@ -9376,6 +9404,7 @@ require("logic/keybinds")()
                 end
                 done()
             end)
+       end)
       end)
     end
 
@@ -9462,13 +9491,17 @@ require("logic/keybinds")()
     local function recolour(f, done)
         wpv.src(f, function(src)
             if not src then done() return end
-            run("magick", { "-limit", "thread", "1", "-define", "jpeg:size=200x200", src .. "[0]", "-thumbnail", "100x100^", "-gravity", "center", "-extent", "100x100",
-                            "-colors", "32", "-format", "%c", "histogram:info:" }, function(res, code)
-                if code == 0 and res then
-                    local d = colours_of(f, res)
-                    if d then G.data[f] = d end
-                end
-                done()
+            wsc.scan(src, nil, function(sq)
+                local d = sq and colours_of(f, sq)
+                if d then G.data[f] = d; done() return end
+                run("magick", { "-limit", "thread", "1", "-define", "jpeg:size=200x200", src .. "[0]", "-thumbnail", "100x100^", "-gravity", "center", "-extent", "100x100",
+                                "-colors", "32", "-format", "%c", "histogram:info:" }, function(res, code)
+                    if code == 0 and res then
+                        local d = colours_of(f, res)
+                        if d then G.data[f] = d end
+                    end
+                    done()
+                end)
             end)
         end)
     end
@@ -9479,7 +9512,7 @@ require("logic/keybinds")()
         for _, f in ipairs(wp_files) do if G.data[f] and G.have[key_of(f)] then todo[#todo + 1] = f end end
         local at, busy = 1, 0
         local function step()
-            while busy < 2 and at <= #todo do
+            while at <= #todo and busy < wsc.wide(2) do
                 local f = todo[at]
                 at = at + 1
                 busy = busy + 1
@@ -9511,10 +9544,11 @@ require("logic/keybinds")()
         recolour_all()
         cards_relist()
         G.scan()
+        wph.tags_go()                                    -- the colour tags of what this did not read (and the ones it did are kept)
     end
 
     local function pump()
-        while G.busy < 3 and #G.queue > 0 do
+        while #G.queue > 0 and G.busy < wsc.wide(3) do
             local f = table.remove(G.queue)
             G.busy = G.busy + 1
             analyse(f, function()
@@ -9536,12 +9570,12 @@ require("logic/keybinds")()
             for _, f in ipairs(wp_files) do
                 if not (G.data[f] and G.have[key_of(f)]) then G.data[f] = nil; G.queue[#G.queue + 1] = f; missing = missing + 1 end
             end
-            if missing == 0 then build(); cards_relist(); G.scan(); return end
+            if missing == 0 then build(); cards_relist(); G.scan(); wph.tags_go(); return end
             G.total = missing
             text.wp_picker_status = string.format("Reading your wallpapers…  0 of %d", missing)
             return pump()
         end
-        if #wp_files == 0 then return end
+        if #wp_files == 0 then wph.tags_go() return end
         G.started = true
         with_dirs(function(d)
             G.dir = d.cache .. "/wp_picker"
@@ -9570,6 +9604,7 @@ require("logic/keybinds")()
                         build()
                         recolour_all()
                         G.scan()
+                        wph.tags_go()
                     else
                         G.total = missing
                         text.wp_picker_status = string.format("Reading your wallpapers…  0 of %d", missing)
