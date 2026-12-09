@@ -9337,6 +9337,8 @@ require("logic/bar_bulge")()
 
 -- bar layout: see logic/bar_layout.luau
 require("logic/bar_layout")()
+-- the language choice (System / English / Español), saved in language.json: see logic/language.luau
+require("logic/language")()
 -- the bar's clock, 12 or 24 hours (Settings > Bar): see logic/bar_clock.luau
 require("logic/bar_clock")()
 -- key hints on SUPER + F, off until switched on (Settings > Bar): see logic/key_hints.luau
