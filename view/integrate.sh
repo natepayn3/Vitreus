@@ -1,9 +1,9 @@
 #!/bin/sh
-# integrate.sh [--set | --no-set] [--remove]: puts View (vitreus-view) among the desktop's programs, and, when asked, makes it what opens pictures and videos.
+# integrate.sh [--set | --no-set] [--remove]: puts View (vitreus-view) among the desktop's programs, and, when asked, makes it what opens pictures, videos and music.
 #   always      the icon (~/.local/share/icons/hicolor/scalable/apps/vitreus-view.svg) and the entry (~/.local/share/applications/vitreus-view.desktop, with the path of
-#               this copy in its Exec: the programs that start it do not have ~/.local/bin on their PATH). It says which pictures and videos it opens (MimeType), so «Open with»
+#               this copy in its Exec: the programs that start it do not have ~/.local/bin on their PATH). It says which pictures, videos and sounds it opens (MimeType), so «Open with»
 #               lists it; what opens them by default is left alone
-#   --set       also make it the default for every kind of picture it lists (xdg-mime, in ~/.config/mimeapps.list)
+#   --set       also make it the default for every kind of picture, video and sound it lists (xdg-mime, in ~/.config/mimeapps.list)
 #   --no-set    only the icon and the entry (the same as no option)
 #   --remove    take all of it away, and put back what opened each kind of picture before
 # What opened each kind before is kept in ~/.local/share/pleamar/vitreus/view-previous-handlers, one line a kind, the first time it is changed: «<type> <entry>» when the
@@ -59,7 +59,7 @@ if [ "$action" = remove ]; then
     done
     rm -f "$prev" "$entry" "$icon"
     refresh_caches
-    say "View is no longer registered with the desktop; pictures and videos open as they did before"
+    say "View is no longer registered with the desktop; pictures, videos and music open as they did before"
     exit 0
 fi
 
@@ -75,7 +75,7 @@ sed "s|@BIN@|$bin_esc|" "$here/vitreus-view.desktop" > "$entry"
 refresh_caches
 say "View has its icon and its entry ($entry)"
 
-[ "$mode" = yes ] || { say "left as it was: pictures and videos still open in ${before:-what they opened in}"; exit 0; }
+[ "$mode" = yes ] || { say "left as it was: pictures, videos and music still open in what they opened in (PNG: ${before:-nothing in particular})"; exit 0; }
 
 mkdir -p "$state"
 for t in $types; do
@@ -86,4 +86,4 @@ for t in $types; do
     fi
     xdg-mime default vitreus-view.desktop "$t"
 done
-say "pictures and videos open in View (PNG opened in ${before:-nothing in particular}); integrate.sh --remove puts that back"
+say "pictures, videos and music open in View (PNG opened in ${before:-nothing in particular}); integrate.sh --remove puts that back"

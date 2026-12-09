@@ -30,7 +30,7 @@
 #   5b. the helpers                  (bin/vitreus-clipimg, vitreus-polkit-agent, vitreus-sysmon, vitreus-nettraf, vitreus-battery, vitreus-greeter, vitreus-vpn-split, vitreus-term, vitreus-files, vitreus-edit, vitreus-report, vitreus-btnwait and vitfetch, linked into ~/.local/bin; vitreus-inhibit and vitreus-watch, built there;
 #                                      vitreus-mail, new mail in the Notifications tab, built with cargo when it is there, and off until an account is added)
 #   5c. Files, as a program            (its icon and entry in ~/.local/share; asked: the file manager for folders and «Show in folder», files/integrate.sh)
-#   5d. View, as a program             (its icon and entry in ~/.local/share; asked: what opens pictures and videos, view/integrate.sh)
+#   5d. View, as a program             (its icon and entry in ~/.local/share; asked: what opens pictures, videos and music, view/integrate.sh)
 #   5e. Peek Run, the game          (a program of its own, from its own repository: its newest release is fetched and built with cargo into ~/.local/bin, with its icon and entry)
 #   6. its Hyprland key binds         (hypr_vitreus.lua linked into ~/.config/hypr, and loaded from hyprland.lua, which also starts the
 #                                      shell (pleamar --autostart); a hyprland.lua not written yet is made from Hyprland's stock one)
@@ -1158,7 +1158,7 @@ if [ -x "$dest/bin/vitreus-clipimg" ] || $dry; then
     # opened each kind of picture before; --uninstall and `sh view/integrate.sh --remove` put that back). Not on a trial next to another shell, and not on --refresh.
     if [ -f "$dest/view/integrate.sh" ]; then
         view_flag=--no-set
-        if ! $trial && ! $refresh && ask "make View what opens pictures and videos?"; then view_flag=--set; fi
+        if ! $trial && ! $refresh && ask "make View what opens pictures, videos and music?"; then view_flag=--set; fi
         run sh "$dest/view/integrate.sh" $view_flag || warn "could not: run  sh $dest/view/integrate.sh  yourself"
     fi
     # Vetris, the game, among the desktop's programs: its icon and its entry, so the launcher lists it (vetris/integrate.sh; --uninstall takes them away).

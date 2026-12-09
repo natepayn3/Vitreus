@@ -1,6 +1,7 @@
 #!/bin/sh
 # Opens a picture in View, Vitreus's picture viewer (view/view.plm): `vitreus-view FILE` (or a folder: its first picture), or a video, or a web link to one
-# (`vitreus-view https://...`: played in View's player). Each call opens a window of its own.
+# (`vitreus-view https://...`: played in View's player), or a song or any other sound (played in View's player too: its cover if it has one in it,
+# else its sound drawn as it plays). Each call opens a window of its own.
 #
 # It is the program the system runs for pictures once View is the default (view/integrate.sh --set writes vitreus-view.desktop, which passes `%U`: file:// links,
 # as many as were chosen), so an argument may be a path or a file:// link. Only the first one is opened: the others of its folder are a key away.
@@ -101,6 +102,45 @@ case $p in
 esac
 case $p in /*) ;; *) p="$(pwd)/$p" ;; esac
 
+# What is a video, and what is a sound (by the file's ending, as View's own list of a folder goes).
+VIDEOS="mp4 m4v mkv webm mov avi wmv flv mpg mpeg m2ts mts ts ogv 3gp 3g2 vob divx f4v"
+AUDIOS="mp3 flac wav ogg oga opus m4a m4b aac wma aiff aif ape wv mka weba ac3 dts amr mid midi"
+is_kind() {
+    e=$(printf '%s' "${1##*.}" | tr '[:upper:]' '[:lower:]')
+    for v in $2; do [ "$e" = "$v" ] && return 0; done
+    return 1
+}
+is_video() { is_kind "$1" "$VIDEOS"; }
+is_audio() { is_kind "$1" "$AUDIOS"; }
+# play_folder KIND FILE: FILE in View's player, the others of its kind in its folder after it in its list, in the order Files gives names, so
+# the one before and after are a key away.
+play_folder() {
+    dir=$(dirname "$2")
+    list=$(cd "$dir" 2> /dev/null && for f in *; do [ -f "$f" ] && is_kind "$f" "$1" && printf '%s\n' "$f"; done | LC_ALL=C sort -f -V)
+    start=$(printf '%s\n' "$list" | grep -n -x -F -- "$(basename "$2")" | head -n 1 | cut -d: -f1)
+    if [ -n "$start" ]; then
+        pl=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/vitreus-view-list.XXXXXX")
+        printf '%s\n' "$list" | while IFS= read -r f; do printf '%s/%s\n' "$dir" "$f"; done > "$pl"       # (not sed: an & or | in the folder's name would be read as sed's own)
+        ( sleep 30; rm -f "$pl" ) > /dev/null 2>&1 &
+        player --playlist="$pl" --playlist-start=$((start - 1))
+    else
+        player -- "$2"
+    fi
+}
+
+# A song (or any sound) goes to View's player: View itself draws pictures, and pleamar's own `video` plays only what has pictures. Without mpv
+# it goes to whatever else plays music.
+if [ -z "$stay" ] && [ -f "$p" ] && is_audio "$p"; then
+    if command -v mpv > /dev/null 2>&1; then
+        play_folder "$AUDIOS" "$p"
+        exit 0
+    fi
+    [ -n "${VITREUS_VIEW_FALLBACK:-}" ] && exit 1
+    export VITREUS_VIEW_FALLBACK=1
+    for v in vlc celluloid totem audacious rhythmbox; do command -v "$v" > /dev/null 2>&1 && exec "$v" "$p"; done
+    exit 1
+fi
+
 # An empty View that sent the person to Files to find a picture (its button under the cat) waits for it: the picture chosen there goes to that window,
 # not to a new one, and so does a video (that View hands it to the player in its own place, as its Play does). It leaves its name in the runtime folder (`waiting`); it is asked whether it is still empty, and then told which picture to open. The Files window it opened (bin/vitreus-files writes its pid as the second line) closes once the picture is handed over.
 w="${XDG_RUNTIME_DIR:-/tmp}/vitreus-view/waiting"
@@ -121,27 +161,11 @@ if [ -z "$stay" ] && [ -f "$p" ] && [ -r "$w" ] && command -v pleamar > /dev/nul
     fi
 fi
 
-# A video goes to View's player (player_opts, above). The other videos of its folder come after it in its list, in the order Files gives names, so the one before and after are a key away.
-VIDEOS="mp4 m4v mkv webm mov avi wmv flv mpg mpeg m2ts mts ts ogv 3gp 3g2 vob divx f4v"
-is_video() {
-    e=$(printf '%s' "${1##*.}" | tr '[:upper:]' '[:lower:]')
-    for v in $VIDEOS; do [ "$e" = "$v" ] && return 0; done
-    return 1
-}
+# A video goes to View's player (player_opts, above), the other videos of its folder after it in its list.
 # A pleamar that plays videos itself (its `video` service) shows them in View, in place: View's player is only for an older one.
 plays_here() { pleamar --grammar 2> /dev/null | grep -q '^services.video:'; }
 if [ -z "$stay" ] && [ -f "$p" ] && is_video "$p" && ! plays_here && command -v mpv > /dev/null 2>&1; then
-    dir=$(dirname "$p")
-    list=$(cd "$dir" 2> /dev/null && for f in *; do [ -f "$f" ] && is_video "$f" && printf '%s\n' "$f"; done | LC_ALL=C sort -f -V)
-    start=$(printf '%s\n' "$list" | grep -n -x -F -- "$(basename "$p")" | head -n 1 | cut -d: -f1)
-    if [ -n "$start" ]; then
-        pl=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/vitreus-view-list.XXXXXX")
-        printf '%s\n' "$list" | while IFS= read -r f; do printf '%s/%s\n' "$dir" "$f"; done > "$pl"       # (not sed: an & or | in the folder's name would be read as sed's own)
-        ( sleep 30; rm -f "$pl" ) > /dev/null 2>&1 &
-        player --playlist="$pl" --playlist-start=$((start - 1))
-    else
-        player -- "$p"
-    fi
+    play_folder "$VIDEOS" "$p"
     exit 0
 fi
 

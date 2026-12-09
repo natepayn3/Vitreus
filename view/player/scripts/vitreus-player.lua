@@ -361,11 +361,90 @@ local function tv_now()                                   -- where the TV is now
     return math.min(tv.dur, (tv.pos or 0) + (now() - (tv.at or now())))
 end
 
+-- ── music, and anything else with sound and no pictures ──
+local mu = require "mp.utils"
+-- A file with no pictures of its own (a song with no cover in it) is given one to look at: its sound from its start to its end, drawn once
+-- (ffmpeg's showwavespic) in the theme's mint on its deep colour, as wide as the window: a timeline of it. Over that, as it plays (draw_wave,
+-- below): what is still to come is dimmed, and a line stands where it has got to; a click on the wave goes there. A song with a cover shows
+-- its cover, as mpv does. Decided as each file is opened, before it plays: the one after it in the list may be the other kind. A song that
+-- ffmpeg cannot draw (or one from the web) has its sound drawn as it plays instead (showwaves).
+local wave = { on = false, n = 0 }
+local WAVE_W, WAVE_H, WAVE_BAND = 1180, 664, 420             -- the picture, and how much of its height the wave has (in its middle)
+local function sound_only()
+    local has_sound = false
+    for _, t in ipairs(mp.get_property_native("track-list") or {}) do
+        if t.type == "video" then return false end
+        if t.type == "audio" then has_sound = true end
+    end
+    return has_sound
+end
+local function wave_bg() return mix(look == 3 and C.tint or C.deep, C.black, 0.6) end
+local function wave_drop()
+    if wave.file then os.remove(wave.file); wave.file = nil end
+end
+mp.add_hook("on_preloaded", 50, function()
+    local graph = ""
+    wave.on = false
+    if sound_only() then
+        local size = WAVE_W .. "x" .. WAVE_H
+        local path = mp.get_property("path", "")
+        local made
+        if path ~= "" and not path:find("^%a[%w+.-]*://") then
+            if path:sub(1, 1) ~= "/" then path = mu.join_path(mp.get_property("working-directory", ""), path) end
+            wave_drop()
+            wave.n = wave.n + 1
+            local png = string.format("%s/vitreus-view-wave-%d-%d.png", os.getenv("XDG_RUNTIME_DIR") or "/tmp", mu.getpid(), wave.n)
+            local r = mp.command_native({ name = "subprocess", playback_only = false, capture_stderr = true, args = { "ffmpeg", "-v", "error", "-y", "-i", path,
+                "-filter_complex", "aformat=channel_layouts=mono,showwavespic=s=" .. WAVE_W .. "x" .. WAVE_BAND .. ":scale=sqrt:colors=0x" .. C.mint,
+                "-frames:v", "1", png } })
+            if r and r.status == 0 then made = png; wave.file = png end
+        end
+        if made then
+            -- (the picture's times are the sound's: a wave drawn as it plays, painted over, with the whole one laid on it)
+            graph = "[aid1]asplit[ao][w];[w]showwaves=s=" .. size .. ":rate=30,format=rgb24,drawbox=c=0x" .. wave_bg() .. ":t=fill[bg];"
+                .. "movie=" .. made .. "[wv];[bg][wv]overlay=y=" .. math.floor((WAVE_H - WAVE_BAND) / 2) .. "[vo]"
+            wave.on = true
+        else
+            graph = "[aid1]asplit[ao][w];[w]aformat=channel_layouts=mono,showwaves=s=" .. size .. ":mode=cline:rate=30:scale=sqrt:colors=0x" .. C.mint .. "[wv];"
+                .. "color=c=0x" .. wave_bg() .. ":s=" .. size .. ":r=30[bg];[bg][wv]overlay=shortest=1[vo]"
+        end
+    end
+    if mp.get_property("lavfi-complex", "") ~= graph then mp.set_property("lavfi-complex", graph) end
+end)
+mp.register_event("shutdown", wave_drop)
+-- where the wave is in the window (the picture keeps its shape: bars beside it or over and under it), or nothing while there is none
+local function wave_rect()
+    if not wave.on then return nil end
+    local d = mp.get_property_native("osd-dimensions") or {}
+    local x, y = d.ml or 0, d.mt or 0
+    local w, h = (d.w or 0) - x - (d.mr or 0), (d.h or 0) - y - (d.mb or 0)
+    if w <= 0 or h <= 0 then return nil end
+    local band = h * WAVE_BAND / WAVE_H
+    return x, y + (h - band) / 2, w, band, y, h
+end
+local function draw_wave(out)
+    local x, y, w, h, top, tall = wave_rect()
+    local dur = mp.get_property_number("duration", 0)
+    if not x or dur <= 0 then return end
+    local k = math.max(0, math.min(1, mp.get_property_number("time-pos", 0) / dur))
+    local at = x + w * k
+    -- (the whole height of the picture, so that what is to come is one darker ground and not a box on it)
+    if k < 1 then out[#out + 1] = shape(rr(at, top, x + w - at, tall, 0), wave_bg(), 0.66) end
+    out[#out + 1] = shape(rr(at - st.s, y - 6 * st.s, 2 * st.s, h + 12 * st.s, st.s), C.ink, 0.95)
+end
+-- a click on the wave: to there in the song
+local function wave_click(mx, my)
+    local x, y, w, h = wave_rect()
+    local dur = mp.get_property_number("duration", 0)
+    if not x or dur <= 0 or mx < x or mx > x + w or my < y or my > y + h then return false end
+    mp.commandv("seek", tostring((mx - x) / w * dur), "absolute+exact")
+    return true
+end
+
 -- ── the film: the video's own pictures along the timeline ──
 -- ASS cannot draw a picture, so each one is made by ffmpeg (the frame at its place in the video, already the size it is drawn, as raw BGRA in the
 -- runtime folder) and laid over the controls with mpv's overlay-add; so is the playhead, which has to lie over them. Three are made at a time, and
 -- again when the room for them changes (another video, another window size). They cannot fade: they come and go with the controls half shown.
-local mu = require "mp.utils"
 local strip = { gen = 0, ready = {}, at = {}, queue = {}, busy = 0 }
 local HEAD_ID, STRIP_MAX = 62, 40
 local function strip_dir()
@@ -479,6 +558,7 @@ local function draw_controls(out)
     -- the name's chip
     local name = prop("media-title", prop("filename", ""))
     local vw, vh = prop("width", 0), prop("height", 0)
+    if sound_only() then vw, vh = 0, 0 end                        -- (a song: the wave drawn for it is not its size, and there is no film of it)
     local sub = {}
     if count > 1 then sub[#sub + 1] = string.format("%d of %d", at, count) end
     if vw > 0 then sub[#sub + 1] = string.format("%d × %d", vw, vh) end
@@ -733,10 +813,11 @@ local function draw_info(out)
         row("Size", string.format(v < 10 and "%.1f %s" or "%.0f %s", v, u[i]))
     end
     local vw, vh = prop("width", 0), prop("height", 0)
-    if vw > 0 then row("Picture", string.format("%d × %d", vw, vh)) end
+    local song = sound_only()
+    if vw > 0 and not song then row("Picture", string.format("%d × %d", vw, vh)) end
     local fps = prop("container-fps", 0)
-    if fps > 0 then row("Frames", string.format("%.3g a second", fps)) end
-    row("Video", prop("video-codec", ""))
+    if fps > 0 and not song then row("Frames", string.format("%.3g a second", fps)) end
+    if not song then row("Video", prop("video-codec", "")) end
     row("Sound", prop("audio-codec-name", ""))
     local dur = prop("duration", 0)
     if dur > 0 then row("Length", clock(dur)) end
@@ -958,6 +1039,9 @@ render = function()
     local keep = st.shown
     st.hits, st.tip, st.film = {}, nil, nil
     local out = {}
+    st.shown = 1                                          -- (a song's wave is there whether the controls are or not, and under them)
+    draw_wave(out)
+    st.shown = keep
     draw_remote(out)
     if st.shown > 0.01 then
         draw_controls(out)
@@ -1000,7 +1084,8 @@ ticker = mp.add_periodic_timer(1 / 30, function()
     end
     render()
     -- nothing moving and nothing shown: rest (a property change or the pointer wakes it)
-    if st.shown == 0 and st.want == 0 and not (st.toast and now() < st.toast_until) then ticker:kill() end
+    -- (but a song's wave has a line that moves as it plays)
+    if st.shown == 0 and st.want == 0 and not (st.toast and now() < st.toast_until) and not wave.on then ticker:kill() end
 end)
 local function wake()
     if not ticker:is_enabled() then ticker:resume() end
@@ -1289,6 +1374,7 @@ mp.add_forced_key_binding("MBTN_LEFT", "vp-click", function(e)
         if id == "seek" then st.drag = "seek"; seek_to(st.mx, false)
         elseif id == "vol" then st.drag = "vol"; vol_to(st.mx)
         elseif id and id ~= "pill" then press(id)
+        elseif not id and wave_click(st.mx, st.my) then wake()
         elseif not id then
             -- on the video: play or pause, unless it was the first half of a double click
             if st.click_timer then st.click_timer:kill() end
