@@ -1,0 +1,34 @@
+part Language {
+        //  The Language page (Shell): the words the shell speaks. `fact language` (vitreus.plm) is turned into the scene's own
+        //  `locale` by logic/language.luau, which keeps the choice in language.json; the catalogue is lang/es/ui.plm. «System»
+        //  is the session's own, read from LC_ALL, LC_MESSAGES and LANG.
+        group {
+            show: set_pglang > 0.01
+            opacity: set_pglang
+            let ln_sel = if(language == system, 0, if(language == english, 1, 2))
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 13 * pu + 0.5); text "LANGUAGE" { at: floor(spx + 14 * pw + 0.5), floor(sby + 13 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 54 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 54 * pu, 438 * pw, 56 * pu, 117, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 54 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 54 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 54 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            measure ldr_ln
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 54 * pu + 0.5); text "Language" { at: floor(spx + 14 * pw + 0.5), floor(sby + 54 * pu + 0.5); measure: ldr_ln; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 96 * pu + 0.5); text "The session's own is «System»" { at: floor(spx + 14 * pw + 0.5), floor(sby + 96 * pu + 0.5); anchor: left center; size: 11; color: faint; family: "Space Grotesk" } }
+            zone box ln_sl { at: spx + 310 * pw, sby + 54 * pu; size: 224 * pw, 24 * pu }
+            SetPick(spx + 234 * pw, sby + 54 * pu, 76 * pw, 3, 24 * pu, ln_sel, ln_sl.hover, pu, 1, 0, 0, 1)
+            PLeader(spx + 14 * pw + ldr_ln.width * rs + 8 * pu, spx + 190 * pw, sby + 54 * pu, ln_sl.hover, pu)
+            box { at: spx + 234 * pw, sby + 54 * pu; size: 72 * pu, 24 * pu; corner: (8 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * ln_hit.0.hover }
+            group { scale: rs; pivot: floor(spx + 234 * pw + 0.5), floor(sby + 54 * pu + 0.5); text "System" { at: floor(spx + 234 * pw + 0.5), floor(sby + 54 * pu + 0.5); anchor: center; align: center; size: 14.5; weight: 700; width: (68 * pw) / rs; lines: 1; color: mix(ink, mint, ln_sel == 0); family: "Space Grotesk" } }
+            zone box ln_hit.0 { at: spx + 234 * pw, sby + 54 * pu; size: 72 * pu, 24 * pu; corner: 8 * pu; cursor: pointer }
+            on press ln_hit.0 { language = system }
+            box { at: spx + 310 * pw, sby + 54 * pu; size: 72 * pu, 24 * pu; corner: (8 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * ln_hit.1.hover }
+            group { scale: rs; pivot: floor(spx + 310 * pw + 0.5), floor(sby + 54 * pu + 0.5); text "English" { at: floor(spx + 310 * pw + 0.5), floor(sby + 54 * pu + 0.5); anchor: center; align: center; size: 14.5; weight: 700; width: (68 * pw) / rs; lines: 1; color: mix(ink, mint, ln_sel == 1); family: "Space Grotesk" } }
+            zone box ln_hit.1 { at: spx + 310 * pw, sby + 54 * pu; size: 72 * pu, 24 * pu; corner: 8 * pu; cursor: pointer }
+            on press ln_hit.1 { language = english }
+            box { at: spx + 386 * pw, sby + 54 * pu; size: 72 * pu, 24 * pu; corner: (8 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * ln_hit.2.hover }
+            group { scale: rs; pivot: floor(spx + 386 * pw + 0.5), floor(sby + 54 * pu + 0.5); text "Español" { at: floor(spx + 386 * pw + 0.5), floor(sby + 54 * pu + 0.5); anchor: center; align: center; size: 14.5; weight: 700; width: (68 * pw) / rs; lines: 1; color: mix(ink, mint, ln_sel == 2); family: "Space Grotesk" } }
+            zone box ln_hit.2 { at: spx + 386 * pw, sby + 54 * pu; size: 72 * pu, 24 * pu; corner: 8 * pu; cursor: pointer }
+            on press ln_hit.2 { language = spanish }
+        }
+}

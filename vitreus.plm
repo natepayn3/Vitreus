@@ -830,7 +830,7 @@ scene Vitreus {
     event controls_toggle ->        // from a key bind: open or close the Control Center, on the focused monitor (logic/panel_monitor.luau)
     //  The pages of the settings panel, and how far the second is in (for the sidebar's highlight and the
     //  panel's height, which follows the page).
-    fact set_page: pg_wall | pg_glass | pg_disp | pg_bar | pg_ws | pg_night | pg_hypr | pg_about | pg_sys | pg_nt | pg_lock | pg_wm | pg_vpn | pg_clock | pg_theme | pg_keys | pg_addons | pg_idle | pg_greeter | pg_style = pg_wall
+    fact set_page: pg_wall | pg_glass | pg_disp | pg_bar | pg_ws | pg_night | pg_hypr | pg_about | pg_sys | pg_nt | pg_lock | pg_wm | pg_vpn | pg_clock | pg_theme | pg_keys | pg_addons | pg_idle | pg_greeter | pg_style | pg_lang = pg_wall
     fact language: system | english | spanish = system
     fact scroll_pick = -1           // which area PageUp/PageDown scroll in Settings: -1 none yet (the page), 0 the menu, 1 the page
     //  The Bar page: which monitors the bar is on, one or two (logic/bar_monitors.luau). `bar_sel.i` is whether monitor tile i is chosen, and `bar_rest`
@@ -2090,6 +2090,7 @@ scene Vitreus {
     prop set_pgi = 0 ~calm
     prop set_pgg = 0 ~calm
     prop set_pgx = 0 ~calm              // Settings > Style
+    prop set_pglang = 0 ~calm           // Settings > Language
     prop set_pgb = 0 ~calm
     prop bs.ws = 1 ~calm              // each piece of the bar, 1 shown .. 0 hidden: its room and its opacity
     prop bs.title = 1 ~calm
@@ -2225,6 +2226,7 @@ scene Vitreus {
     follow set_pgi = if(set_page == pg_idle, 1, 0)
     follow set_pgg = if(set_page == pg_greeter, 1, 0)
     follow set_pgx = if(set_page == pg_style, 1, 0)
+    follow set_pglang = if(set_page == pg_lang, 1, 0)
     follow bs.ws = if(bv.ws, 1, 0)
     follow bs.title = if(bv.title and (bar_anchor == top or bar_anchor == bottom), 1, 0)
     follow bs.media = if(bv.media and (bar_anchor == top or bar_anchor == bottom), 1, 0)
@@ -6946,16 +6948,17 @@ scene Vitreus {
     let side.bar = 184
     let side.ws = 212                  // the Workspaces row, under Bar
     let side.ck = 240                  // the Widgets row
-    let side.ao = 268                  // the Add-ons row
-    let side.nt = 296
-    let side.lk = 324
-    let side.h3 = 358
-    let side.dp = 382
-    let side.nm = 410                  // the Night mode row
-    let side.id = 438                  // the Idle row
-    let side.gg = 466                  // the Greeter row (the login screen): only where SDDM is installed
-    let side.h4 = if(gr_sddm, 500, 472)
-    let side.hy = 524
+    let side.lg = 268                  // the Language row, under Widgets
+    let side.ao = 296                  // the Add-ons row
+    let side.nt = 324
+    let side.lk = 352
+    let side.h3 = 386
+    let side.dp = 410
+    let side.nm = 438                  // the Night mode row
+    let side.id = 466                  // the Idle row
+    let side.gg = 494                  // the Greeter row (the login screen): only where SDDM is installed
+    let side.h4 = if(gr_sddm, 528, 500)
+    let side.hy = 552
     let side.wm = side.hy + if(wm_hypr or wm_niri, 28, 0)    // the Hyprland row is only there on Hyprland (and the niri one on niri), and the Pleamar-WM one only under pleamar-wm
     let side.ky = side.wm + if(wm_pwm or wm_umb, 28, 0)              // the Keybinds row
     let side.vpn = side.ky + if(wm_umb, 0, 28)              // (the Keybinds row is not there on Umbriel: its binds are not read)
@@ -7000,7 +7003,7 @@ scene Vitreus {
     let set.h = 480                    // the sidebar's and the page's height: one height for every page, short enough for a 1080 p screen with the Island and the dock (what is longer scrolls)
     //  The sidebar's thumb (the page that is open): the row it is on, followed by its two edges as the pickers' thumb is (SetPick), the leading one
     //  quickly and the trailing one late, so it stretches from the old row to the new one and gathers there.
-    let side.sel = side.wp + (side.gl - side.wp) * if(set_page == pg_glass, 1, 0) + (side.st - side.wp) * if(set_page == pg_style, 1, 0) + (side.dp - side.wp) * if(set_page == pg_disp, 1, 0) + (side.bar - side.wp) * if(set_page == pg_bar, 1, 0) + (side.ws - side.wp) * if(set_page == pg_ws, 1, 0) + (side.nm - side.wp) * if(set_page == pg_night, 1, 0) + (side.hy - side.wp) * if(set_page == pg_hypr, 1, 0) + (side.wm - side.wp) * if(set_page == pg_wm, 1, 0) + (side.mon - side.wp) * if(set_page == pg_sys, 1, 0) + (side.nt - side.wp) * if(set_page == pg_nt, 1, 0) + (side.lk - side.wp) * if(set_page == pg_lock, 1, 0) + (side.vpn - side.wp) * if(set_page == pg_vpn, 1, 0) + (side.ck - side.wp) * if(set_page == pg_clock, 1, 0) + (side.th - side.wp) * if(set_page == pg_theme, 1, 0) + (side.ky - side.wp) * if(set_page == pg_keys, 1, 0) + (side.ao - side.wp) * if(set_page == pg_addons, 1, 0) + (side.id - side.wp) * if(set_page == pg_idle, 1, 0) + (side.gg - side.wp) * if(set_page == pg_greeter, 1, 0) + (side.ab - side.wp) * if(set_page == pg_about, 1, 0)
+    let side.sel = side.wp + (side.gl - side.wp) * if(set_page == pg_glass, 1, 0) + (side.st - side.wp) * if(set_page == pg_style, 1, 0) + (side.dp - side.wp) * if(set_page == pg_disp, 1, 0) + (side.bar - side.wp) * if(set_page == pg_bar, 1, 0) + (side.ws - side.wp) * if(set_page == pg_ws, 1, 0) + (side.nm - side.wp) * if(set_page == pg_night, 1, 0) + (side.hy - side.wp) * if(set_page == pg_hypr, 1, 0) + (side.wm - side.wp) * if(set_page == pg_wm, 1, 0) + (side.mon - side.wp) * if(set_page == pg_sys, 1, 0) + (side.nt - side.wp) * if(set_page == pg_nt, 1, 0) + (side.lk - side.wp) * if(set_page == pg_lock, 1, 0) + (side.vpn - side.wp) * if(set_page == pg_vpn, 1, 0) + (side.ck - side.wp) * if(set_page == pg_clock, 1, 0) + (side.th - side.wp) * if(set_page == pg_theme, 1, 0) + (side.ky - side.wp) * if(set_page == pg_keys, 1, 0) + (side.ao - side.wp) * if(set_page == pg_addons, 1, 0) + (side.id - side.wp) * if(set_page == pg_idle, 1, 0) + (side.gg - side.wp) * if(set_page == pg_greeter, 1, 0) + (side.ab - side.wp) * if(set_page == pg_about, 1, 0) + (side.lg - side.wp) * if(set_page == pg_lang, 1, 0)
     prop sb_ld = 42 ~76ms
     prop sb_tl = 42 ~238ms
     follow sb_ld = side.sel
