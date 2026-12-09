@@ -85,7 +85,7 @@ scene Vitreus {
     //  moving paints nothing, so a cap only ever slowed what was moving (the notches, the drawers, the bar's hovers each needed an exemption from the old 12 a second).
     surface { size: full, full; anchor: bar_anchor; margin: 0; level: top, overlay while panel == launch or panel == settings or panel == volume or panel == notif; reserve: 62 while bar_anchor == top and not bar_frame and bar_size > 0.995 and bar_size < 1.005 and not bar_ah; rate: 480, 120 while bar_fps == 120 and not (media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) and not sky.calm, 60 while ((media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) or bar_fps == 60) and not sky.calm, 30 while sky.calm; screens: each max 1; open: sb > 0.5 or bar_others; keyboard: on_demand while (panel != none and panel != volume and panel != notif) or wp_picker_open or ov_open or pk_open or desk_kb or (desk_open and ws_empty) or (((cdk_hot > 0.5 and cdk_ga > 0.5) or cdk_down > 0.5) and ws_empty) or dash_open or (axf_on and ax_open) or ph_any > 0 }
     permissions { services: "say:*", "files", "files.write", "files.remove", "auth", "clock", "clock.seconds", "thumbnails", "thumbnails.*", "audio", "audio.*", "window", "window.activate", "media", "media.*", "workspaces", "workspaces.focus", "brightness", "brightness.*", "battery", "network", "network.*", "bluetooth", "bluetooth.*", "apps", "tray", "tray.*", "notifications", "notifications.*"
-                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-zen", "vitreus-wallhaven", "vitreus-wallscan", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail" }
+                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-palettes", "vitreus-zen", "vitreus-wallhaven", "vitreus-wallscan", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail" }
 
     model wifi_nets max 16 { ssid: text; strength: number; secure: bool; known: bool; active: bool; band: number; bands: text; bandw: number; chan: number; rate: number; sec: text; busy: number }
     model bat_devs max 6 { name: text; level: number }
@@ -1087,6 +1087,18 @@ scene Vitreus {
     //  The cards of Settings > Theme, one per theme file (themes/*.toml, ~/.config/pleamar/vitreus-themes): the name, its small line, and five stripes (three
     //  numbers a colour, 0 to 1: a model has no colour field). `live`: the stripes are the wallpaper's (Glass), which the scene already holds.
     model themes max 16 { name: text; tag: text; live: bool; c0r: number; c0g: number; c0b: number; c1r: number; c1g: number; c1b: number; c2r: number; c2g: number; c2b: number; c3r: number; c3g: number; c3b: number; c4r: number; c4g: number; c4b: number }
+    //  The palettes of Settings > Theme: a colour set of its own, chosen over the theme's (bin/vitreus-palettes):
+    //  its name, and its paper, its cards, its accent, what it flags and its ink as the stripes and dots of its card.
+    model paletas max 32 { name: text; tag: text; c0r: number; c0g: number; c0b: number; c1r: number; c1g: number; c1b: number; c2r: number; c2g: number; c2b: number; c3r: number; c3g: number; c3b: number; c4r: number; c4g: number; c4b: number }
+    fact pal_sel = -1                // the palette in use, by its place in the list (-1: the theme's own)
+    fact pal_group = 0               // which palettes the card shows: 0 the ones Vitreus comes with, 1 your own
+    fact pal_rows = 2                // how many rows of five the colour card has: a kind of palette is all on the one page
+    fact pal_keep = true             // a new theme keeps the palette chosen over it (off: the theme's own colours win)
+    event pal_group_set ->
+    event pal_pick_all ->            // a palette by its place in the whole list (the command palette's way)
+    event pal_keep_toggle ->          // the palette's keep switch: a new theme keeps these colours, or takes its own back
+    text pal_note = ""               // where a person's own palettes go
+    text pal_cap = "COLOUR"          // the card's title, with how many palettes it shows
     fact th_first = 0                // the first card in view (four are, of however many themes there are)
     prop th_pos = 0 ~calm            // ... and where the strip is, travelling there
     follow th_pos = clamp(th_first, 0, max(0, themes.count - 4))
@@ -1153,6 +1165,7 @@ scene Vitreus {
     event tpw_prev ->
     event tpw_next ->
     event iris_int_set ->
+    event pal_pick ->         // Settings > Theme: a palette, by its id (empty: the theme's own)
     event iris_ground_set ->
     fact iris_on = true             // Iris, the palette from the wallpaper, is on; off, the shell is monochrome
     event iris_toggle ->
@@ -2162,6 +2175,7 @@ scene Vitreus {
     prop disp_auto_pill = 0 ~pop
     prop gpu_pill = 0 ~pop
     prop snd_pill = 0 ~pop
+    prop pal_keep_pill = 0 ~pop
     prop tpw_pill = 0 ~pop           // Settings > Theme > Pin wallpaper's switch
     prop twg_pill = 0 ~pop           // (and Pin widgets')
     prop disp_dd = 0 ~calm            // the resolution dropdown, 0 shut .. 1 open
@@ -3305,6 +3319,7 @@ scene Vitreus {
     follow disp_auto_pill = if(disp_auto, 1, 0)
     follow gpu_pill = if(gpu_dis, 1, 0)
     follow snd_pill = if(snd_on, 1, 0)
+    follow pal_keep_pill = if(pal_keep, 1, 0)
     follow tpw_pill = if(tpw_on, 1, 0)
     follow twg_pill = if(twg_on, 1, 0)
     follow disp_dd = if(disp_res_open, 1, 0)
@@ -3408,7 +3423,7 @@ scene Vitreus {
     let pr = 14 * cu * (1 - 0.5 * sq)        // a plate's corner in the control center, calendar and player: it sharpens with the theme, like the bar's (`bar.rad`)
     let rc = (26 - 19 * sq - 5 * dd_k) * u   // a drawer's corner (Doodle: all but sharp)
     let bk = 1 - 0.85 * sq                   // how much of a melt (a neck) is left
-    let du = 1.5525 * rs             // the Desk's own unit: cu (u * 1.15) at the scale of the screen
+    let du = 1.5525 * rs             // cu (u * 1.15) at the scale of the screen: the Desk's unit, and the Settings' controls (switches, sliders)
     let pu = 1.6875 * rs             // u * 1.25: the Settings and the launcher are laid out 25% larger than the rest, at real size (not zoomed)
     let pw = pu * 1.25               // the Settings page's horizontal unit: its cards and what is laid out across them are 25% wider than tall (heights, type and round things stay on `pu`)
     //  The bar has its own unit: `bu` and `bcu` are `u` and `cu` at the bar's size (`bz`, 0.7 to 1.25 with Settings > Bar > Size), used for what the bar itself is made of: its strip, its
@@ -4204,7 +4219,7 @@ scene Vitreus {
                     zone box renbtn { at: 234 * cu, 92 * cu; size: 56 * cu, 26 * cu; corner: 8 * cu; cursor: pointer }
                     on press renbtn { emit bt_rename_go }
                     text "Reconnect automatically" { at: floor(14 * cu + 0.5), floor(130 * cu + 0.5); anchor: left center; size: 12.5; color: ink; opacity: 90%; family: "Space Grotesk" }
-                    SettingsSwitch(267 * cu, 130 * cu, bt_trust_t, trustbtn.pressed, trustbtn.hover, mint)
+                    SettingsSwitch(267 * cu, 130 * cu, bt_trust_t, trustbtn.pressed, trustbtn.hover, mint, cu)
                     zone box trustbtn { at: 138 * cu, 130 * cu; size: 248 * cu, 24 * cu; corner: 8 * cu; cursor: pointer; label: "Reconnect automatically" }
                     on press trustbtn { emit bt_trust_toggle }
                 }
@@ -4431,40 +4446,40 @@ scene Vitreus {
     //  a dark hollow off and raised and lit from inside on, a solid knob that swells while it moves and under the finger, and the light that travels with it.
     //  `rx` is the track's right edge, `cy` its middle, `k` how on it is (0 to 1, a spring), `press` how pressed (the row's zone `.pressed`), `hot` its hover (`.hover`), `acc` the colour on.
 
-    component SettingsSwitch(rx: number, cy: number, k: number, press: number, hot: number, acc: color) {
+    component SettingsSwitch(rx: number, cy: number, k: number, press: number, hot: number, acc: color, u: number = du) {
         let sm = clamp(4 * k * (1 - k), 0, 1)             // how much it is moving (0 at rest, 1 half way)
-        let sw = (34 + 4 * k) * cu
+        let sw = (34 + 4 * k) * u
         let scx = rx - sw / 2
         let sl = scx - sw / 2
-        let skx = sl + 11 * cu + k * (sw - 22 * cu)
-        let skw = (17 + 9 * sm + 7 * press) * cu
-        let skh = (17 - 3 * sm - 2 * press) * cu
+        let skx = sl + 11 * u + k * (sw - 22 * u)
+        let skw = (17 + 9 * sm + 7 * press) * u
+        let skh = (17 - 3 * sm - 2 * press) * u
         body {
             color: mix(off, acc, clamp(k, 0, 1))
-            shadow: 0, 0, 10 * cu * k, 48% * k, acc
+            shadow: 0, 0, 10 * u * k, 48% * k, acc
             rim: 16% * k
-            box { at: scx, cy; size: sw, 22 * cu; corner: (11 - 2 * k) * cu }
+            box { at: scx, cy; size: sw, 22 * u; corner: (11 - 2 * k) * u }
         }
         group {
-            clip inset 0 box { at: scx, cy; size: sw, 22 * cu; corner: (11 - 2 * k) * cu }
-            box { from: sl - 6 * cu, cy - 18 * cu; size: sw + 12 * cu, 9 * cu; color: #000000; opacity: 55% * (1 - k) * 0.5 }
-            box { from: sl - 6 * cu, cy - 15 * cu; size: sw + 12 * cu, 5 * cu; color: #000000; opacity: 55% * (1 - k) * 0.45 }
-            box { from: sl, cy + 9.5 * cu; size: sw, 1.5 * cu; color: ink; opacity: 12% * (1 - k) }
-            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * cu) * 1.3; color: ink; opacity: (22% * k + 28% * sm) * 0.28 }
-            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * cu) * 0.95; color: ink; opacity: (22% * k + 28% * sm) * 0.34 }
-            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * cu) * 0.62; color: ink; opacity: (22% * k + 28% * sm) * 0.4 }
+            clip inset 0 box { at: scx, cy; size: sw, 22 * u; corner: (11 - 2 * k) * u }
+            box { from: sl - 6 * u, cy - 18 * u; size: sw + 12 * u, 9 * u; color: #000000; opacity: 55% * (1 - k) * 0.5 }
+            box { from: sl - 6 * u, cy - 15 * u; size: sw + 12 * u, 5 * u; color: #000000; opacity: 55% * (1 - k) * 0.45 }
+            box { from: sl, cy + 9.5 * u; size: sw, 1.5 * u; color: ink; opacity: 12% * (1 - k) }
+            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * u) * 1.3; color: ink; opacity: (22% * k + 28% * sm) * 0.28 }
+            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * u) * 0.95; color: ink; opacity: (22% * k + 28% * sm) * 0.34 }
+            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * u) * 0.62; color: ink; opacity: (22% * k + 28% * sm) * 0.4 }
             repeat i in 0..8 {
-                box { at: sl + (4.5 + 5 * i - (k - 0.5) * 9) * cu, cy; size: 1.2 * cu, 9 * cu; corner: 0.6 * cu; color: ink; opacity: 24% * sm }
+                box { at: sl + (4.5 + 5 * i - (k - 0.5) * 9) * u, cy; size: 1.2 * u, 9 * u; corner: 0.6 * u; color: ink; opacity: 24% * sm }
             }
         }
-        PSwitchTrack(scx, cy, sw, skx, hot, k, cu)
+        PSwitchTrack(scx, cy, sw, skx, hot, k, u)
         body {
             color: ink
             opacity: 1 - uwu_k
-            shadow: 0, 2 * cu, 5 * cu, 26%
-            box { at: skx, cy; size: skw, skh; corner: (8.5 - 2 * clamp(k, 0, 1) - 1.5 * sm) * cu }
+            shadow: 0, 2 * u, 5 * u, 26%
+            box { at: skx, cy; size: skw, skh; corner: (8.5 - 2 * clamp(k, 0, 1) - 1.5 * sm) * u }
         }
-        CatPawKnob(skx, cy, skw, cu)
+        CatPawKnob(skx, cy, skw, u)
     }
     //  An envelope, for the notifications: `o` how open its flap is (0 sealed, 1 open, a spring), `letter` 1 for a letter that comes up out of it, 0 for an
     //  empty one, `op` how much of it shows. `s` is the size (26 * s wide). Flat parts only, so it is the same on glass and obsidian. Back to front: the
