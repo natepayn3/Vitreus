@@ -95,10 +95,14 @@ scene Vitreus {
     //  moving paints nothing, so a cap only ever slowed what was moving (the notches, the drawers, the bar's hovers each needed an exemption from the old 12 a second).
     surface { size: full, full; anchor: bar_anchor; margin: 0; level: top, overlay while panel == launch or panel == settings or panel == volume or panel == notif; reserve: 62 while bar_anchor == top and not bar_frame and bar_size > 0.995 and bar_size < 1.005 and not bar_ah; rate: 480, 120 while bar_fps == 120 and not (media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) and not sky.calm, 60 while ((media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) or bar_fps == 60) and not sky.calm, 30 while sky.calm; screens: each max 1; open: sb > 0.5 or bar_others; keyboard: on_demand while (panel != none and panel != volume and panel != notif) or wp_picker_open or ov_open or pk_open or desk_kb or (desk_open and ws_empty) or (((cdk_hot > 0.5 and cdk_ga > 0.5) or cdk_down > 0.5) and ws_empty) or dash_open or (axf_on and ax_open) or ph_any > 0 }
     permissions { services: "say:*", "env", "files", "files.write", "files.remove", "auth", "clock", "clock.seconds", "thumbnails", "thumbnails.*", "audio", "audio.*", "window", "window.activate", "media", "media.*", "workspaces", "workspaces.focus", "brightness", "brightness.*", "battery", "network", "network.*", "bluetooth", "bluetooth.*", "apps", "tray", "tray.*", "notifications", "notifications.*"
-                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-palettes", "vitreus-zen", "vitreus-wallhaven", "vitreus-wallscan", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail" }
+                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-palettes", "vitreus-zen", "vitreus-wallhaven", "vitreus-wallscan", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-xfer", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail" }
 
     model wifi_nets max 16 { ssid: text; strength: number; secure: bool; known: bool; active: bool; band: number; bands: text; bandw: number; chan: number; rate: number; sec: text; busy: number }
     model bat_devs max 6 { name: text; level: number }
+    //  What is on its way, for the same panel (logic/xfer.luau, bin/vitreus-xfer): a download or the system's update a row. `p` is how far (0 to 1; -1 when nobody
+    //  can say), `src` where it comes from (a download's website), `st` 0 going, 1 waiting (paused, or for a password or an answer), 2 done, 3 failed; `k` 0 a download, 1 an update.
+    model xfer max 4 { a: text; b: text; c: text; src: text; p: number; st: number; k: number }
+    event xfer_go ->                    // a row of it pressed: a finished download is shown in Files, one under way shows its folder, an update brings its terminal forward
     model bt_devices max 28 { name: text; address: text; paired: bool; connected: bool; battery: number; busy: number; hd: number; kind: number }
 
     service clock as now { time: text = "--:--"; date: text; hour: number; minute: number }
@@ -6093,6 +6097,22 @@ scene Vitreus {
         on press touch { emit stop }
     }
 
+    //  The Focus countdown, while one runs or is paused: what is left as a ring (the Desk's, small) and the time. Along the top the time sits beside the
+    //  ring; down a side (`vert`) under it. Paused, both dim. A press opens the Desk on its Focus tab.
+    component BarFocus(vert: number) {
+        size: floor(mix(ft_w, 18 * bu, vert) + 0.5), floor(mix(18, 32, vert) * bu + 0.5)
+        box { at: mix(ft_w / 2, 9 * bu, vert), mix(9, 16, vert) * bu; size: mix(ft_w + 8 * bu, 26 * bu, vert), mix(26, 40, vert) * bu; corner: 8 * bu; color: ink; opacity: 14% * touch.hover }
+        group {
+            opacity: if(ft_state == 2, 55%, 100%)
+            ellipse { at: 9 * bu, 9 * bu; radius: 7 * bu; stroke: 2.2 * bu; color: mint; opacity: 22% }
+            arc { at: 9 * bu, 9 * bu; radius: 7 * bu; span: clamp(ft_ring, 0.002, 1) * 360deg; rotate: clamp(ft_ring, 0.002, 1) * 180deg; width: 2.2 * bu; color: mint }
+            text ft_time { at: floor(22 * bu + 0.5), floor(9 * bu + 0.5); anchor: left center; size: 12 * bz; weight: 700; color: ink; family: "Space Grotesk"; show: vert < 0.5 }
+            text ft_time { at: floor(9 * bu + 0.5), floor(26 * bu + 0.5); anchor: center; align: center; size: 9.5 * bz; weight: 700; color: ink; family: "Space Grotesk"; show: vert >= 0.5 }
+        }
+        zone box touch { at: mix(ft_w / 2, 9 * bu, vert), mix(9, 16, vert) * bu; size: mix(ft_w + 6 * bu, 24 * bu, vert), mix(30, 38, vert) * bu; cursor: pointer; label: "Focus timer" }
+        on press touch { panel_scr = screen.index; desk_tab = 3; desk_open = true }
+    }
+
     //  The Notifications tab (pages/inbox.plm). A chip: an app (or All) and how many it has; the one in use is filled with the accent.
     component NiChip(c: record, pick: event) {
         row touch { padding: floor(7 * cu + 0.5); gap: floor(7 * cu + 0.5); fill: if(c.on, mint, ink) if(c.on, 100%, 9%); corner: 14 * cu * (1 - 0.7 * dd_k); cursor: pointer
@@ -6337,6 +6357,14 @@ scene Vitreus {
     let sb = if(screen.index == 0, if(bar_c0, 1, 0), if(screen.index == 1, if(bar_c1, 1, 0), if(screen.index == 2, if(bar_c2, 1, 0), if(bar_c3, 1, 0))))
     let gbm = if(screen.index == 0, if(glass_b0, 1, 0), if(screen.index == 1, if(glass_b1, 1, 0), if(screen.index == 2, if(glass_b2, 1, 0), if(glass_b3, 1, 0))))
     let lm = mix(1, clamp(bar_lm, 0, 1), sb)
+    //  The Focus countdown on the bar (`BarFocus`): while a Focus or Timer countdown runs or is paused, its ring and the time left ride the tray, so it can be
+    //  seen with the Desk shut. Along the top it is a ring and the time beside it, as wide as those two (`ft_w`); down a side, the time under the ring.
+    let ft_bar = (ft_state == 1 or ft_state == 2) and ft_mode != 2
+    measure ft_tw                                           // how wide "00:00" is in the bar's countdown (an unseen copy in pages/bar_icons.plm): the same every second, so the piece does not twitch
+    let ft_w = 22 * bu + ft_tw.width                        // the countdown along the top: the ring, a little room, and the time, nothing after it
+    let ft_slots = if(ft_bar, mix((ft_w + 6 * bu) / (24 * bu), 1.583, lm), 0)
+    prop ftn = 0 ~calm
+    follow ftn = ft_slots
     //  The strip on the right is the left one in a mirror: the glass is drawn flipped about the middle of the screen (`rt` is 1 then), and every block of
     //  content that belongs to it (the strip's pieces, the panels that come out of it or out of a frame's notch) is drawn where its mirror image falls, upright.
     let rt = if(bar_frame and bar_anchor == right, sb, 0)
@@ -6575,7 +6603,7 @@ scene Vitreus {
     let ws.more = max(0, ws.row - 128 * bu)
     //  The tray's icons (the pinned apps, or all of them) are a piece of the bar like the others; the bar widens for them.
     let bar.gap = 12 * bu
-    let tn = trn * bs.tray + rcn + pvn                // what the tray piece holds: the icons (as far as the piece is shown), the recording dot and the privacy lights
+    let tn = trn * bs.tray + rcn + pvn + ftn          // what the tray piece holds: the icons (as far as the piece is shown), the recording dot, the privacy lights and the Focus countdown
     let fw.tray = max(0, tn * 24 - 6) * bu               // icons 18 wide, 6 apart
     let vw.tray = fw.tray
     let bw.tray = fw.tray + bar.gap * min(1, tn)
@@ -7230,6 +7258,33 @@ scene Vitreus {
     let os.px0 = screen.width - th.r - mg / nk - 158 * u        // the plate's middle: `mg` in from the right frame once scaled by `nk` about it
     let os.px = mix(os.px0, screen.width - os.px0 + ol.d, ol)
     let os.ck = os.cy - (8 + osd_h / 2) * u
+    //  The status panel (pages/busy_card.plm): what is on its way (downloads, the system's updates: `xfer`, 52 tall a row), in a shape of the bar's own glass
+    //  melted into it (pages/bar_shapes.plm), as deep as its rows. Under the middle of the bar along the top: out of the Island's pill, the top frame's strip or the
+    //  Notches' middle piece (`bz.htop`); along the bottom the same, flipped. Down a side (`bz.vt`) it is the same, upright, in the top corner on the strip's
+    //  side: out of the top frame's edge, against the strip. With no panel out, on a monitor with
+    //  the bar, and not in the Retro's pixels (the drawers' glass is not there either); `bzo` is how far out it is, `xfn` how many rows deep.
+    let bz.on = xfer.count > 0 and panel == none and sb > 0.5 and px_k < 0.5
+    prop bzo = 0 ~calm
+    follow bzo = if(bz.on, 1, 0)
+    prop xfn = 0 ~calm
+    follow xfn = xfer.count
+    //  each row's bar, eased to where it is (a download says how far once a second)
+    repeat i in 0..4 {
+        prop xf.p.$i = 0 ~calm
+        follow xf.p.$i = clamp(xfer.$i.p, 0, 1)
+    }
+    let bz.xrow = 52
+    let bz.pad = 4
+    let bz.w = 360 * bu                                            // the same in every layout (the Notches too, under the middle of the middle piece)
+    let bz.bl = 18 * u
+    let bz.hx = mix(cx, (sg.c0 + sg.c1) / 2, sg)
+    let bz.h = (2 * bz.pad + max(xfn * bz.xrow, 15)) * bu
+    let bz.vt = if(lm > 0.5, 1, 0)                                 // down a side
+    let bz.htop = mix(bar.y + bar.h / 2, yo + sg.hc, sg)           // along the top: the edge it hangs from (the pill's or the strip's bottom, the middle piece's)
+    //  The rows go down from (`bz.cx`, `bz.top`), the middle of the edge it hangs from (pages/busy_card.plm).
+    let bz.cx = if(bz.vt > 0.5, mix(lf.w + bz.w / 2, screen.width - lf.w - bz.w / 2, rt), bz.hx)
+    let bz.top = if(bz.vt > 0.5, yo + th.t, bz.htop)
+    let bz.l = bz.cx - bz.w / 2
     let do.lf = min(1, do0 * 1.6) + max(0, do0 - 1) * 0.6
     let do.rt = th.r + 26 * u + 316 * u * nk + 2 * mg
     let do.gw = max(0.1, do.rt * do.lf)
@@ -9275,6 +9330,7 @@ scene Vitreus {
     }
 
     }
+    include "pages/busy_card.plm"
     include "pages/corner_dock.plm"
     include "pages/addon_dock.plm"
     include "pages/panel_frame.plm"

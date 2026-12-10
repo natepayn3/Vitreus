@@ -108,6 +108,7 @@ The first time it starts, a short tour shows the keys and where things are. Type
 
 **Around the edges**
 * **Lock screen**, a matching **login screen** ([SDDM theme](sddm/README.md)) with your own picture or a looping video (**Settings > Greeter**), and a **polkit** password dialog.
+* **Status panel**: while something is going on, a small panel slides out under the bar: downloads from your browser with how far along they are, system updates (pacman, paru or yay, from any terminal) with their stage, and a nudge when one waits for your password. Press a download to see it in Files, an update to jump to its terminal.
 * **Audio visualiser**: the bottom edge of the screen rises with the music.
 * **Desktop**: right-click the wallpaper for sticky notes, a clock and a system monitor.
 * **Parallax**: the wallpaper leans away from the pointer, as far and as loosely as you set it (**Settings > Wallpaper**).

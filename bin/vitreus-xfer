@@ -1,0 +1,722 @@
+#!/usr/bin/env python3
+"""vitreus-xfer: what is on its way, for the status panel under the bar: downloads and the system's updates.
+
+    vitreus-xfer            print a line whenever what it shows changes (about once a second while something moves)
+    vitreus-xfer --once     look for five seconds, print one line and exit (for looking at what it reports)
+    vitreus-xfer --demo     made-up rows that move, for looking at the panel (no files or programs looked at)
+
+Each line is a JSON object: {"rows": [{"kind", "name", "state", "got", "total", "rate", "n", "of", "stage", "pkg", "path", "addr", "note"}, ...]}.
+
+kind "dl", a browser's download in the downloads folder (`xdg-user-dir DOWNLOAD`): Firefox's and Zen's `.part`, Chromium's and Chrome's `.crdownload`.
+    state  run, paused (has not grown for a while), done (the finished file is there: `path`), failed (it went and left nothing)
+    src    the website it comes from (the download address's host), "" until the browser's list says
+    got, total, rate   bytes, bytes (0: not known), bytes a second. The total comes from Chrome's and Chromium's own list of downloads
+           (their History file, read from a copy), or for Firefox and Zen from asking the server for the size of the address in their list.
+kind "up", pacman at work, started by anybody (a terminal, paru, yay, the shell's own AUR panel), or makepkg building a package.
+    state  run, password (sudo waits for it), ask (it waits for an answer: [Y/n]), done, failed
+    stage  sync (reading the package lists), download, install, hooks, build (makepkg; `pkg` is what it builds), remove
+    got, total, rate   while downloading: bytes (the network's count since it began, or the packages already in the cache), the
+           packages' size (`pacman -Sup`), bytes a second
+    n, of  packages changed so far, and how many there will be (0: not known)
+    pkg    the package being worked on   note   done: "reboot" when a kernel was among them; failed: the last error line
+    addr   the window it runs in (Hyprland's address), for the panel to bring it forward
+A finished or failed row stays a little while (DONE_S, FAIL_S) and then goes.
+
+While nothing happens it sleeps: inotify on the downloads folder and on /var/lib/pacman (pacman's lock appearing) wakes it,
+and only then does it look, once a second, until it is all over. (So a `sudo pacman` still asking for the password is not seen:
+pacman has not started yet. A password paru or makepkg asks for in the middle of a run is.)
+
+It reads /proc, the downloads folder, /var/cache/pacman/pkg and /var/log/pacman.log, and asks `pacman` (read-only: -Q, -Sp)
+and Hyprland. Standard library only.
+"""
+import ctypes
+import glob
+import json
+import os
+import re
+import select
+import shutil
+import signal
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+import urllib.request
+
+HOME = os.path.expanduser("~")
+CACHE = "/var/cache/pacman/pkg"
+LOG = "/var/log/pacman.log"
+PARTS = (".part", ".crdownload")
+BLINK = 0.3         # an unfinished file younger than this is not shown yet (a small file is saved whole in less)
+STALL = 10          # seconds without growing: paused
+GIVE_UP = 600       # an unfinished file not written for this long is left behind, not a download
+DONE_S = 10         # how long a finished download or update stays
+FAIL_S = 12
+REBOOT_S = 60
+TOOLS = ("pacman", "paru", "yay", "makepkg")
+SUDOS = ("sudo", "sudo-rs", "doas", "run0")
+KERNEL = re.compile(r"^linux(-lts|-zen|-hardened|-rt|-rt-lts|-cachyos[a-z-]*)?$")
+
+
+def read(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def downloads_dir():
+    try:
+        d = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True, timeout=3).stdout.strip()
+        if d and os.path.isdir(d) and d.rstrip("/") != HOME:
+            return d
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return os.path.join(HOME, "Downloads")
+
+
+def copy_query(db, sql, args):
+    """One row from a browser's sqlite file, read from a copy (the browser keeps it locked)."""
+    if not os.path.exists(db):
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            for ext in ("", "-wal"):
+                if os.path.exists(db + ext):
+                    shutil.copyfile(db + ext, os.path.join(tmp, "db" + ext))
+            con = sqlite3.connect(os.path.join(tmp, "db"))
+            try:
+                return con.execute(sql, args).fetchone()
+            finally:
+                con.close()
+        except Exception:
+            return None
+
+
+def head_size(url):
+    try:
+        req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=6) as r:
+            n = int(r.headers.get("Content-Length") or 0)
+            return n if n > 0 else 0
+    except Exception:
+        return 0
+
+
+def host(url):
+    """Where a file comes from, said short: the web address's host without its `www.`."""
+    try:
+        h = urllib.parse.urlsplit(url).hostname or ""
+    except ValueError:
+        return ""
+    return h[4:] if h.startswith("www.") else h
+
+
+def browser_total(final, part, since=0.0):
+    """The size a download will have and the address it comes from, from the browser's own list: (bytes or 0, address or "")."""
+    chromes = []
+    for base in ("google-chrome", "google-chrome-beta", "google-chrome-unstable", "chromium", "BraveSoftware/Brave-Browser", "vivaldi",
+                 "microsoft-edge", "thorium"):
+        chromes += glob.glob(os.path.join(HOME, ".config", base, "*", "History"))
+    for db in chromes:
+        row = copy_query(db, "SELECT d.total_bytes, (SELECT c.url FROM downloads_url_chains c WHERE c.id = d.id ORDER BY c.chain_index DESC LIMIT 1) "
+                             "FROM downloads d WHERE d.current_path = ? OR d.target_path = ? ORDER BY d.start_time DESC LIMIT 1", (part, final))
+        if row and (row[0] or row[1]):
+            return (int(row[0] or 0) if (row[0] or 0) > 0 else 0, str(row[1] or ""))
+    foxes = []
+    for base in (".mozilla/firefox", ".config/mozilla/firefox", ".zen", ".config/zen", ".librewolf", ".config/librewolf", ".floorp", ".waterfox"):
+        foxes += glob.glob(os.path.join(HOME, base, "*", "places.sqlite"))
+    # the file's address as Firefox writes it: spaces and other letters escaped, brackets and the like kept (Python's pathname2url
+    # escapes those too, and its slashes differ from one version to the next)
+    uri = "file://" + urllib.parse.quote(final, safe="/()!$&'*+,;=:@~[]")
+    for db in foxes:
+        row = copy_query(db, "SELECT p.url FROM moz_annos n JOIN moz_anno_attributes a ON a.id = n.anno_attribute_id JOIN moz_places p "
+                             "ON p.id = n.place_id WHERE a.name = 'downloads/destinationFileURI' AND (n.content = ? OR n.content = ?) "
+                             "ORDER BY n.dateAdded DESC LIMIT 1", (uri, "file://" + final))
+        if not row and since:
+            # not found by its name (a name the browser changed, or wrote another way): the newest download it began into this
+            # folder since this one appeared (dateAdded is in microseconds)
+            folder = "file://" + urllib.parse.quote(os.path.dirname(final), safe="/()!$&'*+,;=:@~[]") + "/"
+            row = copy_query(db, "SELECT p.url FROM moz_annos n JOIN moz_anno_attributes a ON a.id = n.anno_attribute_id JOIN moz_places p "
+                                 "ON p.id = n.place_id WHERE a.name = 'downloads/destinationFileURI' AND n.dateAdded >= ? AND substr(n.content, 1, ?) = ? "
+                                 "ORDER BY n.dateAdded DESC LIMIT 1", (int((since - 30) * 1e6), len(folder), folder))
+        if row and str(row[0]).startswith(("http://", "https://")):
+            return (head_size(row[0]), str(row[0]))
+    return (0, "")
+
+
+class Downloads:
+    def __init__(self, root):
+        self.root = root
+        self.live = {}       # part file's name -> {final, size, first, grew, total, hist: [(t, size)]}
+        self.ended = []      # rows that stay a while: (until, row)
+
+    def final_name(self, part):
+        name = part[: -len(".crdownload")] if part.endswith(".crdownload") else part[: -len(".part")]
+        if name.startswith("Unconfirmed ") and part.endswith(".crdownload"):
+            return name                                     # Chrome's name before it knows the real one: it renames it soon
+        # Firefox and Zen: an 8-letter tag put in after the name's first dot (`archlinux-2026.CBdB81vT.12.01-x86_64.iso.part`), beside an
+        # empty file under the real name that it fills at the end. The tag whose removal names that file; or else one that looks like a
+        # tag (letters of both cases, or letters and digits mixed), which a real part of a name seldom is.
+        tags = [m for m in re.finditer(r"\.([A-Za-z0-9_-]{8})(?=\.)", name)]
+        for m in tags:
+            plain = name[:m.start()] + name[m.end():]
+            if os.path.exists(os.path.join(self.root, plain)):
+                return plain
+        for m in tags:
+            t = m.group(1)
+            if (re.search(r"[a-z]", t) and re.search(r"[A-Z]", t)) or (re.search(r"[A-Za-z]", t) and re.search(r"[0-9_-]", t)):
+                return name[:m.start()] + name[m.end():]
+        return name
+
+    def look_up(self, key, final, part, since):
+        for _ in range(8):
+            n, url = browser_total(final, part, since)
+            d = self.live.get(key)
+            if d and url and not d.get("src"):
+                d["src"] = host(url)
+            if n:
+                if d:
+                    d["total"] = n
+                return
+            time.sleep(3)
+
+    def tick(self, now):
+        seen = {}
+        try:
+            with os.scandir(self.root) as it:
+                for e in it:
+                    if e.name.endswith(PARTS):
+                        try:
+                            st = e.stat()
+                        except OSError:
+                            continue
+                        if now - st.st_mtime < GIVE_UP:
+                            seen[e.name] = st.st_size
+        except OSError:
+            pass
+        for name, size in seen.items():
+            d = self.live.get(name)
+            if d is None:
+                # Chrome's "Unconfirmed 123.crdownload" renamed to its real name: the same download, carried over
+                old = next((k for k, v in self.live.items() if k not in seen and k.startswith("Unconfirmed ")), None)
+                if old is not None and name.endswith(".crdownload"):
+                    d = self.live.pop(old)
+                else:
+                    d = {"size": size, "first": now, "grew": now, "total": 0, "hist": [], "asked": False}
+                self.live[name] = d
+            d["final"] = self.final_name(name)
+            if size != d["size"]:
+                d["grew"] = now
+            d["size"] = size
+            d["hist"] = [h for h in d["hist"] if now - h[0] <= 4] + [(now, size)]
+            if not d["asked"] and not d["final"].startswith("Unconfirmed "):
+                d["asked"] = True
+                threading.Thread(target=self.look_up, args=(name, os.path.join(self.root, d["final"]), os.path.join(self.root, name), d["first"]),
+                                 daemon=True).start()
+        for name in [k for k in self.live if k not in seen]:
+            d = self.live.pop(name)
+            path = os.path.join(self.root, d.get("final", ""))
+            try:
+                size = os.path.getsize(path)
+            except OSError:
+                size = 0
+            if size > 0 and not d.get("final", "").startswith("Unconfirmed "):
+                row = {"kind": "dl", "name": d["final"], "state": "done", "got": size, "total": size, "rate": 0, "path": path,
+                       "src": d.get("src", "")}
+                self.ended.append((now + DONE_S, row))
+            elif now - d["first"] > 1.5:
+                row = {"kind": "dl", "name": d.get("final", name), "state": "failed", "got": d["size"], "total": d["total"], "rate": 0,
+                       "src": d.get("src", "")}
+                self.ended.append((now + FAIL_S / 2, row))
+        self.ended = [(u, r) for u, r in self.ended if u > now and not any(v.get("final") == r["name"] for v in self.live.values())]
+
+    def rows(self, now):
+        out = []
+        for name, d in sorted(self.live.items(), key=lambda kv: kv[1]["first"]):
+            if now - d["first"] < BLINK:
+                continue                                    # a blink (a small file saved at once): not worth a row
+            h = d["hist"]
+            rate = (h[-1][1] - h[0][1]) / (h[-1][0] - h[0][0]) if len(h) > 1 and h[-1][0] > h[0][0] else 0
+            total = d["total"] if d["total"] >= d["size"] else 0
+            out.append({"kind": "dl", "name": d["final"], "state": "paused" if now - d["grew"] > STALL else "run", "got": d["size"],
+                        "total": total, "rate": max(0, int(rate)), "path": os.path.join(self.root, d["final"]),
+                        "src": d.get("src", "")})
+        return out + [r for _, r in self.ended]
+
+
+def procs():
+    """pid -> (ppid, comm, state, ticks)"""
+    out = {}
+    for e in os.listdir("/proc"):
+        if not e.isdigit():
+            continue
+        s = read("/proc/%s/stat" % e)
+        i = s.rfind(")")
+        if i < 0:
+            continue
+        comm = s[s.find("(") + 1:i]
+        f = s[i + 2:].split()
+        if len(f) < 13:
+            continue
+        out[int(e)] = (int(f[1]), comm, f[0], int(f[11]) + int(f[12]), int(f[5]), int(f[2]))   # ppid, comm, state, cpu, tty's group, own group
+    return out
+
+
+def argv(pid):
+    return [a for a in read("/proc/%d/cmdline" % pid).split("\0") if a]
+
+
+def targets(args):
+    out, skip = [], False
+    for a in args:
+        if skip:
+            skip = False
+        elif a in ("--config", "--dbpath", "--root", "--cachedir", "--logfile", "--gpgdir", "--hookdir", "--arch", "--sysroot", "--color",
+                   "--ask", "--ignore", "--ignoregroup", "--assume-installed", "--overwrite", "--print-format", "--assume-installed"):
+            skip = True
+        elif a and not a.startswith("-"):
+            out.append(a)
+    return out
+
+
+def pacman_kind(args):
+    """What a pacman with these arguments does that is worth showing: upgrade, install, remove or ''."""
+    if "--dbpath" in args or "-p" in args or "--print" in args:
+        return ""
+    short = "".join(a[1:] for a in args if a.startswith("-") and not a.startswith("--"))
+    if "U" in short or "--upgrade" in args:
+        return "install"
+    if "R" in short or "--remove" in args:
+        return "remove" if targets(args) else ""
+    if "S" in short or "--sync" in args:
+        if any(c in short for c in "silgcpw") or any(a in args for a in ("--search", "--info", "--list", "--groups", "--clean", "--downloadonly")):
+            return ""
+        if "u" in short or "--sysupgrade" in args:
+            return "upgrade"
+        return "install" if targets(args) else ""
+    return ""
+
+
+def pacman_lines(args):
+    try:
+        r = subprocess.run(["pacman"] + args, capture_output=True, text=True, timeout=20)
+        return [l for l in r.stdout.splitlines() if l.strip()]
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+
+def net_rx():
+    n = 0
+    for line in read("/proc/net/dev").splitlines()[2:]:
+        name, _, rest = line.partition(":")
+        if name.strip() == "lo":
+            continue
+        f = rest.split()
+        if f:
+            n += int(f[0])
+    return n
+
+
+def hypr_clients():
+    sig = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    if not sig:
+        return []
+    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid()), "hypr", sig, ".socket.sock")
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(1.5)
+            s.connect(path)
+            s.sendall(b"j/clients")
+            buf = b""
+            while True:
+                c = s.recv(65536)
+                if not c:
+                    break
+                buf += c
+        return json.loads(buf.decode("utf-8", "replace"))
+    except (OSError, ValueError):
+        return []
+
+
+class Updates:
+    """One run of updating: from the first pacman, paru, yay or makepkg seen until the last of them has gone."""
+
+    def __init__(self):
+        self.on = False
+        self.ended = None        # (until, row)
+
+    def start(self, now):
+        self.on = True
+        self.began = now
+        self.log_at = self.run_start()
+        self.rx0 = net_rx()
+        self.rx_hist = []
+        self.changed = 0
+        self.kernel = False
+        self.pkg = ""
+        self.stage = "sync"
+        self.in_tx = False
+        self.completed = 0       # transactions completed
+        self.started = 0
+        self.errors = []
+        self.of = 0
+        self.dl_total = 0
+        self.dl_files = {}       # file in the cache -> size, the ones this run fetches
+        self.sized_pid = 0
+        self.counted_pid = 0
+        self.addr = ""
+        self.idle = {}           # root pid -> (cpu, since, the network's count then)
+        self.sudo_seen = {}      # sudo's pid -> when first seen with nothing under it (paru's `sudo -v` comes and goes in a blink)
+        self.kind = ""
+
+    def run_start(self):
+        """Where in the log this run begins: pacman may have written its first lines before it was seen (its `Running '…'` line,
+        if that is from the last few seconds), else the log's end."""
+        try:
+            end = os.path.getsize(LOG)
+            with open(LOG, "rb") as f:
+                f.seek(max(0, end - 16384))
+                tail = f.read()
+        except OSError:
+            return 0
+        at = tail.rfind(b"[PACMAN] Running '")
+        if at < 0:
+            return end
+        line_at = tail.rfind(b"\n", 0, at) + 1
+        m = re.match(rb"^\[([0-9T:+-]+)\]", tail[line_at:at])
+        if m:
+            try:
+                stamp = time.mktime(time.strptime(m.group(1).decode()[:19], "%Y-%m-%dT%H:%M:%S"))
+                if abs(time.time() - stamp) <= 8:
+                    return end - len(tail) + line_at
+            except ValueError:
+                pass
+        return end
+
+    def read_log(self):
+        try:
+            with open(LOG, "rb") as f:
+                f.seek(self.log_at)
+                data = f.read()
+        except OSError:
+            return
+        cut = data.rfind(b"\n")
+        if cut < 0:
+            return
+        self.log_at += cut + 1
+        for line in data[:cut].decode("utf-8", "replace").splitlines():
+            m = re.match(r"^\[[^]]*\] \[(\w+)\] (.*)$", line)
+            if not m:
+                continue
+            who, what = m.group(1), m.group(2)
+            if what.startswith("error:"):
+                self.errors.append(what[6:].strip().rstrip(".").capitalize())
+                continue
+            if who == "ALPM":
+                if what == "transaction started":
+                    self.in_tx, self.started, self.stage = True, self.started + 1, "install"
+                elif what == "transaction completed":
+                    self.in_tx, self.completed, self.stage = False, self.completed + 1, "hooks"
+                elif what == "transaction failed":
+                    self.in_tx = False
+                    self.errors.append("The transaction failed")
+                elif what.startswith("running '"):
+                    if not self.in_tx:
+                        self.stage = "hooks"
+                else:
+                    m2 = re.match(r"^(upgraded|installed|reinstalled|downgraded|removed) (\S+)", what)
+                    if m2:
+                        self.changed += 1
+                        if self.stage in ("sync", "download", "build"):
+                            self.stage = "remove" if m2.group(1) == "removed" else "install"
+                        self.pkg = m2.group(2)
+                        if KERNEL.match(self.pkg) and m2.group(1) != "removed":
+                            self.kernel = True
+
+    def size_up(self, args):
+        """What this pacman will fetch, and how many packages it will change (read once its package lists are fresh)."""
+        kind = pacman_kind(args)
+        names = targets(args)
+        if kind == "upgrade":
+            lines = pacman_lines(["-Sup", "--print-format", "%f %s"] + names)
+        elif kind == "install" and names and not any(".pkg.tar" in n for n in names):
+            lines = pacman_lines(["-Sp", "--print-format", "%f %s", "--"] + names)
+        elif kind == "install":
+            self.of += len(names)
+            return
+        else:
+            self.of += len(names)
+            return
+        total, files, n = 0, {}, 0
+        for l in lines:
+            p = l.split()
+            if len(p) == 2 and p[1].isdigit():
+                n += 1
+                path = os.path.join(CACHE, p[0])
+                if not os.path.exists(path):
+                    files[path] = int(p[1])
+                    total += int(p[1])
+        self.of += n
+        self.dl_total += total
+        self.dl_files.update(files)
+
+    def window_of(self, pid, ps):
+        wins = {}
+        for c in hypr_clients():
+            try:
+                wins[int(c.get("pid") or 0)] = c.get("address") or ""
+            except (TypeError, ValueError):
+                pass
+        seen = set()
+        while pid > 1 and pid not in seen:
+            seen.add(pid)
+            if pid in wins:
+                return wins[pid]
+            pid = ps.get(pid, (1,))[0]
+        return ""
+
+    def tick(self, now, ps):
+        tools = {p: v for p, v in ps.items() if v[1] in TOOLS}
+        pacmen = {}
+        for p, v in tools.items():
+            if v[1] == "pacman":
+                a = argv(p)
+                k = pacman_kind(a[1:])
+                if k:
+                    pacmen[p] = (k, a[1:])
+        builders = [p for p, v in tools.items() if v[1] == "makepkg"]
+        wrappers = []
+        for p, v in tools.items():
+            if v[1] in ("paru", "yay"):
+                a = argv(p)[1:]
+                short = "".join(x[1:] for x in a if x.startswith("-") and not x.startswith("--"))
+                if any(c in short for c in "QsiGcPw") or "--getpkgbuild" in a or "-p" in a or "--print" in a:
+                    continue                                 # asking, not changing
+                wrappers.append(p)
+        active = bool(pacmen or builders or wrappers)
+        if not active:
+            if self.on:
+                self.finish(now)
+            if self.ended and self.ended[0] <= now:
+                self.ended = None
+            return
+        if not self.on:
+            self.start(now)
+            self.ended = None
+        self.read_log()
+        if not self.kind:
+            self.kind = next((k for k, _ in pacmen.values()), "") or ("upgrade" if wrappers else "install")
+        for p, (k, a) in pacmen.items():
+            if k == "upgrade":
+                self.kind = "upgrade"
+            if p != self.sized_pid and k in ("upgrade", "install"):
+                # the lists are fresh once pacman has gone past -y: as soon as it is fetching or has started its transaction
+                if not ("y" in "".join(x[1:] for x in a if x.startswith("-") and not x.startswith("--")) or "--refresh" in a) \
+                        or now - self.began > 3 or self.started:
+                    self.sized_pid = p
+                    self.size_up(a)
+            elif k == "remove" and p != self.counted_pid:
+                self.counted_pid = p
+                self.of += len(targets(a))
+                self.stage = "remove"
+        # where it is: building, fetching, changing packages, or reading the lists
+        if pacmen and not self.in_tx and self.sized_pid in pacmen and self.stage in ("sync", "download", "build", "hooks") and self.dl_total:
+            self.stage = "download"
+        elif not pacmen and builders:
+            self.stage = "build"
+            try:
+                self.pkg = os.path.basename(os.readlink("/proc/%d/cwd" % builders[0]))
+            except OSError:
+                pass
+        elif pacmen and self.stage == "build":
+            self.stage = "sync"
+        # the window it runs in
+        roots = [p for p in list(pacmen) + wrappers + builders]
+        if not self.addr and roots:
+            self.addr = self.window_of(min(roots), ps)
+        # waiting for someone: sudo asking for the password (it has nothing under it yet), or the tools sitting still at the terminal
+        self.waiting = ""
+        kids = {}
+        for p, v in ps.items():
+            kids.setdefault(v[0], []).append(p)
+        for p, v in ps.items():
+            if v[1] in SUDOS and p not in kids:
+                parent = ps.get(v[0], (0, ""))[1]
+                a = argv(p)
+                if "-n" in a or "--non-interactive" in a:
+                    continue
+                if parent in TOOLS or any(os.path.basename(x) in TOOLS for x in a[1:]):
+                    first = self.sudo_seen.setdefault(p, now)
+                    if now - first >= 0.9:
+                        self.waiting = "password"
+        self.sudo_seen = {p: t for p, t in self.sudo_seen.items() if p in ps and p not in kids}
+        if not self.waiting:
+            for p in roots:
+                v = ps.get(p)
+                if not v or v[4] <= 0 or v[4] != v[5]:
+                    continue                                 # not in front at its terminal
+                members, todo = {p}, [p]
+                while todo:
+                    for k in kids.get(todo.pop(), []):
+                        if k not in members:
+                            members.add(k)
+                            todo.append(k)
+                cpu = sum(ps[m][3] for m in members if m in ps)
+                running = any(ps[m][2] in "RD" for m in members if m in ps)
+                last = self.idle.get(p)
+                rx = net_rx()
+                if not last or last[0] != cpu or running or rx - last[2] > 32768:
+                    self.idle[p] = (cpu, now, rx)              # working, or fetching (slowly: a fetch takes next to no processor)
+                elif now - last[1] >= 2.5 and not (self.stage == "download"):
+                    self.waiting = "ask"
+                    break
+        # the bytes fetched so far: what reached the cache, or the network's count since this began (other traffic counts too), whichever is more
+        got = 0
+        if self.stage == "download":
+            in_cache = 0
+            for path, size in self.dl_files.items():
+                if os.path.exists(path):
+                    in_cache += size
+            got = min(self.dl_total, max(in_cache, int((net_rx() - self.rx0) * 0.98)))
+        self.rx_hist = [h for h in self.rx_hist if now - h[0] <= 4] + [(now, got)]
+        h = self.rx_hist
+        self.rate = int((h[-1][1] - h[0][1]) / (h[-1][0] - h[0][0])) if len(h) > 1 and h[-1][0] > h[0][0] else 0
+        self.got = got
+
+    def finish(self, now):
+        self.read_log()
+        self.on = False
+        if self.changed == 0 and not self.errors:
+            self.ended = None                                # nothing done (said no, or nothing to do): no word about it
+            return
+        failed = bool(self.errors) or (self.started > self.completed)
+        row = {"kind": "up", "state": "failed" if failed else "done", "stage": self.kind, "n": self.changed, "of": max(self.of, self.changed),
+               "pkg": self.pkg, "note": (self.errors[-1] if self.errors else "") if failed else ("reboot" if self.kernel else ""),
+               "addr": self.addr, "got": 0, "total": 0, "rate": 0, "name": ""}
+        self.ended = (now + (FAIL_S if failed else REBOOT_S if self.kernel else DONE_S), row)
+
+    def rows(self, now):
+        if self.on:
+            state = self.waiting or "run"
+            return [{"kind": "up", "state": state, "stage": self.stage if self.stage != "sync" or self.kind != "remove" else "remove",
+                     "kind_of": self.kind, "n": self.changed, "of": max(self.of, self.changed), "pkg": self.pkg, "addr": self.addr,
+                     "got": self.got, "total": self.dl_total if self.stage == "download" else 0, "rate": self.rate, "name": "", "note": ""}]
+        if self.ended and self.ended[0] > now:
+            return [self.ended[1]]
+        return []
+
+
+def demo():
+    t0 = time.monotonic()
+    while True:
+        t = time.monotonic() - t0
+        c = t % 40
+        rows = []
+        if c < 30:
+            got = int(min(1, c / 30) * 182_400_000)
+            rows.append({"kind": "dl", "name": "ubuntu-24.04.3-desktop-amd64.iso", "src": "releases.ubuntu.com", "state": "run", "got": got, "total": 182_400_000, "rate": 6_080_000})
+        else:
+            rows.append({"kind": "dl", "name": "ubuntu-24.04.3-desktop-amd64.iso", "state": "done", "got": 182_400_000, "total": 182_400_000,
+                         "rate": 0, "path": "/nonexistent"})
+        rows.append({"kind": "dl", "name": "Screen Recording 2026-12-10.mp4", "state": "paused", "got": 48_200_000, "total": 0, "rate": 0})
+        if c < 12:
+            rows.append({"kind": "up", "state": "run", "stage": "download", "n": 0, "of": 42, "pkg": "", "addr": "", "got": int(c / 12 * 412_000_000),
+                         "total": 412_000_000, "rate": 34_000_000, "name": "", "note": ""})
+        elif c < 26:
+            rows.append({"kind": "up", "state": "run", "stage": "install", "n": int((c - 12) / 14 * 42), "of": 42, "pkg": "mesa", "addr": "",
+                         "got": 0, "total": 0, "rate": 0, "name": "", "note": ""})
+        elif c < 30:
+            rows.append({"kind": "up", "state": "password", "stage": "build", "n": 42, "of": 42, "pkg": "pleamar-git", "addr": "", "got": 0,
+                         "total": 0, "rate": 0, "name": "", "note": ""})
+        else:
+            rows.append({"kind": "up", "state": "done", "stage": "upgrade", "n": 42, "of": 42, "pkg": "", "addr": "", "got": 0, "total": 0,
+                         "rate": 0, "name": "", "note": "reboot"})
+        print(json.dumps({"rows": rows}), flush=True)
+        time.sleep(0.5)
+
+
+LOCK_DIR = "/var/lib/pacman"
+LOCK = os.path.join(LOCK_DIR, "db.lck")
+
+
+def watch(paths):
+    """inotify on the downloads folder and on pacman's folder: a file made, moved in or out, or removed there wakes this
+    (a download's file appearing, pacman taking its lock), so nothing is looked at while nothing happens. The descriptor to
+    wait on, or None (then it falls back to looking every two seconds)."""
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+        if fd < 0:
+            return None
+        ok = 0
+        for path in paths:
+            # not every write: while a download grows its size is read once a second
+            if os.path.isdir(path) and libc.inotify_add_watch(fd, os.fsencode(path), 0x100 | 0x80 | 0x40 | 0x200) >= 0:
+                ok += 1
+        if not ok:
+            os.close(fd)
+            return None
+        return fd
+    except (OSError, AttributeError):
+        return None
+
+
+def main():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    if "--demo" in sys.argv[1:] or os.environ.get("VITREUS_XFER_DEMO") == "1":
+        return demo()
+    once = "--once" in sys.argv[1:]
+    dls = Downloads(downloads_dir())
+    ups = Updates()
+    fd = None if once else watch([dls.root, LOCK_DIR])
+    last, t_end = None, time.monotonic() + 5
+    while True:
+        now = time.time()
+        dls.tick(now)
+        # The processes are only read while an update may be going: pacman holds its lock, or a run that began is not over
+        # (paru or makepkg between two pacmans). Once at the start too, for one already under way.
+        if ups.on or os.path.exists(LOCK) or last is None or fd is None:
+            ups.tick(now, procs())
+        rows = ups.rows(now) + dls.rows(now)
+        line = json.dumps({"rows": rows}, ensure_ascii=False)
+        if once:
+            if time.monotonic() >= t_end:
+                print(line, flush=True)
+                return
+        elif line != last:
+            try:
+                print(line, flush=True)
+            except BrokenPipeError:
+                return
+            last = line
+        # How long until the next look: a second while anything shows or moves, a moment for a file that just appeared,
+        # and while nothing does, until inotify says something happened (no waking at all).
+        wait = 1.0 if (rows or ups.on or dls.live or once) else None
+        if any(now - d["first"] < BLINK for d in dls.live.values()):
+            wait = BLINK
+        if fd is None:
+            time.sleep(wait or 2.0)
+            continue
+        try:
+            if select.select([fd], [], [], wait)[0]:
+                time.sleep(0.05)                            # a browser makes its files in a burst: one look after it
+                try:
+                    while os.read(fd, 65536):
+                        pass
+                except BlockingIOError:
+                    pass
+        except (OSError, ValueError):
+            time.sleep(wait or 2.0)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, BrokenPipeError):
+        pass
