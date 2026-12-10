@@ -2427,7 +2427,6 @@ local SUNDAY_FIRST = true
 local MONTHS = { "January", "February", "March", "April", "May", "June", "July",
                  "August", "September", "October", "November", "December" }
 local DAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }
-local LETTERS = SUNDAY_FIRST and { "S", "M", "T", "W", "T", "F", "S" } or { "M", "T", "W", "T", "F", "S", "S" }
 
 local cal = { events = {}, year = 0, month = 0, sel = nil, rows = {} }
 
@@ -2478,7 +2477,9 @@ local function paint_calendar()
     text["cal.month"] = trf("{month} {year}", { month = tr(MONTHS[m]), year = y })
     text["cal.mname"] = tr(MONTHS[m])
     text["cal.yr"] = tostring(y)
-    for w = 1, 7 do text["cal.wd." .. w] = LETTERS[w] end
+    --  The week's letters, one row a language and split here: seven keys would repeat "T" and "S", and a key written twice is a compile error.
+    local wdl = string.split(tr(SUNDAY_FIRST and "S M T W T F S" or "M T W T F S S"), " ")
+    for w = 1, 7 do text["cal.wd." .. w] = wdl[w] end
     --  The grid starts on the first day of the week the 1st falls in.
     local py, pm = y, m - 1
     if pm < 1 then py, pm = y - 1, 12 end
@@ -2695,6 +2696,8 @@ every(20000, function()
     end
 end)
 cal.sync = require("logic/calsync")(function() if cal.year ~= 0 and cal.sel then paint_calendar() end end, function() return dnd == true end, time12)
+--  The card's own words (the week's letters, the month, the quiet day) are written again when the language changes.
+table.insert(lang_hooks, function() if cal.year ~= 0 and cal.sel then paint_calendar() end end)
 open_today()
 painted_day = key(today())
 
@@ -7030,7 +7033,7 @@ local WX_DESC = {
     [85] = "Snow showers", [86] = "Heavy snow showers", [95] = "Thunderstorm", [96] = "Thunderstorm, hail",
     [99] = "Severe thunderstorm",
 }
-local WX_DAYS = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
+-- (The strip's day names are one row a language, split where they are written: a key for each would clash with "Sun", the sky's own word.)
 
 -- 0 clear · 1 partly cloudy · 2 cloud · 3 fog · 4 rain · 5 snow · 6 storm
 local function wx_kind(code)
@@ -7148,12 +7151,13 @@ local function wx_show(w)
     text.wx_rain = nz(type(pp) == "table" and pp[1] or nil, function(v) return wx_round(v) .. "%" end)
     local rows = {}
     local dd = w.daily
+    local wxd = string.split(tr("Sun Mon Tue Wed Thu Fri Sat"), " ")
     for i = 1, math.min(7, #(dd.time or {})) do
         local y, m, d = dd.time[i]:match("^(%d+)-(%d+)-(%d+)$")
         local label = "—"
         if y then
             local wd = os.date("*t", os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 })).wday
-            label = WX_DAYS[wd]
+            label = wxd[wd]
         end
         rows[i] = {
             label = label, kind = wx_kind(dd.weather_code[i] or 3),
