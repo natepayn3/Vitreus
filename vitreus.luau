@@ -924,31 +924,31 @@ local function dnd_refresh()
     fact.dnd_len = dnd_until > 0 and dnd_len or 0
     fact.dnd_frac = 0
     if dnd_until > 0 then
-        text.dnd_left = dnd_left_text() .. " left"
-        text.nt_tile_sub = "Silenced · " .. dnd_left_text()
+        text.dnd_left = require("logic/i18n")()("{time} left", { time = dnd_left_text() })
+        text.nt_tile_sub = require("logic/i18n")()("Silenced · {time}", { time = dnd_left_text() })
         text.dnd_big = dnd_left_text()
-        text.dnd_small = "left, notifications silenced"
+        text.dnd_small = tr("left, notifications silenced")
         if dnd_len > 0 then fact.dnd_frac = math.min(1, math.max(0, (dnd_until - os.time()) / (dnd_len * 60))) end
     elseif dnd_manual then
-        text.dnd_left = "Until turned off"
-        text.nt_tile_sub = "Silenced"
-        text.dnd_big = "On"
-        text.dnd_small = "silenced until you turn it off"
+        text.dnd_left = tr("Until turned off")
+        text.nt_tile_sub = tr("Silenced")
+        text.dnd_big = tr("On")
+        text.dnd_small = tr("silenced until you turn it off")
     elseif dnd and DQ.quiet() then
-        text.dnd_left = "Quiet until " .. DQ.clock(DQ.to)
-        text.nt_tile_sub = "Quiet until " .. DQ.clock(DQ.to)
-        text.dnd_big = "Quiet"
-        text.dnd_small = "quiet hours until " .. DQ.clock(DQ.to)
+        text.dnd_left = require("logic/i18n")()("Quiet until {time}", { time = DQ.clock(DQ.to) })
+        text.nt_tile_sub = require("logic/i18n")()("Quiet until {time}", { time = DQ.clock(DQ.to) })
+        text.dnd_big = tr("Quiet")
+        text.dnd_small = require("logic/i18n")()("quiet hours until {time}", { time = DQ.clock(DQ.to) })
     elseif dnd then
-        text.dnd_left = "Fullscreen"
-        text.nt_tile_sub = "Silenced · fullscreen"
-        text.dnd_big = "Quiet"
-        text.dnd_small = "silenced while a window is fullscreen"
+        text.dnd_left = tr("Fullscreen")
+        text.nt_tile_sub = tr("Silenced · fullscreen")
+        text.dnd_big = tr("Quiet")
+        text.dnd_small = tr("silenced while a window is fullscreen")
     else
-        text.dnd_left = "Off"
-        text.nt_tile_sub = #nt_hist > 0 and (#nt_hist .. " in history") or "All clear"
-        text.dnd_big = "Off"
-        text.dnd_small = "notifications come through"
+        text.dnd_left = tr("Off")
+        text.nt_tile_sub = #nt_hist > 0 and require("logic/i18n")()("{n} in history", { n = #nt_hist }) or tr("All clear")
+        text.dnd_big = tr("Off")
+        text.dnd_small = tr("notifications come through")
     end
 end
 
@@ -1327,9 +1327,9 @@ end)
 -- fifty, or its app closes it. Picking one marks it read; the tab's badge is how many are not.
 function NI.ago(t, short)
     local d = os.time() - (t or 0)
-    if d < 60 then return short and "now" or "just now" end
-    if d < 3600 then return short and ((d // 60) .. "m") or ((d // 60) .. " min ago") end
-    if d < 6 * 3600 then return short and ((d // 3600) .. "h") or ((d // 3600) .. " h ago") end
+    if d < 60 then return short and "now" or tr("just now") end
+    if d < 3600 then return short and ((d // 60) .. "m") or require("logic/i18n")()("{n} min ago", { n = d // 60 }) end
+    if d < 6 * 3600 then return short and ((d // 3600) .. "h") or require("logic/i18n")()("{n} h ago", { n = d // 3600 }) end
     return nt_when(t)
 end
 -- An app's real icon: its .desktop entry's, found by the name it sends (Firefox, kitty, discord, "Zen Browser"…), by its id or its window class, then by
@@ -1391,7 +1391,7 @@ function NI.render()
     end
     model.ni_chips = chips
     fact.ni_unread = unread
-    text.ni_clear_label = NI.app and ("Clear " .. NI.app) or "Clear all"
+    text.ni_clear_label = NI.app and require("logic/i18n")()("Clear {app}", { app = NI.app }) or tr("Clear all")
     -- the list
     NI.shown = {}
     local still = false
@@ -1548,25 +1548,27 @@ local function caf_refresh()
     fact.caf_on = caf_on
     fact.caf_len = (caf_on and caf_until > 0) and caf_len or 0
     if caf_on and caf_until > 0 then
-        text.caf_left = caf_left_text() .. " left"
-        text.caf_tile_sub = "Awake · " .. caf_left_text()
+        text.caf_left = require("logic/i18n")()("{time} left", { time = caf_left_text() })
+        text.caf_tile_sub = require("logic/i18n")()("Awake · {time}", { time = caf_left_text() })
         text.caf_big = caf_left_text()
-        text.caf_small = "left until it may sleep"
+        text.caf_small = tr("left until it may sleep")
         fact.caf_frac = (caf_len > 0) and math.min(1, math.max(0, (caf_until - os.time()) / (caf_len * 60))) or 0
     elseif caf_on then
-        text.caf_left = "On until turned off"
-        text.caf_tile_sub = "Awake"
-        text.caf_big = "On"
-        text.caf_small = "awake until you turn it off"
+        text.caf_left = tr("On until turned off")
+        text.caf_tile_sub = tr("Awake")
+        text.caf_big = tr("On")
+        text.caf_small = tr("awake until you turn it off")
         fact.caf_frac = 0
     else
-        text.caf_left = "Off"
-        text.caf_tile_sub = "Off"
-        text.caf_big = "Off"
-        text.caf_small = "the screen may sleep"
+        text.caf_left = tr("Off")
+        text.caf_tile_sub = tr("Off")
+        text.caf_big = tr("Off")
+        text.caf_small = tr("the screen may sleep")
         fact.caf_frac = 0
     end
 end
+-- (what it says is rewritten when the language changes, not only on the next tick)
+table.insert(lang_hooks, caf_refresh)
 
 local function caf_poll(after_poll)
     -- Awake is the idle inhibitor (vitreus-inhibit) running: it is what keeps pleamar-wm's screens on, and what the tile shows.
@@ -1858,12 +1860,12 @@ local BTP = { card = nil, profs = {}, active = nil }
 
 local function bt_prof_label(name)
     local n = name:lower()
-    if n == "off" then return "Off" end
+    if n == "off" then return tr("Off") end
     local codec = (n:match("^a2dp%-sink[-_]?(.*)$"))
     if codec then return codec == "" and "Hi-Fi" or ("Hi-Fi (" .. codec:upper():gsub("_", " ") .. ")") end
     codec = (n:match("^headset%-head%-unit[-_]?(.*)$")) or (n:match("^handsfree%-head%-unit[-_]?(.*)$"))
-    if codec then return codec == "" and "Headset" or ("Headset (" .. codec:upper():gsub("_", " ") .. ")") end
-    if n:find("^a2dp%-source") then return "Audio source" end
+    if codec then return codec == "" and tr("Headset") or (tr("Headset") .. " (" .. codec:upper():gsub("_", " ") .. ")") end
+    if n:find("^a2dp%-source") then return tr("Audio source") end
     return name
 end
 
@@ -2506,13 +2508,13 @@ local function paint_calendar()
     local nt = os.date("*t")
     fact["cal.dayfrac"] = (nt.hour * 60 + nt.min) / 1440
     local list = on_day(cal.sel)
-    text["cal.sel_sub"] = #list == 0 and "Free day" or (#list == 1 and "1 reminder" or string.format("%d reminders", #list))
+    text["cal.sel_sub"] = #list == 0 and tr("Free day") or (#list == 1 and tr("1 reminder") or require("logic/i18n")()("{n} reminders", { n = #list }))
     local rows = {}
     cal.rows = {}
     for i, e in ipairs(list) do
         if i <= 12 then          -- (`cal_events`' max; the list scrolls, and with calendars from the web a day has more than four)
             local hh, mm = (e.time or ""):match("^(%d+):(%d+)$")
-            rows[#rows + 1] = { time = e.time ~= "" and time12(e.time) or "all day", title = e.title, done = e.done == true,
+            rows[#rows + 1] = { time = e.time ~= "" and time12(e.time) or tr("all day"), title = e.title, done = e.done == true,
                                 at = hh and (tonumber(hh) * 60 + tonumber(mm)) / 1440 or -1, synced = e.synced == true }
             cal.rows[#cal.rows + 1] = e
         end
@@ -2980,7 +2982,7 @@ function watch_urgent()
                             if gen ~= sc_gen or sc_active <= 0 then return end
                             if os.time() <= (THUMB_UNTIL or 0) then return after(1000, light) end
                             fact.priv_scr = true
-                            text.priv_scr_who = "Your screen is being shared"
+                            text.priv_scr_who = tr("Your screen is being shared")
                         end
                         after(1500, light)
                     else
@@ -3002,6 +3004,8 @@ end
 -- not running, once, a few seconds after the shell does. (The clock, the system monitor and the wallpaper's layer, wptrans/, which also hears the right press on the
 -- wallpaper, are started by the autostart file.) The desktop editor is not among them: the right press starts it (wptrans.luau) and it leaves once it has been closed a while. Nor are
 -- the calendar and the reminders unless one of them is on (desktopcards.json, in that scene's own data folder): the editor's tiles start them, and they leave when both are off.
+-- (the privacy light's words are written when a share starts; a language change rewrites them from the fact)
+table.insert(lang_hooks, function() if fact.priv_scr then text.priv_scr_who = tr("Your screen is being shared") end end)
 after(4000, function()
     if not on_hyprland then return end
     local function keep(dir, file)
@@ -3277,18 +3281,19 @@ end
 local function nt_explain(key)
     local r = rule_for(key)
     local lines = {}
-    if r.hide then lines[#lines + 1] = "Hidden: no popup, no sound, not in the history."
-    elseif r.mute then lines[#lines + 1] = "Muted: kept in the history only."
-    elseif dnd and not r.bypass then lines[#lines + 1] = "Held back by Do Not Disturb: kept in the history only."
+    if r.hide then lines[#lines + 1] = tr("Hidden: no popup, no sound, not in the history.")
+    elseif r.mute then lines[#lines + 1] = tr("Muted: kept in the history only.")
+    elseif dnd and not r.bypass then lines[#lines + 1] = tr("Held back by Do Not Disturb: kept in the history only.")
     else
         local quiet = r.silent or not nt_glob.sounds
-        lines[#lines + 1] = "Shown" .. (quiet and ", without sound." or (", with " .. NT_SOUNDS[r.sound > 0 and r.sound or nt_glob.sound][2] .. "."))
+        lines[#lines + 1] = quiet and tr("Shown, without sound.")
+            or require("logic/i18n")()("Shown, with {sound}.", { sound = NT_SOUNDS[r.sound > 0 and r.sound or nt_glob.sound][2] })
     end
-    if r.urgency > 0 then lines[#lines + 1] = "Urgency is always " .. ({ "low", "normal", "critical" })[r.urgency] .. "." end
-    if r.timeout == -1 then lines[#lines + 1] = "Stays until you dismiss it."
-    elseif r.timeout > 0 then lines[#lines + 1] = "Stays " .. (r.timeout // 1000) .. " seconds." end
-    if r.bypass then lines[#lines + 1] = "Ignores Do Not Disturb." end
-    if not nt_rules[key] then lines[#lines + 1] = "No rule of its own: the shell's defaults." end
+    if r.urgency > 0 then lines[#lines + 1] = require("logic/i18n")()("Urgency is always {level}.", { level = tr(({ "low", "normal", "critical" })[r.urgency]) }) end
+    if r.timeout == -1 then lines[#lines + 1] = tr("Stays until you dismiss it.")
+    elseif r.timeout > 0 then lines[#lines + 1] = require("logic/i18n")()("Stays {n} seconds.", { n = r.timeout // 1000 }) end
+    if r.bypass then lines[#lines + 1] = tr("Ignores Do Not Disturb.") end
+    if not nt_rules[key] then lines[#lines + 1] = tr("No rule of its own: the shell's defaults.") end
     return table.concat(lines, " ")
 end
 
@@ -3304,7 +3309,7 @@ nt_sync_ui = function()
     local sel_idx = -1
     for i, e in ipairs(list) do
         if i > 14 then break end
-        rows[i] = { name = e.label, info = e.count == 1 and "1 notification" or (e.count .. " notifications"), rule = nt_rules[e.key] ~= nil }
+        rows[i] = { name = e.label, info = e.count == 1 and tr("1 notification") or require("logic/i18n")()("{n} notifications", { n = e.count }), rule = nt_rules[e.key] ~= nil }
         if e.key == nt_sel then sel_idx = i - 1 end
     end
     model.nta_apps = rows
@@ -3324,6 +3329,8 @@ nt_sync_ui = function()
         fact.nta_has_rule = nt_rules[nt_sel] ~= nil
     end
 end
+-- (the rules page's words are written once per change; the language change re-runs them through here)
+table.insert(lang_hooks, nt_sync_ui)
 
 -- Settings > Notifications: what the page presses comes back here.
 do
@@ -3377,7 +3384,7 @@ on("ntg_sound", function(v)
     if NT_SOUNDS[v] then nt_glob.sound = v; nt_save(); nt_sync_ui(); nt_play(v) end
 end)
 on("nt_test", function()
-    run("notify-send", { "-a", "Vitreus", "Notification test", "This is how a notification looks and sounds with the rules as they are." }, function() end)
+    run("notify-send", { "-a", "Vitreus", tr("Notification test"), tr("This is how a notification looks and sounds with the rules as they are.") }, function() end)
 end)
 
 NTR.decide, NTR.play, NTR.sync = decide, nt_play, nt_sync_ui
@@ -4268,7 +4275,7 @@ function wpr.list(dir, done)
 end
 
 -- A feed's name where the wallpaper's name is shown: never the link itself.
-function wp_stream_name(u) return "Video link" end
+function wp_stream_name(u) return tr("Video link") end
 -- A link (a page with a live video, an m3u8, rtsp) is a video too: a live feed, played the same way (mpv asks yt-dlp to find the stream in a page).
 function wpv.url(f) return type(f) == "string" and f:match("^%a[%w+.-]*://") ~= nil end
 -- (for logic/*.luau modules, which may read this table as it was when they were made: these read it as it is)
@@ -4655,7 +4662,7 @@ do
         local rows = {}
         for k, t in ipairs(vtheme.list) do
             if k > CARDS then break end
-            local row = { name = t.name, tag = t.tagline or "", live = t.palette == nil }
+            local row = { name = tr(t.name), tag = t.tagline ~= nil and t.tagline ~= "" and tr(t.tagline) or "", live = t.palette == nil }
             for j = 1, 5 do
                 local r, g, b = hex_to_rgb(type(t.card) == "table" and t.card[j] or "#808080")
                 row["c" .. (j - 1) .. "r"], row["c" .. (j - 1) .. "g"], row["c" .. (j - 1) .. "b"] = r, g, b
@@ -4665,14 +4672,15 @@ do
         model.themes = rows
         local errs = vtheme.errors
         if #errs > 0 then
-            text.th_note = errs[1] .. (#errs > 1 and ("  (+" .. (#errs - 1) .. " more)") or "")
+            text.th_note = errs[1] .. (#errs > 1 and ("  " .. require("logic/i18n")()("(+{n} more)", { n = #errs - 1 })) or "")
         elseif #vtheme.list > CARDS then
-            text.th_note = "Only the first " .. CARDS .. " themes are shown"
+            text.th_note = require("logic/i18n")()("Only the first {n} themes are shown", { n = CARDS })
         else
             text.th_note = tr("Your themes:") .. " ~/.config/pleamar/vitreus-themes"
         end
         fact.th_err = #errs > 0
     end
+    table.insert(lang_hooks, fill_cards)      -- (the line under the cards is written once, not on every open)
     -- The palettes, each kind on one page: Vitreus's own (the common ones first), or the reader's
     -- (~/.config/pleamar/vitreus-palettes; `pal_group` 1). Five cards to a row, the themes' a little smaller, and the card grows by a row for
     -- every five (`pal_rows`). `pal_view` remembers which palette each card is, for `pal_pick` (an
@@ -4702,9 +4710,10 @@ do
         fact.pal_keep = iris_cfg.keep and true or false
         --  Where the reader's own go, as the themes' card says where its own live. The credit each
         --  palette carries stays in its file and in palettes.json: it is not the panel's business.
-        text.pal_note = "Your palettes: ~/.config/pleamar/vitreus-palettes"
+        text.pal_note = tr("Your palettes:") .. " ~/.config/pleamar/vitreus-palettes"
         text.pal_cap = tr("COLOUR") .. "  (" .. #all .. ")"
     end
+    table.insert(lang_hooks, fill_palettes)
 
     -- The files are read again (a person's file may have been added or changed): the list, the cards and, if the theme in use was edited, its colours.
     local function refresh_themes()
@@ -4884,18 +4893,19 @@ do
         fact.font_none = n == 0
     end
     local function show()
-        all[1].label = "Default · " .. default_font()
-        text.font_for = string.upper("Font for " .. label())
+        all[1].label = require("logic/i18n")()("Default · {font}", { font = default_font() })
+        text.font_for = string.upper(require("logic/i18n")()("Font for {name}", { name = label() }))
         text.font_name = chosen or default_font()
         local same = (chosen or default_font()) == inuse
         if same then
-            text.font_note = chosen and "In use" or ("The default for " .. label())
+            text.font_note = chosen and tr("In use") or require("logic/i18n")()("The default for {name}", { name = label() })
         else
-            text.font_note = "Not applied yet"
+            text.font_note = tr("Not applied yet")
         end
         fact.font_dirty = not same
         rows()
     end
+    table.insert(lang_hooks, show)      -- (the family list's line and the note under it are written once, on a change)
     local function narrow()
         if query == "" then
             view = all
@@ -5245,8 +5255,9 @@ end
 
 local function wp_count_text()
     local n = #wp_files
-    local t = (wp_filter or wpl.active()) and string.format("%d of %d", #wp_view, n) or (n .. " wallpapers")
-    if wp_analysing > 0 then t = t .. " · reading colours" end
+    local t = (wp_filter or wpl.active()) and require("logic/i18n")()("{n} of {total}", { n = #wp_view, total = n })
+        or require("logic/i18n")()("{n} wallpapers", { n = n })
+    if wp_analysing > 0 then t = require("logic/i18n")()("{list} · reading colours", { list = t }) end
     text.wp_count = t
 end
 
@@ -5617,7 +5628,7 @@ local function wp_dir_use(want)
         run("test", { "-d", want }, function(_, code)
             if code ~= 0 then
                 local shown = text.wp_dirtext
-                text.wp_dirtext = "No such folder"
+                text.wp_dirtext = tr("No such folder")
                 after(2500, function() text.wp_dirtext = shown end)
                 return
             end
@@ -5801,18 +5812,19 @@ local function wp_show_save()
 end
 local function wp_show_refresh()
     fact.wp_show = wp_show
-    text.wp_mins_text = wp_mins < 60 and (wp_mins .. " min") or ((wp_mins // 60) .. (wp_mins == 60 and " hour" or " hours"))
+    text.wp_mins_text = wp_mins < 60 and require("logic/i18n")()("{n} min", { n = wp_mins })
+        or (wp_mins == 60 and tr("1 hour") or require("logic/i18n")()("{n} hours", { n = wp_mins // 60 }))
     if wp_show and wpv.held_show() then
-        text.wp_show_sub = "Paused while a video link plays"
+        text.wp_show_sub = tr("Paused while a video link plays")
     elseif wp_show then
         local r = math.max(0, wp_next - os.time())
         if r >= 3600 then
-            text.wp_show_sub = string.format("Next change in %d:%02d:%02d", r // 3600, (r % 3600) // 60, r % 60)
+            text.wp_show_sub = require("logic/i18n")()("Next change in {time}", { time = string.format("%d:%02d:%02d", r // 3600, (r % 3600) // 60, r % 60) })
         else
-            text.wp_show_sub = string.format("Next change in %d:%02d", r // 60, r % 60)
+            text.wp_show_sub = require("logic/i18n")()("Next change in {time}", { time = string.format("%d:%02d", r // 60, r % 60) })
         end
     else
-        text.wp_show_sub = "Puts a random wallpaper on, on a timer"
+        text.wp_show_sub = tr("Puts a random wallpaper on, on a timer")
     end
 end
 
@@ -6001,7 +6013,7 @@ local function glass_refresh()
     text.glass_dome_text = string.format("%d%%", math.floor(glass.dome * 100 + 0.5))
     text.glass_milk_text = string.format("%d%%", math.floor(glass.milk * 100 + 0.5))
     text.glass_smoke_text = string.format("%d%%", math.floor(glass.smoke * 100 + 0.5))
-    text.glass_cap_text = (glass.cap_ms <= 16) and "Every frame" or string.format("%d ms", glass.cap_ms)
+    text.glass_cap_text = (glass.cap_ms <= 16) and tr("Every frame") or string.format("%d ms", glass.cap_ms)
 end
 -- The desktop clock and system monitor are scenes of their own: they are told when the glass goes off or on (they ask for it themselves when they start).
 function glass.push_obs()
@@ -6237,7 +6249,7 @@ local function disp_render()
     end
     fact.disp_dirty = dirty
     if n == 0 then
-        text.disp_title, text.disp_desc, text.disp_cur = "No monitor", "", ""
+        text.disp_title, text.disp_desc, text.disp_cur = tr("No monitor"), "", ""
         for i = 0, 3 do fact["disp_b." .. i .. ".on"] = false end
         for i = 0, 5 do fact["disp_hz." .. i .. ".on"] = false end
         for i = 0, 13 do fact["disp_r." .. i .. ".on"] = false end
@@ -6300,9 +6312,10 @@ local function disp_render()
     local m = disp_mons[disp_sel]
     local d = disp_draft[m.name]
     text.disp_title = m.name
-    text.disp_desc = m.desc ~= "" and m.desc or "Unknown display"
-    text.disp_cur = string.format("On now: %dx%d @ %d Hz · scale %s%s", m.w, m.h, math.floor(m.hz + 0.5), disp_num(m.scale, 2),
-        m.transform ~= 0 and (" · turned " .. (m.transform % 4) * 90 .. "°") or "")
+    text.disp_desc = m.desc ~= "" and m.desc or tr("Unknown display")
+    text.disp_cur = require("logic/i18n")()("On now: {w}x{h} @ {hz} Hz · scale {scale}{turned}", {
+        w = m.w, h = m.h, hz = math.floor(m.hz + 0.5), scale = disp_num(m.scale, 2),
+        turned = m.transform ~= 0 and require("logic/i18n")()(" · turned {deg}°", { deg = (m.transform % 4) * 90 }) or "" })
     local order, by = disp_options(m)
     text.disp_res_text = (d.res:gsub("x", " × "))
     -- the dropdown's options, biggest first (at most 14)
@@ -6362,6 +6375,7 @@ local function disp_render()
     fact.disp_auto = disp_auto
     fact.disp_pcount = math.min(#disp_profiles, 4)
 end
+table.insert(lang_hooks, disp_render)     -- (the page's own words are written on a change, not on every open: the language rewrites them)
 
 local function disp_profiles_save()
     pcall(sys.call, "files.write", "display-profiles.json", { auto = disp_auto, profiles = disp_profiles })
@@ -6448,7 +6462,7 @@ function disp_wm.live(drafts, done)
             for _, md in ipairs((o and o.modes) or {}) do
                 if md.width == tonumber(w) and md.height == tonumber(h) and (not best or math.abs(md.refresh - d.hz) < math.abs(best.refresh - d.hz)) then best = md end
             end
-            if not best then return done("nomode", d.name .. " has no mode " .. tostring(d.res)) end
+            if not best then return done("nomode", require("logic/i18n")()("{monitor} has no mode {mode}", { monitor = d.name, mode = tostring(d.res) })) end
             local list_args = { "--output", d.name, "--mode", string.format("%dx%d@%.3f", best.width, best.height, best.refresh),
                 "--pos", string.format("%d,%d", d.x, d.y), "--transform", ({ [0] = "normal", [1] = "90", [2] = "180", [3] = "270" })[d.transform % 4] }
             for _, a in ipairs(list_args) do args[#args + 1] = a end
@@ -6513,19 +6527,19 @@ function disp_wm.apply(on_trial)
     for _, m in ipairs(disp_mons) do
         before[#before + 1] = { name = m.name, res = m.w .. "x" .. m.h, hz = m.hz, x = m.x, y = m.y, scale = m.scale, transform = m.transform or 0 }
     end
-    text.disp_msg = "Applying…"
+    text.disp_msg = tr("Applying…")
     disp_wm.live(drafts, function(how, why)
         if how == "ok" then
             on_trial({ before = before, lines = lines, names = names })
         elseif how == "noask" then
             disp_wm.write(lines, names, function(ok)
-                text.disp_msg = ok and "Saved to session.conf: it applies at your next login (wlr-randr is not installed, so the monitors cannot be changed now)."
-                    or "Could not write session.conf."
+                text.disp_msg = ok and tr("Saved to session.conf: it applies at your next login (wlr-randr is not installed, so the monitors cannot be changed now).")
+                    or tr("Could not write session.conf.")
             end)
         elseif how == "nomode" then
-            text.disp_msg = why .. ": nothing was changed."
+            text.disp_msg = require("logic/i18n")()("{why}: nothing was changed.", { why = why })
         else
-            text.disp_msg = "pleamar-wm would not take that layout: nothing was changed."
+            text.disp_msg = tr("pleamar-wm would not take that layout: nothing was changed.")
         end
     end)
 end
@@ -6614,8 +6628,8 @@ disp_wm.read = disp_read                  -- for disp_wm.live, written above it
 -- (what each monitor's card says: at once only where wlr-randr is there to do it)
 run("which", { "wlr-randr" }, function(_, c) disp_wm.randr = c == 0 end)
 function disp_wm.says()
-    if disp_wm.randr == false then return "pleamar-wm: kept in session.conf for the next login (with wlr-randr installed, changed at once)" end
-    return "pleamar-wm: tried at once, and kept in session.conf"
+    if disp_wm.randr == false then return tr("pleamar-wm: kept in session.conf for the next login (with wlr-randr installed, changed at once)") end
+    return tr("pleamar-wm: tried at once, and kept in session.conf")
 end
 
 -- The file `hyprland.lua` loads: every monitor that has been kept, connected or not.
@@ -6650,13 +6664,13 @@ end
 local function disp_send(specs, then_)
     run("hyprctl", { "eval", disp_spec_code(specs) }, function(out, code)
         local ok = code == 0 and (out or ""):match("^%s*ok") ~= nil
-        if not ok then text.disp_msg = "Hyprland did not take it: " .. ((out or ""):gsub("%s+$", "")) end
+        if not ok then text.disp_msg = require("logic/i18n")()("Hyprland did not take it: {why}", { why = (out or ""):gsub("%s+$", "") }) end
         after(900, function() disp_read(function() then_(ok) end) end)
     end)
 end
 
 local function disp_trial_text()
-    text.disp_trial_text = string.format("Keep these display settings? Putting them back in %d s", disp_trial)
+    text.disp_trial_text = require("logic/i18n")()("Keep these display settings? Putting them back in {n} s", { n = disp_trial })
 end
 
 -- A new mode makes the shell start again at once, trial or not (logic/monitor_height.luau: its surface keeps the size it had, and the Keep button
@@ -6676,7 +6690,7 @@ local function disp_keep()
     disp_trial_clear()
     fact.disp_trial = 0
     if wm then           -- pleamar-wm: kept means written down for the next login
-        disp_wm.write(wm.lines, wm.names, function(ok) text.disp_msg = ok and "Kept, and saved to session.conf." or "Kept for now, but session.conf could not be written." end)
+        disp_wm.write(wm.lines, wm.names, function(ok) text.disp_msg = ok and tr("Kept, and saved to session.conf.") or tr("Kept for now, but session.conf could not be written.") end)
         return
     end
     for _, m in ipairs(disp_mons) do
@@ -6685,7 +6699,7 @@ local function disp_keep()
     end
     disp_render()
     disp_write_file()
-    text.disp_msg = "Kept, and saved for the next start."
+    text.disp_msg = tr("Kept, and saved for the next start.")
 end
 
 local function disp_revert()
@@ -6696,7 +6710,7 @@ local function disp_revert()
         fact.disp_trial = 0
         disp_trial_clear()
         disp_wm.live(wm.before, function(how)
-            text.disp_msg = how == "ok" and "Put back." or "The monitors could not be put back now: they are as before at your next login."
+            text.disp_msg = how == "ok" and tr("Put back.") or tr("The monitors could not be put back now: they are as before at your next login.")
         end)
         return
     end
@@ -6708,7 +6722,7 @@ local function disp_revert()
     disp_send(before, function()
         for _, m in ipairs(disp_mons) do disp_draft[m.name] = disp_spec_of(m) end
         disp_render()
-        text.disp_msg = "Put back."
+        text.disp_msg = tr("Put back.")
     end)
 end
 
@@ -6739,7 +6753,7 @@ local function disp_apply()
         if disp_changed(m, d) then specs[m.name] = d end
     end
     if next(specs) == nil then
-        text.disp_msg = "Nothing to change."
+        text.disp_msg = tr("Nothing to change.")
         return
     end
     disp_before = {}
@@ -6748,7 +6762,7 @@ local function disp_apply()
             if m.name == name then disp_before[name] = disp_spec_of(m) end
         end
     end
-    text.disp_msg = "Applying…"
+    text.disp_msg = tr("Applying…")
     disp_trial_save(os.time() + DISP_TRIAL)
     disp_send(specs, function(ok)
         if not ok then
@@ -6905,13 +6919,13 @@ on("disp_profile_save", function()
         if p.key == key then table.remove(disp_profiles, i) break end
     end
     local name = ((text.disp_profile_name or ""):gsub("^%s+", ""):gsub("%s+$", ""))
-    if name == "" then name = "Profile " .. (#disp_profiles + 1) end
+    if name == "" then name = require("logic/i18n")()("Profile {n}", { n = #disp_profiles + 1 }) end
     table.insert(disp_profiles, 1, { name = name, key = key, mons = specs })
     while #disp_profiles > 4 do table.remove(disp_profiles) end   -- (four: the page has four rows; a fifth and sixth were kept, unseen, and still put on by themselves)
     text.disp_profile_name = ""
     disp_profiles_save()
     disp_render()
-    text.disp_msg = "Saved “" .. name .. "”."
+    text.disp_msg = require("logic/i18n")()("Saved “{name}”.", { name = name })
 end)
 on("disp_profile_apply", function(i)
     local p = disp_profiles[i + 1]
@@ -6947,7 +6961,7 @@ local function disp_watch()
                     end
                     disp_key_seen = key
                     if next(specs) == nil then return end   -- (none of its monitors is here by those names: nothing to send, rather than an empty change that "failed")
-                    disp_send(specs, function() text.disp_msg = "Put on the profile “" .. p.name .. "”." end)
+                    disp_send(specs, function() text.disp_msg = require("logic/i18n")()("Put on the profile “{name}”.", { name = p.name }) end)
                     return
                 end
             end
@@ -7110,7 +7124,7 @@ local function wx_show(w)
     local sym = wx_cfg.units == "celsius" and "°C" or "°F"
     local code = w.current.weather_code or 3
     text.wx_temp = wx_round(w.current.temperature_2m or 0) .. sym
-    text.wx_desc = WX_DESC[code] or "—"
+    text.wx_desc = WX_DESC[code] and tr(WX_DESC[code]) or "—"
     fact.wx_kind = wx_kind(code)
     -- The details beside the temperature (an older cached forecast has none of them: a dash until the next one arrives).
     local c = w.current
@@ -7146,9 +7160,10 @@ local function wx_show(w)
         local hn, ln = dd.temperature_2m_max[i] or 0, dd.temperature_2m_min[i] or 0
         rows[i].hn, rows[i].ln = hn, ln
         rows[i].pop = type(pp) == "table" and pp[i] or 0
-        rows[i].desc = WX_DESC[dd.weather_code[i] or 3] or ""
+        local wcode = dd.weather_code[i] or 3
+        rows[i].desc = WX_DESC[wcode] and tr(WX_DESC[wcode]) or ""
         local y, m, d = tostring(dd.time[i] or ""):match("^(%d+)-(%d+)-(%d+)$")
-        rows[i].full = i == 1 and "Today" or (y and os.date("%A", os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 })) or rows[i].label)
+        rows[i].full = i == 1 and tr("Today") or (y and os.date("%A", os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 })) or rows[i].label)
         rows[i].popt = math.floor((rows[i].pop or 0) + 0.5) .. "%"
         wlo, whi = math.min(wlo, ln), math.max(whi, hn)
     end
@@ -7165,6 +7180,8 @@ local function wx_read(name)
     if ok and type(v) == "table" then return v end
     return nil
 end
+-- (the card's words are written with each forecast, every half hour: the language change rewrites them from the answer already kept)
+table.insert(lang_hooks, function() pcall(wx_show, wx_read("wx.json")) end)
 
 local wx_again = false                -- the place was changed while a fetch was out: ask again when it is back
 local function wx_done(ok)
@@ -7206,10 +7223,10 @@ function wx_refresh_now()
                 text.wx_place = tostring(g.name or loc)
             elseif r and loc == "" and r.success then
                 lat, lon = r.latitude, r.longitude
-                text.wx_name = "Automatic · " .. tostring(r.city or "by your IP")
-                text.wx_place = tostring(r.city or "Here")
+                text.wx_name = require("logic/i18n")()("Automatic · {place}", { place = tostring(r.city or tr("by your IP")) })
+                text.wx_place = tostring(r.city or tr("Here"))
             elseif r and loc ~= "" then
-                text.wx_name = "Not found"
+                text.wx_name = tr("Not found")
                 wx_done(true)              -- nothing to retry (a place that is not there stays not there), but a change made meanwhile is still asked for
                 return
             end
@@ -7242,7 +7259,7 @@ local function wx_apply(q)
     text.wx_in = wx_cfg.location
     wx_save()
     wx_loc = nil
-    text.wx_name = "Looking…"
+    text.wx_name = tr("Looking…")
     if wx_busy then wx_again = true else wx_refresh_now() end
 end
 on("wx_set", function() wx_apply(text.wx_in) end)
@@ -8106,7 +8123,7 @@ end
     local function show(list, msg)
         S.res = list
         S.sel = 1
-        text.lmsg = (#list == 0) and (msg or "No results") or ""
+        text.lmsg = (#list == 0) and (msg or tr("No results")) or ""
         render()
     end
 
@@ -8195,13 +8212,13 @@ end
             text.lp_title = path:match("([^/]+)$") or path
             text.lp_path = short(path:match("^(.*)/[^/]*$") or "", d.home)
         end)
-        detail(1, "Size", "…"); detail(2, "Modified", "…"); detail(3, "Type", "…"); detail(4)
+        detail(1, tr("Size"), "…"); detail(2, tr("Modified"), "…"); detail(3, tr("Type"), "…"); detail(4)
         run("stat", { "-c", "%s|%Y|%F", path }, function(out)
             if seq ~= P.seq then return end
             local size, mtime, kindname = (out or ""):match("^(%d+)|(%d+)|(.-)%s*$")
-            if not size then detail(1, "Size", "gone"); detail(2); detail(3); return end
-            detail(1, "Size", kindname == "directory" and "Folder" or fmt_size(size))
-            detail(2, "Modified", os.date("%Y-%m-%d %H:%M", tonumber(mtime)))
+            if not size then detail(1, tr("Size"), tr("gone")); detail(2); detail(3); return end
+            detail(1, tr("Size"), kindname == "directory" and tr("Folder") or fmt_size(size))
+            detail(2, tr("Modified"), os.date("%Y-%m-%d %H:%M", tonumber(mtime)))
         end)
         run("file", { "--mime-type", "-b", path }, function(out)
             if seq ~= P.seq then return end
@@ -8211,7 +8228,7 @@ end
         local ext = (path:match("%.(%w+)$") or ""):lower()
         if IMG[ext] then
             run("magick", { "identify", "-format", "%wx%h", path .. "[0]" }, function(out, code)
-                if seq == P.seq and code == 0 then detail(4, "Size px", (out or ""):gsub("%s+$", "")) end
+                if seq == P.seq and code == 0 then detail(4, tr("Size px"), (out or ""):gsub("%s+$", "")) end
             end)
             thumb(path, seq)
         end
@@ -8249,10 +8266,10 @@ end
 
     local function preview_clip(c, seq)
         if c.image then
-            text.lp_kind = "IMAGE"
-            text.lp_title = "Copied image"
+            text.lp_kind = tr("IMAGE")
+            text.lp_title = tr("Copied image")
             local size, fmt, dims = c.text:match("binary data ([%d%.]+ %a+) (%a+) (%d+x%d+)")
-            detail(1, "Size", size); detail(2, "Format", fmt and fmt:upper()); detail(3, "Size px", dims); detail(4)
+            detail(1, tr("Size"), size); detail(2, tr("Format"), fmt and fmt:upper()); detail(3, tr("Size px"), dims); detail(4)
             with_dirs(function(d)
                 local out = d.cache .. "/lp.png"
                 run("mkdir", { "-p", d.cache }, function()
@@ -8272,10 +8289,10 @@ end
             o = o or ""
             local one = o:gsub("%s+$", "")
             if not one:find("\n") and (one:find("^/") or one:find("^file://")) then
-                return preview_file((one:gsub("^file://", "")), "FILE", seq)
+                return preview_file((one:gsub("^file://", "")), tr("FILE"), seq)
             end
-            text.lp_kind = "TEXT"
-            text.lp_title = string.format("%d characters", #o)
+            text.lp_kind = tr("TEXT")
+            text.lp_title = require("logic/i18n")()("{n} characters", { n = #o })
             text.lp_body = o:sub(1, 600)
         end)
     end
@@ -8395,7 +8412,7 @@ end
         local ok, v = pcall(calc, q)
         if not ok or type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then return nil end
         local str = string.format("%.10g", v)
-        return { title = "= " .. str, sub = q .. " · Enter copies", glyph = "=",
+        return { title = "= " .. str, sub = require("logic/i18n")()("{sum} · Enter copies", { sum = q }), glyph = "=",
                  run = function() run("wl-copy", {}, function() end, { input = str, output = false }) end }
     end
 
@@ -8554,7 +8571,7 @@ end
     }
     COMMANDS[#COMMANDS + 1] = { "Colour: the theme's own", "palette", function() spawn('pleamar --say vitreus "emit pal_pick -1"'); return true end, "colours palette theme own default" }
     for k, q in ipairs(vpal.list) do
-        COMMANDS[#COMMANDS + 1] = { "Colour: " .. q.name, "palette", function() spawn('pleamar --say vitreus "emit pal_pick_all ' .. (k - 1) .. '"'); return true end,
+        COMMANDS[#COMMANDS + 1] = { require("logic/i18n")()("Colour: {name}", { name = q.name }), "palette", function() spawn('pleamar --say vitreus "emit pal_pick_all ' .. (k - 1) .. '"'); return true end,
             "colours palette theme " .. (q.credit and q.credit.from and (q.credit.from .. " ") or "") .. q.name:lower() }
     end
     local function search_commands(q)
@@ -8576,7 +8593,7 @@ end
                 end
             end
             if match then
-                out[#out + 1] = { title = c[1], sub = c[2], glyph = ">", run = c[3] }
+                out[#out + 1] = { title = tr(c[1]), sub = tr(c[2]), glyph = ">", run = c[3] }
             end
         end
         return out
@@ -8589,8 +8606,8 @@ end
         for _, f in ipairs(wp_files) do
             local name = wpr.rel(f)          -- (with its folder inside the wallpaper folder, when it is in one)
             if q == "" or name:lower():find(q, 1, true) then
-                out[#out + 1] = { title = name, sub = "wallpaper", glyph = "▣", run = function() wp_apply(f) end,
-                                  pv = function(seq) preview_file(f, "WALLPAPER", seq) end }
+                out[#out + 1] = { title = name, sub = tr("wallpaper"), glyph = "▣", run = function() wp_apply(f) end,
+                                  pv = function(seq) preview_file(f, tr("WALLPAPER"), seq) end }
                 if #out >= 60 then break end
             end
         end
@@ -8643,13 +8660,13 @@ end
     S.clip_arm = 0
     S.wipe_row = function()
         local row
-        row = { title = "Clear clipboard history", sub = "pins in the Desk stay  ·  Enter to clear", glyph = "×",
+        row = { title = tr("Clear clipboard history"), sub = tr("pins in the Desk stay  ·  Enter to clear"), glyph = "×",
             run = function()
                 local now = os.time()
                 if now - S.clip_arm > 4 then
                     S.clip_arm = now
-                    row.title = "Press Enter again to clear"
-                    row.sub = "every entry in the history goes; pins stay"
+                    row.title = tr("Press Enter again to clear")
+                    row.sub = tr("every entry in the history goes; pins stay")
                     render(true)
                     return true
                 end
@@ -8670,7 +8687,7 @@ end
             if qt == "clear" or qt == "clear history" or qt == "wipe" then out[1] = S.wipe_row() end
             for _, c in ipairs(S.clip) do
                 if q == "" or c.text:lower():find(q, 1, true) then
-                    out[#out + 1] = { title = c.text, sub = c.image and "image" or "text", glyph = c.image and "▣" or "T",
+                    out[#out + 1] = { title = c.text, sub = c.image and tr("image") or tr("text"), glyph = c.image and "▣" or "T",
                         pv = function(seq) preview_clip(c, seq) end,
                         del = function() clip_delete(c) end,
                         run = function()
@@ -8696,7 +8713,7 @@ end
 
     -- ── files ──
     local function search_files(q, done)
-        if #q < 2 then return done({}, "Type two letters to search your files") end
+        if #q < 2 then return done({}, tr("Type two letters to search your files")) end
         with_dirs(function(d)
             -- (the typed text as plain letters: a `*`, `?` or `[` in it was a pattern to `find`)
             local glob = q:gsub("[%*%?%[%]\\]", "\\%0")
@@ -8708,7 +8725,7 @@ end
                         local dir = (path:match("^(.*)/[^/]*$") or ""):gsub("^" .. d.home:gsub("%p", "%%%0"), "~")
                         out[#out + 1] = { title = name, sub = dir, glyph = "F",
                                           run = function() spawn("xdg-open " .. "'" .. path:gsub("'", "'\\''") .. "'") end,
-                                          pv = function(seq) preview_file(path, "FILE", seq) end }
+                                          pv = function(seq) preview_file(path, tr("FILE"), seq) end }
                         if #out >= 2000 then break end
                     end
                     -- (sorted, then cut: cut at the first 60 `find` printed, the best short match deeper down was never seen)
@@ -8763,7 +8780,7 @@ end
         if not p then p, of = s:match("^([%d%.]+)%s*percent%s+of%s+([%d%.]+)$") end
         if p and tonumber(p) and tonumber(of) then
             local str = num_str(tonumber(p) * tonumber(of) / 100)
-            return { title = "= " .. str, sub = p .. "% of " .. of .. " · Enter copies", glyph = "%",
+            return { title = "= " .. str, sub = require("logic/i18n")()("{p}% of {total} · Enter copies", { p = p, total = of }), glyph = "%",
                      run = function() run("wl-copy", {}, function() end, { input = str, output = false }) end }
         end
         local n, a, b = s:match("^(%-?[%d%.]+)%s*([%a/%d]+)%s+to%s+([%a/%d]+)$")
@@ -8781,7 +8798,7 @@ end
             out = v * ua.f / ub.f
         end
         local str = num_str(out)
-        return { title = "= " .. str .. " " .. b, sub = n .. " " .. a .. " → " .. b .. " · Enter copies", glyph = "=",
+        return { title = "= " .. str .. " " .. b, sub = require("logic/i18n")()("{value} {from} → {to} · Enter copies", { value = n, from = a, to = b }), glyph = "=",
                  run = function() run("wl-copy", {}, function() end, { input = str, output = false }) end }
     end
 
@@ -8814,7 +8831,7 @@ end
         if rest == "" then
             -- nothing to look for yet: the places one can ask
             for _, b in ipairs(BANGS) do
-                out[#out + 1] = { title = "!" .. b[1] .. "  " .. b[2], sub = "Type !" .. b[1] .. " then what to look for", glyph = "!",
+                out[#out + 1] = { title = "!" .. b[1] .. "  " .. b[2], sub = require("logic/i18n")()("Type !{bang} then what to look for", { bang = b[1] }), glyph = "!",
                                   run = function() text.lq = "!" .. b[1] .. " "; focus("lq"); return true end }
             end
             return done(out)
@@ -8822,13 +8839,13 @@ end
         local looks_url = rest:match("^https?://%S+$") or (not rest:find("%s") and rest:match("^[%w%-]+%.[%a][%w%.%-/%?=&#_%%]*$"))
         if looks_url and not bang then
             local u = rest:match("^https?://") and rest or ("https://" .. rest)
-            out[#out + 1] = { title = "Open " .. rest, sub = u, glyph = "W", run = open_url(u) }
+            out[#out + 1] = { title = require("logic/i18n")()("Open {what}", { what = rest }), sub = u, glyph = "W", run = open_url(u) }
         end
         local u = string.format(site[3], urlenc(rest))
-        out[#out + 1] = { title = "Search " .. site[2] .. " for “" .. rest .. "”", sub = "Enter opens the results in the browser", glyph = "?", run = open_url(u) }
+        out[#out + 1] = { title = require("logic/i18n")()("Search {site} for “{query}”", { site = site[2], query = rest }), sub = tr("Enter opens the results in the browser"), glyph = "?", run = open_url(u) }
         if not bang then
             for _, b in ipairs({ BANG.g, BANG.yt, BANG.w }) do
-                out[#out + 1] = { title = b[2] .. " for “" .. rest .. "”", sub = "!" .. b[1], glyph = "?", run = open_url(string.format(b[3], urlenc(rest))) }
+                out[#out + 1] = { title = require("logic/i18n")()("{site} for “{query}”", { site = b[2], query = rest }), sub = "!" .. b[1], glyph = "?", run = open_url(string.format(b[3], urlenc(rest))) }
             end
         end
         done(out)
@@ -8842,7 +8859,7 @@ end
                 local ans = (j.Answer and j.Answer ~= "") and j.Answer or ((j.AbstractText and j.AbstractText ~= "") and j.AbstractText or nil)
                 if not ans then return end
                 local url = (j.AbstractURL and j.AbstractURL ~= "") and j.AbstractURL or u
-                local row = { title = (j.Heading and j.Heading ~= "" and j.Heading or "Answer"), sub = ans:sub(1, 160), desc = ans, glyph = "i", run = open_url(url) }
+                local row = { title = (j.Heading and j.Heading ~= "" and j.Heading or tr("Answer")), sub = ans:sub(1, 160), desc = ans, glyph = "i", run = open_url(url) }
                 table.insert(out, 1, row)
                 done(out)
             end)
@@ -8877,7 +8894,7 @@ end
                 if class ~= "" and (ql == "" or (title .. " " .. class .. " " .. ws):lower():find(ql, 1, true)) then
                     local cl = class:lower()
                     list[#list + 1] = { addr = w.addr, order = (w.focusHistoryID == "0") and -1 or (tonumber(w.focusHistoryID) or 99),
-                        row = { title = title ~= "" and title or class, sub = class .. "  ·  workspace " .. ws, glyph = "W", icon = apps_by_class[cl] or cl,
+                        row = { title = title ~= "" and title or class, sub = require("logic/i18n")()("{class}  ·  workspace {n}", { class = class, n = ws }), glyph = "W", icon = apps_by_class[cl] or cl,
                                 run = function() focus_window(w.addr) end } }
                 end
             end
@@ -8949,24 +8966,24 @@ end
             for _, l in ipairs(data.links or {}) do
                 if kw and l.keyword and kw:lower() == l.keyword:lower() and l.url then
                     -- (the replacement as a function: in a replacement string `%20` is a capture, and every query with a space in it was an error)
-                    out[#out + 1] = { title = (l.name or l.keyword) .. ": " .. rest, sub = "Enter opens it", glyph = "$", run = open_url((l.url:gsub("{query}", function() return urlenc(rest) end))) }
+                    out[#out + 1] = { title = (l.name or l.keyword) .. ": " .. rest, sub = tr("Enter opens it"), glyph = "$", run = open_url((l.url:gsub("{query}", function() return urlenc(rest) end))) }
                 end
             end
             local ql = q:lower()
             for _, sn in ipairs(data.snippets or {}) do
                 local name, body = sn.name or "", sn.text or ""
                 if ql == "" or name:lower():find(ql, 1, true) or body:lower():find(ql, 1, true) then
-                    out[#out + 1] = { title = name, sub = (body:gsub("%s+", " ")):sub(1, 70) .. "  ·  Enter copies", glyph = "$",
+                    out[#out + 1] = { title = name, sub = require("logic/i18n")()("{text}  ·  Enter copies", { text = (body:gsub("%s+", " ")):sub(1, 70) }), glyph = "$",
                                       run = function() expand(body, function(t) run("wl-copy", {}, function() end, { input = t, output = false }) end) end }
                 end
             end
             for _, l in ipairs(data.links or {}) do
                 if (not kw or not out[1]) and (ql == "" or (l.name or ""):lower():find(ql, 1, true) or (l.keyword or ""):lower():find(ql, 1, true)) then
-                    out[#out + 1] = { title = (l.name or l.keyword or "Link"), sub = "$" .. (l.keyword or "") .. " then what to look for", glyph = "$",
+                    out[#out + 1] = { title = (l.name or l.keyword or tr("Link")), sub = require("logic/i18n")()("${keyword} then what to look for", { keyword = l.keyword or "" }), glyph = "$",
                                       run = function() text.lq = "$" .. (l.keyword or "") .. " "; focus("lq"); return true end }
                 end
             end
-            out[#out + 1] = { title = "Edit snippets…", sub = SN.path or "snippets.json", glyph = "+", run = function() if SN.path then SN.data = nil; spawn("xdg-open '" .. SN.path:gsub("'", "'\\''") .. "'") end end }
+            out[#out + 1] = { title = tr("Edit snippets…"), sub = SN.path or "snippets.json", glyph = "+", run = function() if SN.path then SN.data = nil; spawn("xdg-open '" .. SN.path:gsub("'", "'\\''") .. "'") end end }
             done(out)
         end)
     end
@@ -9007,7 +9024,7 @@ end
     end
     local function pk_install(r)
         if r.installed then                                       -- already there: say so, as a notification, instead of doing nothing
-            run("notify-send", { "-a", "Vitreus", r.name .. " is already installed" }, function() end)
+            run("notify-send", { "-a", "Vitreus", require("logic/i18n")()("{package} is already installed", { package = r.name }) }, function() end)
             return
         end
         local inner = 'tool="$1"; pkg="$2"; if [ "$tool" = pacman ]; then sudo pacman -S -- "$pkg"; else "$tool" -S -- "$pkg"; fi; ec=$?; '
@@ -9023,14 +9040,14 @@ end
     end
     local function search_packages(q, seq, done)
         q = trim(q):gsub("^%-+", "")
-        if q == "" then return done({}, "Type a package's name to search the repositories and the AUR") end
-        if #q < 2 then return done({}, "Keep typing…") end
-        text.lmsg = "Searching…"
+        if q == "" then return done({}, tr("Type a package's name to search the repositories and the AUR")) end
+        if #q < 2 then return done({}, tr("Keep typing…")) end
+        text.lmsg = tr("Searching…")
         after(280, function()
             if seq ~= S.seq then return end
             pk_tool(function(tool)
                 if seq ~= S.seq then return end
-                if tool == "none" then return done({}, "pacman was not found: Packages is for Arch and its relatives") end
+                if tool == "none" then return done({}, tr("pacman was not found: Packages is for Arch and its relatives")) end
                 run(tool, { "--color=never", "-Ss", q }, function(out)   -- (in English, below: `[installed]` is a translated word)
                     if seq ~= S.seq then return end
                     local lines, rows = {}, {}
@@ -9046,10 +9063,10 @@ end
                     local out_rows = {}
                     for i = 1, math.min(#rows, 40) do
                         local r = rows[i]
-                        out_rows[i] = { title = r.name, sub = r.ver, desc = (r.installed and "Installed  ·  " or "") .. r.repo .. (r.desc ~= "" and ("  ·  " .. r.desc:sub(1, 90)) or ""),
+                        out_rows[i] = { title = r.name, sub = r.ver, desc = (r.installed and (tr("Installed") .. "  ·  ") or "") .. r.repo .. (r.desc ~= "" and ("  ·  " .. r.desc:sub(1, 90)) or ""),
                                         glyph = r.installed and "✓" or "+", run = function() return pk_install(r) end }
                     end
-                    done(out_rows, "No package matches")
+                    done(out_rows, tr("No package matches"))
                 end, { env = { LC_ALL = "C" } })
             end)
         end)
@@ -9084,11 +9101,11 @@ end
             do
                 local ql = q:lower()
                 if #ql >= 3 and (("tour"):sub(1, #ql) == ql or ("welcome tour"):sub(1, #ql) == ql) then
-                    list[#list + 1] = { title = "Tour", sub = "a look round Vitreus", glyph = ">", run = function() tour_fx.open() end }
+                    list[#list + 1] = { title = "Tour", sub = tr("a look round Vitreus"), glyph = ">", run = function() tour_fx.open() end }
                 end
             end
             if c then table.insert(list, 1, c); mode = "calc" end
-            set_mode(LABEL[mode])
+            set_mode(tr(LABEL[mode]))
             fact.lp_on = false
             done(list)
             -- open windows that match, a few, after the apps (they come from Hyprland a moment later)
@@ -9103,7 +9120,7 @@ end
             end
             return
         end
-        set_mode(LABEL[mode])
+        set_mode(tr(LABEL[mode]))
         fact.lp_on = (mode == "files" or mode == "clipboard" or mode == "wallpapers")
         if mode == "calc" then
             local c = try_units(q) or try_calc(q)
@@ -9113,9 +9130,9 @@ end
             text.lc_expr = (q == "" and "0" or q:gsub("%*", "×"):gsub("/", "÷"):gsub("%-", "−"))
             text.lc_res = res
             fact.lc_has = res ~= ""
-            done(c and { c } or {}, "Type a sum, a conversion (5 km to mi, 20 c to f) or a percentage (15% of 80)")
+            done(c and { c } or {}, tr("Type a sum, a conversion (5 km to mi, 20 c to f) or a percentage (15% of 80)"))
         elseif mode == "web" then search_web(q, seq, done)
-        elseif mode == "windows" then window_rows(q, 30, function(rows) done(rows, "No open window matches") end)
+        elseif mode == "windows" then window_rows(q, 30, function(rows) done(rows, tr("No open window matches")) end)
         elseif mode == "snippets" then search_snippets(q, done)
         elseif mode == "packages" then search_packages(q, seq, done)
         elseif mode == "commands" then done(search_commands(q))
@@ -9123,7 +9140,7 @@ end
         elseif mode == "emoji" then search_emoji(q, done)
         elseif mode == "clipboard" then search_clip(q, done)
         elseif mode == "files" then
-            text.lmsg = "Searching…"
+            text.lmsg = tr("Searching…")
             after(220, function()
                 if seq == S.seq then search_files(q, done) end
             end)
@@ -9181,7 +9198,7 @@ end
         for i, x in ipairs(S.res) do
             if x == r then table.remove(S.res, i) break end
         end
-        if #S.res == 0 then text.lmsg = "Nothing in the clipboard history" end
+        if #S.res == 0 then text.lmsg = tr("Nothing in the clipboard history") end
         S.prev = nil
         render(true)
     end
@@ -9592,9 +9609,9 @@ require("logic/keybinds")()
         local rels = {}
         for _, f in ipairs(wp_files) do rels[#rels + 1] = wpr.rel(f) end
         G.dirs = wpl.dirs(rels)
-        local menu, at = { { name = "All folders" } }, 0
+        local menu, at = { { name = tr("All folders") } }, 0
         for i, d in ipairs(G.dirs) do
-            menu[i + 1] = { name = d == "." and "Wallpaper folder" or d }
+            menu[i + 1] = { name = d == "." and tr("Wallpaper folder") or d }
             if d == wpl.view().dir then at = i end
         end
         model.wpl_dirs = #G.dirs > 0 and menu or {}
@@ -9608,8 +9625,8 @@ require("logic/keybinds")()
         local files = {}
         for i = 1, MAX do files[i] = all[G.page * MAX + i] end
         fact.wpl_pages = pages
-        text.wpl_pagetext = pages > 1 and string.format("%d–%d of %d", G.page * MAX + 1, G.page * MAX + #files, #all) or ""
-        if G.laid then text.wp_picker_status = (#all == 0 and #wp_files > 0) and "No wallpaper matches these filters" or "" end
+        text.wpl_pagetext = pages > 1 and require("logic/i18n")()("{from}–{to} of {total}", { from = G.page * MAX + 1, to = G.page * MAX + #files, total = #all }) or ""
+        if G.laid then text.wp_picker_status = (#all == 0 and #wp_files > 0) and tr("No wallpaper matches these filters") or "" end
         for i, f in ipairs(files) do
             local d = G.data[f]
             local dim = false
@@ -9691,7 +9708,7 @@ require("logic/keybinds")()
             analyse(f, function()
                 G.busy = G.busy - 1
                 G.have[key_of(f)] = G.data[f] ~= nil
-                text.wp_picker_status = string.format("Reading your wallpapers…  %d of %d", G.total - #G.queue - G.busy, G.total)
+                text.wp_picker_status = require("logic/i18n")()("Reading your wallpapers…  {n} of {total}", { n = G.total - #G.queue - G.busy, total = G.total })
                 if G.busy == 0 and #G.queue == 0 then text.wp_picker_status = ""; finish() else pump() end
             end)
         end
@@ -9709,7 +9726,7 @@ require("logic/keybinds")()
             end
             if missing == 0 then build(); cards_relist(); G.scan(); wph.tags_go(); return end
             G.total = missing
-            text.wp_picker_status = string.format("Reading your wallpapers…  0 of %d", missing)
+            text.wp_picker_status = require("logic/i18n")()("Reading your wallpapers…  0 of {total}", { total = missing })
             return pump()
         end
         if #wp_files == 0 then wph.tags_go() return end
@@ -9744,7 +9761,7 @@ require("logic/keybinds")()
                         wph.tags_go()
                     else
                         G.total = missing
-                        text.wp_picker_status = string.format("Reading your wallpapers…  0 of %d", missing)
+                        text.wp_picker_status = require("logic/i18n")()("Reading your wallpapers…  0 of {total}", { total = missing })
                         pump()
                     end
                 end)
@@ -9860,9 +9877,9 @@ require("logic/keybinds")()
     -- A Wallhaven result (the search from the field): what was searched, its size, where it is in the results, and its accent from its thumbnail.
     local function describe_result(f, ix, n, dest)
         local r = C.S.by[f]
-        text[dest.name] = (C.S.q ~= "" and ("“" .. C.S.q .. "”") or "Top") .. " on Wallhaven"
+        text[dest.name] = require("logic/i18n")()("{what} on Wallhaven", { what = C.S.q ~= "" and ("“" .. C.S.q .. "”") or "Top" })
         local res = (r.res or ""):gsub("x", " × ")
-        text[dest.info] = (res ~= "" and (res .. "  ·  ") or "") .. string.format("%d of %d", ix + 1, n)
+        text[dest.info] = (res ~= "" and (res .. "  ·  ") or "") .. require("logic/i18n")()("{n} of {total}", { n = ix + 1, total = n })
         run("magick", { "-limit", "thread", "1", f, "-thumbnail", "100x100", "-colors", "32", "-format", "%c", "histogram:info:" }, function(out, code)
             local d = code == 0 and out and colours_of(f, out)
             if not d or not dest.still(f) then return end
@@ -9875,8 +9892,8 @@ require("logic/keybinds")()
         local r = wpl.get(f)
         if not r then return "" end
         local t = ""
-        if r.skip then t = t .. "No slideshow  ·  " end
-        if r.n and r.n > 1 then t = t .. "Used " .. r.n .. " ×  ·  " end
+        if r.skip then t = t .. tr("No slideshow  ·  ") end
+        if r.n and r.n > 1 then t = t .. require("logic/i18n")()("Used {n} ×  ·  ", { n = r.n }) end
         return t
     end
     -- The pills under the cards say what the one in focus is (and whether Delete is waiting for its second press).
@@ -9889,8 +9906,8 @@ require("logic/keybinds")()
     local function describe(f, ix, n, dest)
         if C.S and C.S.by[f] then describe_result(f, ix, n, dest) return end
         if wpv.url(f) then
-            text[dest.name] = "Video link"
-            text[dest.info] = string.format("From a link  ·  %d of %d", ix + 1, n)
+            text[dest.name] = tr("Video link")
+            text[dest.info] = require("logic/i18n")()("From a link  ·  {n} of {total}", { n = ix + 1, total = n })
             -- its accent as every card's: the main colour of its frame (the one taken as the picker opened: `wpv.src` waits for it), worked out the same way
             wpv.src(f, function(src)
                 if not src then return end
@@ -9910,13 +9927,13 @@ require("logic/keybinds")()
         end
         text[dest.name] = stem(f)
         local ext = (name_of(f):match("%.(%w+)$") or ""):upper()
-        local pos = string.format("%d of %d", ix + 1, n)
+        local pos = require("logic/i18n")()("{n} of {total}", { n = ix + 1, total = n })
         local have = C.info[f]
         if have then text[dest.info] = marks(f) .. have .. pos; return end
         text[dest.info] = marks(f) .. (ext ~= "" and ext .. "  ·  " or "") .. pos
         local function done(parts)
             C.info[f] = #parts > 0 and (table.concat(parts, "  ·  ") .. "  ·  ") or ""
-            if dest.still(f) then text[dest.info] = marks(f) .. C.info[f] .. string.format("%d of %d", dest.pos(), dest.n()) end
+            if dest.still(f) then text[dest.info] = marks(f) .. C.info[f] .. require("logic/i18n")()("{n} of {total}", { n = dest.pos(), total = dest.n() }) end
         end
         local function weight(parts, fn)
             run("stat", { "-L", "-c", "%s", f }, function(sz)
@@ -9929,7 +9946,7 @@ require("logic/keybinds")()
             -- A video: its size on the screen and how long it runs (ffprobe), and its weight.
             run("ffprobe", { "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "default=nw=1", f }, function(out)
                 local w, h, dur = (out or ""):match("width=(%d+)"), (out or ""):match("height=(%d+)"), tonumber((out or ""):match("duration=([%d%.]+)"))
-                local parts = { "VIDEO" }
+                local parts = { tr("VIDEO") }
                 if w and h then parts[#parts + 1] = w .. " × " .. h end
                 if dur then parts[#parts + 1] = string.format("%d:%02d", math.floor(dur / 60), math.floor(dur % 60)) end
                 weight(parts, function() parts[#parts + 1] = ext; done(parts) end)
@@ -10000,7 +10017,7 @@ require("logic/keybinds")()
         card_rows()
         local files = C.list or {}
         local f = files[C.sel + 1]
-        if f then card_focus(f, C.sel, #files) else text.wp_card_name = ""; text.wp_card_info = "No wallpaper matches" end
+        if f then card_focus(f, C.sel, #files) else text.wp_card_name = ""; text.wp_card_info = tr("No wallpaper matches") end
         act_state((f and not (C.S and C.S.by[f]) and not wpv.url(f)) and f or nil)
     end
     -- The big pictures of the two cards either side of the focus, made ahead (once each, in the background): a step on to one finds it there.
@@ -10116,16 +10133,17 @@ require("logic/keybinds")()
         local v = wpl.view()
         fact.wpl_sort, fact.wpl_type, fact.wpl_shape, fact.wpl_favs = v.sort, v.type, v.shape, v.favs
         local set = {}
-        if v.sort ~= 0 then set[#set + 1] = ({ "Newest", "Recent", "Vivid", "Calm", "Largest" })[v.sort] end
-        if v.type ~= 0 then set[#set + 1] = v.type == 1 and "Pictures" or "Videos" end
-        if v.shape ~= 0 then set[#set + 1] = v.shape == 1 and "Wide" or "Tall" end
-        if v.favs then set[#set + 1] = "Favourites" end
-        if v.dir ~= "" then set[#set + 1] = v.dir == "." and "Wallpaper folder" or v.dir end
-        if wp_filter then set[#set + 1] = wp_filter:sub(1, 1):upper() .. wp_filter:sub(2) end
+        if v.sort ~= 0 then set[#set + 1] = tr(({ "Newest", "Recent", "Vivid", "Calm", "Largest" })[v.sort]) end
+        if v.type ~= 0 then set[#set + 1] = v.type == 1 and tr("Pictures") or tr("Videos") end
+        if v.shape ~= 0 then set[#set + 1] = v.shape == 1 and tr("Wide") or tr("Tall") end
+        if v.favs then set[#set + 1] = tr("Favourites") end
+        if v.dir ~= "" then set[#set + 1] = v.dir == "." and tr("Wallpaper folder") or v.dir end
+        if wp_filter then set[#set + 1] = tr(wp_filter:sub(1, 1):upper() .. wp_filter:sub(2)) end
         fact.wpl_on = #set > 0
-        text.wpl_summary = #set > 0 and table.concat(set, ", ") or "Filters"
+        text.wpl_summary = #set > 0 and table.concat(set, ", ") or tr("Filters")
     end
     show_bar()
+    table.insert(lang_hooks, show_bar)      -- (the pill's words are written on a change, not on every open)
     -- Something on the bar changed: the gallery, Random and the slideshow follow it (the page's view), the hexagons start at their first 200, the cards are laid out again.
     local function relist()
         G.page = 0
@@ -10198,8 +10216,8 @@ require("logic/keybinds")()
             else
                 act_state(f)
             end
-            if k == 0 then act_note(on_now and "Added to the favourites" or "No longer a favourite", cards)
-            else act_note(on_now and "The slideshow leaves this one out" or "Back in the slideshow", cards) end
+            if k == 0 then act_note(on_now and tr("Added to the favourites") or tr("No longer a favourite"), cards)
+            else act_note(on_now and tr("The slideshow leaves this one out") or tr("Back in the slideshow"), cards) end
         elseif k == 2 then
             -- the file manager shows it, selected (FileManager1); where there is none to ask, its folder is opened. The picker goes: the old wallpaper comes back.
             local uri = "file://" .. (f:gsub("[^%w%-%._~/]", function(ch) return string.format("%%%02X", ch:byte()) end))
@@ -10211,13 +10229,13 @@ require("logic/keybinds")()
             wp_prev.close()
         elseif k == 3 then
             run("wl-copy", {}, function() end, { input = f, output = false })
-            act_note("Path copied", cards)
+            act_note(tr("Path copied"), cards)
         elseif k == 4 then
-            if f == wp_cur or f == wp_prev.orig then act_note("That one is in use: pick another first", cards) return end
+            if f == wp_cur or f == wp_prev.orig then act_note(tr("That one is in use: pick another first"), cards) return end
             if C.ask ~= f then
                 C.ask = f
                 fact.wpl_ask = true
-                act_note("Delete once more sends it to the trash", cards)
+                act_note(tr("Delete once more sends it to the trash"), cards)
                 after(4000, function() if C.ask == f then C.ask = nil; fact.wpl_ask = false end end)
                 return
             end
@@ -10225,7 +10243,7 @@ require("logic/keybinds")()
             fact.wpl_ask = false
             wpl.forget(f)
             wp_delq.trash(f)                         -- (the folder is listed again, which lays the hexagons and the cards out again)
-            act_note("Sent to the trash", cards)
+            act_note(tr("Sent to the trash"), cards)
         end
     end)
     local function cards_open()
@@ -10248,8 +10266,9 @@ require("logic/keybinds")()
                     wpv.failed(feed, function()
                         if wpv.cur ~= feed then return end
                         wpv.drop(feed)
-                        text.st_status = "That video link is no longer available"
-                        after(6000, function() if text.st_status == "That video link is no longer available" then text.st_status = "" end end)
+                        local gone = tr("That video link is no longer available")
+                        text.st_status = gone
+                        after(6000, function() if text.st_status == gone then text.st_status = "" end end)
                         if not fact.wp_picker_open then return end
                         wp_prev.orig = wp_cur
                         card_list()
@@ -10385,7 +10404,7 @@ require("logic/keybinds")()
                 if C.qnote then text.st_status = "" end
                 C.qnote = false
             else
-                text.st_status = G.q_none and "None of yours match  ·  Enter searches Wallhaven" or string.format("%d of yours match  ·  Enter searches Wallhaven", #G.all)
+                text.st_status = G.q_none and tr("None of yours match  ·  Enter searches Wallhaven") or require("logic/i18n")()("{n} of yours match  ·  Enter searches Wallhaven", { n = #G.all })
                 C.qnote = true
             end
         end)
@@ -10431,7 +10450,7 @@ require("logic/keybinds")()
             if not ok or type(W) ~= "table" then W = {} end
             local key = type(W.key) == "string" and W.key ~= ""
             if tagged and tags.nsfw and not key then
-                text.st_status = "NSFW needs an API key: Settings > Wallpaper > Wallhaven"
+                text.st_status = tr("NSFW needs an API key: Settings > Wallpaper > Wallhaven")
                 return
             end
             local purity
@@ -10454,7 +10473,7 @@ require("logic/keybinds")()
             local dots = 0
             local function tick()
                 if C.sq ~= mine or not S.busy then return end
-                text.st_status = "Searching Wallhaven" .. string.rep(".", dots % 4)
+                text.st_status = tr("Searching Wallhaven") .. string.rep(".", dots % 4)
                 dots = dots + 1
                 after(350, tick)
             end
@@ -10463,11 +10482,11 @@ require("logic/keybinds")()
             run("find", { S.cache .. "/full", "-maxdepth", "1", "-type", "f", "-mmin", "+1440", "-delete" }, function() end)     -- (full-size tries from earlier searches)
             search_fetch(S, 0, function(add)
                 if C.sq ~= mine or not fact.wp_picker_open then return end
-                if not add then text.st_status = "Could not reach Wallhaven" return end
-                if #add == 0 then text.st_status = "Nothing on Wallhaven for " .. S.label return end
+                if not add then text.st_status = tr("Could not reach Wallhaven") return end
+                if #add == 0 then text.st_status = require("logic/i18n")()("Nothing on Wallhaven for {what}", { what = S.label }) return end
                 C.S = S
                 fact.st_found = true
-                text.st_status = "Wallhaven  ·  " .. S.label
+                text.st_status = require("logic/i18n")()("Wallhaven  ·  {what}", { what = S.label })
                 C.list = S.list
                 C.big, C.flip = {}, 0
                 wp_crop(add, "v", 96, 216, function() if C.S == S then card_rows() end end)
@@ -10529,7 +10548,7 @@ require("logic/keybinds")()
         local mine, dots = C.st, 0
         local function tick()
             if C.st ~= mine then return end
-            text.st_status = "Finding the video" .. string.rep(".", dots % 4)
+            text.st_status = tr("Finding the video") .. string.rep(".", dots % 4)
             dots = dots + 1
             after(350, tick)
         end
@@ -10551,7 +10570,7 @@ require("logic/keybinds")()
                 -- (found but no frame: the player started early goes, and the wallpaper there was plays again)
                 if early then wpv.keep = nil; wpv.settle(wpv.cur, false) end
                 text.st_url = ""                 -- (the field empties: a dead link is not left in it)
-                text.st_status = "No video at that link (offline, private, or not a video)"
+                text.st_status = tr("No video at that link (offline, private, or not a video)")
                 local gone = C.st
                 after(6000, function() if C.st == gone then text.st_status = "" end end)
                 return
@@ -10899,14 +10918,14 @@ end)()
         if LK.ip ~= "" then parts[#parts + 1] = LK.ip end
         text.sm_netinfo = table.concat(parts, "  ·  ")
         text.sm_link = LK.kind == "wifi" and ((LK.name ~= "" and LK.name or "Wi-Fi") .. string.format("  ·  %d%%", LK.strength))
-            or LK.kind == "wired" and "Wired  ·  connected" or "Not connected"
+            or LK.kind == "wired" and tr("Wired  ·  connected") or tr("Not connected")
         local b = LK.bt
-        if not b or b.present == false then text.sm_bt = "No adapter"
-        elseif not b.powered then text.sm_bt = "Off"
+        if not b or b.present == false then text.sm_bt = tr("No adapter")
+        elseif not b.powered then text.sm_bt = tr("Off")
         else
             local names = {}
             for _, dv in ipairs(b.devices or {}) do if dv.connected then names[#names + 1] = dv.name or dv.address end end
-            text.sm_bt = #names > 0 and table.concat(names, ", ") or "On  ·  nothing connected"
+            text.sm_bt = #names > 0 and table.concat(names, ", ") or tr("On  ·  nothing connected")
         end
     end
     sys.watch("network", function(n)
@@ -10951,7 +10970,7 @@ end)()
             text.sm_avatar = d.info.avatar or ""
             text.sm_face = d.info.face or ""
             fact.sm_has_avatar = (d.info.avatar or "") ~= ""
-            text.sm_threads = string.format("%d threads", d.info.threads or 0)
+            text.sm_threads = require("logic/i18n")()("{n} threads", { n = d.info.threads or 0 })
         end
 
         -- the processor
@@ -10978,12 +10997,12 @@ end)()
         fact.sm_mem_f = clamp((m.used or 0) / mt)
         fact.sm_cache_f = clamp((m.cache or 0) / mt)
         text.sm_mem_pct = string.format("%d%%", math.floor(clamp((m.used or 0) / mt) * 100 + 0.5))
-        text.sm_mem_total = kb(m.total) .. " installed"
+        text.sm_mem_total = require("logic/i18n")()("{size} installed", { size = kb(m.total) })
         text.sm_mem_used = kb(m.used)
         text.sm_mem_cache = kb(m.cache)
         text.sm_mem_free = kb(m.free)
         fact.sm_swap_f = (m.swap_total or 0) > 0 and clamp((m.swap_used or 0) / m.swap_total) or 0
-        text.sm_swap_txt = (m.swap_total or 0) > 0 and (kb(m.swap_used) .. " of " .. kb(m.swap_total)) or "none"
+        text.sm_swap_txt = (m.swap_total or 0) > 0 and require("logic/i18n")()("{used} of {total}", { used = kb(m.swap_used), total = kb(m.swap_total) }) or tr("none")
 
         -- the graphics card
         local g = d.gpu
@@ -11007,14 +11026,14 @@ end)()
         if nt.iface ~= LK.iface then LK.iface = nt.iface; ip_read(nt.iface) end
         text.sm_rx_txt = rate(nt.rx)
         text.sm_tx_txt = rate(nt.tx)
-        text.sm_rx_total = size(nt.rx_total) .. " received"
-        text.sm_tx_total = size(nt.tx_total) .. " sent"
+        text.sm_rx_total = require("logic/i18n")()("{size} received", { size = size(nt.rx_total) })
+        text.sm_tx_total = require("logic/i18n")()("{size} sent", { size = size(nt.tx_total) })
         local dk = d.disk or {}
         text.sm_dr_txt = rate(dk.read)
         text.sm_dw_txt = rate(dk.write)
         local mts = {}
         for i, mo in ipairs(dk.mounts or {}) do
-            mts[i] = { name = mo.m, info = size(mo.used) .. " of " .. size(mo.total), pct = clamp(mo.total > 0 and mo.used / mo.total or 0) }
+            mts[i] = { name = mo.m, info = require("logic/i18n")()("{used} of {total}", { used = size(mo.used), total = size(mo.total) }), pct = clamp(mo.total > 0 and mo.used / mo.total or 0) }
         end
         if #mts > 0 or #mounts_cache == 0 then mounts_cache = mts end
         model.sm_mnt = mounts_cache
@@ -11026,7 +11045,7 @@ end)()
         end
         model.sm_tmp = tmps
         local fans = {}
-        for _, f in ipairs(d.fans or {}) do fans[#fans + 1] = string.format("%s %d rpm", f.l or "Fan", f.rpm or 0) end
+        for _, f in ipairs(d.fans or {}) do fans[#fans + 1] = string.format("%s %d rpm", f.l or tr("Fan"), f.rpm or 0) end
         text.sm_fans = #fans > 0 and table.concat(fans, "   ·   ") or ""
 
         -- the busiest programs
@@ -11121,7 +11140,7 @@ require("logic/clock")()
 
     local function trim(s) return ((s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
     local function say(msg) text.vpn_msg = msg or "" end
-    local function why(_, code) return NM_CODE[code] or ("nmcli failed with code " .. tostring(code)) end
+    local function why(_, code) return NM_CODE[code] and tr(NM_CODE[code]) or require("logic/i18n")()("nmcli failed with code {code}", { code = tostring(code) }) end
     local function set_working(v) working = v; fact.vpn_busy = v end
 
     local function kind_label(p)
@@ -11142,12 +11161,12 @@ require("logic/clock")()
             if ips[active.uuid] and ips[active.uuid] ~= "" then sub = sub .. " · " .. ips[active.uuid] end
             text.vpn_sub = sub
         else
-            text.vpn_title = "Not connected"
-            text.vpn_sub = #profs == 0 and "No profiles yet: add one below" or "Pick a profile to connect"
+            text.vpn_title = tr("Not connected")
+            text.vpn_sub = #profs == 0 and tr("No profiles yet: add one below") or tr("Pick a profile to connect")
         end
         if nord.on and active then           -- both at once: the card names both, and its Disconnect ends both (`vpn_down`)
-            text.vpn_title = "NordVPN + " .. active.name
-            text.vpn_sub = "Two VPNs connected: Disconnect ends both"
+            text.vpn_title = require("logic/i18n")()("NordVPN + {name}", { name = active.name })
+            text.vpn_sub = tr("Two VPNs connected: Disconnect ends both")
         elseif nord.on then
             fact.vpn_on = true
             text.vpn_title = "NordVPN"
@@ -11165,6 +11184,7 @@ require("logic/clock")()
             end
         end
     end
+    table.insert(lang_hooks, render)          -- (the card's words are written on a change, not on every open)
 
     local function learn_kinds()
         for _, p in ipairs(profs) do
@@ -11210,14 +11230,15 @@ require("logic/clock")()
             text.vpn_nd_title = nord.country .. (nord.city ~= "" and (", " .. nord.city) or "")
             text.vpn_nd_sub = nord.host .. (nord.ip ~= "" and (" · " .. nord.ip) or "")
         elseif nord.err then
-            text.vpn_nd_title = "Not ready"
+            text.vpn_nd_title = tr("Not ready")
             text.vpn_nd_sub = nord.err
         else
-            text.vpn_nd_title = "Disconnected"
-            text.vpn_nd_sub = "Quick connect picks the fastest server; or type a country or city"
+            text.vpn_nd_title = tr("Disconnected")
+            text.vpn_nd_sub = tr("Quick connect picks the fastest server; or type a country or city")
         end
         text.vpn_nd_note = nord.tech
     end
+    table.insert(lang_hooks, nord_render)
     local function nord_refresh()
         -- Only where NordVPN is installed: a command that is not there still answers with text, so it is looked for first.
         run("which", { "nordvpn" }, function(_, found)
@@ -11232,8 +11253,8 @@ require("logic/clock")()
             end
             local all = table.concat(nord_lines(out), " "):lower()
             nord.err = nil
-            if all:match("permission denied") then nord.err = "Permission denied: log out and in again (the nordvpn group)"
-            elseif all:match("not logged in") then nord.err = "Not logged in: run `nordvpn login` in a terminal" end
+            if all:match("permission denied") then nord.err = tr("Permission denied: log out and in again (the nordvpn group)")
+            elseif all:match("not logged in") then nord.err = tr("Not logged in: run `nordvpn login` in a terminal") end
             nord.on = (f["status"] or ""):lower() == "connected"
             nord.country, nord.city = f["country"] or "", f["city"] or ""
             nord.host, nord.ip = f["hostname"] or "", f["ip"] or ""
@@ -11252,8 +11273,8 @@ require("logic/clock")()
             set_working(false)
             local lines = nord_lines(out)
             local last = lines[#lines] or ""
-            if code ~= 0 then say("NordVPN: " .. (last ~= "" and last or ("failed with code " .. tostring(code))))
-            elseif args[1] == "connect" then say(last ~= "" and last or "Connected.")
+            if code ~= 0 then say(require("logic/i18n")()("NordVPN: {message}", { message = last ~= "" and last or require("logic/i18n")()("failed with code {code}", { code = tostring(code) }) }))
+            elseif args[1] == "connect" then say(last ~= "" and last or tr("Connected."))
             else say("") end
             nord_refresh()
             if after_fn then after_fn() end
@@ -11261,13 +11282,13 @@ require("logic/clock")()
     end
     local function nord_go()
         local q = trim(text.vpn_nd_q)
-        if q == "" then nord_run({ "connect" }, "Connecting NordVPN to the fastest server…") return end
-        nord_run({ "connect", (q:gsub("%s+", "_")) }, "Connecting NordVPN to " .. q .. "…")
+        if q == "" then nord_run({ "connect" }, tr("Connecting NordVPN to the fastest server…")) return end
+        nord_run({ "connect", (q:gsub("%s+", "_")) }, require("logic/i18n")()("Connecting NordVPN to {place}…", { place = q }))
     end
-    on("vpn_nd_quick", function() nord_run({ "connect" }, "Connecting NordVPN to the fastest server…") end)
+    on("vpn_nd_quick", function() nord_run({ "connect" }, tr("Connecting NordVPN to the fastest server…")) end)
     on("vpn_nd_go", nord_go)
     on("submit:vpn_nd_q", nord_go)
-    on("vpn_nd_down", function() nord_run({ "disconnect" }, "Disconnecting NordVPN…") end)
+    on("vpn_nd_down", function() nord_run({ "disconnect" }, tr("Disconnecting NordVPN…")) end)
     -- what technology it uses, once (`nordvpn settings`), for the card's corner while it is not connected
     run("nordvpn", { "settings" }, function(out)
         for _, l in ipairs(nord_lines(out)) do
@@ -11283,7 +11304,7 @@ require("logic/clock")()
             if code ~= 0 then
                 profs = {}
                 render()
-                text.vpn_sub = "NetworkManager did not answer"
+                text.vpn_sub = tr("NetworkManager did not answer")
                 return
             end
             local list = {}
@@ -11317,10 +11338,13 @@ require("logic/clock")()
         if not p or working then return end
         arm_clear()
         set_working(true)
-        say((p.active and "Disconnecting " or "Connecting ") .. p.name .. "…")
+        say(p.active and require("logic/i18n")()("Disconnecting {name}…", { name = p.name }) or require("logic/i18n")()("Connecting {name}…", { name = p.name }))
         nm({ "connection", p.active and "down" or "up", "uuid", p.uuid }, function(out, code)
             set_working(false)
-            say(code == 0 and "" or ((p.active and "Could not disconnect: " or "Could not connect: ") .. why(out, code)))
+            local w = why(out, code)
+            local msg = p.active and require("logic/i18n")()("Could not disconnect: {why}", { why = w })
+                or require("logic/i18n")()("Could not connect: {why}", { why = w })
+            say(code == 0 and "" or msg)
             refresh()
         end)
     end
@@ -11328,7 +11352,7 @@ require("logic/clock")()
     on("vpn_down", function()
         local up
         for i, p in ipairs(profs) do if p.active then up = i - 1; break end end
-        if nord.on then nord_run({ "disconnect" }, "Disconnecting NordVPN…", up and function() toggle(up) end) return end
+        if nord.on then nord_run({ "disconnect" }, tr("Disconnecting NordVPN…"), up and function() toggle(up) end) return end
         if up then return toggle(up) end
     end)
 
@@ -11345,7 +11369,7 @@ require("logic/clock")()
         set_working(true)
         nm({ "connection", "delete", "uuid", p.uuid }, function(out, code)
             set_working(false)
-            say(code == 0 and ("Deleted " .. p.name .. ".") or ("Could not delete: " .. why(out, code)))
+            say(code == 0 and require("logic/i18n")()("Deleted {name}.", { name = p.name }) or require("logic/i18n")()("Could not delete: {why}", { why = why(out, code) }))
             refresh()
         end)
     end)
@@ -11353,10 +11377,10 @@ require("logic/clock")()
     -- After an import or add: give the new profile the name the user typed, then say how it went.
     local function added(out, code, label, rename)
         set_working(false)
-        if code ~= 0 then say("Could not add it: " .. why(out, code)) return end
+        if code ~= 0 then say(require("logic/i18n")()("Could not add it: {why}", { why = why(out, code) })) return end
         local uuid = (out or ""):match("%(([%x%-]+)%)")
         local function done()
-            say("Added " .. label .. ".")
+            say(require("logic/i18n")()("Added {name}.", { name = label }))
             refresh()
         end
         if rename and uuid and rename ~= "" then
@@ -11379,7 +11403,7 @@ require("logic/clock")()
     -- Both WireGuard paths end here: a wg-quick file in the shell's folder (only the user may read it), imported and removed.
     local function import_conf(path, label, rename, temp, kind, file)
         set_working(true)
-        say("Adding " .. label .. "…")
+        say(require("logic/i18n")()("Adding {name}…", { name = label }))
         local function finish(out, code)
             if temp then pcall(sys.call, "files.remove", file) end
             added(out, code, label, rename)
@@ -11397,11 +11421,11 @@ require("logic/clock")()
     on("vpn_import", function()
         if working then return end
         local path = clean_path(text.vpn_file)
-        if path == "" then say("Type the path of a .conf or .ovpn file.") return end
+        if path == "" then say(tr("Type the path of a .conf or .ovpn file.")) return end
         local kind = path:lower():match("%.conf$") and "wireguard" or (path:lower():match("%.ovpn$") and "openvpn" or nil)
-        if not kind then say("That is not a .conf (WireGuard) or .ovpn (OpenVPN) file.") return end
+        if not kind then say(tr("That is not a .conf (WireGuard) or .ovpn (OpenVPN) file.")) return end
         run("stat", { path }, function(_, code)
-            if code ~= 0 then say("No file there: " .. path) return end
+            if code ~= 0 then say(require("logic/i18n")()("No file there: {path}", { path = path })) return end
             import_conf(path, path:match("([^/]+)$"), nil, false, kind, nil)
             text.vpn_file = ""
         end)
@@ -11415,15 +11439,15 @@ require("logic/clock")()
         local key, peer = trim(text.vpnw_key), trim(text.vpnw_peer)
         local endpoint, dns = trim(text.vpnw_end), trim(text.vpnw_dns)
         local allowed, psk = trim(text.vpnw_ips), trim(text.vpnw_psk)
-        if name == "" then say("Give the profile a name.") return end
-        if not b64(key) then say("The private key should be 44 characters of base64.") return end
-        if addr == "" or not addr:match("%d") then say("Add the address this device gets, e.g. 10.2.0.2/32.") return end
-        if not b64(peer) then say("The peer's public key should be 44 characters of base64.") return end
-        if not endpoint:match("^[%w%.%-%[%]:]+:%d+$") then say("The endpoint should look like host:51820.") return end
-        if psk ~= "" and not b64(psk) then say("The preshared key should be 44 characters of base64.") return end
+        if name == "" then say(tr("Give the profile a name.")) return end
+        if not b64(key) then say(tr("The private key should be 44 characters of base64.")) return end
+        if addr == "" or not addr:match("%d") then say(tr("Add the address this device gets, e.g. 10.2.0.2/32.")) return end
+        if not b64(peer) then say(tr("The peer's public key should be 44 characters of base64.")) return end
+        if not endpoint:match("^[%w%.%-%[%]:]+:%d+$") then say(tr("The endpoint should look like host:51820.")) return end
+        if psk ~= "" and not b64(psk) then say(tr("The preshared key should be 44 characters of base64.")) return end
         if allowed == "" then allowed = "0.0.0.0/0, ::/0" end
         local dir = data_dir()
-        if not dir then say("Not ready yet, try again in a moment.") return end
+        if not dir then say(tr("Not ready yet, try again in a moment.")) return end
         local ifn = ifname_of(name)
         local conf = { "[Interface]", "PrivateKey = " .. key, "Address = " .. addr }
         if dns ~= "" then conf[#conf + 1] = "DNS = " .. dns end
@@ -11435,7 +11459,7 @@ require("logic/clock")()
         conf[#conf + 1] = "Endpoint = " .. endpoint
         conf[#conf + 1] = "PersistentKeepalive = 25"
         local file = ifn .. ".conf"
-        if not pcall(sys.call, "files.write", file, table.concat(conf, "\n") .. "\n") then say("Could not write the temporary file.") return end
+        if not pcall(sys.call, "files.write", file, table.concat(conf, "\n") .. "\n") then say(tr("Could not write the temporary file.")) return end
         for _, k in ipairs({ "vpnw_name", "vpnw_addr", "vpnw_key", "vpnw_peer", "vpnw_end", "vpnw_dns", "vpnw_ips", "vpnw_psk" }) do text[k] = "" end
         import_conf(dir .. "/" .. file, name, name ~= ifn and name or nil, true, "wireguard", file)
     end)
@@ -11445,17 +11469,17 @@ require("logic/clock")()
         local name, server = trim(text.vpno_name), trim(text.vpno_server)
         local port, user = trim(text.vpno_port), trim(text.vpno_user)
         local pw, ca = text.vpno_pw or "", clean_path(text.vpno_ca)
-        if name == "" then say("Give the profile a name.") return end
-        if server == "" then say("Type the server's host name or address.") return end
+        if name == "" then say(tr("Give the profile a name.")) return end
+        if server == "" then say(tr("Type the server's host name or address.")) return end
         if port == "" then port = "1194" end
-        if not port:match("^%d+$") then say("The port should be a number.") return end
-        if user == "" then say("Type the user name.") return end
+        if not port:match("^%d+$") then say(tr("The port should be a number.")) return end
+        if user == "" then say(tr("Type the user name.")) return end
         local data = { "remote=" .. server .. ":" .. port, "connection-type=password", "username=" .. user, "password-flags=" .. (pw ~= "" and "0" or "2") }
         if fact.vpn_tcp then data[#data + 1] = "proto-tcp=yes" end
         if ca ~= "" then data[#data + 1] = "ca=" .. ca end
         local args = { "connection", "add", "type", "vpn", "vpn-type", "openvpn", "con-name", name, "ifname", "--", "vpn.data", table.concat(data, ", ") }
         set_working(true)
-        say("Adding " .. name .. "…")
+        say(require("logic/i18n")()("Adding {name}…", { name = name }))
         nm(args, function(out, code)
             local function over(o, c)
                 if c == 0 then for _, k in ipairs({ "vpno_name", "vpno_server", "vpno_port", "vpno_user", "vpno_pw", "vpno_ca" }) do text[k] = "" end end
@@ -11468,7 +11492,7 @@ require("logic/clock")()
             run("nmcli", { "connection", "edit", "uuid", uuid }, function(o2, c2)
                 if c2 ~= 0 then
                     set_working(false)
-                    return say("Added " .. name .. ", but its password could not be saved: it will be asked for when connecting.")
+                    return say(require("logic/i18n")()("Added {name}, but its password could not be saved: it will be asked for when connecting.", { name = name }))
                 end
                 over(out, code)
             end, { input = "set vpn.secrets password=" .. pw:gsub("[\r\n]", "") .. "\nsave persistent\nquit\n", errors = true })
@@ -11601,7 +11625,7 @@ do
             exec_on_desktop("tesseract " .. quote(path) .. " stdout 2>/dev/null | wl-copy && notify-send -a Vitreus 'Text copied' 'The text of the screenshot is on the clipboard.'")
         elseif i == 2 then
             run("tesseract", { path, "stdout" }, function(out)
-                if type(out) == "string" and out:match("%S") then ask_attach_from("Screenshot text", out) end
+                if type(out) == "string" and out:match("%S") then ask_attach_from(tr("Screenshot text"), out) end
             end)
         elseif i == 3 then
             exec_on_desktop("rm -f " .. quote(path))
@@ -11655,7 +11679,7 @@ run("printenv", { "HOME" }, function(out, code)
         demo_on = true
         fact.demo = true
         text.sm_user = "user"; text.sm_name = "user"
-        text.bat_state = "On battery · 5 h 12 min left"
+        text.bat_state = tr("On battery · 5 h 12 min left")
     end)
 end)
 
@@ -11666,7 +11690,7 @@ run("printenv", { "HOME" }, function(out, code)
     run("stat", { h .. "/.config/vitreus/fake-battery" }, function(_, c)
         if c ~= 0 then return end
         fact.fakebat = true
-        if not demo_on then text.bat_state = "On battery" end
+        if not demo_on then text.bat_state = tr("On battery") end
     end)
 end)
 
