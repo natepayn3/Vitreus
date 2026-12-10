@@ -411,9 +411,9 @@ return function()
             local need = needs[a.id]
             local note = ""
             if asked == a.id then
-                note = a.mine and "Delete it? Press the bin again · it goes to the trash" or "Remove it? Press the bin again · you can bring it back below"
+                note = a.mine and tr("Delete it? Press the bin again · it goes to the trash") or tr("Remove it? Press the bin again · you can bring it back below")
             elseif need and #need > 0 then note = "To use Boost, install " .. table.concat(need, " and ") end
-            rows[#rows + 1] = { name = a.name, desc = a.description ~= "" and a.description or "No description", by = note ~= "" and note or by, has = a.repo ~= "", on = enabled[a.id] == true, need = note ~= "", mine = a.mine == true, ask = asked == a.id }
+            rows[#rows + 1] = { name = a.name, desc = a.description ~= "" and a.description or tr("No description"), by = note ~= "" and note or by, has = a.repo ~= "", on = enabled[a.id] == true, need = note ~= "", mine = a.mine == true, ask = asked == a.id }
         end
         model.addons = rows
         place_cards(nil)
@@ -422,7 +422,7 @@ return function()
         elseif #list > MAX then
             text.ad_note = "Only the first " .. MAX .. " add-ons are shown"
         else
-            text.ad_note = "Yours go in ~/.config/pleamar/vitreus-addons"
+            text.ad_note = tr("Yours go in ~/.config/pleamar/vitreus-addons")
         end
         fact.ad_err = #errors > 0
         fact.ad_hidn = hidden_n
@@ -573,6 +573,8 @@ return function()
     end)
     pcall(load_list)       -- the list the last run left (addons.json): the pill's icons are there at once; the scan below, once the shell is up, brings it up to date
     show()
+    --  What this module writes itself is translated with tr(), and written again when the language changes (logic/language.luau runs these).
+    table.insert(lang_hooks, show)
     after(5000, function() refresh(true) end)       -- with the desktop's own scenes, once the shell is up
     -- What vitreus.luau hands on: the add-ons' desktop widgets, for Settings > Theme > Pin widgets (logic/theme_widgets.luau).
     return { widgets = addon_widgets }

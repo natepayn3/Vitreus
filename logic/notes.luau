@@ -30,7 +30,7 @@ return function()
     end
     local function title_of(n)
         for _, l in ipairs(n.lines) do if trim(l) ~= "" then return trim(l) end end
-        return "Untitled"
+        return tr("Untitled")
     end
     local function body_of(n, skip)                       -- the lines after the title that say something
         local out, past = {}, false
@@ -88,6 +88,8 @@ return function()
     end
     load()
     render()
+    --  What this module writes itself is translated with tr(), and written again when the language changes (logic/language.luau runs these).
+    table.insert(lang_hooks, render)
 
     -- The list is full: say so and keep them all. (A new note used to push the oldest one out without a word.)
     local function full()
@@ -174,7 +176,7 @@ return function()
         local n = sel >= 0 and notes[sel + 1]
         if not n or not desk_sticky_new then return end
         desk_sticky_new(note_text(n))
-        text.desk_ai_msg = "Copied to the desktop"
+        text.desk_ai_msg = tr("Copied to the desktop")
     end)
     on("note_ai", function(k)
         local n = sel >= 0 and notes[sel + 1]

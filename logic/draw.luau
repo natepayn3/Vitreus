@@ -129,11 +129,11 @@ return function()
     local saving = false
     on("dr_save", function(where)
         if saving then return end
-        if #segs == 0 then say("Nothing drawn yet"); return end
+        if #segs == 0 then say(tr("Nothing drawn yet")); return end
         saving = true
         run("xdg-user-dir", { "PICTURES" }, function(out)
             local pics = ((out or ""):gsub("%s+$", ""))
-            if pics == "" then saving = false; say("The picture could not be saved"); return end
+            if pics == "" then saving = false; say(tr("The picture could not be saved")); return end
             local dir = pics .. "/myPad"
             local file = dir .. "/drawing-" .. os.date("%Y%m%d-%H%M%S") .. ".png"
             local args = { "-size", (W * 2) .. "x" .. (H * 2), "xc:#fbf9f3", "-fill", "none", "-stroke", INK[0] }   -- (round ends are said in each `-draw`: magick has no `-linecap` option, and with it every save failed)
@@ -148,12 +148,12 @@ return function()
             run("mkdir", { "-p", dir }, function()
                 run("magick", args, function(_, c)
                     saving = false
-                    if c ~= 0 then say("The picture could not be saved"); return end
+                    if c ~= 0 then say(tr("The picture could not be saved")); return end
                     if tonumber(where) == 0 then
-                        if desk_shelf_add and desk_shelf_add(file) then say("Drawing put on the Shelf")
-                        else say("Saved to Pictures/myPad (the Shelf is locked)") end
+                        if desk_shelf_add and desk_shelf_add(file) then say(tr("Drawing put on the Shelf"))
+                        else say(tr("Saved to Pictures/myPad (the Shelf is locked)")) end
                     else
-                        say("Saved to Pictures/myPad, for the slideshow")
+                        say(tr("Saved to Pictures/myPad, for the slideshow"))
                     end
                 end)
             end)

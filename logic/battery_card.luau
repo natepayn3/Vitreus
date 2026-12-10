@@ -39,7 +39,7 @@ return function()
             if full and design and design > 0 then
                 local h = math.floor(full / design * 100 + 0.5)
                 fact["bc.health"] = h
-                text.bc_word = h >= 80 and "Good" or (h >= 60 and "Fair" or "Worn")
+                text.bc_word = h >= 80 and tr("Good") or (h >= 60 and tr("Fair") or tr("Worn"))
                 if v.unit == "wh" then
                     text.bc_cap = string.format("Holds %.1f of %.1f Wh it had new", full / 1000, design / 1000)
                 else
@@ -48,7 +48,7 @@ return function()
             else
                 fact["bc.health"] = -1
                 text.bc_word = ""
-                text.bc_cap = "The battery does not report its capacity"
+                text.bc_cap = tr("The battery does not report its capacity")
             end
             local bits = {}
             if v.maker and v.maker ~= "" then bits[#bits + 1] = v.maker end
@@ -67,7 +67,7 @@ return function()
             for _, n in ipairs(modes) do rows[#rows + 1] = { name = n, on = (n == cur) } end
             model.bc_modes = rows
             fact["bc.nmodes"] = #modes
-            text.bc_desc = cur and (HELP[cur] or "") or ""
+            text.bc_desc = cur and HELP[cur] and tr(HELP[cur]) or ""
             has_start = tonumber(v.start) ~= nil
             has_thr = tonumber(v["end"]) ~= nil
             if has_thr then
@@ -92,8 +92,8 @@ return function()
     local function fail(out, code)
         if code == 0 then text.bc_err = ""; fact["bc.err"] = false; return end
         fact["bc.err"] = true
-        if code == 126 or code == 127 then text.bc_err = "Not changed: the password was cancelled"; return end
-        if code == 4 then text.bc_err = "Saved in the BIOS: it takes effect after a restart"; return end
+        if code == 126 or code == 127 then text.bc_err = tr("Not changed: the password was cancelled"); return end
+        if code == 4 then text.bc_err = tr("Saved in the BIOS: it takes effect after a restart"); return end
         local last = ""
         for line in (out or ""):gmatch("[^\n]+") do last = line end
         last = last:gsub("^.-: ", "", 1)
@@ -155,7 +155,7 @@ return function()
         local rows = {}
         for _, n in ipairs(modes) do rows[#rows + 1] = { name = n, on = (n == cur) } end
         model.bc_modes = rows
-        text.bc_desc = HELP[cur] or ""
+        text.bc_desc = HELP[cur] and tr(HELP[cur]) or ""
         show_thr()
         apply({ "mode", name })
     end)
@@ -197,4 +197,6 @@ return function()
     fact["bc.busy"] = false
     fact["bc.pwask"] = false
     refresh()
+    --  What this module writes itself is translated with tr(), and written again when the language changes (logic/language.luau runs these).
+    table.insert(lang_hooks, refresh)
 end

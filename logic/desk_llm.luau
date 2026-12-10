@@ -51,7 +51,7 @@ return function()
             fact.desk_ai_busy = false
             local ok, d = pcall(json.decode, out or "")
             if code ~= 0 or not ok or type(d) ~= "table" or type(d.response) ~= "string" then
-                text.desk_ai_msg = "Ollama did not answer"
+                text.desk_ai_msg = tr("Ollama did not answer")
                 done(nil, "Ollama did not answer")
                 return
             end

@@ -83,7 +83,7 @@ return function(with_dirs)
         fact.shelf_n = locked and 0 or #items
         fact.shelf_lock_on = lock_on
         fact.shelf_locked = locked
-        text.shelf_locked_txt = locked and (#items == 0 and "Nothing inside" or (#items == 1 and "1 thing inside" or (#items .. " things inside"))) or ""
+        text.shelf_locked_txt = locked and (#items == 0 and tr("Nothing inside") or (#items == 1 and tr("1 thing inside") or (#items .. " things inside"))) or ""
     end
     local function unescape(u) return (u:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)) end
     local function add(it)
@@ -189,38 +189,38 @@ return function(with_dirs)
         local base = it.path:gsub("%.[^./]+$", "")
         local function done(msg) text.shelf_busy = msg; after(2600, function() if text.shelf_busy == msg then text.shelf_busy = "" end end) end
         if kd == "img" and (what == 0 or what == 1) then
-            text.shelf_busy = "Converting…"
+            text.shelf_busy = tr("Converting…")
             free_name(base, what == 0 and "png" or "jpg", function(out)
-                run("magick", { it.path .. "[0]", out }, function(_, c) if c == 0 then add_file(out); done("Made " .. out:match("([^/]+)$")) else done("It could not be converted") end end)
+                run("magick", { it.path .. "[0]", out }, function(_, c) if c == 0 then add_file(out); done("Made " .. out:match("([^/]+)$")) else done(tr("It could not be converted")) end end)
             end)
         elseif kd == "img" and what == 2 then
-            text.shelf_busy = "Resizing…"
+            text.shelf_busy = tr("Resizing…")
             local ext = it.path:match("%.(%w+)$") or "png"
             free_name(base .. "-half", ext, function(out)
-                run("magick", { it.path .. "[0]", "-resize", "50%", out }, function(_, c) if c == 0 then add_file(out); done("Half the size") else done("It could not be resized") end end)
+                run("magick", { it.path .. "[0]", "-resize", "50%", out }, function(_, c) if c == 0 then add_file(out); done(tr("Half the size")) else done(tr("It could not be resized")) end end)
             end)
         elseif kd == "img" and what == 3 then
-            text.shelf_busy = "Reading the text…"
+            text.shelf_busy = tr("Reading the text…")
             run("tesseract", { it.path, "-", "--psm", "3" }, function(out, c)
                 local t = ((out or ""):gsub("\f", ""):gsub("^%s+", ""):gsub("%s+$", ""))
-                if c ~= 0 or t == "" then done("No text found"); return end
+                if c ~= 0 or t == "" then done(tr("No text found")); return end
                 add({ name = (t:gsub("%s+", " ")):sub(1, 40), path = t, tag = "TXT" })
                 save()
                 render()
                 run("wl-copy", {}, function() end, { input = t, output = false })
-                done("Text copied, and on the shelf")
+                done(tr("Text copied, and on the shelf"))
             end)
         elseif kd == "vid" and what == 4 then
-            text.shelf_busy = "Making a GIF…"
+            text.shelf_busy = tr("Making a GIF…")
             free_name(base, "gif", function(out)
                 run("ffmpeg", { "-y", "-loglevel", "error", "-t", "8", "-i", it.path, "-vf", "fps=12,scale=480:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse", out },
-                    function(_, c) if c == 0 then add_file(out); done("GIF made") else done("No GIF: ffmpeg said no") end end)
+                    function(_, c) if c == 0 then add_file(out); done(tr("GIF made")) else done(tr("No GIF: ffmpeg said no")) end end)
             end)
         elseif kd == "vid" and what == 5 then
-            text.shelf_busy = "Taking the sound out…"
+            text.shelf_busy = tr("Taking the sound out…")
             free_name(base, "mp3", function(out)
                 run("ffmpeg", { "-y", "-loglevel", "error", "-i", it.path, "-vn", "-q:a", "2", out },
-                    function(_, c) if c == 0 then add_file(out); done("Sound saved") else done("It has no sound to take") end end)
+                    function(_, c) if c == 0 then add_file(out); done(tr("Sound saved")) else done(tr("It has no sound to take")) end end)
             end)
         end
     end)
@@ -277,13 +277,15 @@ return function(with_dirs)
             fact.shelf_bad = true
             if called then
                 misses = misses + 1
-                text.shelf_warn = misses >= 2 and "One more wrong try and the system locks password checks for 10 minutes" or ""
+                text.shelf_warn = misses >= 2 and tr("One more wrong try and the system locks password checks for 10 minutes") or ""
             end
             -- `auth` is a service the scene has to be allowed (its permissions); if the call itself failed, say so rather than call the password wrong
-            if not called then text.shelf_locked_txt = "The password could not be checked here" end
+            if not called then text.shelf_locked_txt = tr("The password could not be checked here") end
         end
     end
     on("shelf_unlock", unlock)
     on("submit:shelf_pw", unlock)
+    --  What the locker says is translated with tr(), and written again when the language changes (logic/language.luau runs these).
+    table.insert(lang_hooks, render)
     render()
 end

@@ -93,8 +93,8 @@ return function()
     local function nothing()
         S.dev, S.uuid, S.name, S.filled, S.was = nil, nil, "", nil, nil
         fact.nw_on = false
-        text.nw_title = "Not connected"
-        text.nw_sub = "No cable or Wi-Fi is carrying anything"
+        text.nw_title = tr("Not connected")
+        text.nw_sub = tr("No cable or Wi-Fi is carrying anything")
         text.nw_a, text.nw_g, text.nw_d = "–", "–", "–"
         watch_traf()
     end
@@ -135,7 +135,7 @@ return function()
         if S.reading then S.again = true; S.refill = S.refill or refill == true return end
         S.reading = true
         nm({ "-t", "-f", "DEVICE,TYPE,STATE", "device" }, function(out, code)
-            if code ~= 0 then nothing(); text.nw_sub = "NetworkManager is not answering"; return done_reading() end
+            if code ~= 0 then nothing(); text.nw_sub = tr("NetworkManager is not answering"); return done_reading() end
             local cable, radio
             each_line(out, function(l)
                 local f = terse(l)
@@ -195,7 +195,7 @@ return function()
 
     on("nw_apply", function()
         if fact.nw_busy or not S.uuid then return end
-        if not S.was or S.filled ~= S.uuid then text.nw_msg = "This connection's settings could not be read: nothing was changed" return end
+        if not S.was or S.filled ~= S.uuid then text.nw_msg = tr("This connection's settings could not be read: nothing was changed") return end
         local uuid, dev, name, was = S.uuid, S.dev, S.name, S.was
         local dns = {}
         for d in text.nwf_dns:gmatch("[^,%s]+") do
@@ -245,15 +245,15 @@ return function()
         end
         if #args == 4 then return finish("Nothing to change for " .. name) end
         fact.nw_busy = true
-        text.nw_msg = "Applying…"
+        text.nw_msg = tr("Applying…")
         nm(args, function(_, code)
-            if code ~= 0 then return finish(WHY[code] or "NetworkManager did not accept that (it may have wanted your password)") end
+            if code ~= 0 then return finish(tr(WHY[code] or "NetworkManager did not accept that (it may have wanted your password)")) end
             if not (dev and changed) then return finish("Saved for " .. name) end
             -- in use: the new address is put on the adapter without letting go of the connection, or, when that is refused, by connecting again
             nm({ "device", "reapply", dev }, function(_, c2)
                 if c2 == 0 then return finish("Applied to " .. name) end
                 nm({ "--wait", "30", "connection", "up", "uuid", uuid }, function(_, c3)
-                    finish(c3 == 0 and ("Applied to " .. name) or (WHY[c3] or WHY[4]))
+                    finish(c3 == 0 and ("Applied to " .. name) or tr(WHY[c3] or WHY[4]))
                 end)
             end)
         end)

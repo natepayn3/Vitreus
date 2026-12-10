@@ -176,9 +176,9 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
         end
         fact.bar_rest = #sel < #B.mons
         if B.busy then
-            text.bar_msg = "Moving the bar…"
+            text.bar_msg = tr("Moving the bar…")
         elseif B.note then
-            text.bar_msg = B.note
+            text.bar_msg = tr(B.note)
         else
             local gone = {}
             for _, n in ipairs(B.pref or {}) do if #B.mons > 0 and not connected(n) then gone[#gone + 1] = n end end
@@ -216,7 +216,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
                 if code ~= 0 then
                     B.busy = false
                     show()
-                    text.bar_msg = "Couldn't change where the bar shows."
+                    text.bar_msg = tr("Couldn't change where the bar shows.")
                     return
                 end
                 B.file = value

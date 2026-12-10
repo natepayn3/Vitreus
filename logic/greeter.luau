@@ -30,20 +30,20 @@ return function(list, entry, home)
             active = v.active == "1" and ready and writable
             fact.gr_active = active
             fact.gr_sddm = v.sddm == "1"
-            if v.sddm ~= "1" then text.gr_other_t = "Needs SDDM, which is not installed here: another program shows the login screen"
-            elseif v.active == "1" then text.gr_other_t = "Off: an older copy is in use; turn it on to update"
+            if v.sddm ~= "1" then text.gr_other_t = tr("Needs SDDM, which is not installed here: another program shows the login screen")
+            elseif v.active == "1" then text.gr_other_t = tr("Off: an older copy is in use; turn it on to update")
             else text.gr_other_t = "Off: SDDM shows " .. ((v.other or "") ~= "" and ("the " .. v.other .. " login screen") or "its own login screen") end
             fact.gr_writable = writable
             fact.gr_own = v.kind == "picture" or v.kind == "video"
             c24 = v.clock == "24"
             fact.gr_c24 = c24 and 1 or 0
-            if v.kind == "video" then text.gr_kind_t = "Video"
-            elseif v.kind == "picture" then text.gr_kind_t = "Picture"
-            elseif ready then text.gr_kind_t = "Vitreus's own picture"
-            else text.gr_kind_t = v.name == "video" and "The video installed earlier" or "The picture installed earlier" end
+            if v.kind == "video" then text.gr_kind_t = tr("Video")
+            elseif v.kind == "picture" then text.gr_kind_t = tr("Picture")
+            elseif ready then text.gr_kind_t = tr("Vitreus's own picture")
+            else text.gr_kind_t = v.name == "video" and tr("The video installed earlier") or tr("The picture installed earlier") end
             if v.kind == "picture" or v.kind == "video" then text.gr_name_t = v.name or ""
-            elseif ready then text.gr_name_t = "Installed with the login screen"
-            else text.gr_name_t = "Open another to change it" end
+            elseif ready then text.gr_name_t = tr("Installed with the login screen")
+            else text.gr_name_t = tr("Open another to change it") end
             ver = ver + 1
             local pv = (v.poster and v.poster ~= "") and (v.poster .. "?" .. ver) or ""
             text.gr_poster = pv
@@ -51,7 +51,7 @@ return function(list, entry, home)
             -- a video with nothing to play it: the greeter shows its first frame, and says nothing (it has nowhere to)
             local video = v.kind == "video" or (v.kind == "theme" and v.name == "video")
             if video and v.mm ~= "1" and v.sddm == "1" then
-                say("To play on the login screen, a video needs qt6-multimedia and qt6-multimedia-ffmpeg (pacman -S qt6-multimedia qt6-multimedia-ffmpeg): until then it shows its first frame", true)
+                say(tr("To play on the login screen, a video needs qt6-multimedia and qt6-multimedia-ffmpeg (pacman -S qt6-multimedia qt6-multimedia-ffmpeg): until then it shows its first frame"), true)
             elseif not keep_msg then
                 say("", false)
             end
@@ -102,11 +102,11 @@ return function(list, entry, home)
         active = on
         fact.gr_active = on
         fact.gr_busy = true
-        say(on and "Turning the Vitreus login screen on…" or "Turning the Vitreus login screen off…", false)
+        say(on and tr("Turning the Vitreus login screen on…") or tr("Turning the Vitreus login screen off…"), false)
         run("vitreus-greeter", on and { "install" } or { "use", "off" }, function(out, code)
             fact.gr_busy = false
-            if code == 126 then say("Not changed: the password was cancelled", true)
-            elseif code == 127 then say("Not changed: the password was not accepted, or no password box could open", true)
+            if code == 126 then say(tr("Not changed: the password was cancelled"), true)
+            elseif code == 127 then say(tr("Not changed: the password was not accepted, or no password box could open"), true)
             elseif code ~= 0 then say("Not changed: " .. last_line(out, code), true)
             else say("", false) end
             refresh(true)

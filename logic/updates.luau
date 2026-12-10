@@ -46,7 +46,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
                 if A.gen == mine and A.busy then
                     A.busy = false
                     fact.about_busy = false
-                    text.about_msg = "That took too long and was given up on. Check the network and try again."
+                    text.about_msg = tr("That took too long and was given up on. Check the network and try again.")
                 end
             end)
         end
@@ -88,7 +88,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
         git({ "log", "-1", "--format=%h%n%cd%n%s", "--date=format:%b %d, %Y" }, function(out, code)
             local l = lines(out)
             if code ~= 0 or #l < 3 then
-                text.about_commit = "not a git checkout"
+                text.about_commit = tr("not a git checkout")
                 text.about_date = ""
                 text.about_sub = ""
                 return
@@ -104,17 +104,17 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
             end)
         end)
         run("pleamar", { "--version" }, function(out)
-            text.about_pl = lines(out)[1] or "unknown"
+            text.about_pl = lines(out)[1] or tr("unknown")
         end)
     end
 
     local function check(after)
         if A.busy then return end
-        busy(true, "Checking…")
+        busy(true, tr("Checking…"))
         git({ "fetch", "--quiet" }, function(_, code)
             if code ~= 0 then
                 fact.about_behind = -1
-                return busy(false, "Couldn't reach the remote. Is there a network, and an ssh key that needs no passphrase?")
+                return busy(false, tr("Couldn't reach the remote. Is there a network, and an ssh key that needs no passphrase?"))
             end
             git({ "rev-list", "--count", "HEAD..@{u}" }, function(behind, c1)
                 git({ "rev-list", "--count", "@{u}..HEAD" }, function(ahead, c2)
@@ -122,7 +122,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
                     local m = tonumber(lines(ahead)[1] or "") or 0
                     if c1 ~= 0 or n == nil then
                         fact.about_behind = -1
-                        return busy(false, "This branch doesn't follow a remote one, so there is nothing to check.")
+                        return busy(false, tr("This branch doesn't follow a remote one, so there is nothing to check."))
                     end
                     A.shell_behind = n
                     local msg
@@ -161,10 +161,10 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
                                         parts[#parts + 1] = "pleamar has " .. waiting .. " update" .. (waiting == 1 and "" or "s") .. "."
                                     end
                                     if A.shell_behind > 0 and waiting > 0 then
-                                        parts[#parts + 1] = "Both have updates: press Update & restart twice (pleamar first, then the shell)."
+                                        parts[#parts + 1] = tr("Both have updates: press Update & restart twice (pleamar first, then the shell).")
                                     end
-                                    if pl_unreachable then parts[#parts + 1] = "Couldn't reach pleamar's source to look for newer ones." end
-                                    busy(false, #parts > 0 and table.concat(parts, " ") or "Up to date.")
+                                    if pl_unreachable then parts[#parts + 1] = tr("Couldn't reach pleamar's source to look for newer ones.") end
+                                    busy(false, #parts > 0 and table.concat(parts, " ") or tr("Up to date."))
                                     if after then after() end
                                     end)
                                 end)
@@ -194,7 +194,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
 
     local function restart()
         with_dirs(function(d)
-            text.about_msg = "Restarting…"
+            text.about_msg = tr("Restarting…")
             fact.about_busy = true
             run("setsid", { "-f", "sh", "-c", RESTART, "sh", d.conf .. "/vitreus.plm", d.data .. "/vitreus.log" }, function() end)
         end)
@@ -220,7 +220,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
         local update_shell
         local function pleamar_first()
             if A.pl_behind <= 0 then return update_shell() end
-            busy(true, "Updating pleamar: building it, this takes a few minutes…", 1800000)
+            busy(true, tr("Updating pleamar: building it, this takes a few minutes…"), 1800000)
             -- Installing the new pleamar makes the running one start again by itself (it watches its own binary), which ends this
             -- logic before the Vitreus step below. So the step is left written down, and the shell that starts again carries it out.
             pcall(sys.call, "files.write", "update-pending.json", { pending = true })
@@ -235,7 +235,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
                         -- starts again must still find the Vitreus step written down. It is cleared once that step is past.
                         if code ~= 0 then
                             pcall(sys.call, "files.write", "update-pending.json", { pending = false })
-                            return busy(false, "Couldn't update pleamar. Try `pleamar-update` in a terminal to see why.")
+                            return busy(false, tr("Couldn't update pleamar. Try `pleamar-update` in a terminal to see why."))
                         end
                         A.pl_behind = 0
                         update_shell()
@@ -246,7 +246,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
             clean_lock(1)
         end
         update_shell = function()
-        busy(true, "Updating…")
+        busy(true, tr("Updating…"))
         if A.shell_behind <= 0 then
             pcall(sys.call, "files.write", "update-pending.json", { pending = false })
             if (A.addons_behind or 0) <= 0 then return restart() end
@@ -334,11 +334,11 @@ exec sh -c "$2" sh "$3" "$4"]]
                             run("setsid", { "-w", "sh", "-c", keep, "sh", A.dir, (bar_changed and plausible(bar_mine)) and bar_mine or "", (lock_changed and plausible(lock_mine)) and lock_mine or "",
                                 after_pull, RESTART, A.dir .. "/vitreus.plm", A.data .. "/vitreus.log" }, function(_, rcode)
                                 if rcode ~= 0 then
-                                    return busy(false, "Couldn't update: couldn't reach the remote. Check the network and try again.")
+                                    return busy(false, tr("Couldn't update: couldn't reach the remote. Check the network and try again."))
                                 end
                                 -- (usually not reached: the reset has reloaded this logic by now. Ten minutes: the refresh fetches the add-ons'
                                 -- releases too, and Update must not come back while it runs)
-                                busy(true, "Updating…", 600000)
+                                busy(true, tr("Updating…"), 600000)
                             end)
                             end)
                         end)
@@ -370,9 +370,9 @@ exec sh -c "$2" sh "$3" "$4"]]
                     for i = 1, shown do body[i] = "• " .. esc(subs[i]) end
                     if #subs > shown then body[#body + 1] = "…and " .. (#subs - shown) .. " more" end
                     body[#body + 1] = ""
-                    body[#body + 1] = "Update it in Settings › About."
+                    body[#body + 1] = tr("Update it in Settings › About.")
                     pcall(sys.call, "files.write", "update-notified.json", { tip = tip })
-                    run("notify-send", { "-u", "critical", "-a", "Vitreus", "Vitreus update available", table.concat(body, "\n") }, function() end)
+                    run("notify-send", { "-u", "critical", "-a", "Vitreus", tr("Vitreus update available"), table.concat(body, "\n") }, function() end)
                 end
                 git({ "log", "--no-merges", "--format=%s", "HEAD..@{u}" }, function(out, c1)
                     if c1 ~= 0 then return end

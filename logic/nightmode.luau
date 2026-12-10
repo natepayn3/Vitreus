@@ -65,7 +65,7 @@ void main() {
         if N.auto then
             text.night_status = N.on and ("On until " .. slot_text(N.stop)) or ("Off · starts at " .. slot_text(N.start))
         else
-            text.night_status = N.on and "On" or "Off"
+            text.night_status = N.on and tr("On") or tr("Off")
         end
     end
 
@@ -214,11 +214,13 @@ void main() {
         if type(saved.stop) == "number" then N.stop = math.floor(saved.stop) % 48 end
     end
     show()
+    --  The status is translated with tr(), and written again when the language changes (logic/language.luau runs these).
+    table.insert(lang_hooks, show)
     -- wlsunset does it wherever it is not Hyprland: niri, and pleamar-wm (which serves the same gamma protocol). (`N.niri` means "by wlsunset".)
     local function use_wlsunset()
         N.niri = true
         run("which", { "wlsunset" }, function(_, code)
-            if code ~= 0 then text.night_status = "Needs wlsunset (pacman -S wlsunset)" return end
+            if code ~= 0 then text.night_status = tr("Needs wlsunset (pacman -S wlsunset)") return end
             if N.on then apply() end
         end)
     end

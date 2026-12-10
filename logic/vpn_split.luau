@@ -71,17 +71,17 @@ return function()
         fact.vs_on = S.on
         local hint
         if S.note then hint = S.note
-        elseif S.ready == 0 then hint = "Needs a one-time setup: it asks your password"
-        elseif S.ready == 2 then hint = "Needs an update: press Update (it asks your password)"
+        elseif S.ready == 0 then hint = tr("Needs a one-time setup: it asks your password")
+        elseif S.ready == 2 then hint = tr("Needs an update: press Update (it asks your password)")
         -- (the rules are root's and go a moment after the list is saved: while they are still loaded it is not off yet, and that is said)
-        elseif not S.on then hint = st.on == "1" and "Off, but the rules are still loaded" or "Off: everything goes through the VPN"
-        elseif #S.items == 0 then hint = "On: add a site or an app below"
-        elseif st.fail == "1" or (st.watch == "0" and st.on == "1") then hint = "It is not working: press Update"
-        elseif st.vpn == "0" then hint = "On: nothing runs until a VPN connects"
+        elseif not S.on then hint = st.on == "1" and tr("Off, but the rules are still loaded") or tr("Off: everything goes through the VPN")
+        elseif #S.items == 0 then hint = tr("On: add a site or an app below")
+        elseif st.fail == "1" or (st.watch == "0" and st.on == "1") then hint = tr("It is not working: press Update")
+        elseif st.vpn == "0" then hint = tr("On: nothing runs until a VPN connects")
         elseif st.on == "1" then
             hint = "Going around it through " .. ((st.dev and st.dev ~= "") and st.dev or "the ordinary connection")
             if running > 0 then hint = hint .. string.format(" · %d program%s", running, running == 1 and "" or "s") end
-        else hint = "On: waiting for the network" end
+        else hint = tr("On: waiting for the network") end
         text.vs_hint = hint
     end
     local function say(msg, ms)
@@ -150,7 +150,7 @@ return function()
 
     on("text:vs_app", function(v)
         S.best = best(v)
-        text.vs_app_hint = S.best and S.best.name or (trim(v) ~= "" and "no such app" or "")
+        text.vs_app_hint = S.best and S.best.name or (trim(v) ~= "" and tr("no such app") or "")
         fact.vs_app_ok = S.best ~= nil
     end)
 
@@ -171,7 +171,7 @@ return function()
         local cidr = s:match("^[%x:.]+/(%d+)$")           -- (a range keeps its /n; a site's path goes)
         if not cidr then s = s:gsub("[/?#].*$", ""):gsub("^([^:]+):%d+$", "%1") end
         s = s:gsub("^www%.", ""):gsub("%.$", "")
-        if s == "" then return say("Type a site, like netflix.com", 4000) end
+        if s == "" then return say(tr("Type a site, like netflix.com"), 4000) end
         local ip, bad = false, false
         local a, b, c4, d4 = s:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
         if not a then a, b, c4, d4 = s:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)/%d+$") end
@@ -191,16 +191,16 @@ return function()
         if bad then return say("That is not a valid address: " .. s, 5000) end
         if not ip and not s:match("^[%w-]+%.[%w.-]+$") then return say("That does not look like a site: " .. s, 5000) end
         if has(false, s) then text.vs_site = ""; return say(s .. " is on the list already", 3000) end
-        if #S.items >= MAX then return say("The list is full: remove one first", 4000) end
+        if #S.items >= MAX then return say(tr("The list is full: remove one first"), 4000) end
         S.items[#S.items + 1] = { app = false, key = s }
         text.vs_site = ""
         changed()
     end)
     on("vs_add_app", function()
         local a = S.best or best(text.vs_app)
-        if not a then return say("Type the name of an installed app", 4000) end
+        if not a then return say(tr("Type the name of an installed app"), 4000) end
         if has(true, a.id) then text.vs_app = ""; text.vs_app_hint = ""; S.best = nil; return say((a.name or a.id) .. " is on the list already", 3000) end
-        if #S.items >= MAX then return say("The list is full: remove one first", 4000) end
+        if #S.items >= MAX then return say(tr("The list is full: remove one first"), 4000) end
         S.items[#S.items + 1] = { app = true, key = a.id, names = names_of(a) }
         text.vs_app = ""
         text.vs_app_hint = ""
@@ -222,11 +222,11 @@ return function()
     on("vs_setup", function()
         busy(true)
         local was = S.ready
-        say("Setting up: type your password in the box that opens")
+        say(tr("Setting up: type your password in the box that opens"))
         run("vitreus-vpn-split", { "setup" }, function(out, code)
             busy(false)
-            if code == 126 then say("Not set up: the password was cancelled", 5000)
-            elseif code == 127 then say("Not set up: the password was not accepted, or no password box could open", 6000)
+            if code == 126 then say(tr("Not set up: the password was cancelled"), 5000)
+            elseif code == 127 then say(tr("Not set up: the password was not accepted, or no password box could open"), 6000)
             elseif code ~= 0 then
                 local last = trim((out or ""):match("([^\n]*)%s*$"))
                 say("Not set up: " .. (last ~= "" and last or ("failed with code " .. tostring(code))), 6000)
@@ -256,5 +256,7 @@ return function()
     end)
     load()
     render()
+    --  What this module writes itself is translated with tr(), and written again when the language changes (logic/language.luau runs these).
+    table.insert(lang_hooks, render)
     after(2000, status)
 end

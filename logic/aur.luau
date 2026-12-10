@@ -62,20 +62,20 @@ return function()
             -- its Install paru).
             if helper == nil then
                 fact.aur_state = 4
-                text.aur_msg = #all == 0 and "No AUR helper" or ((#all == 1 and "1 update" or (#all .. " updates")) .. " (AUR not checked)")
+                text.aur_msg = #all == 0 and tr("No AUR helper") or ((#all == 1 and "1 update" or (#all .. " updates")) .. " (AUR not checked)")
                 return
             end
             -- What was not asked is not "up to date" (no network, no `checkupdates`, or a helper that failed): with
             -- nothing to show, say so instead of guessing.
             if #all == 0 and (repo_ok == false or aur_ok == false) then
                 fact.aur_state = 3
-                text.aur_msg = "Could not check"
+                text.aur_msg = tr("Could not check")
                 return
             end
             fact.aur_state = 2
-            text.aur_msg = #all == 0 and "Up to date" or (#all == 1 and "1 update" or (#all .. " updates"))
+            text.aur_msg = #all == 0 and tr("Up to date") or (#all == 1 and "1 update" or (#all .. " updates"))
             -- the widget's line, kept here too for a widget that starts later (`get aur_line`)
-            local line = #all == 0 and "System · up to date" or string.format("System · %d update%s", #all, #all == 1 and "" or "s")
+            local line = #all == 0 and tr("System · up to date") or string.format("System · %d update%s", #all, #all == 1 and "" or "s")
             text.aur_line = line
             run("pleamar", { "--say", "desktopsysmon", "text aur_txt " .. line }, function()
                 run("pleamar", { "--say", "desktopsysmon", "fact aur_on true" }, function() end)
@@ -107,7 +107,7 @@ return function()
             if c == 0 then helper = "paru"; text.aur_cmd = update_cmd(); if then_check then check(true) end; return end
             run("which", { "yay" }, function(_, c2)
                 if c2 == 0 then helper = "yay"; text.aur_cmd = update_cmd(); if then_check then check(true) end
-                else fact.aur_state = 4; text.aur_msg = "No AUR helper"; if then_check then check(true) end end
+                else fact.aur_state = 4; text.aur_msg = tr("No AUR helper"); if then_check then check(true) end end
             end)
         end)
     end
