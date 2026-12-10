@@ -7099,7 +7099,7 @@ function wx_sky_tick()
             if h12 == 0 then h12 = 12 end
             rows[#rows + 1] = {
                 t = v, deg = wx_round(v) .. "°",
-                label = j == 0 and "Now" or (h12 .. (hh < 12 and "a" or "p")),
+                label = j == 0 and tr("Now") or (h12 .. (hh < 12 and "a" or "p")),
                 kind = wx_kind((hrs.weather_code and hrs.weather_code[i]) or 3),
                 p = (hrs.precipitation_probability and hrs.precipitation_probability[i]) or 0,
             }
