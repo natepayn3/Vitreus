@@ -415,9 +415,15 @@ on("go", goto_workspace)
 on("ov_go", function(i) after(250, function() goto_workspace(i) end) end)
 
 -- The clock, written the way it is read here: 12 hours with am/pm (or 24, Settings > Bar), and the long date.
+-- The two tables are the English names, which are the keys of the translation rows (`lang/es/ui-logic.plm`): `tr` gives the language's,
+-- and the place where the name sits in the date is a row with slots, so the order changes with the language too.
 local days = { [0] = "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }
 local months = { "January", "February", "March", "April", "May", "June", "July",
                  "August", "September", "October", "November", "December" }
+--  The bar's day and the clock card's month, short and in caps (MON, DEC); their rows are the English ones (LUN, DIC are the Spanish):
+--  shortened here rather than in Luau, whose `upper` leaves an accented letter alone (MIéRCOLES). A table, not a local: this file is at Luau's limit of 200 locals.
+clk_abbr = { day = { [0] = "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" },
+             mon = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" } }
 
 -- The dashboard's clock follows the system's own way of writing the time: 24-hour when the locale has no am/pm (`date +%p` is
 -- empty), 12-hour with an AM/PM mark when it has. Read at the start and now and then (a changed locale or setting).
@@ -454,6 +460,7 @@ function bar_clk_paint(c)
     clk_last = c
     local h = c.hour % 12
     if h == 0 then h = 12 end
+    local trf = require("logic/i18n")()
     text.clock12 = string.format("%d:%02d %s", h, c.minute, c.hour < 12 and "am" or "pm")
     -- The bar clock's three parts: the hour (two digits in 24 hours), the minutes, and am/pm (faded out in 24).
     text.clock_h = bar_clk.c24 and string.format("%02d", c.hour) or tostring(h)
@@ -461,15 +468,15 @@ function bar_clk_paint(c)
     text.clock_mn = string.format("%02d", c.minute)     -- for the clock stacked down the left bar
     text.bar_ap = c.hour < 12 and "am" or "pm"     -- kept in 24 hours too: the scene fades it out (`bar_c24_pill`), and the column keeps its width
     text.bar_ap1 = c.hour < 12 and "a" or "p"
-    text.bar_date = days[c.weekday]:sub(1, 3):upper()      -- just the day: MON
-    text.datelong = string.format("%s, %s %d, %d", days[c.weekday], months[c.month], c.day, c.year)
+    text.bar_date = tr(clk_abbr.day[c.weekday])      -- just the day: MON
+    text.datelong = trf("{day}, {month} {d}, {year}", { day = tr(days[c.weekday]), month = tr(months[c.month]), d = c.day, year = c.year })
     -- The dashboard's clock: the hour in the system's format, and the minute's two digits apart (they are set staggered).
     dash_time(c)
     -- The clock card's pieces.
     text.clock_hm = string.format("%d:%02d", h, c.minute)
     text.clock_ap = c.hour < 12 and "AM" or "PM"
     text.date_wd = days[c.weekday]:upper()
-    text.date_md = months[c.month]:sub(1, 3):upper() .. " " .. c.day
+    text.date_md = tr(clk_abbr.mon[c.month]) .. " " .. c.day
 end
 
 sys.watch("clock", bar_clk_paint)
@@ -2466,9 +2473,10 @@ do
 end
 
 local function paint_calendar()
+    local trf = require("logic/i18n")()
     local y, m = cal.year, cal.month
-    text["cal.month"] = string.format("%s %d", MONTHS[m], y)
-    text["cal.mname"] = MONTHS[m]
+    text["cal.month"] = trf("{month} {year}", { month = tr(MONTHS[m]), year = y })
+    text["cal.mname"] = tr(MONTHS[m])
     text["cal.yr"] = tostring(y)
     for w = 1, 7 do text["cal.wd." .. w] = LETTERS[w] end
     --  The grid starts on the first day of the week the 1st falls in.
@@ -2496,12 +2504,12 @@ local function paint_calendar()
     end
     local sy, sm, sd = parse_key(cal.sel)
     local wday = os.date("*t", os.time({ year = sy, month = sm, day = sd, hour = 12 })).wday   -- 1 is Sunday
-    text["cal.sel_title"] = string.format("%s, %s %d", DAYS[wday], MONTHS[sm], sd)
+    text["cal.sel_title"] = trf("{day}, {month} {d}", { day = tr(DAYS[wday]), month = tr(MONTHS[sm]), d = sd })
     fact["cal.twd"] = weekday(ty, tm, td)
     --  The chosen day in big: its number, weekday and month apart; which day of the forecast it is (-1: none), and whether it is today.
     text["cal.sel_dnum"] = tostring(sd)
-    text["cal.sel_wday"] = DAYS[wday]
-    text["cal.sel_mon"] = MONTHS[sm]
+    text["cal.sel_wday"] = tr(DAYS[wday])
+    text["cal.sel_mon"] = tr(MONTHS[sm])
     local ahead = math.floor((os.time({ year = sy, month = sm, day = sd, hour = 12 }) - os.time({ year = ty, month = tm, day = td, hour = 12 })) / 86400 + 0.5)
     fact["cal.sel_wx"] = (ahead >= 0 and ahead < 7) and ahead or -1
     fact["cal.sel_today"] = ahead == 0

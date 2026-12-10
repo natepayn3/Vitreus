@@ -59,6 +59,16 @@ require("widget_place")({
     placed = function() if hooks.hole then hooks.hole() end end,
 })
 
+-- The date's words come from the language the scene is in (its `translations es`, in desktopclock.plm): the English name is the key, and
+-- the places around it in the date are a row with slots, so the order changes with the language too. (A scene of its own cannot reach
+-- the shell's `logic/i18n.luau`, which fills slots for the shell, so this is the same four lines.)
+local function trf(key, slots)
+    local s = tr(key)
+    if type(s) ~= "string" then return key end
+    for k, v in pairs(slots or {}) do s = s:gsub("{" .. k .. "}", (tostring(v):gsub("%%", "%%%%"))) end
+    return s
+end
+
 local last = nil
 local function show_time(c)
     last = c
@@ -71,19 +81,20 @@ local function show_time(c)
     fact.d1 = h % 10
     fact.d2 = c.minute // 10
     fact.d3 = c.minute % 10
-    -- and as words, for the styles set in type
+    -- and as words, for the styles set in type (the English names are the keys of the scene's translation rows; `tr` gives the language's)
     local DAYS = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" }
     local MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" }
+    local DAYS3 = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" }      -- shortened here: Luau's `upper` leaves an accented letter alone (MIéRCOLES)
     local hh = cfg.use_12_hour and tostring(h) or string.format("%02d", h)
     text.ck_tm = string.format("%s:%02d", hh, c.minute)
     text.ck_ap = cfg.use_12_hour and ((c.hour < 12) and "AM" or "PM") or ""
-    local day = DAYS[(c.weekday or 0) % 7 + 1]
+    local wd = (c.weekday or 0) % 7 + 1
     local mon = MONTHS[math.max(1, math.min(12, c.month or 1))]
-    text.ck_wdl = day
-    text.ck_wd = string.upper(string.sub(day, 1, 3))
-    text.ck_dt = string.format("%s %d %d", string.upper(mon), c.day or 1, c.year or 2026)
-    text.ck_dts = string.format("%d %s", c.day or 1, mon)
-    text.ck_dtl = string.format("%s %d, %d", mon, c.day or 1, c.year or 2026)
+    text.ck_wdl = tr(DAYS[wd])
+    text.ck_wd = tr(DAYS3[wd])
+    text.ck_dt = trf("{month} {d} {year}", { month = string.upper(tr(mon)), d = c.day or 1, year = c.year or 2026 })
+    text.ck_dts = trf("{d} {month}", { d = c.day or 1, month = tr(mon) })
+    text.ck_dtl = trf("{month} {d}, {year}", { month = tr(mon), d = c.day or 1, year = c.year or 2026 })
 end
 sys.watch("clock", show_time)
 
