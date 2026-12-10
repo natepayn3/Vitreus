@@ -4669,7 +4669,7 @@ do
         elseif #vtheme.list > CARDS then
             text.th_note = "Only the first " .. CARDS .. " themes are shown"
         else
-            text.th_note = "Your themes: ~/.config/pleamar/vitreus-themes"
+            text.th_note = tr("Your themes:") .. " ~/.config/pleamar/vitreus-themes"
         end
         fact.th_err = #errs > 0
     end
@@ -4703,7 +4703,7 @@ do
         --  Where the reader's own go, as the themes' card says where its own live. The credit each
         --  palette carries stays in its file and in palettes.json: it is not the panel's business.
         text.pal_note = "Your palettes: ~/.config/pleamar/vitreus-palettes"
-        text.pal_cap = "COLOUR  (" .. #all .. ")"
+        text.pal_cap = tr("COLOUR") .. "  (" .. #all .. ")"
     end
 
     -- The files are read again (a person's file may have been added or changed): the list, the cards and, if the theme in use was edited, its colours.
