@@ -4,6 +4,7 @@
     dev/i18n.py keys              every row of every language, one per line (file, language, key, value)
     dev/i18n.py status [CODE]     how complete a language is, per file (rows, rows still equal to the
                                   English, and rows that only that language has)
+    dev/i18n.py audit             the widths and starts written as numbers: the ones a longer translation breaks
     dev/i18n.py template CODE     the rows a new language needs, ready to paste: for each file that has a
                                   `translations` block, the same keys with the English as the value, so
                                   the scene never goes blank while it is being translated
@@ -120,12 +121,34 @@ def cmd_template(code):
         print()
 
 
+
+AUDIT_WIDTH = re.compile(r'(?:text|input)[^{]*\{[^}]*?width:\s*([\d.]+)\s*\*\s*(cu|pu|pw)')
+AUDIT_LINE = re.compile(r'line \{ from: (sl|spx) \+ ([\d.]+) \* (pu|pw)')
+AUDIT_TEXT = re.compile(r'text "((?:[^"\\]|\\.){2,})"')
+
+
+def cmd_audit():
+    """The places where a width or a start is a NUMBER: those are measured for the English words, and a
+    translation longer than them pokes out or gets clipped. A measured one (`width: (measure)`) is not listed."""
+    for path in scenes():
+        for n, line in enumerate(open(path, encoding="utf-8", errors="replace"), 1):
+            w = AUDIT_WIDTH.search(line)
+            t = AUDIT_TEXT.search(line)
+            if w and t:
+                print(f"{rel(path)}:{n}  text {t.group(1)[:40]!r} width {w.group(1)}*{w.group(2)}")
+            elif AUDIT_LINE.search(line):
+                l = AUDIT_LINE.search(line)
+                print(f"{rel(path)}:{n}  line starts at {l.group(1)} + {l.group(2)}*{l.group(3)}")
+
+
 def main(argv):
-    if len(argv) < 2 or argv[1] not in ("keys", "status", "template"):
+    if len(argv) < 2 or argv[1] not in ("keys", "status", "template", "audit"):
         print(__doc__)
         return 2
     if argv[1] == "keys":
         cmd_keys()
+    elif argv[1] == "audit":
+        cmd_audit()
     elif argv[1] == "status":
         cmd_status(argv[2] if len(argv) > 2 else None)
     else:
