@@ -495,9 +495,12 @@ part SettingsPanel {
         //  The two scroll targets: both at the top of their bars, the menu's on the left and the page's on
         //  the right. Their pills (the walk's letters) are the only square ones, in `alert`; the chosen bar
         //  lights. A click on the bar chooses one and hands the surface the keyboard; Tab switches.
-        zone box set_scroll_menu { at: sl + 147 * pu, sby + 12 * pu; size: 18 * pu, 18 * pu; corner: 3 * pu; cursor: pointer; label: "Scroll the menu"; active: panel == settings and ph_any > 0 }
+        //  Not gated by `ph_any`: a chord ends the walk as it is typed and `ph_any` falls with its count,
+        //  while the press it starts arrives a frame or two later — a target alive only while walking was
+        //  already gone by then, and picking it from the walk did nothing.
+        zone box set_scroll_menu { at: sl + 147 * pu, sby + 12 * pu; size: 18 * pu, 18 * pu; corner: 3 * pu; cursor: pointer; label: "Scroll the menu"; active: panel == settings }
         on press set_scroll_menu { scroll_pick = 0 }
-        zone box set_scroll_page { at: spx + 442 * pw, sby + 12 * pu; size: 18 * pu, 18 * pu; corner: 3 * pu; cursor: pointer; label: "Scroll the page"; active: panel == settings and ph_any > 0 }
+        zone box set_scroll_page { at: spx + 442 * pw, sby + 12 * pu; size: 18 * pu, 18 * pu; corner: 3 * pu; cursor: pointer; label: "Scroll the page"; active: panel == settings }
         on press set_scroll_page { scroll_pick = 1 }
         on key Tab while panel == settings and not kb_cap and not font_dd_open { scroll_pick = if(scroll_pick == 0, 1, 0) }
     }
