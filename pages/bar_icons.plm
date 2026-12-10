@@ -6,9 +6,10 @@ part BarIcons {
     group {
         glow: 2.4 * bu, 110%, deep
         row tray_bar_row {
-            at: floor(tr.x - ((if(bs.tray > 0.02, bartrays.count, 0) + if(rec_on, 1, 0) + if(priv_mic, 1, 0) + if(priv_cam, 1, 0) + if(priv_scr and not rec_on, 1, 0) + if(kb_multi, 1, 0)) * 24 - 6) * bu / 2 + 0.5), floor(bar.y - 9 * bu + 0.5)
+            at: floor(tr.x - ((if(bs.tray > 0.02, bartrays.count, 0) + if(rec_on, 1, 0) + if(priv_mic, 1, 0) + if(priv_cam, 1, 0) + if(priv_scr and not rec_on, 1, 0) + if(kb_multi, 1, 0) + ft_slots) * 24 - 6) * bu / 2 + 0.5), floor(bar.y - 9 * bu + 0.5)
             gap: floor(6 * bu + 0.5)
             show: lm < 0.5
+            BarFocus(0) { show: ft_bar }
             BarKbd() { show: kb_multi }
             BarPriv(0) { show: priv_mic }
             BarPriv(1) { show: priv_cam }
@@ -20,6 +21,7 @@ part BarIcons {
             at: floor(lf.x - 9 * bu + 0.5), floor(lv.tray + 0.5)
             gap: floor(6 * bu + 0.5)
             show: lm >= 0.5
+            BarFocus(1) { show: ft_bar }
             BarKbd() { show: kb_multi }
             BarPriv(0) { show: priv_mic }
             BarPriv(1) { show: priv_cam }
@@ -27,6 +29,7 @@ part BarIcons {
             BarRec(rec_stop) { show: rec_on }
             for t in bartrays { BarTray(t, click: bar_tray_click, menu: bar_tray_menu) { show: bs.tray > 0.02 } }
         }
+        text "00:00" { at: 0, 0; size: 12 * bz; weight: 700; color: ink; opacity: 0; family: "Space Grotesk"; measure: ft_tw }      // unseen: how wide the bar's countdown is (`ft_w`)
         //  The add-ons piece (only on the Island): the add-on pill's icons.
         row ax_bar_row {
             at: floor(ax.x - fw.ax / 2 + 0.5), floor(bar.y - 9 * bu + 0.5)

@@ -6084,6 +6084,22 @@ scene Vitreus {
         on press touch { emit stop }
     }
 
+    //  The Focus countdown, while one runs or is paused: what is left as a ring (the Desk's, small) and the time. Along the top the time sits beside the
+    //  ring; down a side (`vert`) under it. Paused, both dim. A press opens the Desk on its Focus tab.
+    component BarFocus(vert: number) {
+        size: floor(mix(ft_w, 18 * bu, vert) + 0.5), floor(mix(18, 32, vert) * bu + 0.5)
+        box { at: mix(ft_w / 2, 9 * bu, vert), mix(9, 16, vert) * bu; size: mix(ft_w + 8 * bu, 26 * bu, vert), mix(26, 40, vert) * bu; corner: 8 * bu; color: ink; opacity: 14% * touch.hover }
+        group {
+            opacity: if(ft_state == 2, 55%, 100%)
+            ellipse { at: 9 * bu, 9 * bu; radius: 7 * bu; stroke: 2.2 * bu; color: mint; opacity: 22% }
+            arc { at: 9 * bu, 9 * bu; radius: 7 * bu; span: clamp(ft_ring, 0.002, 1) * 360deg; rotate: clamp(ft_ring, 0.002, 1) * 180deg; width: 2.2 * bu; color: mint }
+            text ft_time { at: floor(22 * bu + 0.5), floor(9 * bu + 0.5); anchor: left center; size: 12 * bz; weight: 700; color: ink; family: "Space Grotesk"; show: vert < 0.5 }
+            text ft_time { at: floor(9 * bu + 0.5), floor(26 * bu + 0.5); anchor: center; align: center; size: 9.5 * bz; weight: 700; color: ink; family: "Space Grotesk"; show: vert >= 0.5 }
+        }
+        zone box touch { at: mix(ft_w / 2, 9 * bu, vert), mix(9, 16, vert) * bu; size: mix(ft_w + 6 * bu, 24 * bu, vert), mix(30, 38, vert) * bu; cursor: pointer; label: "Focus timer" }
+        on press touch { panel_scr = screen.index; desk_tab = 3; desk_open = true }
+    }
+
     //  The Notifications tab (pages/inbox.plm). A chip: an app (or All) and how many it has; the one in use is filled with the accent.
     component NiChip(c: record, pick: event) {
         row touch { padding: floor(7 * cu + 0.5); gap: floor(7 * cu + 0.5); fill: if(c.on, mint, ink) if(c.on, 100%, 9%); corner: 14 * cu * (1 - 0.7 * dd_k); cursor: pointer
@@ -6328,6 +6344,14 @@ scene Vitreus {
     let sb = if(screen.index == 0, if(bar_c0, 1, 0), if(screen.index == 1, if(bar_c1, 1, 0), if(screen.index == 2, if(bar_c2, 1, 0), if(bar_c3, 1, 0))))
     let gbm = if(screen.index == 0, if(glass_b0, 1, 0), if(screen.index == 1, if(glass_b1, 1, 0), if(screen.index == 2, if(glass_b2, 1, 0), if(glass_b3, 1, 0))))
     let lm = mix(1, clamp(bar_lm, 0, 1), sb)
+    //  The Focus countdown on the bar (`BarFocus`): while a Focus or Timer countdown runs or is paused, its ring and the time left ride the tray, so it can be
+    //  seen with the Desk shut. Along the top it is a ring and the time beside it, as wide as those two (`ft_w`); down a side, the time under the ring.
+    let ft_bar = (ft_state == 1 or ft_state == 2) and ft_mode != 2
+    measure ft_tw                                           // how wide "00:00" is in the bar's countdown (an unseen copy in pages/bar_icons.plm): the same every second, so the piece does not twitch
+    let ft_w = 22 * bu + ft_tw.width                        // the countdown along the top: the ring, a little room, and the time, nothing after it
+    let ft_slots = if(ft_bar, mix((ft_w + 6 * bu) / (24 * bu), 1.583, lm), 0)
+    prop ftn = 0 ~calm
+    follow ftn = ft_slots
     //  The strip on the right is the left one in a mirror: the glass is drawn flipped about the middle of the screen (`rt` is 1 then), and every block of
     //  content that belongs to it (the strip's pieces, the panels that come out of it or out of a frame's notch) is drawn where its mirror image falls, upright.
     let rt = if(bar_frame and bar_anchor == right, sb, 0)
@@ -6566,7 +6590,7 @@ scene Vitreus {
     let ws.more = max(0, ws.row - 128 * bu)
     //  The tray's icons (the pinned apps, or all of them) are a piece of the bar like the others; the bar widens for them.
     let bar.gap = 12 * bu
-    let tn = trn * bs.tray + rcn + pvn                // what the tray piece holds: the icons (as far as the piece is shown), the recording dot and the privacy lights
+    let tn = trn * bs.tray + rcn + pvn + ftn          // what the tray piece holds: the icons (as far as the piece is shown), the recording dot, the privacy lights and the Focus countdown
     let fw.tray = max(0, tn * 24 - 6) * bu               // icons 18 wide, 6 apart
     let vw.tray = fw.tray
     let bw.tray = fw.tray + bar.gap * min(1, tn)
