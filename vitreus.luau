@@ -7175,7 +7175,7 @@ local function wx_show(w)
         local wcode = dd.weather_code[i] or 3
         rows[i].desc = WX_DESC[wcode] and tr(WX_DESC[wcode]) or ""
         local y, m, d = tostring(dd.time[i] or ""):match("^(%d+)-(%d+)-(%d+)$")
-        rows[i].full = i == 1 and tr("Today") or (y and os.date("%A", os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 })) or rows[i].label)
+        rows[i].full = i == 1 and tr("Today") or (y and tr(DAYS[os.date("*t", os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 })).wday]) or rows[i].label)
         rows[i].popt = math.floor((rows[i].pop or 0) + 0.5) .. "%"
         wlo, whi = math.min(wlo, ln), math.max(whi, hn)
     end
