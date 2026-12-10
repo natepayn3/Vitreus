@@ -13,6 +13,7 @@
 --   Widgets, the launcher or the editor's tiles) and when the theme is left: nothing runs while nothing changes.
 -- `w`: what vitreus.luau lends it, as functions (see CLAUDE.md): theme() the theme in use, its id and name; start(scene dir) starts a widget's scene.
 return function(w)
+    local trf = require("logic/i18n")()
     local FILE = "theme-widgets.json"
     -- Each scene, and the facts (and texts: the monitors' names) that say whether it is shown and where, written in this order: the monitor, the place,
     -- then shown.
@@ -80,7 +81,7 @@ return function(w)
         fact.twg_on = p ~= nil
         if p then
             local n = count(p)
-            text.twg_sub = n == 1 and tr("1 widget kept") or (n .. " widgets kept")
+            text.twg_sub = n == 1 and tr("1 widget kept") or trf("{n} widgets kept", { n = n })
         else
             text.twg_sub = tr("Off")
         end

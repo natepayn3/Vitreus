@@ -6,6 +6,7 @@
 -- when it is left, so nothing runs while nobody looks. nmcli's error text goes to stderr, which `run` does not give back: a failure is explained from
 -- its exit code. A change NetworkManager wants a password for is asked by the shell's own password dialog.
 return function()
+    local trf = require("logic/i18n")()
     local COLS = 40
     local S = {
         dev = nil,          -- the adapter in use, its connection (by UUID: two can share a name) and that one's name
@@ -69,7 +70,7 @@ return function()
         model.nw_bars = m
         local n, ad, au = 0, 0, 0
         for i = math.max(1, #sm - 3), #sm do n = n + 1; ad = ad + sm[i].d; au = au + sm[i].u end
-        text.nw_rate = "Down " .. rate(ad / n) .. "  ·  Up " .. rate(au / n)
+        text.nw_rate = trf("Down {down}  ·  Up {up}", { down = rate(ad / n), up = rate(au / n) })
         fact.nw_traf = true
     end
     -- the program runs while the page shows and there is an adapter in use, and reads that one
@@ -101,7 +102,7 @@ return function()
 
     -- A connection whose address is neither handed out nor written by hand (shared with other machines, link-local, off): that is not this
     -- card's to change, and switching «by hand» on or off here would make it one of the two.
-    local function other_words(m) return "Its address is set another way (" .. m .. "): that is left as it is" end
+    local function other_words(m) return trf("Its address is set another way ({method}): that is left as it is", { method = m }) end
     local function fill(set, live)
         -- the fields start as what is written in the connection; one whose address is handed out starts as what it was handed, so «by hand» keeps it
         local a, g, d = set["ipv4.addresses"] or "", set["ipv4.gateway"] or "", (set["ipv4.dns"] or ""):gsub("%s", "")
@@ -199,7 +200,7 @@ return function()
         local uuid, dev, name, was = S.uuid, S.dev, S.name, S.was
         local dns = {}
         for d in text.nwf_dns:gmatch("[^,%s]+") do
-            if not is_ip(d) then text.nw_msg = "«" .. d .. "» is not a name server's address (four numbers, as 1.1.1.1)" return end
+            if not is_ip(d) then text.nw_msg = trf("«{dns}» is not a name server's address (four numbers, as 1.1.1.1)", { dns = d }) return end
             dns[#dns + 1] = d
         end
         local dns_s = table.concat(dns, ",")
@@ -243,17 +244,17 @@ return function()
             text.nw_msg = words
             refresh(true)
         end
-        if #args == 4 then return finish("Nothing to change for " .. name) end
+        if #args == 4 then return finish(trf("Nothing to change for {name}", { name = name })) end
         fact.nw_busy = true
         text.nw_msg = tr("Applying…")
         nm(args, function(_, code)
             if code ~= 0 then return finish(tr(WHY[code] or "NetworkManager did not accept that (it may have wanted your password)")) end
-            if not (dev and changed) then return finish("Saved for " .. name) end
+            if not (dev and changed) then return finish(trf("Saved for {name}", { name = name })) end
             -- in use: the new address is put on the adapter without letting go of the connection, or, when that is refused, by connecting again
             nm({ "device", "reapply", dev }, function(_, c2)
-                if c2 == 0 then return finish("Applied to " .. name) end
+                if c2 == 0 then return finish(trf("Applied to {name}", { name = name })) end
                 nm({ "--wait", "30", "connection", "up", "uuid", uuid }, function(_, c3)
-                    finish(c3 == 0 and ("Applied to " .. name) or tr(WHY[c3] or WHY[4]))
+                    finish(c3 == 0 and trf("Applied to {name}", { name = name }) or tr(WHY[c3] or WHY[4]))
                 end)
             end)
         end)

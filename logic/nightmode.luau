@@ -7,6 +7,7 @@
 -- schedule is here, not in hyprsunset, so the same page drives both. Only what this file set is ever cleared. Kept in
 -- night.json.
 return function(with_dirs)
+    local trf = require("logic/i18n")()
     local WARM_K, COOL_K = 2500, 6500                 -- the slider's ends: 1 is the warmest
     local N = { on = false, auto = false, t = 0.65, start = 42, stop = 12, applied = false, last_should = nil, timer = false, sun = nil }
     local file = nil                                    -- the shader's path, once the data folder is known
@@ -63,7 +64,7 @@ void main() {
         text.night_start_text = slot_text(N.start)
         text.night_end_text = slot_text(N.stop)
         if N.auto then
-            text.night_status = N.on and ("On until " .. slot_text(N.stop)) or ("Off · starts at " .. slot_text(N.start))
+            text.night_status = N.on and trf("On until {time}", { time = slot_text(N.stop) }) or trf("Off · starts at {time}", { time = slot_text(N.start) })
         else
             text.night_status = N.on and tr("On") or tr("Off")
         end

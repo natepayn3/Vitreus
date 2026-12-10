@@ -5,6 +5,7 @@
 -- Shared with the other Desk modules as global functions (they cannot hear each other's events): `desk_llm_ask(prompt, done)` calls
 -- done(text) or done(nil, why); `desk_llm_check()` looks again.
 return function()
+    local trf = require("logic/i18n")()
     local OLLAMA = "http://localhost:11434"
     local SYSTEM = "You help inside a small panel on the user's Linux desktop. Answer with only what was asked for: no preamble, no Markdown, no quotes round it."
     local model = ""
@@ -45,7 +46,7 @@ return function()
         if not desk_llm_on() then done(nil, "The local AI is off"); return end
         busy = true
         fact.desk_ai_busy = true
-        text.desk_ai_msg = model .. " is writing…"
+        text.desk_ai_msg = trf("{model} is writing…", { model = model })
         run("curl", { "-s", "--max-time", "180", OLLAMA .. "/api/generate", "-d", "@-" }, function(out, code)
             busy = false
             fact.desk_ai_busy = false

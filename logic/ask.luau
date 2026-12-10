@@ -3,6 +3,7 @@
 -- Claude is run with no tools, no MCP servers, no settings and nothing saved, so it is a plain chat and does not leave sessions behind.
 -- The conversation and the choice of assistant are kept in desk-ask.json between sessions.
 return function()
+    local trf = require("logic/i18n")()
     local KEEP = 40                                   -- messages kept (and shown)
     local CONTEXT = 12                                -- how many of them an assistant is shown with the new one
     local NAMES = { "claude", "ollama", "codex", "gemini" }
@@ -44,15 +45,15 @@ return function()
         if not (have[1] or have[2] or have[3] or have[4]) then
             text.ask_status = tr("No assistant found: install claude or ollama")
         elseif not have[b] then
-            text.ask_status = LABELS[b] .. " is not installed"
+            text.ask_status = trf("{name} is not installed", { name = LABELS[b] })
         elseif b == 2 then
-            text.ask_status = ollama_down and "Ollama's server is not running: start `ollama serve`"
-                or state.model == "" and "no model yet: run `ollama pull llama3.2`"
-                or (#models > 1 and ("model  " .. state.model .. "   (tap to change)") or ("model  " .. state.model .. "   (the only one installed)"))
+            text.ask_status = ollama_down and tr("Ollama's server is not running: start `ollama serve`")
+                or state.model == "" and tr("no model yet: run `ollama pull llama3.2`")
+                or trf(#models > 1 and "model  {model}   (tap to change)" or "model  {model}   (the only one installed)", { model = state.model })
         elseif b == 1 then
             text.ask_status = tr("Claude Code · plain chat, no tools, nothing saved")
         else
-            text.ask_status = LABELS[b] .. " · one answer at a time"
+            text.ask_status = trf("{name} · one answer at a time", { name = LABELS[b] })
         end
         fact.ask_nmodels = #models
         fact.ask_ok = have[b] == true and (b ~= 2 or state.model ~= "")
@@ -90,14 +91,14 @@ return function()
         local rows = {}
         for mi, m in ipairs(state.history) do
             if m.role == "user" then
-                rows[#rows + 1] = { kind = 0, who = "You", body = m.text .. (m.alabel and ("\n[attached: " .. m.alabel .. "]") or ""), lang = "", first = true, mi = mi }
+                rows[#rows + 1] = { kind = 0, who = tr("You"), body = m.text .. (m.alabel and ("\n" .. trf("[attached: {label}]", { label = m.alabel })) or ""), lang = "", first = true, mi = mi }
             elseif m.role == "note" then
                 rows[#rows + 1] = { kind = 3, who = "", body = m.text, lang = "", first = false, mi = mi }
             else
                 local ps = pieces(m.text)
                 if #ps == 0 then ps = { { code = false, text = "…" } } end
                 for k, p in ipairs(ps) do
-                    rows[#rows + 1] = { kind = p.code and 2 or 1, who = m.who or "Assistant", body = p.text, lang = p.lang or "", first = k == 1, mi = mi }
+                    rows[#rows + 1] = { kind = p.code and 2 or 1, who = m.who or tr("Assistant"), body = p.text, lang = p.lang or "", first = k == 1, mi = mi }
                 end
             end
         end
@@ -158,7 +159,9 @@ return function()
             if type(u) ~= "number" then fact[fu] = -1; text[ft] = ""; return end
             if type(r) == "number" and r <= now then u = 0 end
             fact[fu] = math.max(0, math.min(1, u))
-            text[ft] = type(r) == "number" and ((r <= now and "reset " or "resets ") .. clock(r, day or r - now > 20 * 3600)) or ""
+            if type(r) ~= "number" then text[ft] = ""; return end
+            local at = clock(r, day or r - now > 20 * 3600)
+            text[ft] = r <= now and trf("reset {time}", { time = at }) or trf("resets {time}", { time = at })
         end
         one(usage and usage.u5, usage and usage.r5, false, "ask_u5", "ask_r5")
         one(usage and usage.u7, usage and usage.r7, true, "ask_u7", "ask_r7")
@@ -292,7 +295,7 @@ return function()
             if proc.chat ~= state.history then
                 for b = 1, 4 do
                     if state.chats[b] == proc.chat then
-                        table.insert(state.history, { role = "note", text = LABELS[b] .. " is still answering in its tab. Ask again when it is done, or stop it there.", who = "Note" })
+                        table.insert(state.history, { role = "note", text = trf("{name} is still answering in its tab. Ask again when it is done, or stop it there.", { name = LABELS[b] }), who = "Note" })
                     end
                 end
                 render()
@@ -307,10 +310,10 @@ return function()
             -- It cannot answer: say why in the conversation (not as part of it) and give the text back, so nothing is lost silently.
             local b = state.backend
             local why
-            if not have[b] then why = LABELS[b] .. " is not installed."
-            elseif b == 2 and ollama_down then why = "Ollama's server is not running. Start it with `ollama serve`, then try again."
-            elseif b == 2 then why = "Ollama has no models yet. Run `ollama pull llama3.2` in a terminal, then try again."
-            else why = LABELS[b] .. " can't answer right now." end
+            if not have[b] then why = trf("{name} is not installed.", { name = LABELS[b] })
+            elseif b == 2 and ollama_down then why = tr("Ollama's server is not running. Start it with `ollama serve`, then try again.")
+            elseif b == 2 then why = tr("Ollama has no models yet. Run `ollama pull llama3.2` in a terminal, then try again.")
+            else why = trf("{name} can't answer right now.", { name = LABELS[b] }) end
             table.insert(state.history, { role = "note", text = why, who = "Note" })
             text.ask_in = v
             render()
@@ -423,11 +426,13 @@ return function()
         if type(t) ~= "string" then return end
         t = t:gsub("^%s+", ""):gsub("%s+$", "")
         if t == "" then return end
-        local note = ""
-        if #t > 20000 then t = t:sub(1, 20000); note = " (cut)" end
+        local cut_off = false
+        if #t > 20000 then t = t:sub(1, 20000); cut_off = true end
         attach = t
         local n = tostring(#t):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
-        attach_label = (src ~= "" and src or "Text") .. " · " .. n .. " characters" .. note
+        local label = src ~= "" and src or tr("Text")
+        attach_label = cut_off and trf("{label} · {n} characters (cut)", { label = label, n = n })
+            or trf("{label} · {n} characters", { label = label, n = n })
         text.ask_att_label = attach_label
         fact.ask_att = #t
         emit("ask_attached")
@@ -495,6 +500,8 @@ return function()
     status()
     --  What this module writes itself is translated with tr(), and written again when the language changes (logic/language.luau runs these).
     table.insert(lang_hooks, status)
+    table.insert(lang_hooks, render)
+    table.insert(lang_hooks, show_usage)
     show_usage()
     every(60000, show_usage)
     local waiting = #NAMES

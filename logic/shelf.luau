@@ -6,6 +6,7 @@
 -- is put in the scene (no names, no paths to carry, no pictures) until the login password is given (PAM, as the lock screen's). That hides it from the panel, not
 -- from the disk: desk-shelf.json is not encrypted.
 return function(with_dirs)
+    local trf = require("logic/i18n")()
     local MAX = 8
     local items = {}                                    -- { name, path, tag }
     local lock_on, locked = false, false                -- the box is ticked, and it is shut now
@@ -83,7 +84,7 @@ return function(with_dirs)
         fact.shelf_n = locked and 0 or #items
         fact.shelf_lock_on = lock_on
         fact.shelf_locked = locked
-        text.shelf_locked_txt = locked and (#items == 0 and tr("Nothing inside") or (#items == 1 and tr("1 thing inside") or (#items .. " things inside"))) or ""
+        text.shelf_locked_txt = locked and (#items == 0 and tr("Nothing inside") or (#items == 1 and tr("1 thing inside") or trf("{n} things inside", { n = #items }))) or ""
     end
     local function unescape(u) return (u:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)) end
     local function add(it)
@@ -158,7 +159,7 @@ return function(with_dirs)
     on("shelf_ask", function(k)
         local it = (not locked) and type(k) == "number" and items[k + 1]
         if not it or not (it.tag == "TXT" or it.tag == "URL") then return end
-        ask_attach_from(it.tag == "URL" and "Link" or "Shelf text", it.path)
+        ask_attach_from(it.tag == "URL" and tr("Link") or tr("Shelf text"), it.path)
     end)
     -- ── What can be done with a file on the shelf (pages/desk.plm: its menu), `shelf_act(k * 10 + what)` ──
     -- A picture: 0 as PNG, 1 as JPG, 2 at half its size, 3 the text in it (tesseract; it goes on the shelf as text, and is copied). A video: 4 a short GIF, 5 its sound. What is made is written next to the original and put on the shelf, newest first.
@@ -191,7 +192,7 @@ return function(with_dirs)
         if kd == "img" and (what == 0 or what == 1) then
             text.shelf_busy = tr("Converting…")
             free_name(base, what == 0 and "png" or "jpg", function(out)
-                run("magick", { it.path .. "[0]", out }, function(_, c) if c == 0 then add_file(out); done("Made " .. out:match("([^/]+)$")) else done(tr("It could not be converted")) end end)
+                run("magick", { it.path .. "[0]", out }, function(_, c) if c == 0 then add_file(out); done(trf("Made {name}", { name = out:match("([^/]+)$") })) else done(tr("It could not be converted")) end end)
             end)
         elseif kd == "img" and what == 2 then
             text.shelf_busy = tr("Resizing…")

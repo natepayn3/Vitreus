@@ -3,6 +3,7 @@
 -- (those ask for the password through polkit unless udev/70-vitreus-battery.rules is installed).
 -- The limits are stepped by 5 % in the card and written once the clicks stop for a moment, so a run of presses is one password prompt.
 return function()
+    local trf = require("logic/i18n")()
     local HELP = {
         Standard = "Charges at the usual pace, all the way to 100 %.",
         Adaptive = "Learns how you use the laptop and keeps the charge lower while it is mostly plugged in.",
@@ -41,9 +42,9 @@ return function()
                 fact["bc.health"] = h
                 text.bc_word = h >= 80 and tr("Good") or (h >= 60 and tr("Fair") or tr("Worn"))
                 if v.unit == "wh" then
-                    text.bc_cap = string.format("Holds %.1f of %.1f Wh it had new", full / 1000, design / 1000)
+                    text.bc_cap = trf("Holds {now} of {new} Wh it had new", { now = string.format("%.1f", full / 1000), new = string.format("%.1f", design / 1000) })
                 else
-                    text.bc_cap = string.format("Holds %.2f of %.2f Ah it had new", full / 1e6, design / 1e6)
+                    text.bc_cap = trf("Holds {now} of {new} Ah it had new", { now = string.format("%.2f", full / 1e6), new = string.format("%.2f", design / 1e6) })
                 end
             else
                 fact["bc.health"] = -1
@@ -54,7 +55,7 @@ return function()
             if v.maker and v.maker ~= "" then bits[#bits + 1] = v.maker end
             if v.tech and v.tech ~= "" then bits[#bits + 1] = v.tech end
             local cyc = tonumber(v.cycles)
-            if cyc and cyc > 0 then bits[#bits + 1] = cyc .. (cyc == 1 and " cycle" or " cycles") end
+            if cyc and cyc > 0 then bits[#bits + 1] = cyc == 1 and tr("1 cycle") or trf("{n} cycles", { n = cyc }) end
             text.bc_detail = table.concat(bits, " · ")
             -- The charge modes: "Trickle [Fast] Standard Adaptive Custom".
             modes, cur = {}, nil
@@ -97,7 +98,7 @@ return function()
         local last = ""
         for line in (out or ""):gmatch("[^\n]+") do last = line end
         last = last:gsub("^.-: ", "", 1)
-        text.bc_err = "Not changed: " .. (last ~= "" and last or ("error " .. tostring(code)))
+        text.bc_err = trf("Not changed: {why}", { why = last ~= "" and last or trf("error {code}", { code = tostring(code) }) })
     end
 
     -- One change, straight (the kernel's files) or, with a BIOS password, held until it is typed into the panel.
