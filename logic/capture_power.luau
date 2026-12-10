@@ -157,9 +157,20 @@ return function(set_panel)
                     run("printenv", { "NIRI_SOCKET" }, function(o, c)
                         if c == 0 and (o or "") ~= "" then run("niri", { "msg", "action", "quit", "--skip-confirmation" }, function() end)
                         else
-                            run("setsid", { "-f", "sh", "-c",
-                                'p=$(pgrep -x pleamar-wm); [ -n "$p" ] || exit 0; kill -TERM $p; sleep 5; '
-                                .. 'for i in $p; do kill -0 $i 2> /dev/null && kill -TERM $i; done' }, function() end)
+                            -- Umbriel leaves by its own action too (`session-quit`): the compositor closes and the session ends by itself,
+                            -- SDDM back on the login screen. Told to skip its on-screen question, as niri is: this button was held for a
+                            -- second already. Its socket is asked the same way as the other two, and not read from a global.
+                            -- (Until 2026-12-10 Umbriel was not in this list: `pgrep -x pleamar-wm` below found nothing there and ended
+                            -- well, so Log out did nothing at all and said nothing, issue #57's silent button again.)
+                            run("printenv", { "UMBRIEL_SOCKET" }, function(u, uc)
+                                if uc == 0 and (u or "") ~= "" then
+                                    run("umbriel", { "msg", "session-quit", "skip-confirmation" }, failed("log out"), { errors = true })
+                                else
+                                    run("setsid", { "-f", "sh", "-c",
+                                        'p=$(pgrep -x pleamar-wm); [ -n "$p" ] || exit 0; kill -TERM $p; sleep 5; '
+                                        .. 'for i in $p; do kill -0 $i 2> /dev/null && kill -TERM $i; done' }, function() end)
+                                end
+                            end)
                         end
                     end)
                 end
