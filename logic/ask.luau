@@ -42,7 +42,7 @@ return function()
     local function status()
         local b = state.backend
         if not (have[1] or have[2] or have[3] or have[4]) then
-            text.ask_status = "No assistant found: install claude or ollama"
+            text.ask_status = tr("No assistant found: install claude or ollama")
         elseif not have[b] then
             text.ask_status = LABELS[b] .. " is not installed"
         elseif b == 2 then
@@ -50,7 +50,7 @@ return function()
                 or state.model == "" and "no model yet: run `ollama pull llama3.2`"
                 or (#models > 1 and ("model  " .. state.model .. "   (tap to change)") or ("model  " .. state.model .. "   (the only one installed)"))
         elseif b == 1 then
-            text.ask_status = "Claude Code · plain chat, no tools, nothing saved"
+            text.ask_status = tr("Claude Code · plain chat, no tools, nothing saved")
         else
             text.ask_status = LABELS[b] .. " · one answer at a time"
         end
@@ -493,6 +493,8 @@ return function()
     show_chat(state.backend)
     render()
     status()
+    --  What this module writes itself is translated with tr(), and written again when the language changes (logic/language.luau runs these).
+    table.insert(lang_hooks, status)
     show_usage()
     every(60000, show_usage)
     local waiting = #NAMES
