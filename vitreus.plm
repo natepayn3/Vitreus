@@ -85,10 +85,14 @@ scene Vitreus {
     //  moving paints nothing, so a cap only ever slowed what was moving (the notches, the drawers, the bar's hovers each needed an exemption from the old 12 a second).
     surface { size: full, full; anchor: bar_anchor; margin: 0; level: top, overlay while panel == launch or panel == settings or panel == volume or panel == notif; reserve: 62 while bar_anchor == top and not bar_frame and bar_size > 0.995 and bar_size < 1.005 and not bar_ah; rate: 480, 120 while bar_fps == 120 and not (media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) and not sky.calm, 60 while ((media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) or bar_fps == 60) and not sky.calm, 30 while sky.calm; screens: each max 1; open: sb > 0.5 or bar_others; keyboard: on_demand while (panel != none and panel != volume and panel != notif) or wp_picker_open or ov_open or pk_open or desk_kb or (desk_open and ws_empty) or (((cdk_hot > 0.5 and cdk_ga > 0.5) or cdk_down > 0.5) and ws_empty) or dash_open or (axf_on and ax_open) or ph_any > 0 }
     permissions { services: "say:*", "files", "files.write", "files.remove", "auth", "clock", "clock.seconds", "thumbnails", "thumbnails.*", "audio", "audio.*", "window", "window.activate", "media", "media.*", "workspaces", "workspaces.focus", "brightness", "brightness.*", "battery", "network", "network.*", "bluetooth", "bluetooth.*", "apps", "tray", "tray.*", "notifications", "notifications.*"
-                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-palettes", "vitreus-zen", "vitreus-wallhaven", "vitreus-wallscan", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail" }
+                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-palettes", "vitreus-zen", "vitreus-wallhaven", "vitreus-wallscan", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-xfer", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail" }
 
     model wifi_nets max 16 { ssid: text; strength: number; secure: bool; known: bool; active: bool; band: number; bands: text; bandw: number; chan: number; rate: number; sec: text; busy: number }
     model bat_devs max 6 { name: text; level: number }
+    //  What is on its way, for the same panel (logic/xfer.luau, bin/vitreus-xfer): a download or the system's update a row. `p` is how far (0 to 1; -1 when nobody
+    //  can say), `src` where it comes from (a download's website), `st` 0 going, 1 waiting (paused, or for a password or an answer), 2 done, 3 failed; `k` 0 a download, 1 an update.
+    model xfer max 4 { a: text; b: text; c: text; src: text; p: number; st: number; k: number }
+    event xfer_go ->                    // a row of it pressed: a finished download is shown in Files, one under way shows its folder, an update brings its terminal forward
     model bt_devices max 28 { name: text; address: text; paired: bool; connected: bool; battery: number; busy: number; hd: number; kind: number }
 
     service clock as now { time: text = "--:--"; date: text; hour: number; minute: number }
@@ -7216,6 +7220,33 @@ scene Vitreus {
     let os.px0 = screen.width - th.r - mg / nk - 158 * u        // the plate's middle: `mg` in from the right frame once scaled by `nk` about it
     let os.px = mix(os.px0, screen.width - os.px0 + ol.d, ol)
     let os.ck = os.cy - (8 + osd_h / 2) * u
+    //  The status panel (pages/busy_card.plm): what is on its way (downloads, the system's updates: `xfer`, 52 tall a row), in a shape of the bar's own glass
+    //  melted into it (pages/bar_shapes.plm), as deep as its rows. Under the middle of the bar along the top: out of the Island's pill, the top frame's strip or the
+    //  Notches' middle piece (`bz.htop`); along the bottom the same, flipped. Down a side (`bz.vt`) it is the same, upright, in the top corner on the strip's
+    //  side: out of the top frame's edge, against the strip. With no panel out, on a monitor with
+    //  the bar, and not in the Retro's pixels (the drawers' glass is not there either); `bzo` is how far out it is, `xfn` how many rows deep.
+    let bz.on = xfer.count > 0 and panel == none and sb > 0.5 and px_k < 0.5
+    prop bzo = 0 ~calm
+    follow bzo = if(bz.on, 1, 0)
+    prop xfn = 0 ~calm
+    follow xfn = xfer.count
+    //  each row's bar, eased to where it is (a download says how far once a second)
+    repeat i in 0..4 {
+        prop xf.p.$i = 0 ~calm
+        follow xf.p.$i = clamp(xfer.$i.p, 0, 1)
+    }
+    let bz.xrow = 52
+    let bz.pad = 4
+    let bz.w = 360 * bu                                            // the same in every layout (the Notches too, under the middle of the middle piece)
+    let bz.bl = 18 * u
+    let bz.hx = mix(cx, (sg.c0 + sg.c1) / 2, sg)
+    let bz.h = (2 * bz.pad + max(xfn * bz.xrow, 15)) * bu
+    let bz.vt = if(lm > 0.5, 1, 0)                                 // down a side
+    let bz.htop = mix(bar.y + bar.h / 2, yo + sg.hc, sg)           // along the top: the edge it hangs from (the pill's or the strip's bottom, the middle piece's)
+    //  The rows go down from (`bz.cx`, `bz.top`), the middle of the edge it hangs from (pages/busy_card.plm).
+    let bz.cx = if(bz.vt > 0.5, mix(lf.w + bz.w / 2, screen.width - lf.w - bz.w / 2, rt), bz.hx)
+    let bz.top = if(bz.vt > 0.5, yo + th.t, bz.htop)
+    let bz.l = bz.cx - bz.w / 2
     let do.lf = min(1, do0 * 1.6) + max(0, do0 - 1) * 0.6
     let do.rt = th.r + 26 * u + 316 * u * nk + 2 * mg
     let do.gw = max(0.1, do.rt * do.lf)
@@ -9261,6 +9292,7 @@ scene Vitreus {
     }
 
     }
+    include "pages/busy_card.plm"
     include "pages/corner_dock.plm"
     include "pages/addon_dock.plm"
     include "pages/panel_frame.plm"

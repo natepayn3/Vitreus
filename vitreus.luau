@@ -11624,6 +11624,9 @@ require("logic/draw")()
 -- term: see logic/term.luau
 require("logic/term")(key)
 
+-- the status panel under the Island's title: what is on its way (logic/xfer.luau)
+require("logic/xfer")()
+
 -- ask: see logic/ask.luau
 require("logic/ask")()
 -- clipboard history and pins, for the Desk's Clip tab: see logic/clipboard.luau

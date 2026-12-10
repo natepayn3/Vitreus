@@ -1,0 +1,55 @@
+part BusyCard {
+    //  The status panel: it grows out of the Island's bottom edge under the title while something is going on, and folds back when nothing is. Its glass is a shape
+    //  of the bar's own (pages/bar_shapes.plm, `bz.*`), so the words are drawn as the bar's are; it stays in while a panel hangs from the Island, and in the strips.
+    //  What is on its way (`xfer`, logic/xfer.luau, bin/vitreus-xfer): a download or the system's update a row, its name, a word for where it is (how far,
+    //  Paused, Done…), a bar, and a line of detail. A press: a finished download is shown in Files, one under way shows its folder, an update brings its terminal forward.
+    //  Rows going down from (`bz.cx`, `bz.top`). Along the bottom it is moved to where the glass's mirror image is (the rows keep their order).
+    group {
+    move: 0, bt * (1 - bz.vt) * (yo + vb - 2 * bz.top - bz.h)
+    group {
+        show: bzo > 0.01
+        opacity: clamp(bzo * 1.4 - 0.4, 0, 1)
+        move: 0, (bzo - 1) * bz.h * 0.5 * (1 - 2 * bt * (1 - bz.vt))
+        repeat i in 0..4 {
+            let ry = bz.top + (bz.pad + i * bz.xrow) * bu        // the row's top
+            let tone = if(xfer.$i.st == 3, #e0655a, mint)
+            let wait = xfer.$i.st == 1
+            let beat = if(wait, 60% + 40% * sin(time * 200), 100%)
+            let y1 = floor(ry + 14 * bu + 0.5)
+            let y2 = floor(ry + 27 * bu + 0.5)
+            let y3 = floor(ry + 40 * bu + 0.5)
+            let bl = bz.l + 25 * bu                                   // the bar: the row's whole width under the name, the detail under it
+            let bw = bz.w - 25 * bu - 14 * bu
+            group {
+                show: i < xfer.count
+                opacity: clamp(xfn - i, 0, 1)
+                //  under the pointer: the row's veil
+                box { at: bz.cx, ry + bz.xrow * bu / 2; size: bz.w - 10 * bu, (bz.xrow - 2) * bu; corner: 9 * bu; color: ink; opacity: 8% * xf_row.$i.hover }
+                //  a download: an arrow into a tray
+                group {
+                    show: xfer.$i.k == 0
+                    line { from: bz.l + 15 * bu, y1 - 5 * bu; to: bz.l + 15 * bu, y1 + 2.5 * bu; width: 1.5 * bu; color: tone }
+                    path { at: bz.l + 15 * bu, y1 + 2.5 * bu; stroke: 1.5 * bu; color: tone; move -3.2 * bu, -3.2 * bu; line 3.2 * bu, 3.2 * bu; line 3.2 * bu, -3.2 * bu }
+                    line { from: bz.l + 10.5 * bu, y1 + 5.5 * bu; to: bz.l + 19.5 * bu, y1 + 5.5 * bu; width: 1.5 * bu; color: tone }
+                }
+                //  an update: a package
+                group {
+                    show: xfer.$i.k == 1
+                    box { at: bz.l + 15 * bu, y1 + 0.5 * bu; size: 10 * bu, 9 * bu; corner: 1.6 * bu; stroke: 1.4 * bu; color: tone }
+                    line { from: bz.l + 10 * bu, y1 - 1 * bu; to: bz.l + 20 * bu, y1 - 1 * bu; width: 1.3 * bu; color: tone }
+                    line { from: bz.l + 15 * bu, y1 - 4 * bu; to: bz.l + 15 * bu, y1 + 1.5 * bu; width: 1.3 * bu; color: tone }
+                }
+                text xfer.$i.a { at: bl, y1; anchor: left center; size: 13 * bz; weight: 600; width: bz.w - 25 * bu - 90 * bu; lines: 1; color: ink; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+                text xfer.$i.c { at: floor(bz.l + bz.w - 14 * bu + 0.5), y1; anchor: right center; align: right; size: 12.5 * bz; weight: 700; color: tone; opacity: beat; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+                //  the bar: its track, and how far; where nobody can say how big it is, only the track, breathing
+                box { at: bl + bw / 2, y2; size: bw, 3.5 * bu; corner: 1.75 * bu; color: ink; opacity: if(xfer.$i.p < 0 and xfer.$i.st == 0, 12% + 10% * sin(time * 150), 14%) }
+                box { at: bl + bw * xf.p.$i / 2, y2; size: max(3.5 * bu, bw * xf.p.$i), 3.5 * bu; corner: 1.75 * bu; color: tone; opacity: if(wait, 55%, 100%); show: xfer.$i.p >= 0 }
+                text xfer.$i.src { at: floor(bl + 0.5), y3; anchor: left center; size: 11.5 * bz; weight: 500; width: bw * 0.48; lines: 1; color: faint; opacity: 80%; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+                text xfer.$i.b { at: floor(bz.l + bz.w - 14 * bu + 0.5), y3; anchor: right center; align: right; size: 11.5 * bz; weight: 500; width: bw * 0.5; lines: 1; color: faint; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+            }
+            zone box xf_row.$i { at: bz.cx, ry + bz.xrow * bu / 2; size: bz.w - 10 * bu, (bz.xrow - 2) * bu; cursor: pointer; active: bz.on and bzo > 0.9 and i < xfer.count; label: "{xfer.$i.a}: {xfer.$i.c}, {xfer.$i.b}"; role: button }
+            on press xf_row.$i { emit xfer_go(i) }
+        }
+    }
+    }
+}
