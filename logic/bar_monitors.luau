@@ -21,7 +21,12 @@ return function(with_dirs)
     local FPS = { FPS_FREE, 120, 60 } -- what the page offers, in the order of its chips (`rate:` in the scene has a line for each)
                                      -- `rate:` clause is honoured, so there is one value to choose besides "Screen"
     local B = { pref = nil, file = nil, mons = {}, busy = false, awake = false, others = false, may_shrink = true, fit = nil }
-    local LIMIT = 65536              -- the properties a scene can hold (pleamar): every copy has all of the scene's own, so N copies cost N times it
+    -- How many copies to pay for. Pleamar stopped capping a scene at 65 536 properties on 2026-11-09 (they are named with 32 bits
+    -- now: `tests/many-properties.plm` loads 71 681), so this is Vitreus's own guard for memory and reading time, not the engine's
+    -- ceiling. Every copy holds all of the scene's own, so N copies cost N times it (`prop`/`fact` aside): 100 000 is two copies of
+    -- a scene of ~50 000, which is what this shell is with its pages and a monitor's bar, and it leaves room for a third on a desk
+    -- that wants one. Below it the bar shows on as many monitors as it can and says so (`bar_msg`).
+    local LIMIT = 100000
     local RESTART = [[
 P="$1"; L="$2"
 export PATH="$HOME/.local/bin:$PATH"

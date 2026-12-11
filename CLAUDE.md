@@ -37,4 +37,5 @@ type scale. Read it before adding a page or a setting. A pill is only ever a ver
 - **An add-on scene is laid out below what the bar reserves** (62 at the top of the Island): the shell sends `slot_y` minus `ax.yoff`. Its rectangle is also inset by `axs.m` on every side.
 - **A scene that draws nothing while shut gets a long first frame when it wakes**, and a spring started in it is over at once: start the content's springs 200 ms later and keep a prop moving meanwhile
   (`wk` in `addons/_template_drawer/addon.plm`). The rules for an add-on's look are in `addons/_template_drawer/STYLE.md`.
-- **A scene may hold 65 536 properties, and a model's copies are built for its `max`** (not for its rows): an icon set is one table of strokes, not one drawing per icon.
+- **A model's copies are built for its `max`** (not for its rows): an icon set is one table of strokes, not one drawing per icon.
+- **Pleamar has no ceiling on a scene's properties** since 0.8 (they are named with 32 bits; `tests/many-properties.plm` loads 71 681). What limits a scene now is memory and reading time, and the shell keeps its own guard for the copies it pays for (`LIMIT` in `logic/bar_monitors.luau`, ~100 000): every per-monitor copy holds all of the scene's own.
