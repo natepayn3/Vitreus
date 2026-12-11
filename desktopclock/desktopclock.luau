@@ -65,8 +65,8 @@ require("widget_place")({
 local function trf(key, slots)
     local s = tr(key)
     if type(s) ~= "string" then return key end
-    for k, v in pairs(slots or {}) do s = s:gsub("{" .. k .. "}", (tostring(v):gsub("%%", "%%%%"))) end
-    return s
+    if not slots then return s end
+    return (s:gsub("{([%w_]+)}", function(k) local v = slots[k]; if v == nil then return nil end; return tostring(v) end))
 end
 
 local last = nil

@@ -10,10 +10,13 @@ return function()
     return function(key, slots)
         local s = tr(key)
         if type(s) ~= "string" then return key end
-        for k, v in pairs(slots or {}) do
-            local value = (tostring(v):gsub("%%", "%%%%"))
-            s = s:gsub("{" .. k .. "}", value)
-        end
-        return s
+        if not slots then return s end
+        -- one pass over the row: what a slot is filled with is never read again, so a value that has `{word}` in it (a search typed
+        -- in the finder, a file's name) stays as it was typed. A slot with no value given is left as written.
+        return (s:gsub("{([%w_]+)}", function(k)
+            local v = slots[k]
+            if v == nil then return nil end
+            return tostring(v)
+        end))
     end
 end

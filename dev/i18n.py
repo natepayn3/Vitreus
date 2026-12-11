@@ -5,9 +5,17 @@
     dev/i18n.py status [CODE]     how complete a language is, per file (rows, rows still equal to the
                                   English, and rows that only that language has)
     dev/i18n.py audit             the widths and starts written as numbers: the ones a longer translation breaks
-    dev/i18n.py template CODE     the rows a new language needs, ready to paste: for each file that has a
-                                  `translations` block, the same keys with the English as the value, so
-                                  the scene never goes blank while it is being translated
+    dev/i18n.py template CODE     start a new language: writes lang/CODE/, one file for each file of lang/es/,
+                                  with the same keys and the English as the value (so `status` counts what is
+                                  left), and then the lists below. A file that is already there is left alone.
+    dev/i18n.py imports           write the lists of languages again: lang/<scene>.plm, one for each scene, which
+                                  imports that scene's file of every language folder there is. Run it after a
+                                  language's folder or one of its files is added or taken away.
+
+A language is a folder: lang/<code>/ (the code is the session's: es, fr, pt_br). In it, ui*.plm are the shell's own
+words (vitreus.plm) and every other file is the separate scene of that name (files.plm is files/files.plm). No scene
+is edited to add one: each scene imports its list, lang/<scene>.plm, and the scene starts in the session's language
+by itself (LC_ALL, LC_MESSAGES, LANG). The add-ons carry their words inside their own file, so they travel alone.
 
 The English text is the key and is never edited: a language only gives the value. The compiler does the
 gatekeeping (`pleamar --check` counts the texts without a translation, and a key twice is an error).
@@ -100,25 +108,86 @@ def cmd_status(code=None):
         print(f"\n{code}: no rows yet — `dev/i18n.py template {code}` writes them")
 
 
+LANG = os.path.join(ROOT, "lang")
+CODE = re.compile(r'^[a-z]{2,3}(_[a-z0-9]{2,8})?$')
+LIBRARY = re.compile(r'^(\s*library\s+)([A-Za-z_]\w*)', re.M)
+
+
+def languages():
+    """The language folders there are: lang/<code>/ with a .plm in it."""
+    if not os.path.isdir(LANG):
+        return []
+    return sorted(d for d in os.listdir(LANG)
+                  if CODE.match(d) and os.path.isdir(os.path.join(LANG, d))
+                  and any(f.endswith(".plm") for f in os.listdir(os.path.join(LANG, d))))
+
+
+def camel(text):
+    return "".join(w[:1].upper() + w[1:] for w in re.split(r'[^A-Za-z0-9]+', text) if w)
+
+
+def cmd_imports():
+    """lang/<scene>.plm for each scene: a library with nothing in it but the imports of that scene's file in every
+    language. ui*.plm are the shell's (lang/vitreus.plm); any other name is the scene of that name."""
+    lists = {}
+    for code in languages():
+        for f in sorted(os.listdir(os.path.join(LANG, code))):
+            if f.endswith(".plm"):
+                scene = "vitreus" if f.startswith("ui") else f[:-4]
+                lists.setdefault(scene, []).append(f"{code}/{f}")
+    for f in sorted(os.listdir(LANG)):
+        if f.endswith(".plm") and f[:-4] not in lists:
+            print(f"lang/{f}: no language has a file for it any more; it is left as it was (take it away by hand, with its import)")
+    changed = 0
+    for scene, files in sorted(lists.items()):
+        text = (f"//  Written by `dev/i18n.py imports`: do not edit. The words of {scene} in every language there is, one folder a\n"
+                f"//  language (lang/<code>/). The scene imports this file alone, so a new language changes no scene.\n"
+                + "".join(f'import "{p}"\n' for p in files)
+                + f"library Lang{camel(scene)} {{\n}}\n")
+        path = os.path.join(LANG, scene + ".plm")
+        old = open(path, encoding="utf-8").read() if os.path.exists(path) else None
+        if old != text:
+            with open(path, "w", encoding="utf-8") as out:
+                out.write(text)
+            changed += 1
+            print(f"lang/{scene}.plm: {len(files)} file(s)" + ("" if old is not None else "  (new: the scene must import it)"))
+    print(f"{len(languages())} language(s): {', '.join(languages()) or 'none'}; {changed} list(s) written")
+    return 0
+
+
 def cmd_template(code):
-    for path in scenes():
-        found = {lang: rows for lang, rows in tables(path)}
-        if not found:
+    if not CODE.match(code):
+        print(f"{code}: a language's code is the session's, in small letters: es, fr, pt_br")
+        return 2
+    src = os.path.join(LANG, "es")
+    dest = os.path.join(LANG, code)
+    os.makedirs(dest, exist_ok=True)
+    for f in sorted(os.listdir(src)):
+        if not f.endswith(".plm"):
             continue
-        # the keys of any language there is (they are the same); the values come from one of them
-        src = "es" if "es" in found else sorted(found)[0]
-        rows = found[src]
-        if code in found:
-            print(f"//  {rel(path)}: {code} already has {len(found[code])} rows — skipped")
+        if os.path.exists(os.path.join(dest, f)):
+            print(f"lang/{code}/{f}: already there — left alone")
             continue
-        indent = "    " if "lang/" in rel(path) else None
-        block = [f"    translations {code} {{"]
-        for _, k, _v in rows:
-            block.append(f'        "{k}" = "{k}"')
-        block.append("    }")
-        print(f"//  {rel(path)} — {len(rows)} rows ({src} → {code})")
-        print("\n".join(block))
-        print()
+        out, rows = [], 0
+        for line in open(os.path.join(src, f), encoding="utf-8"):
+            e = ENTRY.match(line)
+            if e:
+                indent = line[:len(line) - len(line.lstrip())]
+                out.append(f'{indent}"{e.group(1)}" = "{e.group(1)}"\n')
+                rows += 1
+            elif OPEN.match(line):
+                out.append(re.sub(r'translations\s+\w+', f"translations {code}", line))
+            elif LIBRARY.match(line):
+                # a library's name is its own: the language's code in place of the Spanish one's
+                out.append(LIBRARY.sub(lambda m: m.group(1) + camel(code) + re.sub(r'^Es', '', m.group(2)), line))
+            elif line.lstrip().startswith("//  The Spanish of"):
+                out.append(line.replace("The Spanish of", f"The words of the language `{code}` for"))
+            else:
+                out.append(line)
+        with open(os.path.join(dest, f), "w", encoding="utf-8") as o:
+            o.writelines(out)
+        print(f"lang/{code}/{f}: {rows} rows, the English as the value")
+    return cmd_imports()
 
 
 
@@ -142,20 +211,22 @@ def cmd_audit():
 
 
 def main(argv):
-    if len(argv) < 2 or argv[1] not in ("keys", "status", "template", "audit"):
+    if len(argv) < 2 or argv[1] not in ("keys", "status", "template", "audit", "imports"):
         print(__doc__)
         return 2
     if argv[1] == "keys":
         cmd_keys()
     elif argv[1] == "audit":
         cmd_audit()
+    elif argv[1] == "imports":
+        return cmd_imports()
     elif argv[1] == "status":
         cmd_status(argv[2] if len(argv) > 2 else None)
     else:
         if len(argv) < 3:
             print("template needs a language code, as in: dev/i18n.py template fr")
             return 2
-        cmd_template(argv[2])
+        return cmd_template(argv[2])
     return 0
 
 

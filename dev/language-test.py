@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
-"""dev/language-test.py — the language plumbing (odd/tasks/vitreus-i18n.md T1: S1, S2, S8, S11).
+"""dev/language-test.py — the languages of the shell, checked from outside.
 
 Fast: reads the files and runs `pleamar --check`. Needs no display. Exits 0 when all holds.
+
+  - a language is a folder, lang/<code>/, and no scene names one: each scene imports its list (lang/<scene>.plm);
+  - the lists are what `dev/i18n.py imports` would write now (a folder added without running it is caught here);
+  - there is nothing to choose: no `fact language`, no `fact locale`, no `env` service asked for;
+  - every row keeps its slots, in every language;
+  - the shell and every separate scene compile, with no error or warning.
 """
 import os
 import re
@@ -9,12 +15,14 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LANG = os.path.join(ROOT, "lang")
 ok = True
 
 
-def check(cond, msg):
+def check(cond, msg, quiet=False):
     global ok
-    print(("ok   · " if cond else "FAIL · ") + msg)
+    if not cond or not quiet:
+        print(("ok   · " if cond else "FAIL · ") + msg)
     ok = ok and cond
 
 
@@ -23,51 +31,46 @@ def read(p):
         return f.read()
 
 
-scene, logic, cat = read("vitreus.plm"), read("logic/language.luau"), read("lang/es/ui.plm")
+codes = sorted(d for d in os.listdir(LANG) if os.path.isdir(os.path.join(LANG, d)))
+check(len(codes) > 0, "there is a language folder in lang/ (%s)" % ", ".join(codes))
 
-check(re.search(r'^import "lang/es/ui\.plm"$', scene, re.M) is not None,
-      "S1: vitreus.plm imports lang/es/ui.plm")
-check(re.search(r'^\s*fact locale\b', scene, re.M) is None,
-      "S1: vitreus.plm declares no fact named locale")
-check(re.search(r'^\s*fact language: system \| english \| spanish = system$', scene, re.M) is not None,
-      "S8: fact language: system | english | spanish = system")
-for lang, code in (("english", "en"), ("spanish", "es")):
-    check(re.search(r'%s\s*=\s*"%s"' % (lang, code), logic) is not None, "S8: %s -> %s" % (lang, code))
-check('"LC_ALL", "LC_MESSAGES", "LANG"' in logic,
-      "S8: system reads LC_ALL, LC_MESSAGES, LANG in that order")
-check('"language.json"' in logic, "S8: the choice is kept in language.json")
-check('"env"' in scene and re.search(r'services:[^\n]*"env"', scene) is not None,
-      "S8: the env service is asked for under services:")
-check("lang_hooks = hooks" in logic, "S11: the global lang_hooks is the module's own table")
-h = re.search(r'on\("fact:language".*?\n\s*end\)', logic, re.S)
-check(h is not None and "run_hooks()" in h.group(0) and "speak()" in h.group(0),
-      "S11: speak and the hooks run on every language change")
+# The lists are current: `imports` writes nothing when they are.
+r = subprocess.run([sys.executable, os.path.join(ROOT, "dev", "i18n.py"), "imports"], capture_output=True, text=True)
+check(r.returncode == 0 and "0 list(s) written" in r.stdout, "the lists in lang/ are what `dev/i18n.py imports` writes (it wrote nothing)")
 
+# Each scene imports its list, and names no language itself.
+lists = sorted(f[:-4] for f in os.listdir(LANG) if f.endswith(".plm"))
+for scene in lists:
+    path = "vitreus.plm" if scene == "vitreus" else "%s/%s.plm" % (scene, scene)
+    want = 'import "lang/vitreus.plm"' if scene == "vitreus" else 'import "../lang/%s.plm"' % scene
+    text = read(path)
+    check(want in text, "%s imports its list (%s)" % (path, want))
+    check(re.search(r'import "[^"]*lang/[a-z_]+/', text) is None, "%s names no language's folder" % path)
+    check(re.search(r'^\s*translations\s+\w+\s*\{', text, re.M) is None, "%s carries no table of its own" % path)
 
-def all_plm():
-    """Every scene and page of the tree, joined: a key may be written in any of them."""
-    out = []
-    for dp, dn, fn in os.walk(ROOT):
-        if ".git" in dp or "/dev/" in dp:
+scene = read("vitreus.plm")
+check(re.search(r'^\s*fact (locale|language)\b', scene, re.M) is None, "vitreus.plm declares no fact named locale or language")
+check(re.search(r'services:[^\n]*"env"', scene) is None, "the env service is not asked for")
+logic = read("logic/language.luau")
+check("lang_hooks = hooks" in logic, "the global lang_hooks is the module's own table")
+check('on("fact:locale"' in logic, "the writers run when locale changes")
+
+# Every row of every language keeps its slots.
+rows = 0
+for code in codes:
+    for f in sorted(os.listdir(os.path.join(LANG, code))):
+        if not f.endswith(".plm"):
             continue
-        out += [read(os.path.join(dp, f)) for f in fn if f.endswith(".plm")]
-    return "\n".join(out)
+        for key, val in re.findall(r'^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*$', read("lang/%s/%s" % (code, f)), re.M):
+            rows += 1
+            slots = lambda s: sorted(re.findall(r'\{([^}]+)\}', s))
+            check(slots(key) == slots(val), "lang/%s/%s: %r keeps its slots %s" % (code, f, key, slots(key)), quiet=True)
+check(rows > 0, "%d rows read, each with the slots of its key" % rows)
 
-
-everywhere = all_plm()
-
-
-def slots(s):
-    return sorted(re.findall(r'\{([^}]+)\}', s))
-
-
-for key, val in re.findall(r'"([^"]+)"\s*=\s*"([^"]*)"', cat):
-    check(slots(key) == slots(val), "S2: %r keeps its slots %s" % (key, slots(key)))
-    check('"%s"' % key in everywhere, "S2: the key %r is written as is in a scene or page" % key)
-
-r = subprocess.run(["pleamar", "--check", "vitreus.plm"], cwd=ROOT, capture_output=True, text=True)
-check(r.returncode == 0, "S1: pleamar --check exits 0")
-bad = [l for l in r.stdout.splitlines() if l.startswith(("error", "warn"))]
-check(not bad, "S1: pleamar --check reports no error or warning (%d)" % len(bad))
+for scene in lists:
+    path = "vitreus.plm" if scene == "vitreus" else "%s/%s.plm" % (scene, scene)
+    r = subprocess.run(["pleamar", "--check", path], cwd=ROOT, capture_output=True, text=True)
+    bad = [l for l in (r.stdout + r.stderr).splitlines() if l.startswith(("error", "warn"))]
+    check(r.returncode == 0 and not bad, "pleamar --check %s" % path)
 
 sys.exit(0 if ok else 1)

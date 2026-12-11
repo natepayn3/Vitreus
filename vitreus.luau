@@ -8529,7 +8529,6 @@ end
         { "Tour", "action", function() tour_fx.open() end, "welcome help keys shortcuts guide tutorial intro first start how" },
         { "Lock session", "action", function() spawn('pleamar --say lockscreen "fact locked true"') end, "lockscreen lock screen secure away password" },
         { "Settings: Style", "open", open_settings("pg_style"), "style pencil sketch boil wobble hand drawn ink clean shading hatching lines look" },
-        { "Settings: Language", "open", open_settings("pg_lang"), "language idioma english spanish espanol translate translation words idioma" },
         { "Settings: Theme", "open", open_settings("pg_theme"), "colours colors palette theme glass retro cassette plastic iris accent wallpaper" },
         { "Settings: Keybinds", "open", open_settings("pg_keys"), "keybinds keyboard shortcuts keys hotkeys bindings shortcut super combo remap" },
         { "Settings: Widgets", "open", open_settings("pg_clock"), "widgets clock system monitor sun clock world map sunrise sunset audio visualiser visualizer cava desktop clock glass digits time wallpaper layout inline stacked staggered hero position corner size weight tint 12 24 hour" },
@@ -8593,7 +8592,7 @@ end
         for _, c in ipairs(COMMANDS) do
             -- found by the title or by its words; every word typed has to be in them, or what was typed (spaces and all) is in them with
             -- the spaces left out, so "lockscreen" finds "Lock screen" and "settings: lockscreen" finds its page
-            local hay = (c[1] .. " " .. (c[4] or "")):lower()
+            local hay = (c[1] .. " " .. tr(c[1]) .. " " .. (c[4] or "")):lower()      -- (the title as written and as shown: the language's)
             local match = q == ""
             if not match then
                 match = hay:gsub("%s+", ""):find(qn, 1, true) ~= nil
@@ -9369,7 +9368,7 @@ require("logic/bar_bulge")()
 
 -- bar layout: see logic/bar_layout.luau
 require("logic/bar_layout")()
--- the language choice (System / English / Español), saved in language.json: see logic/language.luau
+-- the language is the session's (the engine starts in it); this runs the modules' writers again if `locale` is changed by hand: see logic/language.luau
 require("logic/language")()
 -- the bar's clock, 12 or 24 hours (Settings > Bar): see logic/bar_clock.luau
 require("logic/bar_clock")()
