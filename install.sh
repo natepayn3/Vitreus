@@ -27,7 +27,7 @@
 #                                      into ~/.local/share/fonts, no sudo)
 #   4. the shell                      (into ~/.config/pleamar/shells/vitreus: cloned, or updated)
 #   5. your palette, autostart entry  (made once and never written over)
-#   5b. the helpers                  (bin/vitreus-clipimg, vitreus-polkit-agent, vitreus-sysmon, vitreus-xfer, vitreus-nettraf, vitreus-battery, vitreus-greeter, vitreus-vpn-split, vitreus-term, vitreus-files, vitreus-edit, vitreus-report, vitreus-btnwait and vitfetch, linked into ~/.local/bin; vitreus-inhibit and vitreus-watch, built there;
+#   5b. the helpers                  (bin/vitreus-clipimg, vitreus-polkit-agent, vitreus-sysmon, vitreus-xfer, vitreus-nettraf, vitreus-battery, vitreus-greeter, vitreus-vpn-split, vitreus-term, vitreus-files, vitreus-edit, vitreus-report, vitreus-btnwait, vitreus-umbriel and vitfetch, linked into ~/.local/bin; vitreus-inhibit and vitreus-watch, built there;
 #                                      vitreus-mail, new mail in the Notifications tab, built with cargo when it is there, and off until an account is added;
 #                                      vitreus-wallscan, which reads the wallpapers for the picker, built with cargo too: without it ImageMagick does)
 #   5c. Files, as a program            (its icon and entry in ~/.local/share; asked: the file manager for folders and «Show in folder», files/integrate.sh)
@@ -523,6 +523,7 @@ if [ "$action" = uninstall ]; then
     if [ -L "$HOME/.local/bin/vitreus-nettraf" ]; then run rm -f "$HOME/.local/bin/vitreus-nettraf"; fi
     if [ -L "$HOME/.local/bin/vitreus-battery" ]; then run rm -f "$HOME/.local/bin/vitreus-battery"; fi
     if [ -L "$HOME/.local/bin/vitreus-greeter" ]; then run rm -f "$HOME/.local/bin/vitreus-greeter"; fi
+    if [ -L "$HOME/.local/bin/vitreus-umbriel" ]; then run rm -f "$HOME/.local/bin/vitreus-umbriel"; fi
     if [ -L "$HOME/.local/bin/vitreus-vpn-split" ]; then run rm -f "$HOME/.local/bin/vitreus-vpn-split"; fi
     if [ -L "$HOME/.local/bin/vitreus-term" ]; then run rm -f "$HOME/.local/bin/vitreus-term"; fi
     if [ -L "$HOME/.local/bin/vitreus-files" ]; then run rm -f "$HOME/.local/bin/vitreus-files"; fi
@@ -1147,6 +1148,7 @@ if [ -x "$dest/bin/vitreus-clipimg" ] || $dry; then
     [ -x "$dest/bin/vitreus-feedfetch" ] && run ln -sf "$dest/bin/vitreus-feedfetch" "$HOME/.local/bin/vitreus-feedfetch"       # the News & Weather add-on (addons/news-weather) reads its feeds through it
     [ -x "$dest/bin/vitreus-calsync" ] && run ln -sf "$dest/bin/vitreus-calsync" "$HOME/.local/bin/vitreus-calsync"       # the calendar fetches the calendars of Settings > Network > Calendars through it
     [ -x "$dest/bin/vitreus-lyrics" ] && run ln -sf "$dest/bin/vitreus-lyrics" "$HOME/.local/bin/vitreus-lyrics"       # the player's side B finds a song's lyrics through it
+    [ -x "$dest/bin/vitreus-umbriel" ] && run ln -sf "$dest/bin/vitreus-umbriel" "$HOME/.local/bin/vitreus-umbriel"       # Settings > Umbriel: what the page reads from the compositor, and the file it keeps what is touched in
     [ -x "$dest/bin/vitreus-tvremote" ] && run ln -sf "$dest/bin/vitreus-tvremote" "$HOME/.local/bin/vitreus-tvremote"       # the TV Remote add-on (addons/tvremote) talks to the TV through it
     [ -x "$dest/bin/vitreus-eq" ] && run ln -sf "$dest/bin/vitreus-eq" "$HOME/.local/bin/vitreus-eq"       # the Equalizer add-on (addons/eq) filters the sound through it
     # For a problem report that does not need the shell to be running: `vitreus-report` writes one text file to read and send.
