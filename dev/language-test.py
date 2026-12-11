@@ -6,6 +6,7 @@ Fast: reads the files and runs `pleamar --check`. Needs no display. Exits 0 when
   - a language is a folder, lang/<code>/, and no scene names one: each scene imports its list (lang/<scene>.plm);
   - the lists are what `dev/i18n.py imports` would write now (a folder added without running it is caught here);
   - there is nothing to choose: no `fact language`, no `fact locale`, no `env` service asked for;
+  - the one override (the data folder's `language` file) is read by bin/vitreus-lang, and every launcher of a scene asks it;
   - every row keeps its slots, in every language;
   - the shell and every separate scene compile, with no error or warning.
 """
@@ -54,6 +55,41 @@ check(re.search(r'services:[^\n]*"env"', scene) is None, "the env service is not
 logic = read("logic/language.luau")
 check("lang_hooks = hooks" in logic, "the global lang_hooks is the module's own table")
 check('on("fact:locale"' in logic, "the writers run when locale changes")
+
+# The override: bin/vitreus-lang answers with a locale the system has, or with nothing, and every launcher asks it.
+import tempfile
+with tempfile.TemporaryDirectory() as tmp:
+    os.makedirs(os.path.join(tmp, "pleamar", "vitreus"))
+
+    def lang(wrote, **session):
+        p = os.path.join(tmp, "pleamar", "vitreus", "language")
+        if wrote is None:
+            if os.path.exists(p):
+                os.remove(p)
+        else:
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(wrote + "\n")
+        env = {k: v for k, v in os.environ.items() if k not in ("LC_ALL", "LC_MESSAGES", "LANG")}
+        env.update(session, XDG_DATA_HOME=tmp)
+        r = subprocess.run([os.path.join(ROOT, "bin", "vitreus-lang")], env=env, capture_output=True, text=True)
+        return r.returncode, r.stdout.strip()
+
+    have = subprocess.run(["locale", "-a"], capture_output=True, text=True).stdout.lower().split()
+    other = codes[0]
+    check(lang(None, LANG=other + "_XX.UTF-8") == (0, ""), "vitreus-lang: with no file, nothing (the session's language)")
+    code, out = lang("en", LANG=other + "_XX.UTF-8")
+    check(code == 0 and (out.lower().startswith("en_") or out == "C.UTF-8"), "vitreus-lang: `en` in a session in `%s` gives a locale for English (%s)" % (other, out))
+    check(lang("en", LANG="en_US.UTF-8") == (0, ""), "vitreus-lang: the session's own language asks for nothing")
+    check(lang("en", LANG=other + "_XX.UTF-8", LC_ALL=other + "_XX.UTF-8")[0] == 1, "vitreus-lang: LC_ALL set to another language is said, not overridden")
+    code, out = lang(other, LANG="en_US.UTF-8")
+    if any(l.startswith(other + "_") for l in have):
+        check(code == 0 and out.lower().startswith(other + "_"), "vitreus-lang: `%s` in an English session gives one of its locales (%s)" % (other, out))
+    else:
+        check(code == 1 and out == "", "vitreus-lang: `%s` with none of its locales on this system is refused (nothing printed)" % other)
+    check(lang("zz", LANG="en_US.UTF-8") == (1, ""), "vitreus-lang: a code with no folder in lang/ is refused")
+    check(lang("$(id); x", LANG="en_US.UTF-8") == (1, ""), "vitreus-lang: what is not a code is refused")
+for launcher in ("vitreus-keep", "vitreus-files", "vitreus-view", "vitreus-vetris", "vitreus-portal"):
+    check("vitreus-lang" in read("bin/" + launcher), "bin/%s asks bin/vitreus-lang" % launcher)
 
 # Every row of every language keeps its slots.
 rows = 0

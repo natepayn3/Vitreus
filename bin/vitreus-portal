@@ -207,6 +207,12 @@ class Dialog:
             f.write("\n".join(lines) + "\n")
         env = environment()
         env.update(FILES_CHOOSE=spec, FILES_START=start, VITREUS_FILES_FALLBACK="1")
+        try:        # the language: the session's, unless the shell's data folder names another (bin/vitreus-lang), as for every scene of the shell
+            lang = subprocess.run([os.path.join(here, "vitreus-lang")], capture_output=True, text=True, timeout=2).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            lang = ""
+        if lang:
+            env["LC_MESSAGES"] = lang
         wins, focus = wm_windows()
         self.target = wins[focus][2] if wins and focus in wins and wins[focus][0] else None
         self.before = {k for k, w in (wins or {}).items() if w[0]}

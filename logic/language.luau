@@ -1,6 +1,8 @@
 -- The language of the shell is the session's: the engine starts the scene in it by itself (LC_ALL, LC_MESSAGES, LANG, the first that
 -- says something; a language with a folder in lang/ is itself, anything else is English), as the scene's own `locale`, which the
--- translations make exist — no fact of that name may be declared. There is nothing to choose and nothing kept.
+-- translations make exist — no fact of that name may be declared. There is nothing to choose in Settings and nothing the logic keeps.
+-- The one override is outside the logic, so that the separate scenes hear it as well: a line in the data folder's `language` file,
+-- which the launchers turn into the LC_MESSAGES each scene starts with (bin/vitreus-lang).
 --
 -- What is left for the logic is the texts it writes itself: they keep the language they were written in. Modules add their writer to
 -- `lang_hooks` (table.insert(lang_hooks, fn)) and the writers are run when `locale` changes, which is how a translator looks at a
