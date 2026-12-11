@@ -303,6 +303,22 @@ recolour(r"mix\(#1c1d1f, #3a2424, cancel_glow\.\$s\)", r"mix(mix(wm_panel, wm_in
 recolour(r'("Super\+Shift\+Esc sends them away" \{[^}]*?color: )#9aa3a8', r"\1wm_faint", 1)
 recolour(r'("Stop" \{[^}]*?color: )#ffb3a6', r"\1coral", 1)
 
+# A fullscreen window (a game, a video) over every other window. Windows stack by `z: stamp` (+50000 floating, ~100500 on the phone),
+# and a group with `z:` is drawn after any group without one, so the stock fullscreen group (no `z:`) came out *under* the tiled
+# windows. Above them all goes the fullscreen one, and above that the dialogs, so a «Save» asked by a fullscreen program still shows.
+once("""        group {
+            show: fs.$i > 0.01 and win.$i.screen == screen.index
+""", """        group {
+            z: 1000000 + stamp.$i
+            show: fs.$i > 0.01 and win.$i.screen == screen.index
+""")
+once("""        group {
+            show: dlg.$i > 0.01 and not win.$i.fullscreen and dlg.home == screen.index
+""", """        group {
+            z: 2000000 + stamp.$i
+            show: dlg.$i > 0.01 and not win.$i.fullscreen and dlg.home == screen.index
+""")
+
 os.makedirs(os.path.join(out, "shaders"), exist_ok=True)
 for f in os.listdir(os.path.join(tmp, "shaders")):
     shutil.copy(os.path.join(tmp, "shaders", f), os.path.join(out, "shaders", f))
