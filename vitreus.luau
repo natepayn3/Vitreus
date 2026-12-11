@@ -7981,18 +7981,18 @@ do
     -- the words it offers, in the compositor's spelling. "int" and "float" are sliders, "bool" a switch, "word" a picker, "fx" a
     -- shader stepped along its list, "corner" a hot corner (two keys: whether it is on, and what it does).
     local C = {
-        [1]  = { "appearance.corner_radius", "int", 0, 30, "px" },
-        [2]  = { "appearance.border_width", "int", 0, 10, "px" },
-        [3]  = { "appearance.outer_border_width", "int", 0, 10, "px" },
-        [4]  = { "layout.gap", "int", 0, 30, "px" },
+        [1]  = { "appearance.corner_radius", "int", 0, 100, "px" },
+        [2]  = { "appearance.border_width", "int", 0, 100, "px" },
+        [3]  = { "appearance.outer_border_width", "int", 0, 100, "px" },
+        [4]  = { "layout.gap", "int", 0, 500, "px" },
         [5]  = { "appearance.shadow.enabled", "bool" },
-        [6]  = { "appearance.shadow.softness", "int", 0, 40, "px" },
-        [7]  = { "appearance.drag_opacity", "float", 0.1, 1, "pct" },
+        [6]  = { "appearance.shadow.softness", "int", 0, 200, "px" },
+        [7]  = { "appearance.drag_opacity", "float", 0, 1, "pct" },
         [8]  = { "appearance.opaque_fullscreen", "bool" },
         [9]  = { "appearance.prefer_no_csd", "bool" },
         [10] = { "appearance.blur.enabled", "bool" },
-        [11] = { "appearance.blur.radius", "int", 0, 40, "px" },
-        [12] = { "appearance.blur.passes", "int", 0, 5, "raw" },
+        [11] = { "appearance.blur.radius", "int", 0, 100, "px" },
+        [12] = { "appearance.blur.passes", "int", 0, 8, "raw" },
         [13] = { "appearance.blur.saturation", "float", 0, 2, "pct" },
         [14] = { "appearance.blur.brightness", "float", 0, 2, "pct" },
         [15] = { "appearance.blur.contrast", "float", 0, 2, "pct" },
@@ -8000,7 +8000,7 @@ do
         [17] = { "appearance.blur.client_requests", "bool" },
         [18] = { "appearance.blur.optimized", "bool" },
         [19] = { "animation.enabled", "bool" },
-        [20] = { "animation.duration_ms", "int", 50, 1000, "ms" },
+        [20] = { "animation.duration_ms", "int", 1, 10000, "ms" },
         [21] = { "animation.curve", "word", nil, nil, nil, { "linear", "easeout", "easeinout", "spring:1,900" } },
         [22] = { "animation.windows_in.style", "word", nil, nil, nil, { "popin", "fade", "zoom", "slide", "none" } },
         [23] = { "animation.windows_in.scale", "float", 0.1, 1, "pct" },
@@ -8008,17 +8008,18 @@ do
         [25] = { "animation.windows_out.scale", "float", 0.1, 1, "pct" },
         [26] = { "animation.workspaces.style", "word", nil, nil, nil, { "slide", "reveal" } },
         [27] = { "animation.dim_unfocused.enabled", "bool" },
-        [28] = { "animation.dim_unfocused.dim", "float", 0, 0.6, "pct" },
+        [28] = { "animation.dim_unfocused.dim", "float", 0, 1, "pct" },
         [29] = { "animation.dialogs.enabled", "bool" },
-        [30] = { "animation.dialogs.dim", "float", 0, 0.8, "pct" },
+        [30] = { "animation.dialogs.dim", "float", 0, 1, "pct" },
         [31] = { "animation.windows_in.effect", "fx" },
         [32] = { "animation.windows_out.effect", "fx" },
         [33] = { "animation.windows_move.effect", "fx" },
         [34] = { "animation.workspaces.effect", "fx" },
         [35] = { "animation.overview.effect", "fx" },
         [36] = { "animation.windows_drag.physics", "bool" },
+        -- 37 keeps 10..200 of a schema's 1..10000: on a 250-px track a drag would jump by hundreds, and the default is 36
         [37] = { "animation.windows_drag.stiffness", "float", 10, 200, "num" },
-        [38] = { "animation.windows_drag.damping", "float", 1, 30, "num" },
+        [38] = { "animation.windows_drag.damping", "float", 1, 100, "num" },
         [39] = { "effects.border", "fx" },
         [40] = { "effects.window", "fx" },
         [41] = { "effects.screen", "fx" },
@@ -8034,7 +8035,7 @@ do
         [51] = { "layout.dwindle.new_toward_cursor", "bool" },
         [52] = { "layout.dwindle.preserve_split", "bool" },
         [53] = { "layout.scrolling.center_focused", "word", nil, nil, nil, { "never", "always", "on_overflow" } },
-        [54] = { "layout.scrolling.scroll_step", "int", 10, 200, "raw" },
+        [54] = { "layout.scrolling.scroll_step", "int", 1, 1000, "raw" },
         [55] = { "layout.client_maximize", "word", nil, nil, nil, { "column", "edges" } },
         [56] = { "layout.tabs.default_display", "word", nil, nil, nil, { "normal", "tabbed" } },
         [57] = { "layout.tabs.wrap_focus", "bool" },
@@ -8046,8 +8047,8 @@ do
         [63] = { "overview.close_buttons", "bool" },
         [64] = { "overview.background_blur", "bool" },
         [65] = { "overview.workspace_wallpaper", "bool" },
-        [66] = { "overview.scroll_factor_horizontal", "float", 0.1, 4, "pct" },
-        [67] = { "overview.scroll_factor_vertical", "float", 0.1, 4, "pct" },
+        [66] = { "overview.scroll_factor_horizontal", "float", 0.1, 10, "pct" },
+        [67] = { "overview.scroll_factor_vertical", "float", 0.1, 10, "pct" },
         [68] = { "hot_corners.top_left", "corner", nil, nil, nil, { "", "overview-open", "overview-open spread" } },
         [69] = { "hot_corners.top_right", "corner", nil, nil, nil, { "", "overview-open", "overview-open spread" } },
         [70] = { "hot_corners.bottom_left", "corner", nil, nil, nil, { "", "overview-open", "overview-open spread" } },
@@ -8247,6 +8248,21 @@ do
 
     -- One row, asked again (a write the compositor refused), and every row, as the page opens: one helper call, one line a row.
     ask_row = function(key)
+        local cid = BYKEY[key]
+        if cid and C[cid][2] == "corner" then
+            local base = C[cid][1]
+            run("vitreus-umbriel", { "get", base .. ".enabled", base .. ".action" }, function(out)
+                local en, ac
+                for line in (out or ""):gmatch("[^\n]+") do
+                    local k, v = line:match("^(.-)=(.*)$")
+                    if k == base .. ".enabled" then en = v end
+                    if k == base .. ".action" then ac = v end
+                end
+                R[cid].s = en ~= "true" and 0 or (ac == "overview-open spread" and 2 or 1)
+                flush()
+            end)
+            return
+        end
         run("vitreus-umbriel", { "get", key }, function(out)
             local k, v = (out or ""):match("^(.-)=(.*)")
             local id = k and BYKEY[k]
@@ -8268,6 +8284,8 @@ do
             if code ~= 0 then
                 reads_failed = reads_failed + 1
                 note("The compositor could not be read; the page asks again")
+                loaded = true                   -- what it has (its own defaults) is what the rows show: a touch still works
+                flush()
                 if reads_failed < 4 then after(3000, function() if on_umb then umb_read() end end) end
                 return
             end
@@ -8313,8 +8331,12 @@ do
         if not on_umb then return end
         local args = { "reset" }
         for id = 1, LAST do
-            args[#args + 1] = C[id][1]
-            if C[id][2] == "corner" then args[#args + 1] = C[id][1] .. ".action" end
+            if C[id][2] == "corner" then
+                args[#args + 1] = C[id][1] .. ".enabled"
+                args[#args + 1] = C[id][1] .. ".action"
+            else
+                args[#args + 1] = C[id][1]
+            end
         end
         run("vitreus-umbriel", args, function(_, code)
             if code ~= 0 then note("The settings could not be forgotten; they still apply until you log out") return end

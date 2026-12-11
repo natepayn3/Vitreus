@@ -26,6 +26,7 @@ cfg_dir() { printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/umbriel"; }
 # read it, change theirs and put theirs back, and the second would drop the first's. `mkdir` is the atomic
 # primitive a shell has; it is let go when the script ends, whatever the reason.
 lock() {
+    mkdir -p "$(cfg_dir)" 2> /dev/null || true
     LOCK="$(cfg_dir)/.vitreus-umbriel.lock"
     i=0
     while ! mkdir "$LOCK" 2> /dev/null; do
@@ -143,8 +144,8 @@ wire() {
 # A value kept here: its line replaced (or added), the file written whole, the result checked.
 kept() {
     key=$1; val=$2
-    wire
     lock
+    wire
     ours=$(cfg_ours); tmp="$ours.tmp.$$"; bak="$ours.bak.$$"
     cp -p "$ours" "$bak" || { rm -f "$bak"; die "cannot copy $ours"; }
     awk -v k="$key" 'index($0, k " = ") == 1 { next } { print }' "$ours" > "$tmp" || { rm -f "$tmp" "$bak"; die "cannot write $ours"; }
@@ -165,21 +166,19 @@ kept() {
 
 reset_key() {
     key=$1
-    lock
     ours=$(cfg_ours)
     umbriel config unset "$key" >/dev/null 2>&1 || true
     [ -f "$ours" ] || return 0
     tmp="$ours.tmp.$$"
-    awk -v k="$key" 'index($0, k " = ") == 1 { next } { print }' "$ours" > "$tmp" || { rm -f "$tmp"; unlock; die "cannot write $ours"; }
-    mv "$tmp" "$ours" || { unlock; die "cannot write $ours"; }
-    unlock
+    awk -v k="$key" 'index($0, k " = ") == 1 { next } { print }' "$ours" > "$tmp" || { rm -f "$tmp"; die "cannot write $ours"; }
+    mv "$tmp" "$ours" || die "cannot write $ours"
 }
 
 drop_all() {
     lock
     main=$(cfg_main); ours=$(cfg_ours)
     if [ -f "$main" ]; then
-        bak="$main.bak-$(date +%Y%m%d-%H%M%S)"
+        bak="$main.bak-$(date +%Y%m%d-%H%M%S)-$$"
         cp -p "$main" "$bak" || die "cannot copy $main"
         awk '
             function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
@@ -232,7 +231,9 @@ case "$cmd" in
         ;;
     reset)
         [ $# -gt 0 ] || die "reset: name at least one key"
+        lock
         for k in "$@"; do reset_key "$k"; done
+        unlock
         ;;
     drop)
         drop_all
