@@ -8128,7 +8128,7 @@ do
         if u == "ms" then return math.floor(n + 0.5) .. " ms" end
         if u == "pct" then return math.floor(n * 100 + 0.5) .. " %" end
         if u == "num" then return string.format("%.0f", n) end
-        if u == "fps" then return n < 0.5 and "No cap" or math.floor(n + 0.5) .. " fps" end
+        if u == "fps" then return n < 0.5 and tr("No cap") or math.floor(n + 0.5) .. " fps" end
         return tostring(math.floor(n + 0.5))
     end
 
@@ -8155,9 +8155,9 @@ do
             local at = 0
             if raw ~= "" and raw ~= "null" then
                 for k, name in ipairs(list) do if name == raw then at = k end end
-                R[id].t = (at > 0) and short(raw) or "None"
+                R[id].t = (at > 0) and short(raw) or tr("None")
             else
-                R[id].t = "None"
+                R[id].t = tr("None")
             end
             R[id].s = at
         elseif kind == "corner" then
@@ -8199,7 +8199,7 @@ do
         after(250, function()
             if keep_seq[key] ~= mine then return end
             run("vitreus-umbriel", { "set", key, v }, function(_, code)
-                if code ~= 0 then note("A change could not be kept; it holds until you log out") end
+                if code ~= 0 then note(tr("A change could not be kept; it holds until you log out")) end
             end)
         end)
     end
@@ -8262,7 +8262,7 @@ do
         if #list == 0 then return end                    -- the catalogue has not answered: nothing to step to
         at = math.max(0, math.min(#list, at))
         R[id].s = at
-        R[id].t = at == 0 and "None" or short(list[at])
+        R[id].t = at == 0 and tr("None") or short(list[at])
         local v = '"' .. (at == 0 and "" or list[at]) .. '"'
         push(C[id][1], v); keep(C[id][1], v)
         flush()
@@ -8314,7 +8314,7 @@ do
         run("vitreus-umbriel", args, function(out, code)
             if code ~= 0 then
                 reads_failed = reads_failed + 1
-                note("The compositor could not be read; the page asks again")
+                note(tr("The compositor could not be read; the page asks again"))
                 -- Read once already: the rows keep what the compositor gave them. Never read (a logic that has just
                 -- reloaded): the scene's model is left as it was, and the gate stays closed until a read lands.
                 if have_read then flush() end
@@ -8345,7 +8345,7 @@ do
             end
             loaded = true                          -- every row is the compositor's now: from here the page may be written
             flush()
-            text.umb_note = "Changes apply at once, and are kept for the next sessions"
+            text.umb_note = tr("Changes apply at once, and are kept for the next sessions")
         end)
         -- The catalogue, once: what the compositor can draw in each slot (`vitreus-umbriel presets`).
         if have_presets then return end
@@ -8372,7 +8372,7 @@ do
             end
         end
         run("vitreus-umbriel", args, function(_, code)
-            if code ~= 0 then note("The settings could not be forgotten; they still apply until you log out") return end
+            if code ~= 0 then note(tr("The settings could not be forgotten; they still apply until you log out")) return end
             after(600, function() if on_umb then umb_read() end end)
         end)
     end)
