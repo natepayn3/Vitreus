@@ -8189,6 +8189,7 @@ do
     end
 
     on("umb_set", function(t)
+        if type(t) ~= "table" then return end
         local id = math.floor((t.id or 0) + 0.5)
         local c = C[id]
         if not c then return end
@@ -8232,6 +8233,7 @@ do
         flush()
     end
     on("umb_fx", function(t)
+        if type(t) ~= "table" then return end
         local id = math.floor((t.id or 0) + 0.5)
         if not FXKIND[id] then return end
         local dir = (t.dir or 1) >= 0 and 1 or -1
