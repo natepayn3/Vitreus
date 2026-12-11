@@ -85,7 +85,7 @@ scene Vitreus {
     //  moving paints nothing, so a cap only ever slowed what was moving (the notches, the drawers, the bar's hovers each needed an exemption from the old 12 a second).
     surface { size: full, full; anchor: bar_anchor; margin: 0; level: top, overlay while panel == launch or panel == settings or panel == volume or panel == notif; reserve: 62 while bar_anchor == top and not bar_frame and bar_size > 0.995 and bar_size < 1.005 and not bar_ah; rate: 480, 120 while bar_fps == 120 and not (media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) and not sky.calm, 60 while ((media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) or bar_fps == 60) and not sky.calm, 30 while sky.calm; screens: each max 1; open: sb > 0.5 or bar_others; keyboard: on_demand while (panel != none and panel != volume and panel != notif) or wp_picker_open or ov_open or pk_open or desk_kb or (desk_open and ws_empty) or (((cdk_hot > 0.5 and cdk_ga > 0.5) or cdk_down > 0.5) and ws_empty) or dash_open or (axf_on and ax_open) or ph_any > 0 }
     permissions { services: "say:*", "files", "files.write", "files.remove", "auth", "clock", "clock.seconds", "thumbnails", "thumbnails.*", "audio", "audio.*", "window", "window.activate", "media", "media.*", "workspaces", "workspaces.focus", "brightness", "brightness.*", "battery", "network", "network.*", "bluetooth", "bluetooth.*", "apps", "tray", "tray.*", "notifications", "notifications.*"
-                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-palettes", "vitreus-zen", "vitreus-wallhaven", "vitreus-wallscan", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-xfer", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail" }
+                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-palettes", "vitreus-zen", "vitreus-wallhaven", "vitreus-wallscan", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-xfer", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail", "vitreus-umbriel" }
 
     model wifi_nets max 16 { ssid: text; strength: number; secure: bool; known: bool; active: bool; band: number; bands: text; bandw: number; chan: number; rate: number; sec: text; busy: number }
     model bat_devs max 6 { name: text; level: number }
@@ -687,10 +687,11 @@ scene Vitreus {
     event wm_input_set ->
     event wm_style_set ->
     event wm_refresh ->
-    event umb_rad_set ->            // Settings > Umbriel: the corners' slider, 0..1 along its track
-    event umb_bw_set ->             // the border's
-    event umb_gap_set ->            // the gap's
-    event umb_mode_set ->           // one of the four layout words
+    //  Settings > Umbriel: a row, by its number, with what it now says. A slider gives its place along the track (0..1), a switch
+    //  0 or 1, a picker the word it chose (0..n-1); `umb_fx` steps a shader row by 1 or -1 along its list. The logic turns each into
+    //  the compositor's own key and value (`umb_set` in vitreus.luau) and keeps it.
+    event umb_set(id, v) ->
+    event umb_fx(id, dir) ->
     event umb_refresh ->            // the page opened: ask the compositor what it has
     //  The launcher (SUPER + Space): what is typed, the results, and which one is chosen.
     event launch_toggle ->          // from a key bind (hypr_vitreus.lua)
@@ -2321,21 +2322,13 @@ scene Vitreus {
     follow wm_scroll = wm_scroll_to
     text wm_share_text = "56%"
     text wm_gap_text = "12 px"
-    //  Settings > Umbriel (the same window-manager row there): the compositor's own corners, border, gap and layout, read with
-    //  `umbriel config get` and set with `umbriel config set` (see the Umbriel section of vitreus.luau). It has no scene, so there
-    //  is nothing kept here: what the compositor says is what the page shows.
-    fact umb_rad = 10
-    fact umb_bw = 2
-    fact umb_gap = 8
-    fact umb_mode = 0                 // the layout word on the picker: 0 scrolling, 1 dwindle, 2 master, 3 stacking (Umbriel's default is scrolling)
-    //  What each slider's end is: 0 to 30 px of corner, 0 to 10 of border, 0 to 30 of gap. Stated here once, for the page and for the logic that
-    //  writes the values (`ENDS` in the Umbriel section of vitreus.luau reads them).
-    fact umb_rad_max = 30
-    fact umb_bw_max = 10
-    fact umb_gap_max = 30
-    text umb_rad_text = "10 px"
-    text umb_bw_text = "2 px"
-    text umb_gap_text = "8 px"
+    //  Settings > Umbriel (the same window-manager row there): the compositor whole, row by row, read with one `vitreus-umbriel get`
+    //  as the page opens and set with `umbriel config set` as each is touched (see the Umbriel section of vitreus.luau). What is
+    //  touched is kept by `vitreus-umbriel set` in a file of its own (`bin/vitreus-umbriel`). One record a row, by its number: `v` its
+    //  place on a slider (0..1), `s` the word a picker has (0..n-1) or the place a shader has in its list, `on` a switch, `t` what the
+    //  row reads at the right end.
+    model umbv max 72 { v: number; s: number; on: number; t: text }
+    text umb_note = "Changes apply at once, and are kept for the next sessions"
     text wm_ms_text = "0.00"
     text wm_ts_text = "0.00"
     text wm_idle_text = "7 min"
@@ -2661,6 +2654,9 @@ scene Vitreus {
     prop side_scroll = 0 ~quick
     follow side_scroll = side_scroll_to
     follow th_scroll = th_scroll_to
+    fact umb_scroll_to = 0             // the Umbriel page: it is taller than the panel (Settings > Umbriel)
+    prop umb_scroll = 0 ~quick
+    follow umb_scroll = umb_scroll_to
     fact th_pg = 0                     // the page of theme cards in view (Settings > Theme), and where the cards have slid to
     prop th_pgs = 0 ~quick
     follow th_pgs = th_pgc
@@ -10208,7 +10204,7 @@ scene Vitreus {
     //  While a page is really scrolling, the pills step aside. Each page has its own scroll
     //  spring (`wp_scroll`) chasing its target (`wp_scroll_to`): while any of them is behind,
     //  something is moving, and this follows it with no clocks or timers.
-    let ph_move = abs(ad_scroll - ad_scroll_to) + abs(disp_scroll - disp_scroll_to) + abs(wm_scroll - wm_scroll_to) + abs(ck_scroll - ck_scroll_to) + abs(gl_scroll - gl_scroll_to) + abs(hy_scroll - hy_scroll_to) + abs(br_scroll - br_scroll_to) + abs(wp_scroll - wp_scroll_to) + abs(lk_scroll - lk_scroll_to) + abs(th_scroll - th_scroll_to) + abs(side_scroll - side_scroll_to) + abs(wsg_scroll - wsg_scroll_to) + abs(sty_scroll - sty_scroll_to) + abs(sm_scroll - sm_scroll_to) + abs(vpn_scroll - vpn_scroll_to) + abs(nt_scroll - nt_scroll_to)
+    let ph_move = abs(ad_scroll - ad_scroll_to) + abs(disp_scroll - disp_scroll_to) + abs(wm_scroll - wm_scroll_to) + abs(ck_scroll - ck_scroll_to) + abs(gl_scroll - gl_scroll_to) + abs(hy_scroll - hy_scroll_to) + abs(br_scroll - br_scroll_to) + abs(wp_scroll - wp_scroll_to) + abs(lk_scroll - lk_scroll_to) + abs(th_scroll - th_scroll_to) + abs(side_scroll - side_scroll_to) + abs(wsg_scroll - wsg_scroll_to) + abs(sty_scroll - sty_scroll_to) + abs(sm_scroll - sm_scroll_to) + abs(vpn_scroll - vpn_scroll_to) + abs(nt_scroll - nt_scroll_to) + abs(umb_scroll - umb_scroll_to)
     //  The threshold is low on purpose: the tail of a scroll spring takes a couple of tenths to
     //  settle, and with it the pills stay aside just long enough to be noticed (about 400 ms)
     //  and come back once the page is still. All with the scene's own springs: the same on

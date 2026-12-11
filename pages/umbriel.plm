@@ -1,9 +1,11 @@
 part Umbriel {
-        //  The Umbriel page (System, the window-manager row): how the compositor treats the windows. Their corners and border,
-        //  the gap between them and the way they are laid out are the compositor's own (`appearance.*`, `layout.*` in its config):
-        //  the page asks for them with `umbriel config get` as it opens and sets them with `umbriel config set` (see the Umbriel
-        //  section of vitreus.luau). A `set` is an override the compositor keeps until it exits, so a change holds until the
-        //  session ends. It fits the panel, so it does not scroll.
+        //  The Umbriel page (System, the window-manager row): the compositor, whole. What it is made of, what moves, the
+        //  shaders it draws and how it lays windows out are Umbriel's own (`appearance.*`, `animation.*`, `effects.*`,
+        //  `layout.*`, `overview.*`, `hot_corners.*` in its config): the page asks for every row at once with
+        //  `vitreus-umbriel get` as it opens, and sets each one the moment it is touched with `umbriel config set`.
+        //  What is touched is then kept by `vitreus-umbriel set` in a file of its own, so it holds past the session
+        //  (see `bin/vitreus-umbriel`). It is the same panel row as Settings > Pleamar-WM, and only one of the two
+        //  pages is there (see `wm_umb` in vitreus.plm). The page is taller than the panel, so it scrolls.
         group {
             show: set_pgw > 0.01 and wm_umb
             opacity: set_pgw
@@ -11,70 +13,789 @@ part Umbriel {
             let usl.w = 250 * pw
             let uwh = 12 * pu
 
-            //  Card one: what the page is.
-            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 31 * pu; size: 438 * pw, 62 * pu; corner: 14 * pu } }
-            DdCard(spx + 219 * pw, sby + 31 * pu, 438 * pw, 62 * pu, 903.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
-            box { at: spx + 219 * pw, sby + 31 * pu; size: 438 * pw, 62 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
-            box { at: spx + 219 * pw, sby + 31 * pu; size: 438 * pw, 62 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
-            box { at: spx + 219 * pw, sby + 31 * pu; size: 438 * pw, 62 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 22 * pu + 0.5); text "Umbriel" { at: floor(spx + 14 * pw + 0.5), floor(sby + 22 * pu + 0.5); anchor: left center; size: 19; weight: 700; color: ink; family: "Space Grotesk" } }
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 41 * pu + 0.5); text "The windows' corners, border and layout; a change holds until you log out" { at: floor(spx + 14 * pw + 0.5), floor(sby + 41 * pu + 0.5); anchor: left center; size: 13.5; color: faint; width: (410 * pw) / rs; lines: 1; family: "Space Grotesk" } }
+            //  Every row's place, from the top: a card is 36 a row plus 20, and two cards are 30 apart (17 to the
+            //  section's name and 13 to its card). The last card's bottom, plus the air under it, is the page.
+            let u.tit = 8
+            let u.win = 100
+            let u.blr = 474
+            let u.mot = 848
+            let u.mfx = 1330
+            let u.fxs = 1668
+            let u.lay = 1970
+            let u.ovw = 2524
+            let u.cor = 2862
+            let umb.h = 3036
+            let umb.sc = clamp(umb_scroll, 0, max(0, umb.h - set.h))
+            let umb.off = floor(umb.sc * pu + 0.5)        // whole pixels: text that is shifted by a fraction of one is resampled, and looks soft
+            clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+            zone box umb_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
+            on scroll umb_wheel { umb_scroll_to = clamp(umb_scroll_to - wheel * 44, 0, max(0, umb.h - set.h)) }
+            on change set_page while set_page == pg_wm { umb_scroll_to = 0 }
+            on change panel while panel == settings and set_page == pg_wm { umb_scroll_to = 0 }
+            on scroll_down while panel == settings and set_page == pg_wm and scroll_pick != 0 { umb_scroll_to = clamp(umb_scroll_to + 320, 0, max(0, umb.h - set.h)) }
+            on scroll_up while panel == settings and set_page == pg_wm and scroll_pick != 0 { umb_scroll_to = clamp(umb_scroll_to - 320, 0, max(0, umb.h - set.h)) }
 
-            //  Card two: where the windows go. One of Umbriel's four layouts, each word a choice.
-            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 96 * pu; size: 438 * pw, 52 * pu; corner: 14 * pu } }
-            DdCard(spx + 219 * pw, sby + 96 * pu, 438 * pw, 52 * pu, 931.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
-            box { at: spx + 219 * pw, sby + 96 * pu; size: 438 * pw, 52 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
-            box { at: spx + 219 * pw, sby + 96 * pu; size: 438 * pw, 52 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
-            box { at: spx + 219 * pw, sby + 96 * pu; size: 438 * pw, 52 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
-            measure ldr_umb1
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 96 * pu + 0.5); text "Layout" { at: floor(spx + 14 * pw + 0.5), floor(sby + 96 * pu + 0.5); measure: ldr_umb1; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
-            zone box umb_mode_hit_sl { at: spx + (144 + 1.5 * 80) * pw, sby + 96 * pu; size: 4 * 80 * pw, 24 * pu }
-            SetPick(spx + 144 * pw, sby + 96 * pu, 80 * pw, 4, 24 * pu, umb_mode, umb_mode_hit_sl.hover, pu)
-            PLeader(spx + 14 * pw + ldr_umb1.width * rs + 8 * pu, spx + 144 * pw - 80 * pw / 2 - 6 * pu, sby + 96 * pu, umb_mode_hit_sl.hover, pu)
+            group {
+            move: 0, -umb.off
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 36 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 36 * pu, 438 * pw, 56 * pu, 903.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 36 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 36 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 36 * pu; size: 438 * pw, 56 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (u.tit + 22) * pu + 0.5); text "Umbriel" { at: floor(spx + 14 * pw + 0.5), floor(sby + (u.tit + 22) * pu + 0.5); anchor: left center; size: 19; weight: 700; color: ink; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (u.tit + 41) * pu + 0.5); text umb_note { at: floor(spx + 14 * pw + 0.5), floor(sby + (u.tit + 41) * pu + 0.5); anchor: left center; size: 13.5; color: faint; width: (410 * pw) / rs; lines: 1; family: "Space Grotesk" } }
+
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 87 * pu + 0.5); text "WINDOWS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 87 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 272 * pu; size: 438 * pw, 344 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 272 * pu, 438 * pw, 344 * pu, 921.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 272 * pu; size: 438 * pw, 344 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 272 * pu; size: 438 * pw, 344 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 272 * pu; size: 438 * pw, 344 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+
+            measure ldr_u1
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 128 * pu + 0.5); text "Corners" { at: floor(spx + 14 * pw + 0.5), floor(sby + 128 * pu + 0.5); measure: ldr_u1; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 128 * pu, usl.w, umbv.1.v, u1_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u1.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 128 * pu, u1_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 128 * pu + 0.5); text umbv.1.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 128 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u1_hit { at: usl.x0 + usl.w / 2, sby + 128 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 128 * pu - umb.off > sby and sby + 128 * pu - umb.off < sby + set.h * pu }
+            on press u1_hit { emit umb_set(1, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u1_hit { emit umb_set(1, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u2
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 164 * pu + 0.5); text "Border" { at: floor(spx + 14 * pw + 0.5), floor(sby + 164 * pu + 0.5); measure: ldr_u2; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 164 * pu, usl.w, umbv.2.v, u2_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u2.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 164 * pu, u2_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 164 * pu + 0.5); text umbv.2.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 164 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u2_hit { at: usl.x0 + usl.w / 2, sby + 164 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 164 * pu - umb.off > sby and sby + 164 * pu - umb.off < sby + set.h * pu }
+            on press u2_hit { emit umb_set(2, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u2_hit { emit umb_set(2, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u3
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 200 * pu + 0.5); text "Outer border" { at: floor(spx + 14 * pw + 0.5), floor(sby + 200 * pu + 0.5); measure: ldr_u3; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 200 * pu, usl.w, umbv.3.v, u3_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u3.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 200 * pu, u3_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 200 * pu + 0.5); text umbv.3.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 200 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u3_hit { at: usl.x0 + usl.w / 2, sby + 200 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 200 * pu - umb.off > sby and sby + 200 * pu - umb.off < sby + set.h * pu }
+            on press u3_hit { emit umb_set(3, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u3_hit { emit umb_set(3, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u4
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 236 * pu + 0.5); text "Gap" { at: floor(spx + 14 * pw + 0.5), floor(sby + 236 * pu + 0.5); measure: ldr_u4; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 236 * pu, usl.w, umbv.4.v, u4_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u4.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 236 * pu, u4_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 236 * pu + 0.5); text umbv.4.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 236 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u4_hit { at: usl.x0 + usl.w / 2, sby + 236 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 236 * pu - umb.off > sby and sby + 236 * pu - umb.off < sby + set.h * pu }
+            on press u4_hit { emit umb_set(4, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u4_hit { emit umb_set(4, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u5
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 272 * pu + 0.5); text "Shadow" { at: floor(spx + 14 * pw + 0.5), floor(sby + 272 * pu + 0.5); measure: ldr_u5; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 272 * pu, umbv.5.on, u5_hit.pressed, u5_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u5.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 272 * pu, u5_hit.hover, pu)
+            zone box u5_hit { at: spx + 424 * pw - 19 * pu, sby + 272 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 272 * pu - umb.off > sby and sby + 272 * pu - umb.off < sby + set.h * pu; label: "Shadow" }
+            on press u5_hit { emit umb_set(5, if(umbv.5.on > 0.5, 0, 1)) }
+
+            measure ldr_u6
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 308 * pu + 0.5); text "Shadow softness" { at: floor(spx + 14 * pw + 0.5), floor(sby + 308 * pu + 0.5); measure: ldr_u6; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            group {
+                opacity: umbv.5.on > 0.5
+                PSlider(usl.x0, sby + 308 * pu, usl.w, umbv.6.v, u6_hit.hover, cu, uwh, 0)
+                PLeader(spx + 14 * pw + ldr_u6.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 308 * pu, u6_hit.hover, pu)
+                group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 308 * pu + 0.5); text umbv.6.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 308 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            }
+            zone box u6_hit { at: usl.x0 + usl.w / 2, sby + 308 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: umbv.5.on > 0.5 and sby + 308 * pu - umb.off > sby and sby + 308 * pu - umb.off < sby + set.h * pu }
+            on press u6_hit while umbv.5.on > 0.5 { emit umb_set(6, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u6_hit while umbv.5.on > 0.5 { emit umb_set(6, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u7
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 344 * pu + 0.5); text "While dragged" { at: floor(spx + 14 * pw + 0.5), floor(sby + 344 * pu + 0.5); measure: ldr_u7; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 344 * pu, usl.w, umbv.7.v, u7_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u7.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 344 * pu, u7_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 344 * pu + 0.5); text umbv.7.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 344 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u7_hit { at: usl.x0 + usl.w / 2, sby + 344 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 344 * pu - umb.off > sby and sby + 344 * pu - umb.off < sby + set.h * pu }
+            on press u7_hit { emit umb_set(7, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u7_hit { emit umb_set(7, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u8
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 380 * pu + 0.5); text "Opaque when full-screen" { at: floor(spx + 14 * pw + 0.5), floor(sby + 380 * pu + 0.5); measure: ldr_u8; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 380 * pu, umbv.8.on, u8_hit.pressed, u8_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u8.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 380 * pu, u8_hit.hover, pu)
+            zone box u8_hit { at: spx + 424 * pw - 19 * pu, sby + 380 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 380 * pu - umb.off > sby and sby + 380 * pu - umb.off < sby + set.h * pu; label: "Opaque when full-screen" }
+            on press u8_hit { emit umb_set(8, if(umbv.8.on > 0.5, 0, 1)) }
+
+            measure ldr_u9
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 416 * pu + 0.5); text "Undecorated, as the app wants" { at: floor(spx + 14 * pw + 0.5), floor(sby + 416 * pu + 0.5); measure: ldr_u9; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 416 * pu, umbv.9.on, u9_hit.pressed, u9_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u9.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 416 * pu, u9_hit.hover, pu)
+            zone box u9_hit { at: spx + 424 * pw - 19 * pu, sby + 416 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 416 * pu - umb.off > sby and sby + 416 * pu - umb.off < sby + set.h * pu; label: "Undecorated, as the app wants" }
+            on press u9_hit { emit umb_set(9, if(umbv.9.on > 0.5, 0, 1)) }
+
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 461 * pu + 0.5); text "BLUR" { at: floor(spx + 14 * pw + 0.5), floor(sby + 461 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 646 * pu; size: 438 * pw, 344 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 646 * pu, 438 * pw, 344 * pu, 931.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 646 * pu; size: 438 * pw, 344 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 646 * pu; size: 438 * pw, 344 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 646 * pu; size: 438 * pw, 344 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+
+            measure ldr_u10
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 502 * pu + 0.5); text "Blur" { at: floor(spx + 14 * pw + 0.5), floor(sby + 502 * pu + 0.5); measure: ldr_u10; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 502 * pu, umbv.10.on, u10_hit.pressed, u10_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u10.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 502 * pu, u10_hit.hover, pu)
+            zone box u10_hit { at: spx + 424 * pw - 19 * pu, sby + 502 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 502 * pu - umb.off > sby and sby + 502 * pu - umb.off < sby + set.h * pu; label: "Blur" }
+            on press u10_hit { emit umb_set(10, if(umbv.10.on > 0.5, 0, 1)) }
+
+            measure ldr_u11
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 538 * pu + 0.5); text "Radius" { at: floor(spx + 14 * pw + 0.5), floor(sby + 538 * pu + 0.5); measure: ldr_u11; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 538 * pu, usl.w, umbv.11.v, u11_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u11.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 538 * pu, u11_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 538 * pu + 0.5); text umbv.11.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 538 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u11_hit { at: usl.x0 + usl.w / 2, sby + 538 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 538 * pu - umb.off > sby and sby + 538 * pu - umb.off < sby + set.h * pu }
+            on press u11_hit { emit umb_set(11, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u11_hit { emit umb_set(11, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u12
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 574 * pu + 0.5); text "Passes" { at: floor(spx + 14 * pw + 0.5), floor(sby + 574 * pu + 0.5); measure: ldr_u12; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 574 * pu, usl.w, umbv.12.v, u12_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u12.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 574 * pu, u12_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 574 * pu + 0.5); text umbv.12.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 574 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u12_hit { at: usl.x0 + usl.w / 2, sby + 574 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 574 * pu - umb.off > sby and sby + 574 * pu - umb.off < sby + set.h * pu }
+            on press u12_hit { emit umb_set(12, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u12_hit { emit umb_set(12, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u13
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 610 * pu + 0.5); text "Saturation" { at: floor(spx + 14 * pw + 0.5), floor(sby + 610 * pu + 0.5); measure: ldr_u13; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 610 * pu, usl.w, umbv.13.v, u13_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u13.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 610 * pu, u13_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 610 * pu + 0.5); text umbv.13.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 610 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u13_hit { at: usl.x0 + usl.w / 2, sby + 610 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 610 * pu - umb.off > sby and sby + 610 * pu - umb.off < sby + set.h * pu }
+            on press u13_hit { emit umb_set(13, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u13_hit { emit umb_set(13, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u14
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 646 * pu + 0.5); text "Brightness" { at: floor(spx + 14 * pw + 0.5), floor(sby + 646 * pu + 0.5); measure: ldr_u14; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 646 * pu, usl.w, umbv.14.v, u14_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u14.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 646 * pu, u14_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 646 * pu + 0.5); text umbv.14.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 646 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u14_hit { at: usl.x0 + usl.w / 2, sby + 646 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 646 * pu - umb.off > sby and sby + 646 * pu - umb.off < sby + set.h * pu }
+            on press u14_hit { emit umb_set(14, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u14_hit { emit umb_set(14, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u15
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 682 * pu + 0.5); text "Contrast" { at: floor(spx + 14 * pw + 0.5), floor(sby + 682 * pu + 0.5); measure: ldr_u15; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 682 * pu, usl.w, umbv.15.v, u15_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u15.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 682 * pu, u15_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 682 * pu + 0.5); text umbv.15.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 682 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u15_hit { at: usl.x0 + usl.w / 2, sby + 682 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 682 * pu - umb.off > sby and sby + 682 * pu - umb.off < sby + set.h * pu }
+            on press u15_hit { emit umb_set(15, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u15_hit { emit umb_set(15, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u16
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 718 * pu + 0.5); text "Noise" { at: floor(spx + 14 * pw + 0.5), floor(sby + 718 * pu + 0.5); measure: ldr_u16; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 718 * pu, usl.w, umbv.16.v, u16_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u16.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 718 * pu, u16_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 718 * pu + 0.5); text umbv.16.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 718 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u16_hit { at: usl.x0 + usl.w / 2, sby + 718 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 718 * pu - umb.off > sby and sby + 718 * pu - umb.off < sby + set.h * pu }
+            on press u16_hit { emit umb_set(16, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u16_hit { emit umb_set(16, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u17
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 754 * pu + 0.5); text "As the apps ask" { at: floor(spx + 14 * pw + 0.5), floor(sby + 754 * pu + 0.5); measure: ldr_u17; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 754 * pu, umbv.17.on, u17_hit.pressed, u17_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u17.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 754 * pu, u17_hit.hover, pu)
+            zone box u17_hit { at: spx + 424 * pw - 19 * pu, sby + 754 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 754 * pu - umb.off > sby and sby + 754 * pu - umb.off < sby + set.h * pu; label: "As the apps ask" }
+            on press u17_hit { emit umb_set(17, if(umbv.17.on > 0.5, 0, 1)) }
+
+            measure ldr_u18
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 790 * pu + 0.5); text "Cheaper blur" { at: floor(spx + 14 * pw + 0.5), floor(sby + 790 * pu + 0.5); measure: ldr_u18; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 790 * pu, umbv.18.on, u18_hit.pressed, u18_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u18.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 790 * pu, u18_hit.hover, pu)
+            zone box u18_hit { at: spx + 424 * pw - 19 * pu, sby + 790 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 790 * pu - umb.off > sby and sby + 790 * pu - umb.off < sby + set.h * pu; label: "Cheaper blur" }
+            on press u18_hit { emit umb_set(18, if(umbv.18.on > 0.5, 0, 1)) }
+
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 835 * pu + 0.5); text "MOTION" { at: floor(spx + 14 * pw + 0.5), floor(sby + 835 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 1074 * pu; size: 438 * pw, 452 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 1074 * pu, 438 * pw, 452 * pu, 941.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 1074 * pu; size: 438 * pw, 452 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 1074 * pu; size: 438 * pw, 452 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 1074 * pu; size: 438 * pw, 452 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+
+            measure ldr_u19
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 876 * pu + 0.5); text "Animations" { at: floor(spx + 14 * pw + 0.5), floor(sby + 876 * pu + 0.5); measure: ldr_u19; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 876 * pu, umbv.19.on, u19_hit.pressed, u19_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u19.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 876 * pu, u19_hit.hover, pu)
+            zone box u19_hit { at: spx + 424 * pw - 19 * pu, sby + 876 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 876 * pu - umb.off > sby and sby + 876 * pu - umb.off < sby + set.h * pu; label: "Animations" }
+            on press u19_hit { emit umb_set(19, if(umbv.19.on > 0.5, 0, 1)) }
+
+            measure ldr_u20
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 912 * pu + 0.5); text "Speed" { at: floor(spx + 14 * pw + 0.5), floor(sby + 912 * pu + 0.5); measure: ldr_u20; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 912 * pu, usl.w, umbv.20.v, u20_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u20.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 912 * pu, u20_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 912 * pu + 0.5); text umbv.20.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 912 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u20_hit { at: usl.x0 + usl.w / 2, sby + 912 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 912 * pu - umb.off > sby and sby + 912 * pu - umb.off < sby + set.h * pu }
+            on press u20_hit { emit umb_set(20, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u20_hit { emit umb_set(20, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u21
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 948 * pu + 0.5); text "Curve" { at: floor(spx + 14 * pw + 0.5), floor(sby + 948 * pu + 0.5); measure: ldr_u21; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box u21_sl { at: spx + 264.0 * pw, sby + 948 * pu; size: 320 * pw, 24 * pu }
+            SetPick(spx + 144 * pw, sby + 948 * pu, 80 * pw, 4, 24 * pu, umbv.21.s, u21_sl.hover, pu, 1, 0, 0, if(umbv.21.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + ldr_u21.width * rs + 8 * pu, spx + 104.0 * pw - 6 * pu, sby + 948 * pu, u21_sl.hover, pu)
             repeat i in 0..4 {
                 let lx = spx + (144 + i * 80) * pw
-                let ly = sby + 96 * pu
-                box { at: lx, ly; size: 74 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * umb_mode_hit.$i.hover }
-                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Scrolling", "Dwindle", "Master", "Stacking") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (74 * pw) / rs; lines: 1; color: if(umb_mode == i, mint, ink); family: "Space Grotesk" } }
-                zone box umb_mode_hit.$i { at: lx, ly; size: 80 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; label: pick(i, "Layout: scrolling", "Layout: dwindle", "Layout: master", "Layout: stacking") }
-                on press umb_mode_hit.$i { emit umb_mode_set(i) }
+                let ly = sby + 948 * pu
+                box { at: lx, ly; size: 74 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u21_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Linear", "Ease out", "Ease in-out", "Spring") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (74 * pw) / rs; lines: 1; color: if(umbv.21.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u21_hit.$i { at: lx, ly; size: 80 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 948 * pu - umb.off > sby and sby + 948 * pu - umb.off < sby + set.h * pu; label: "Curve" }
+                on press u21_hit.$i { emit umb_set(21, i) }
             }
 
-            //  Card three: the windows' corners, their border and the gap between them.
-            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 192 * pu; size: 438 * pw, 124 * pu; corner: 14 * pu } }
-            DdCard(spx + 219 * pw, sby + 192 * pu, 438 * pw, 124 * pu, 958.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
-            box { at: spx + 219 * pw, sby + 192 * pu; size: 438 * pw, 124 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
-            box { at: spx + 219 * pw, sby + 192 * pu; size: 438 * pw, 124 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
-            box { at: spx + 219 * pw, sby + 192 * pu; size: 438 * pw, 124 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            measure ldr_u22
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 984 * pu + 0.5); text "Window open" { at: floor(spx + 14 * pw + 0.5), floor(sby + 984 * pu + 0.5); measure: ldr_u22; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box u22_sl { at: spx + 259.0 * pw, sby + 984 * pu; size: 330 * pw, 24 * pu }
+            SetPick(spx + 127 * pw, sby + 984 * pu, 66 * pw, 5, 24 * pu, umbv.22.s, u22_sl.hover, pu, 1, 0, 0, if(umbv.22.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + ldr_u22.width * rs + 8 * pu, spx + 94.0 * pw - 6 * pu, sby + 984 * pu, u22_sl.hover, pu)
+            repeat i in 0..5 {
+                let lx = spx + (127 + i * 66) * pw
+                let ly = sby + 984 * pu
+                box { at: lx, ly; size: 60 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u22_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Pop in", "Fade", "Zoom", "Slide", "None") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 14; weight: 600; width: (60 * pw) / rs; lines: 1; color: if(umbv.22.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u22_hit.$i { at: lx, ly; size: 66 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 984 * pu - umb.off > sby and sby + 984 * pu - umb.off < sby + set.h * pu; label: "Window open" }
+                on press u22_hit.$i { emit umb_set(22, i) }
+            }
 
-            //  Corner rounding, 0 to 30 px (the same range as the Hyprland page's).
-            measure ldr_umb2
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 156 * pu + 0.5); text "Corners" { at: floor(spx + 14 * pw + 0.5), floor(sby + 156 * pu + 0.5); measure: ldr_umb2; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
-            PSlider(usl.x0, sby + 156 * pu, usl.w, clamp(umb_rad / umb_rad_max, 0, 1), umb_rad_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + ldr_umb2.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 156 * pu, umb_rad_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 156 * pu + 0.5); text umb_rad_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 156 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
-            zone box umb_rad_hit { at: usl.x0 + usl.w / 2, sby + 156 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer }
-            on press umb_rad_hit { emit umb_rad_set(clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
-            on drag umb_rad_hit { emit umb_rad_set(clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            measure ldr_u23
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1020 * pu + 0.5); text "Open scale" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1020 * pu + 0.5); measure: ldr_u23; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 1020 * pu, usl.w, umbv.23.v, u23_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u23.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1020 * pu, u23_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1020 * pu + 0.5); text umbv.23.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1020 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u23_hit { at: usl.x0 + usl.w / 2, sby + 1020 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1020 * pu - umb.off > sby and sby + 1020 * pu - umb.off < sby + set.h * pu }
+            on press u23_hit { emit umb_set(23, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u23_hit { emit umb_set(23, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
 
-            //  Border thickness, 0 to 10 px.
-            measure ldr_umb3
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 191 * pu + 0.5); text "Border" { at: floor(spx + 14 * pw + 0.5), floor(sby + 191 * pu + 0.5); measure: ldr_umb3; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
-            PSlider(usl.x0, sby + 191 * pu, usl.w, clamp(umb_bw / umb_bw_max, 0, 1), umb_bw_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + ldr_umb3.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 191 * pu, umb_bw_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 191 * pu + 0.5); text umb_bw_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 191 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
-            zone box umb_bw_hit { at: usl.x0 + usl.w / 2, sby + 191 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer }
-            on press umb_bw_hit { emit umb_bw_set(clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
-            on drag umb_bw_hit { emit umb_bw_set(clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            measure ldr_u24
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1056 * pu + 0.5); text "Window close" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1056 * pu + 0.5); measure: ldr_u24; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box u24_sl { at: spx + 259.0 * pw, sby + 1056 * pu; size: 330 * pw, 24 * pu }
+            SetPick(spx + 127 * pw, sby + 1056 * pu, 66 * pw, 5, 24 * pu, umbv.24.s, u24_sl.hover, pu, 1, 0, 0, if(umbv.24.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + ldr_u24.width * rs + 8 * pu, spx + 94.0 * pw - 6 * pu, sby + 1056 * pu, u24_sl.hover, pu)
+            repeat i in 0..5 {
+                let lx = spx + (127 + i * 66) * pw
+                let ly = sby + 1056 * pu
+                box { at: lx, ly; size: 60 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u24_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Pop in", "Fade", "Zoom", "Slide", "None") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 14; weight: 600; width: (60 * pw) / rs; lines: 1; color: if(umbv.24.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u24_hit.$i { at: lx, ly; size: 66 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 1056 * pu - umb.off > sby and sby + 1056 * pu - umb.off < sby + set.h * pu; label: "Window close" }
+                on press u24_hit.$i { emit umb_set(24, i) }
+            }
 
-            //  The gap between windows, 0 to 30 px.
-            measure ldr_umb4
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 226 * pu + 0.5); text "Gap" { at: floor(spx + 14 * pw + 0.5), floor(sby + 226 * pu + 0.5); measure: ldr_umb4; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
-            PSlider(usl.x0, sby + 226 * pu, usl.w, clamp(umb_gap / umb_gap_max, 0, 1), umb_gap_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + ldr_umb4.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 226 * pu, umb_gap_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 226 * pu + 0.5); text umb_gap_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 226 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
-            zone box umb_gap_hit { at: usl.x0 + usl.w / 2, sby + 226 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer }
-            on press umb_gap_hit { emit umb_gap_set(clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
-            on drag umb_gap_hit { emit umb_gap_set(clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            measure ldr_u25
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1092 * pu + 0.5); text "Close scale" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1092 * pu + 0.5); measure: ldr_u25; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 1092 * pu, usl.w, umbv.25.v, u25_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u25.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1092 * pu, u25_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1092 * pu + 0.5); text umbv.25.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1092 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u25_hit { at: usl.x0 + usl.w / 2, sby + 1092 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1092 * pu - umb.off > sby and sby + 1092 * pu - umb.off < sby + set.h * pu }
+            on press u25_hit { emit umb_set(25, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u25_hit { emit umb_set(25, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u26
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1128 * pu + 0.5); text "Workspace switch" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1128 * pu + 0.5); measure: ldr_u26; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box u26_sl { at: spx + 324.0 * pw, sby + 1128 * pu; size: 200 * pw, 24 * pu }
+            SetPick(spx + 274 * pw, sby + 1128 * pu, 100 * pw, 2, 24 * pu, umbv.26.s, u26_sl.hover, pu, 1, 0, 0, if(umbv.26.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + ldr_u26.width * rs + 8 * pu, spx + 224.0 * pw - 6 * pu, sby + 1128 * pu, u26_sl.hover, pu)
+            repeat i in 0..2 {
+                let lx = spx + (274 + i * 100) * pw
+                let ly = sby + 1128 * pu
+                box { at: lx, ly; size: 94 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u26_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Slide", "Reveal") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (94 * pw) / rs; lines: 1; color: if(umbv.26.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u26_hit.$i { at: lx, ly; size: 100 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 1128 * pu - umb.off > sby and sby + 1128 * pu - umb.off < sby + set.h * pu; label: "Workspace switch" }
+                on press u26_hit.$i { emit umb_set(26, i) }
+            }
+
+            measure ldr_u27
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1164 * pu + 0.5); text "Dim unfocused" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1164 * pu + 0.5); measure: ldr_u27; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 1164 * pu, umbv.27.on, u27_hit.pressed, u27_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u27.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 1164 * pu, u27_hit.hover, pu)
+            zone box u27_hit { at: spx + 424 * pw - 19 * pu, sby + 1164 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 1164 * pu - umb.off > sby and sby + 1164 * pu - umb.off < sby + set.h * pu; label: "Dim unfocused" }
+            on press u27_hit { emit umb_set(27, if(umbv.27.on > 0.5, 0, 1)) }
+
+            measure ldr_u28
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1200 * pu + 0.5); text "How much" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1200 * pu + 0.5); measure: ldr_u28; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 1200 * pu, usl.w, umbv.28.v, u28_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u28.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1200 * pu, u28_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1200 * pu + 0.5); text umbv.28.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1200 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u28_hit { at: usl.x0 + usl.w / 2, sby + 1200 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1200 * pu - umb.off > sby and sby + 1200 * pu - umb.off < sby + set.h * pu }
+            on press u28_hit { emit umb_set(28, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u28_hit { emit umb_set(28, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u29
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1236 * pu + 0.5); text "Dialogs" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1236 * pu + 0.5); measure: ldr_u29; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 1236 * pu, umbv.29.on, u29_hit.pressed, u29_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u29.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 1236 * pu, u29_hit.hover, pu)
+            zone box u29_hit { at: spx + 424 * pw - 19 * pu, sby + 1236 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 1236 * pu - umb.off > sby and sby + 1236 * pu - umb.off < sby + set.h * pu; label: "Dialogs" }
+            on press u29_hit { emit umb_set(29, if(umbv.29.on > 0.5, 0, 1)) }
+
+            measure ldr_u30
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1272 * pu + 0.5); text "How dark" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1272 * pu + 0.5); measure: ldr_u30; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 1272 * pu, usl.w, umbv.30.v, u30_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u30.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1272 * pu, u30_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1272 * pu + 0.5); text umbv.30.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1272 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u30_hit { at: usl.x0 + usl.w / 2, sby + 1272 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1272 * pu - umb.off > sby and sby + 1272 * pu - umb.off < sby + set.h * pu }
+            on press u30_hit { emit umb_set(30, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u30_hit { emit umb_set(30, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1317 * pu + 0.5); text "MOTION EFFECTS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1317 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 1484 * pu; size: 438 * pw, 308 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 1484 * pu, 438 * pw, 308 * pu, 951.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 1484 * pu; size: 438 * pw, 308 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 1484 * pu; size: 438 * pw, 308 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 1484 * pu; size: 438 * pw, 308 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+
+            measure ldr_u31
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1358 * pu + 0.5); text "Window open" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1358 * pu + 0.5); measure: ldr_u31; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 374 * pw + 0.5), floor(sby + 1358 * pu + 0.5); text umbv.31.t { at: floor(spx + 374 * pw + 0.5), floor(sby + 1358 * pu + 0.5); anchor: right center; align: right; size: 15.5; weight: 600; width: (250 * pw) / rs; lines: 1; color: mint; family: "Space Grotesk" } }
+            box { at: spx + 390 * pw, sby + 1358 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u31_prev.hover }
+            path { at: spx + 390 * pw, sby + 1358 * pu; stroke: 1.7 * pu; color: ink; move 3 * pu, -4 * pu; line -2 * pu, 0; line 3 * pu, 4 * pu }
+            box { at: spx + 414 * pw, sby + 1358 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u31_next.hover }
+            path { at: spx + 414 * pw, sby + 1358 * pu; stroke: 1.7 * pu; color: ink; move -3 * pu, -4 * pu; line 2 * pu, 0; line -3 * pu, 4 * pu }
+            zone box u31_prev { at: spx + 390 * pw, sby + 1358 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1358 * pu - umb.off > sby and sby + 1358 * pu - umb.off < sby + set.h * pu; label: "Window open: previous" }
+            on press u31_prev { emit umb_fx(31, -1) }
+            zone box u31_next { at: spx + 414 * pw, sby + 1358 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1358 * pu - umb.off > sby and sby + 1358 * pu - umb.off < sby + set.h * pu; label: "Window open: next" }
+            on press u31_next { emit umb_fx(31, 1) }
+
+            measure ldr_u32
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1394 * pu + 0.5); text "Window close" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1394 * pu + 0.5); measure: ldr_u32; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 374 * pw + 0.5), floor(sby + 1394 * pu + 0.5); text umbv.32.t { at: floor(spx + 374 * pw + 0.5), floor(sby + 1394 * pu + 0.5); anchor: right center; align: right; size: 15.5; weight: 600; width: (250 * pw) / rs; lines: 1; color: mint; family: "Space Grotesk" } }
+            box { at: spx + 390 * pw, sby + 1394 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u32_prev.hover }
+            path { at: spx + 390 * pw, sby + 1394 * pu; stroke: 1.7 * pu; color: ink; move 3 * pu, -4 * pu; line -2 * pu, 0; line 3 * pu, 4 * pu }
+            box { at: spx + 414 * pw, sby + 1394 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u32_next.hover }
+            path { at: spx + 414 * pw, sby + 1394 * pu; stroke: 1.7 * pu; color: ink; move -3 * pu, -4 * pu; line 2 * pu, 0; line -3 * pu, 4 * pu }
+            zone box u32_prev { at: spx + 390 * pw, sby + 1394 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1394 * pu - umb.off > sby and sby + 1394 * pu - umb.off < sby + set.h * pu; label: "Window close: previous" }
+            on press u32_prev { emit umb_fx(32, -1) }
+            zone box u32_next { at: spx + 414 * pw, sby + 1394 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1394 * pu - umb.off > sby and sby + 1394 * pu - umb.off < sby + set.h * pu; label: "Window close: next" }
+            on press u32_next { emit umb_fx(32, 1) }
+
+            measure ldr_u33
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1430 * pu + 0.5); text "Window move" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1430 * pu + 0.5); measure: ldr_u33; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 374 * pw + 0.5), floor(sby + 1430 * pu + 0.5); text umbv.33.t { at: floor(spx + 374 * pw + 0.5), floor(sby + 1430 * pu + 0.5); anchor: right center; align: right; size: 15.5; weight: 600; width: (250 * pw) / rs; lines: 1; color: mint; family: "Space Grotesk" } }
+            box { at: spx + 390 * pw, sby + 1430 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u33_prev.hover }
+            path { at: spx + 390 * pw, sby + 1430 * pu; stroke: 1.7 * pu; color: ink; move 3 * pu, -4 * pu; line -2 * pu, 0; line 3 * pu, 4 * pu }
+            box { at: spx + 414 * pw, sby + 1430 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u33_next.hover }
+            path { at: spx + 414 * pw, sby + 1430 * pu; stroke: 1.7 * pu; color: ink; move -3 * pu, -4 * pu; line 2 * pu, 0; line -3 * pu, 4 * pu }
+            zone box u33_prev { at: spx + 390 * pw, sby + 1430 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1430 * pu - umb.off > sby and sby + 1430 * pu - umb.off < sby + set.h * pu; label: "Window move: previous" }
+            on press u33_prev { emit umb_fx(33, -1) }
+            zone box u33_next { at: spx + 414 * pw, sby + 1430 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1430 * pu - umb.off > sby and sby + 1430 * pu - umb.off < sby + set.h * pu; label: "Window move: next" }
+            on press u33_next { emit umb_fx(33, 1) }
+
+            measure ldr_u34
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1466 * pu + 0.5); text "Workspace switch" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1466 * pu + 0.5); measure: ldr_u34; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 374 * pw + 0.5), floor(sby + 1466 * pu + 0.5); text umbv.34.t { at: floor(spx + 374 * pw + 0.5), floor(sby + 1466 * pu + 0.5); anchor: right center; align: right; size: 15.5; weight: 600; width: (250 * pw) / rs; lines: 1; color: mint; family: "Space Grotesk" } }
+            box { at: spx + 390 * pw, sby + 1466 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u34_prev.hover }
+            path { at: spx + 390 * pw, sby + 1466 * pu; stroke: 1.7 * pu; color: ink; move 3 * pu, -4 * pu; line -2 * pu, 0; line 3 * pu, 4 * pu }
+            box { at: spx + 414 * pw, sby + 1466 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u34_next.hover }
+            path { at: spx + 414 * pw, sby + 1466 * pu; stroke: 1.7 * pu; color: ink; move -3 * pu, -4 * pu; line 2 * pu, 0; line -3 * pu, 4 * pu }
+            zone box u34_prev { at: spx + 390 * pw, sby + 1466 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1466 * pu - umb.off > sby and sby + 1466 * pu - umb.off < sby + set.h * pu; label: "Workspace switch: previous" }
+            on press u34_prev { emit umb_fx(34, -1) }
+            zone box u34_next { at: spx + 414 * pw, sby + 1466 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1466 * pu - umb.off > sby and sby + 1466 * pu - umb.off < sby + set.h * pu; label: "Workspace switch: next" }
+            on press u34_next { emit umb_fx(34, 1) }
+
+            measure ldr_u35
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1502 * pu + 0.5); text "Overview" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1502 * pu + 0.5); measure: ldr_u35; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 374 * pw + 0.5), floor(sby + 1502 * pu + 0.5); text umbv.35.t { at: floor(spx + 374 * pw + 0.5), floor(sby + 1502 * pu + 0.5); anchor: right center; align: right; size: 15.5; weight: 600; width: (250 * pw) / rs; lines: 1; color: mint; family: "Space Grotesk" } }
+            box { at: spx + 390 * pw, sby + 1502 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u35_prev.hover }
+            path { at: spx + 390 * pw, sby + 1502 * pu; stroke: 1.7 * pu; color: ink; move 3 * pu, -4 * pu; line -2 * pu, 0; line 3 * pu, 4 * pu }
+            box { at: spx + 414 * pw, sby + 1502 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u35_next.hover }
+            path { at: spx + 414 * pw, sby + 1502 * pu; stroke: 1.7 * pu; color: ink; move -3 * pu, -4 * pu; line 2 * pu, 0; line -3 * pu, 4 * pu }
+            zone box u35_prev { at: spx + 390 * pw, sby + 1502 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1502 * pu - umb.off > sby and sby + 1502 * pu - umb.off < sby + set.h * pu; label: "Overview: previous" }
+            on press u35_prev { emit umb_fx(35, -1) }
+            zone box u35_next { at: spx + 414 * pw, sby + 1502 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1502 * pu - umb.off > sby and sby + 1502 * pu - umb.off < sby + set.h * pu; label: "Overview: next" }
+            on press u35_next { emit umb_fx(35, 1) }
+
+            measure ldr_u36
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1538 * pu + 0.5); text "Drag physics" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1538 * pu + 0.5); measure: ldr_u36; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 1538 * pu, umbv.36.on, u36_hit.pressed, u36_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u36.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 1538 * pu, u36_hit.hover, pu)
+            zone box u36_hit { at: spx + 424 * pw - 19 * pu, sby + 1538 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 1538 * pu - umb.off > sby and sby + 1538 * pu - umb.off < sby + set.h * pu; label: "Drag physics" }
+            on press u36_hit { emit umb_set(36, if(umbv.36.on > 0.5, 0, 1)) }
+
+            measure ldr_u37
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1574 * pu + 0.5); text "Stiffness" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1574 * pu + 0.5); measure: ldr_u37; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 1574 * pu, usl.w, umbv.37.v, u37_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u37.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1574 * pu, u37_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1574 * pu + 0.5); text umbv.37.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1574 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u37_hit { at: usl.x0 + usl.w / 2, sby + 1574 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1574 * pu - umb.off > sby and sby + 1574 * pu - umb.off < sby + set.h * pu }
+            on press u37_hit { emit umb_set(37, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u37_hit { emit umb_set(37, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u38
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1610 * pu + 0.5); text "Damping" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1610 * pu + 0.5); measure: ldr_u38; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 1610 * pu, usl.w, umbv.38.v, u38_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u38.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1610 * pu, u38_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1610 * pu + 0.5); text umbv.38.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1610 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u38_hit { at: usl.x0 + usl.w / 2, sby + 1610 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1610 * pu - umb.off > sby and sby + 1610 * pu - umb.off < sby + set.h * pu }
+            on press u38_hit { emit umb_set(38, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u38_hit { emit umb_set(38, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1655 * pu + 0.5); text "EFFECTS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1655 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 1804 * pu; size: 438 * pw, 272 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 1804 * pu, 438 * pw, 272 * pu, 961.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 1804 * pu; size: 438 * pw, 272 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 1804 * pu; size: 438 * pw, 272 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 1804 * pu; size: 438 * pw, 272 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+
+            measure ldr_u39
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1696 * pu + 0.5); text "Border" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1696 * pu + 0.5); measure: ldr_u39; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 374 * pw + 0.5), floor(sby + 1696 * pu + 0.5); text umbv.39.t { at: floor(spx + 374 * pw + 0.5), floor(sby + 1696 * pu + 0.5); anchor: right center; align: right; size: 15.5; weight: 600; width: (250 * pw) / rs; lines: 1; color: mint; family: "Space Grotesk" } }
+            box { at: spx + 390 * pw, sby + 1696 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u39_prev.hover }
+            path { at: spx + 390 * pw, sby + 1696 * pu; stroke: 1.7 * pu; color: ink; move 3 * pu, -4 * pu; line -2 * pu, 0; line 3 * pu, 4 * pu }
+            box { at: spx + 414 * pw, sby + 1696 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u39_next.hover }
+            path { at: spx + 414 * pw, sby + 1696 * pu; stroke: 1.7 * pu; color: ink; move -3 * pu, -4 * pu; line 2 * pu, 0; line -3 * pu, 4 * pu }
+            zone box u39_prev { at: spx + 390 * pw, sby + 1696 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1696 * pu - umb.off > sby and sby + 1696 * pu - umb.off < sby + set.h * pu; label: "Border: previous" }
+            on press u39_prev { emit umb_fx(39, -1) }
+            zone box u39_next { at: spx + 414 * pw, sby + 1696 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1696 * pu - umb.off > sby and sby + 1696 * pu - umb.off < sby + set.h * pu; label: "Border: next" }
+            on press u39_next { emit umb_fx(39, 1) }
+
+            measure ldr_u40
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1732 * pu + 0.5); text "Window fill" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1732 * pu + 0.5); measure: ldr_u40; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 374 * pw + 0.5), floor(sby + 1732 * pu + 0.5); text umbv.40.t { at: floor(spx + 374 * pw + 0.5), floor(sby + 1732 * pu + 0.5); anchor: right center; align: right; size: 15.5; weight: 600; width: (250 * pw) / rs; lines: 1; color: mint; family: "Space Grotesk" } }
+            box { at: spx + 390 * pw, sby + 1732 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u40_prev.hover }
+            path { at: spx + 390 * pw, sby + 1732 * pu; stroke: 1.7 * pu; color: ink; move 3 * pu, -4 * pu; line -2 * pu, 0; line 3 * pu, 4 * pu }
+            box { at: spx + 414 * pw, sby + 1732 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u40_next.hover }
+            path { at: spx + 414 * pw, sby + 1732 * pu; stroke: 1.7 * pu; color: ink; move -3 * pu, -4 * pu; line 2 * pu, 0; line -3 * pu, 4 * pu }
+            zone box u40_prev { at: spx + 390 * pw, sby + 1732 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1732 * pu - umb.off > sby and sby + 1732 * pu - umb.off < sby + set.h * pu; label: "Window fill: previous" }
+            on press u40_prev { emit umb_fx(40, -1) }
+            zone box u40_next { at: spx + 414 * pw, sby + 1732 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1732 * pu - umb.off > sby and sby + 1732 * pu - umb.off < sby + set.h * pu; label: "Window fill: next" }
+            on press u40_next { emit umb_fx(40, 1) }
+
+            measure ldr_u41
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1768 * pu + 0.5); text "Screen" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1768 * pu + 0.5); measure: ldr_u41; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 374 * pw + 0.5), floor(sby + 1768 * pu + 0.5); text umbv.41.t { at: floor(spx + 374 * pw + 0.5), floor(sby + 1768 * pu + 0.5); anchor: right center; align: right; size: 15.5; weight: 600; width: (250 * pw) / rs; lines: 1; color: mint; family: "Space Grotesk" } }
+            box { at: spx + 390 * pw, sby + 1768 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u41_prev.hover }
+            path { at: spx + 390 * pw, sby + 1768 * pu; stroke: 1.7 * pu; color: ink; move 3 * pu, -4 * pu; line -2 * pu, 0; line 3 * pu, 4 * pu }
+            box { at: spx + 414 * pw, sby + 1768 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u41_next.hover }
+            path { at: spx + 414 * pw, sby + 1768 * pu; stroke: 1.7 * pu; color: ink; move -3 * pu, -4 * pu; line 2 * pu, 0; line -3 * pu, 4 * pu }
+            zone box u41_prev { at: spx + 390 * pw, sby + 1768 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1768 * pu - umb.off > sby and sby + 1768 * pu - umb.off < sby + set.h * pu; label: "Screen: previous" }
+            on press u41_prev { emit umb_fx(41, -1) }
+            zone box u41_next { at: spx + 414 * pw, sby + 1768 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1768 * pu - umb.off > sby and sby + 1768 * pu - umb.off < sby + set.h * pu; label: "Screen: next" }
+            on press u41_next { emit umb_fx(41, 1) }
+
+            measure ldr_u42
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1804 * pu + 0.5); text "Cursor" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1804 * pu + 0.5); measure: ldr_u42; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 374 * pw + 0.5), floor(sby + 1804 * pu + 0.5); text umbv.42.t { at: floor(spx + 374 * pw + 0.5), floor(sby + 1804 * pu + 0.5); anchor: right center; align: right; size: 15.5; weight: 600; width: (250 * pw) / rs; lines: 1; color: mint; family: "Space Grotesk" } }
+            box { at: spx + 390 * pw, sby + 1804 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u42_prev.hover }
+            path { at: spx + 390 * pw, sby + 1804 * pu; stroke: 1.7 * pu; color: ink; move 3 * pu, -4 * pu; line -2 * pu, 0; line 3 * pu, 4 * pu }
+            box { at: spx + 414 * pw, sby + 1804 * pu; size: 22 * pu, 22 * pu; corner: 11 * pu; color: ink; opacity: 6% + 10% * u42_next.hover }
+            path { at: spx + 414 * pw, sby + 1804 * pu; stroke: 1.7 * pu; color: ink; move -3 * pu, -4 * pu; line 2 * pu, 0; line -3 * pu, 4 * pu }
+            zone box u42_prev { at: spx + 390 * pw, sby + 1804 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1804 * pu - umb.off > sby and sby + 1804 * pu - umb.off < sby + set.h * pu; label: "Cursor: previous" }
+            on press u42_prev { emit umb_fx(42, -1) }
+            zone box u42_next { at: spx + 414 * pw, sby + 1804 * pu; size: 24 * pu, 26 * pu; cursor: pointer; active: sby + 1804 * pu - umb.off > sby and sby + 1804 * pu - umb.off < sby + set.h * pu; label: "Cursor: next" }
+            on press u42_next { emit umb_fx(42, 1) }
+
+            measure ldr_u43
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1840 * pu + 0.5); text "On unfocused windows" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1840 * pu + 0.5); measure: ldr_u43; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 1840 * pu, umbv.43.on, u43_hit.pressed, u43_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u43.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 1840 * pu, u43_hit.hover, pu)
+            zone box u43_hit { at: spx + 424 * pw - 19 * pu, sby + 1840 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 1840 * pu - umb.off > sby and sby + 1840 * pu - umb.off < sby + set.h * pu; label: "On unfocused windows" }
+            on press u43_hit { emit umb_set(43, if(umbv.43.on > 0.5, 0, 1)) }
+
+            measure ldr_u44
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1876 * pu + 0.5); text "In captures" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1876 * pu + 0.5); measure: ldr_u44; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 1876 * pu, umbv.44.on, u44_hit.pressed, u44_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u44.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 1876 * pu, u44_hit.hover, pu)
+            zone box u44_hit { at: spx + 424 * pw - 19 * pu, sby + 1876 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 1876 * pu - umb.off > sby and sby + 1876 * pu - umb.off < sby + set.h * pu; label: "In captures" }
+            on press u44_hit { emit umb_set(44, if(umbv.44.on > 0.5, 0, 1)) }
+
+            measure ldr_u45
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1912 * pu + 0.5); text "Frame cap" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1912 * pu + 0.5); measure: ldr_u45; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 1912 * pu, usl.w, umbv.45.v, u45_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u45.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1912 * pu, u45_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1912 * pu + 0.5); text umbv.45.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1912 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u45_hit { at: usl.x0 + usl.w / 2, sby + 1912 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1912 * pu - umb.off > sby and sby + 1912 * pu - umb.off < sby + set.h * pu }
+            on press u45_hit { emit umb_set(45, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u45_hit { emit umb_set(45, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1957 * pu + 0.5); text "LAYOUT" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1957 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 2232 * pu; size: 438 * pw, 524 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 2232 * pu, 438 * pw, 524 * pu, 971.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 2232 * pu; size: 438 * pw, 524 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 2232 * pu; size: 438 * pw, 524 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 2232 * pu; size: 438 * pw, 524 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+
+            measure ldr_u46
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1998 * pu + 0.5); text "Mode" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1998 * pu + 0.5); measure: ldr_u46; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box u46_sl { at: spx + 264.0 * pw, sby + 1998 * pu; size: 320 * pw, 24 * pu }
+            SetPick(spx + 144 * pw, sby + 1998 * pu, 80 * pw, 4, 24 * pu, umbv.46.s, u46_sl.hover, pu, 1, 0, 0, if(umbv.46.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + ldr_u46.width * rs + 8 * pu, spx + 104.0 * pw - 6 * pu, sby + 1998 * pu, u46_sl.hover, pu)
+            repeat i in 0..4 {
+                let lx = spx + (144 + i * 80) * pw
+                let ly = sby + 1998 * pu
+                box { at: lx, ly; size: 74 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u46_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Scrolling", "Dwindle", "Master", "Stacking") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (74 * pw) / rs; lines: 1; color: if(umbv.46.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u46_hit.$i { at: lx, ly; size: 80 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 1998 * pu - umb.off > sby and sby + 1998 * pu - umb.off < sby + set.h * pu; label: "Mode" }
+                on press u46_hit.$i { emit umb_set(46, i) }
+            }
+
+            measure ldr_u47
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2034 * pu + 0.5); text "Master side" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2034 * pu + 0.5); measure: ldr_u47; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box u47_sl { at: spx + 289.0 * pw, sby + 2034 * pu; size: 270 * pw, 24 * pu }
+            SetPick(spx + 199 * pw, sby + 2034 * pu, 90 * pw, 3, 24 * pu, umbv.47.s, u47_sl.hover, pu, 1, 0, 0, if(umbv.47.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + ldr_u47.width * rs + 8 * pu, spx + 154.0 * pw - 6 * pu, sby + 2034 * pu, u47_sl.hover, pu)
+            repeat i in 0..3 {
+                let lx = spx + (199 + i * 90) * pw
+                let ly = sby + 2034 * pu
+                box { at: lx, ly; size: 84 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u47_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Left", "Right", "Centre") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (84 * pw) / rs; lines: 1; color: if(umbv.47.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u47_hit.$i { at: lx, ly; size: 90 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 2034 * pu - umb.off > sby and sby + 2034 * pu - umb.off < sby + set.h * pu; label: "Master side" }
+                on press u47_hit.$i { emit umb_set(47, i) }
+            }
+
+            measure ldr_u48
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2070 * pu + 0.5); text "Master width" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2070 * pu + 0.5); measure: ldr_u48; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 2070 * pu, usl.w, umbv.48.v, u48_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u48.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 2070 * pu, u48_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 2070 * pu + 0.5); text umbv.48.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 2070 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u48_hit { at: usl.x0 + usl.w / 2, sby + 2070 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 2070 * pu - umb.off > sby and sby + 2070 * pu - umb.off < sby + set.h * pu }
+            on press u48_hit { emit umb_set(48, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u48_hit { emit umb_set(48, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u49
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2106 * pu + 0.5); text "New on top" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2106 * pu + 0.5); measure: ldr_u49; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 2106 * pu, umbv.49.on, u49_hit.pressed, u49_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u49.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 2106 * pu, u49_hit.hover, pu)
+            zone box u49_hit { at: spx + 424 * pw - 19 * pu, sby + 2106 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 2106 * pu - umb.off > sby and sby + 2106 * pu - umb.off < sby + set.h * pu; label: "New on top" }
+            on press u49_hit { emit umb_set(49, if(umbv.49.on > 0.5, 0, 1)) }
+
+            measure ldr_u50
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2142 * pu + 0.5); text "New becomes master" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2142 * pu + 0.5); measure: ldr_u50; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 2142 * pu, umbv.50.on, u50_hit.pressed, u50_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u50.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 2142 * pu, u50_hit.hover, pu)
+            zone box u50_hit { at: spx + 424 * pw - 19 * pu, sby + 2142 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 2142 * pu - umb.off > sby and sby + 2142 * pu - umb.off < sby + set.h * pu; label: "New becomes master" }
+            on press u50_hit { emit umb_set(50, if(umbv.50.on > 0.5, 0, 1)) }
+
+            measure ldr_u51
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2178 * pu + 0.5); text "New toward the cursor" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2178 * pu + 0.5); measure: ldr_u51; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 2178 * pu, umbv.51.on, u51_hit.pressed, u51_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u51.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 2178 * pu, u51_hit.hover, pu)
+            zone box u51_hit { at: spx + 424 * pw - 19 * pu, sby + 2178 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 2178 * pu - umb.off > sby and sby + 2178 * pu - umb.off < sby + set.h * pu; label: "New toward the cursor" }
+            on press u51_hit { emit umb_set(51, if(umbv.51.on > 0.5, 0, 1)) }
+
+            measure ldr_u52
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2214 * pu + 0.5); text "Preserve the split" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2214 * pu + 0.5); measure: ldr_u52; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 2214 * pu, umbv.52.on, u52_hit.pressed, u52_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u52.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 2214 * pu, u52_hit.hover, pu)
+            zone box u52_hit { at: spx + 424 * pw - 19 * pu, sby + 2214 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 2214 * pu - umb.off > sby and sby + 2214 * pu - umb.off < sby + set.h * pu; label: "Preserve the split" }
+            on press u52_hit { emit umb_set(52, if(umbv.52.on > 0.5, 0, 1)) }
+
+            measure ldr_u53
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2250 * pu + 0.5); text "Centre focused" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2250 * pu + 0.5); measure: ldr_u53; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box u53_sl { at: spx + 289.0 * pw, sby + 2250 * pu; size: 270 * pw, 24 * pu }
+            SetPick(spx + 199 * pw, sby + 2250 * pu, 90 * pw, 3, 24 * pu, umbv.53.s, u53_sl.hover, pu, 1, 0, 0, if(umbv.53.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + ldr_u53.width * rs + 8 * pu, spx + 154.0 * pw - 6 * pu, sby + 2250 * pu, u53_sl.hover, pu)
+            repeat i in 0..3 {
+                let lx = spx + (199 + i * 90) * pw
+                let ly = sby + 2250 * pu
+                box { at: lx, ly; size: 84 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u53_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Never", "Always", "On overflow") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (84 * pw) / rs; lines: 1; color: if(umbv.53.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u53_hit.$i { at: lx, ly; size: 90 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 2250 * pu - umb.off > sby and sby + 2250 * pu - umb.off < sby + set.h * pu; label: "Centre focused" }
+                on press u53_hit.$i { emit umb_set(53, i) }
+            }
+
+            measure ldr_u54
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2286 * pu + 0.5); text "Scroll step" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2286 * pu + 0.5); measure: ldr_u54; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 2286 * pu, usl.w, umbv.54.v, u54_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u54.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 2286 * pu, u54_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 2286 * pu + 0.5); text umbv.54.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 2286 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u54_hit { at: usl.x0 + usl.w / 2, sby + 2286 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 2286 * pu - umb.off > sby and sby + 2286 * pu - umb.off < sby + set.h * pu }
+            on press u54_hit { emit umb_set(54, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u54_hit { emit umb_set(54, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u55
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2322 * pu + 0.5); text "Maximise to" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2322 * pu + 0.5); measure: ldr_u55; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box u55_sl { at: spx + 324.0 * pw, sby + 2322 * pu; size: 200 * pw, 24 * pu }
+            SetPick(spx + 274 * pw, sby + 2322 * pu, 100 * pw, 2, 24 * pu, umbv.55.s, u55_sl.hover, pu, 1, 0, 0, if(umbv.55.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + ldr_u55.width * rs + 8 * pu, spx + 224.0 * pw - 6 * pu, sby + 2322 * pu, u55_sl.hover, pu)
+            repeat i in 0..2 {
+                let lx = spx + (274 + i * 100) * pw
+                let ly = sby + 2322 * pu
+                box { at: lx, ly; size: 94 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u55_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Column", "Edges") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (94 * pw) / rs; lines: 1; color: if(umbv.55.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u55_hit.$i { at: lx, ly; size: 100 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 2322 * pu - umb.off > sby and sby + 2322 * pu - umb.off < sby + set.h * pu; label: "Maximise to" }
+                on press u55_hit.$i { emit umb_set(55, i) }
+            }
+
+            measure ldr_u56
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2358 * pu + 0.5); text "Tabs" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2358 * pu + 0.5); measure: ldr_u56; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box u56_sl { at: spx + 324.0 * pw, sby + 2358 * pu; size: 200 * pw, 24 * pu }
+            SetPick(spx + 274 * pw, sby + 2358 * pu, 100 * pw, 2, 24 * pu, umbv.56.s, u56_sl.hover, pu, 1, 0, 0, if(umbv.56.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + ldr_u56.width * rs + 8 * pu, spx + 224.0 * pw - 6 * pu, sby + 2358 * pu, u56_sl.hover, pu)
+            repeat i in 0..2 {
+                let lx = spx + (274 + i * 100) * pw
+                let ly = sby + 2358 * pu
+                box { at: lx, ly; size: 94 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u56_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Normal", "Tabbed") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (94 * pw) / rs; lines: 1; color: if(umbv.56.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u56_hit.$i { at: lx, ly; size: 100 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 2358 * pu - umb.off > sby and sby + 2358 * pu - umb.off < sby + set.h * pu; label: "Tabs" }
+                on press u56_hit.$i { emit umb_set(56, i) }
+            }
+
+            measure ldr_u57
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2394 * pu + 0.5); text "Tab focus wraps" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2394 * pu + 0.5); measure: ldr_u57; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 2394 * pu, umbv.57.on, u57_hit.pressed, u57_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u57.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 2394 * pu, u57_hit.hover, pu)
+            zone box u57_hit { at: spx + 424 * pw - 19 * pu, sby + 2394 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 2394 * pu - umb.off > sby and sby + 2394 * pu - umb.off < sby + set.h * pu; label: "Tab focus wraps" }
+            on press u57_hit { emit umb_set(57, if(umbv.57.on > 0.5, 0, 1)) }
+
+            measure ldr_u58
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2430 * pu + 0.5); text "Wheel switches tabs" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2430 * pu + 0.5); measure: ldr_u58; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 2430 * pu, umbv.58.on, u58_hit.pressed, u58_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u58.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 2430 * pu, u58_hit.hover, pu)
+            zone box u58_hit { at: spx + 424 * pw - 19 * pu, sby + 2430 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 2430 * pu - umb.off > sby and sby + 2430 * pu - umb.off < sby + set.h * pu; label: "Wheel switches tabs" }
+            on press u58_hit { emit umb_set(58, if(umbv.58.on > 0.5, 0, 1)) }
+
+            measure ldr_u59
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2466 * pu + 0.5); text "Middle click closes a tab" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2466 * pu + 0.5); measure: ldr_u59; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 2466 * pu, umbv.59.on, u59_hit.pressed, u59_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u59.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 2466 * pu, u59_hit.hover, pu)
+            zone box u59_hit { at: spx + 424 * pw - 19 * pu, sby + 2466 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 2466 * pu - umb.off > sby and sby + 2466 * pu - umb.off < sby + set.h * pu; label: "Middle click closes a tab" }
+            on press u59_hit { emit umb_set(59, if(umbv.59.on > 0.5, 0, 1)) }
+
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2511 * pu + 0.5); text "OVERVIEW" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2511 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 2678 * pu; size: 438 * pw, 308 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 2678 * pu, 438 * pw, 308 * pu, 981.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 2678 * pu; size: 438 * pw, 308 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 2678 * pu; size: 438 * pw, 308 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 2678 * pu; size: 438 * pw, 308 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+
+            measure ldr_u60
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2552 * pu + 0.5); text "Zoom" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2552 * pu + 0.5); measure: ldr_u60; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 2552 * pu, usl.w, umbv.60.v, u60_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u60.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 2552 * pu, u60_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 2552 * pu + 0.5); text umbv.60.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 2552 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u60_hit { at: usl.x0 + usl.w / 2, sby + 2552 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 2552 * pu - umb.off > sby and sby + 2552 * pu - umb.off < sby + set.h * pu }
+            on press u60_hit { emit umb_set(60, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u60_hit { emit umb_set(60, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u61
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2588 * pu + 0.5); text "Titles" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2588 * pu + 0.5); measure: ldr_u61; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 2588 * pu, umbv.61.on, u61_hit.pressed, u61_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u61.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 2588 * pu, u61_hit.hover, pu)
+            zone box u61_hit { at: spx + 424 * pw - 19 * pu, sby + 2588 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 2588 * pu - umb.off > sby and sby + 2588 * pu - umb.off < sby + set.h * pu; label: "Titles" }
+            on press u61_hit { emit umb_set(61, if(umbv.61.on > 0.5, 0, 1)) }
+
+            measure ldr_u62
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2624 * pu + 0.5); text "Shortcuts" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2624 * pu + 0.5); measure: ldr_u62; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 2624 * pu, umbv.62.on, u62_hit.pressed, u62_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u62.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 2624 * pu, u62_hit.hover, pu)
+            zone box u62_hit { at: spx + 424 * pw - 19 * pu, sby + 2624 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 2624 * pu - umb.off > sby and sby + 2624 * pu - umb.off < sby + set.h * pu; label: "Shortcuts" }
+            on press u62_hit { emit umb_set(62, if(umbv.62.on > 0.5, 0, 1)) }
+
+            measure ldr_u63
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2660 * pu + 0.5); text "Close buttons" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2660 * pu + 0.5); measure: ldr_u63; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 2660 * pu, umbv.63.on, u63_hit.pressed, u63_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u63.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 2660 * pu, u63_hit.hover, pu)
+            zone box u63_hit { at: spx + 424 * pw - 19 * pu, sby + 2660 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 2660 * pu - umb.off > sby and sby + 2660 * pu - umb.off < sby + set.h * pu; label: "Close buttons" }
+            on press u63_hit { emit umb_set(63, if(umbv.63.on > 0.5, 0, 1)) }
+
+            measure ldr_u64
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2696 * pu + 0.5); text "Background blur" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2696 * pu + 0.5); measure: ldr_u64; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 2696 * pu, umbv.64.on, u64_hit.pressed, u64_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u64.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 2696 * pu, u64_hit.hover, pu)
+            zone box u64_hit { at: spx + 424 * pw - 19 * pu, sby + 2696 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 2696 * pu - umb.off > sby and sby + 2696 * pu - umb.off < sby + set.h * pu; label: "Background blur" }
+            on press u64_hit { emit umb_set(64, if(umbv.64.on > 0.5, 0, 1)) }
+
+            measure ldr_u65
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2732 * pu + 0.5); text "Workspace wallpaper" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2732 * pu + 0.5); measure: ldr_u65; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 2732 * pu, umbv.65.on, u65_hit.pressed, u65_hit.hover, mint)
+            PLeader(spx + 14 * pw + ldr_u65.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 2732 * pu, u65_hit.hover, pu)
+            zone box u65_hit { at: spx + 424 * pw - 19 * pu, sby + 2732 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 2732 * pu - umb.off > sby and sby + 2732 * pu - umb.off < sby + set.h * pu; label: "Workspace wallpaper" }
+            on press u65_hit { emit umb_set(65, if(umbv.65.on > 0.5, 0, 1)) }
+
+            measure ldr_u66
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2768 * pu + 0.5); text "Scroll across" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2768 * pu + 0.5); measure: ldr_u66; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 2768 * pu, usl.w, umbv.66.v, u66_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u66.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 2768 * pu, u66_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 2768 * pu + 0.5); text umbv.66.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 2768 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u66_hit { at: usl.x0 + usl.w / 2, sby + 2768 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 2768 * pu - umb.off > sby and sby + 2768 * pu - umb.off < sby + set.h * pu }
+            on press u66_hit { emit umb_set(66, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u66_hit { emit umb_set(66, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            measure ldr_u67
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2804 * pu + 0.5); text "Scroll down" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2804 * pu + 0.5); measure: ldr_u67; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            PSlider(usl.x0, sby + 2804 * pu, usl.w, umbv.67.v, u67_hit.hover, cu, uwh, 0)
+            PLeader(spx + 14 * pw + ldr_u67.width * rs + 8 * pu, usl.x0 - 6 * pu, sby + 2804 * pu, u67_hit.hover, pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 2804 * pu + 0.5); text umbv.67.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 2804 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            zone box u67_hit { at: usl.x0 + usl.w / 2, sby + 2804 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 2804 * pu - umb.off > sby and sby + 2804 * pu - umb.off < sby + set.h * pu }
+            on press u67_hit { emit umb_set(67, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u67_hit { emit umb_set(67, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2849 * pu + 0.5); text "HOT CORNERS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2849 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 2944 * pu; size: 438 * pw, 164 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 2944 * pu, 438 * pw, 164 * pu, 991.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 2944 * pu; size: 438 * pw, 164 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 2944 * pu; size: 438 * pw, 164 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 2944 * pu; size: 438 * pw, 164 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+
+            measure ldr_u68
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2890 * pu + 0.5); text "Top left" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2890 * pu + 0.5); measure: ldr_u68; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box u68_sl { at: spx + 289.0 * pw, sby + 2890 * pu; size: 270 * pw, 24 * pu }
+            SetPick(spx + 199 * pw, sby + 2890 * pu, 90 * pw, 3, 24 * pu, umbv.68.s, u68_sl.hover, pu, 1, 0, 0, if(umbv.68.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + ldr_u68.width * rs + 8 * pu, spx + 154.0 * pw - 6 * pu, sby + 2890 * pu, u68_sl.hover, pu)
+            repeat i in 0..3 {
+                let lx = spx + (199 + i * 90) * pw
+                let ly = sby + 2890 * pu
+                box { at: lx, ly; size: 84 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u68_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Off", "Overview", "Spread") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (84 * pw) / rs; lines: 1; color: if(umbv.68.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u68_hit.$i { at: lx, ly; size: 90 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 2890 * pu - umb.off > sby and sby + 2890 * pu - umb.off < sby + set.h * pu; label: "Top left" }
+                on press u68_hit.$i { emit umb_set(68, i) }
+            }
+
+            measure ldr_u69
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2926 * pu + 0.5); text "Top right" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2926 * pu + 0.5); measure: ldr_u69; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box u69_sl { at: spx + 289.0 * pw, sby + 2926 * pu; size: 270 * pw, 24 * pu }
+            SetPick(spx + 199 * pw, sby + 2926 * pu, 90 * pw, 3, 24 * pu, umbv.69.s, u69_sl.hover, pu, 1, 0, 0, if(umbv.69.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + ldr_u69.width * rs + 8 * pu, spx + 154.0 * pw - 6 * pu, sby + 2926 * pu, u69_sl.hover, pu)
+            repeat i in 0..3 {
+                let lx = spx + (199 + i * 90) * pw
+                let ly = sby + 2926 * pu
+                box { at: lx, ly; size: 84 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u69_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Off", "Overview", "Spread") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (84 * pw) / rs; lines: 1; color: if(umbv.69.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u69_hit.$i { at: lx, ly; size: 90 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 2926 * pu - umb.off > sby and sby + 2926 * pu - umb.off < sby + set.h * pu; label: "Top right" }
+                on press u69_hit.$i { emit umb_set(69, i) }
+            }
+
+            measure ldr_u70
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2962 * pu + 0.5); text "Bottom left" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2962 * pu + 0.5); measure: ldr_u70; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box u70_sl { at: spx + 289.0 * pw, sby + 2962 * pu; size: 270 * pw, 24 * pu }
+            SetPick(spx + 199 * pw, sby + 2962 * pu, 90 * pw, 3, 24 * pu, umbv.70.s, u70_sl.hover, pu, 1, 0, 0, if(umbv.70.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + ldr_u70.width * rs + 8 * pu, spx + 154.0 * pw - 6 * pu, sby + 2962 * pu, u70_sl.hover, pu)
+            repeat i in 0..3 {
+                let lx = spx + (199 + i * 90) * pw
+                let ly = sby + 2962 * pu
+                box { at: lx, ly; size: 84 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u70_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Off", "Overview", "Spread") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (84 * pw) / rs; lines: 1; color: if(umbv.70.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u70_hit.$i { at: lx, ly; size: 90 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 2962 * pu - umb.off > sby and sby + 2962 * pu - umb.off < sby + set.h * pu; label: "Bottom left" }
+                on press u70_hit.$i { emit umb_set(70, i) }
+            }
+
+            measure ldr_u71
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2998 * pu + 0.5); text "Bottom right" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2998 * pu + 0.5); measure: ldr_u71; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box u71_sl { at: spx + 289.0 * pw, sby + 2998 * pu; size: 270 * pw, 24 * pu }
+            SetPick(spx + 199 * pw, sby + 2998 * pu, 90 * pw, 3, 24 * pu, umbv.71.s, u71_sl.hover, pu, 1, 0, 0, if(umbv.71.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + ldr_u71.width * rs + 8 * pu, spx + 154.0 * pw - 6 * pu, sby + 2998 * pu, u71_sl.hover, pu)
+            repeat i in 0..3 {
+                let lx = spx + (199 + i * 90) * pw
+                let ly = sby + 2998 * pu
+                box { at: lx, ly; size: 84 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u71_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Off", "Overview", "Spread") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (84 * pw) / rs; lines: 1; color: if(umbv.71.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u71_hit.$i { at: lx, ly; size: 90 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 2998 * pu - umb.off > sby and sby + 2998 * pu - umb.off < sby + set.h * pu; label: "Bottom right" }
+                on press u71_hit.$i { emit umb_set(71, i) }
+            }
+
+            }
+
+            //  The page's thumb, at its side (the panel keeps one height): dragged or pressed, the page goes there.
+            let umb.thh = set.h * set.h / max(set.h, umb.h)
+            let umb.thy = umb.thh / 2 + umb.sc / max(1, umb.h - set.h) * (set.h - umb.thh)
+            box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(umb.h > set.h, 6%, 0%) }
+            box { at: spx + 442 * pw, sby + umb.thy * pu; size: 3 * pu, umb.thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0); opacity: if(umb.h > set.h, mix(18%, 55%, scroll_pick != 0), 0%) }
+            zone box umb_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: umb.h > set.h }
+            on press umb_bar_hit { umb_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - umb.thh / 2) / max(1, set.h - umb.thh) * (umb.h - set.h), 0, max(0, umb.h - set.h)) }
+            on drag umb_bar_hit { umb_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - umb.thh / 2) / max(1, set.h - umb.thh) * (umb.h - set.h), 0, max(0, umb.h - set.h)) }
         }
 }
