@@ -8004,7 +8004,7 @@ do
         [21] = { "animation.curve", "word", nil, nil, nil, { "linear", "easeout", "easeinout", "spring:1,900" } },
         [22] = { "animation.windows_in.style", "word", nil, nil, nil, { "popin", "fade", "zoom", "slide", "none" } },
         [23] = { "animation.windows_in.scale", "float", 0.1, 1, "pct" },
-        [24] = { "animation.windows_out.style", "word", nil, nil, nil, { "popin", "fade", "zoom", "slide", "none" } },
+        [24] = { "animation.windows_out.style", "word", nil, nil, nil, { "popin", "fade", "zoom", "slide" } },
         [25] = { "animation.windows_out.scale", "float", 0.1, 1, "pct" },
         [26] = { "animation.workspaces.style", "word", nil, nil, nil, { "slide", "reveal" } },
         [27] = { "animation.dim_unfocused.enabled", "bool" },
@@ -8060,7 +8060,7 @@ do
                      [39] = "border", [40] = "window", [41] = "screen", [42] = "cursor" }
     local R, BYKEY = {}, {}                     -- what each row reads now, and the row a key belongs to
     local want, sent, busy = {}, {}, {}         -- the last value asked for each key, the last written, and whether a write is on its way
-    local note_asks, have_presets, loaded = 0, false, false
+    local have_presets, loaded, reads_failed = false, false, 0
     local ask_row
 
     for id = 1, LAST do
@@ -8087,10 +8087,7 @@ do
         return name:sub(1, 25) .. "…"
     end
 
-    local function note(s)
-        note_asks = note_asks + 1
-        text.umb_note = s
-    end
+    local function note(s) text.umb_note = s end
 
     -- What the end of a slider reads: pixels, milliseconds, a share as %, a plain number, or the frames' cap (`0` is none).
     local function text_for(id, n)
@@ -8131,11 +8128,14 @@ do
                 R[id].t = "None"
             end
             R[id].s = at
+        elseif kind == "corner" then
+            R[id].s = (raw == "true") and 1 or 0
         else
             local n = tonumber(raw)
             if not n then return end
-            n = math.max(C[id][3], math.min(C[id][4], n))
-            R[id].v = (n - C[id][3]) / math.max(1e-9, C[id][4] - C[id][3])
+            -- What the compositor has, even past the slider's own ends: the knob stops at its end, the number does not
+            -- lie. Only what is *written* is held to the page's range (a value there must be reachable).
+            R[id].v = math.max(0, math.min(1, (n - C[id][3]) / math.max(1e-9, C[id][4] - C[id][3])))
             R[id].t = text_for(id, n)
         end
     end
@@ -8227,6 +8227,7 @@ do
     -- A shader row stepped along its list (None first: `""`, the compositor draws nothing).
     local function set_fx(id, at)
         local list = LISTS[FXKIND[id]]
+        if #list == 0 then return end                    -- the catalogue has not answered: nothing to step to
         at = math.max(0, math.min(#list, at))
         R[id].s = at
         R[id].t = at == 0 and "None" or short(list[at])
@@ -8238,6 +8239,7 @@ do
         if type(t) ~= "table" then return end
         local id = math.floor((t.id or 0) + 0.5)
         if not FXKIND[id] then return end
+        if #LISTS[FXKIND[id]] == 0 then return end       -- an empty list would write "" and wipe the slot
         local dir = (t.dir or 1) >= 0 and 1 or -1
         local n = #LISTS[FXKIND[id]] + 1
         set_fx(id, ((R[id].s or 0) + dir) % n)
@@ -8262,7 +8264,14 @@ do
                 args[#args + 1] = C[id][1]
             end
         end
-        run("vitreus-umbriel", args, function(out)
+        run("vitreus-umbriel", args, function(out, code)
+            if code ~= 0 then
+                reads_failed = reads_failed + 1
+                note("The compositor could not be read; the page asks again")
+                if reads_failed < 4 then after(3000, function() if on_umb then umb_read() end end) end
+                return
+            end
+            reads_failed = 0
             local corners = {}
             for line in (out or ""):gmatch("[^\n]+") do
                 local k, v = line:match("^(.-)=(.*)$")
@@ -8298,6 +8307,20 @@ do
             if got then have_presets = true; umb_read() end   -- the names are known now: read again, so the shader rows show theirs
         end)
     end
+    -- Reset: the compositor drops the overrides this page made and the helper forgets them, so the person's own
+    -- configuration is what the rows show again. One helper call for every key; the page reads itself back after.
+    on("umb_reset", function()
+        if not on_umb then return end
+        local args = { "reset" }
+        for id = 1, LAST do
+            args[#args + 1] = C[id][1]
+            if C[id][2] == "corner" then args[#args + 1] = C[id][1] .. ".action" end
+        end
+        run("vitreus-umbriel", args, function(_, code)
+            if code ~= 0 then note("The settings could not be forgotten; they still apply until you log out") return end
+            after(600, function() if on_umb then umb_read() end end)
+        end)
+    end)
     on("umb_refresh", umb_read)
     -- A logic that has just loaded has read nothing: ask once, so a page already open is filled before it is touched
     -- (`flush` writes nothing until then). The page's own open asks again, which costs one helper call.

@@ -22,6 +22,20 @@ set -eu
 die() { printf '%s\n' "vitreus-umbriel: $*" >&2; exit 2; }
 
 cfg_dir() { printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/umbriel"; }
+# One helper at a time writes the kept file: two rows touched within the rest's 250 ms would otherwise each
+# read it, change theirs and put theirs back, and the second would drop the first's. `mkdir` is the atomic
+# primitive a shell has; it is let go when the script ends, whatever the reason.
+lock() {
+    LOCK="$(cfg_dir)/.vitreus-umbriel.lock"
+    i=0
+    while ! mkdir "$LOCK" 2> /dev/null; do
+        i=$((i + 1))
+        [ "$i" -gt 100 ] && die "another one is writing; nothing was changed"
+        sleep 0.05
+    done
+    trap 'rmdir "$LOCK" 2> /dev/null' EXIT INT TERM HUP
+}
+unlock() { rmdir "$LOCK" 2> /dev/null; trap - EXIT INT TERM HUP; }
 cfg_main() { printf '%s\n' "$(cfg_dir)/config.toml"; }
 cfg_ours() { printf '%s\n' "$(cfg_dir)/configs/vitreus.toml"; }
 config_ok() { umbriel config validate -c "$1" >/dev/null 2>&1; }
@@ -106,24 +120,22 @@ wired() {
     ' "$(cfg_main)"
 }
 
-# Wire the include in, once and safely: a copy first, then the edited file, then the check;
-# an edited file that does not validate is put back, and so is nothing when there was none.
+# Wire the include in, once and safely: a copy first, then the edited file, then the check; an edited file that
+# does not validate is put back. A compositor with no config.toml at that path reads one from XDG_CONFIG_DIRS or
+# the package, and writing a fresh one here would shadow it and leave the person with none of their settings:
+# that case is refused, and the page still applies at once (an override), it is only not kept.
 wire() {
     dir=$(cfg_dir); main=$(cfg_main); ours=$(cfg_ours)
+    [ -f "$main" ] || die "there is no $main: nothing is kept (started with -c, or a config elsewhere?)"
     mkdir -p "$dir/configs" || die "cannot make $dir/configs"
     [ -f "$ours" ] || header > "$ours" || die "cannot write $ours"
     wired && return 0
-    bak=""
-    if [ -f "$main" ]; then
-        bak="$main.bak-$(date +%Y%m%d-%H%M%S)"
-        cp -p "$main" "$bak" || die "cannot copy $main"
-        add_include "$main" > "$main.tmp.$$" || { rm -f "$main.tmp.$$"; die "cannot add the include to $main"; }
-    else
-        add_include /dev/null > "$main.tmp.$$" || { rm -f "$main.tmp.$$"; die "cannot write $main"; }
-    fi
+    bak="$main.bak-$(date +%Y%m%d-%H%M%S)-$$"
+    cp -p "$main" "$bak" || die "cannot copy $main"
+    add_include "$main" > "$main.tmp.$$" || { rm -f "$main.tmp.$$"; die "cannot add the include to $main"; }
     mv "$main.tmp.$$" "$main" || die "cannot write $main"
     if ! config_ok "$main"; then
-        if [ -n "$bak" ]; then mv "$bak" "$main"; else rm -f "$main"; fi
+        mv "$bak" "$main"
         die "$main does not validate with the include added; it was left as it was"
     fi
 }
@@ -132,29 +144,39 @@ wire() {
 kept() {
     key=$1; val=$2
     wire
+    lock
     ours=$(cfg_ours); tmp="$ours.tmp.$$"; bak="$ours.bak.$$"
-    cp -p "$ours" "$bak" || die "cannot copy $ours"
+    cp -p "$ours" "$bak" || { rm -f "$bak"; die "cannot copy $ours"; }
     awk -v k="$key" 'index($0, k " = ") == 1 { next } { print }' "$ours" > "$tmp" || { rm -f "$tmp" "$bak"; die "cannot write $ours"; }
     printf '%s = %s\n' "$key" "$val" >> "$tmp" || { rm -f "$tmp" "$bak"; die "cannot write $ours"; }
     mv "$tmp" "$ours" || { rm -f "$tmp" "$bak"; die "cannot write $ours"; }
+    # The whole tree is what the compositor reads, and a shader's name only means something inside the person's
+    # includes (a candidate on its own would have every preset refused), so the check is on the merged configuration:
+    # one the compositor would refuse is put back. It is live for the few milliseconds the check takes, and Umbriel
+    # keeps the configuration it had when a reload is refused.
     if ! config_ok "$(cfg_main)"; then
         mv "$bak" "$ours"
+        unlock
         die "$key = $val does not validate; it was not kept"
     fi
     rm -f "$bak"
+    unlock
 }
 
 reset_key() {
     key=$1
+    lock
     ours=$(cfg_ours)
     umbriel config unset "$key" >/dev/null 2>&1 || true
     [ -f "$ours" ] || return 0
     tmp="$ours.tmp.$$"
-    awk -v k="$key" 'index($0, k " = ") == 1 { next } { print }' "$ours" > "$tmp" || { rm -f "$tmp"; die "cannot write $ours"; }
-    mv "$tmp" "$ours" || die "cannot write $ours"
+    awk -v k="$key" 'index($0, k " = ") == 1 { next } { print }' "$ours" > "$tmp" || { rm -f "$tmp"; unlock; die "cannot write $ours"; }
+    mv "$tmp" "$ours" || { unlock; die "cannot write $ours"; }
+    unlock
 }
 
 drop_all() {
+    lock
     main=$(cfg_main); ours=$(cfg_ours)
     if [ -f "$main" ]; then
         bak="$main.bak-$(date +%Y%m%d-%H%M%S)"
@@ -185,6 +207,7 @@ drop_all() {
         fi
     fi
     rm -f "$ours"
+    unlock
 }
 
 cmd=${1:-}; [ $# -gt 0 ] && shift

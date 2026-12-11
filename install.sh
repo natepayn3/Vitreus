@@ -27,7 +27,7 @@
 #                                      into ~/.local/share/fonts, no sudo)
 #   4. the shell                      (into ~/.config/pleamar/shells/vitreus: cloned, or updated)
 #   5. your palette, autostart entry  (made once and never written over)
-#   5b. the helpers                  (bin/vitreus-clipimg, vitreus-polkit-agent, vitreus-sysmon, vitreus-xfer, vitreus-nettraf, vitreus-battery, vitreus-greeter, vitreus-vpn-split, vitreus-term, vitreus-files, vitreus-edit, vitreus-report, vitreus-btnwait and vitfetch, linked into ~/.local/bin; vitreus-inhibit and vitreus-watch, built there;
+#   5b. the helpers                  (bin/vitreus-clipimg, vitreus-polkit-agent, vitreus-sysmon, vitreus-xfer, vitreus-nettraf, vitreus-battery, vitreus-greeter, vitreus-vpn-split, vitreus-term, vitreus-files, vitreus-edit, vitreus-report, vitreus-btnwait, vitreus-umbriel and vitfetch, linked into ~/.local/bin; vitreus-inhibit and vitreus-watch, built there;
 #                                      vitreus-mail, new mail in the Notifications tab, built with cargo when it is there, and off until an account is added;
 #                                      vitreus-wallscan, which reads the wallpapers for the picker, built with cargo too: without it ImageMagick does)
 #   5c. Files, as a program            (its icon and entry in ~/.local/share; asked: the file manager for folders and «Show in folder», files/integrate.sh)
