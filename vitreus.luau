@@ -8061,14 +8061,14 @@ do
                      [39] = "border", [40] = "window", [41] = "screen", [42] = "cursor" }
     local R, BYKEY = {}, {}                     -- what each row reads now, and the row a key belongs to
     local want, sent, busy = {}, {}, {}         -- the last value asked for each key, the last written, and whether a write is on its way
-    local have_presets, loaded, reads_failed = false, false, 0
+    local have_presets, loaded, have_read, reads_failed = false, false, false, 0
     local ask_row
 
     for id = 1, LAST do
         local k = C[id][1]
         local kind = C[id][2]
         BYKEY[k] = id
-        if kind == "corner" then BYKEY[k .. ".enabled"] = id end
+        if kind == "corner" then BYKEY[k .. ".enabled"] = id; BYKEY[k .. ".action"] = id end
         R[id] = { v = 0, s = 0, on = 0, t = "" }
     end
 
@@ -8130,7 +8130,7 @@ do
             end
             R[id].s = at
         elseif kind == "corner" then
-            R[id].s = (raw == "true") and 1 or 0
+            if raw == "true" then R[id].s = math.max(1, R[id].s) elseif raw == "false" then R[id].s = 0 end
         else
             local n = tonumber(raw)
             if not n then return end
@@ -8284,12 +8284,14 @@ do
             if code ~= 0 then
                 reads_failed = reads_failed + 1
                 note("The compositor could not be read; the page asks again")
-                loaded = true                   -- what it has (its own defaults) is what the rows show: a touch still works
-                flush()
+                -- Read once already: the rows keep what the compositor gave them. Never read (a logic that has just
+                -- reloaded): the scene's model is left as it was, and the gate stays closed until a read lands.
+                if have_read then flush() end
                 if reads_failed < 4 then after(3000, function() if on_umb then umb_read() end end) end
                 return
             end
             reads_failed = 0
+            have_read = true
             local corners = {}
             for line in (out or ""):gmatch("[^\n]+") do
                 local k, v = line:match("^(.-)=(.*)$")
