@@ -8060,7 +8060,7 @@ do
                      [39] = "border", [40] = "window", [41] = "screen", [42] = "cursor" }
     local R, BYKEY = {}, {}                     -- what each row reads now, and the row a key belongs to
     local want, sent, busy = {}, {}, {}         -- the last value asked for each key, the last written, and whether a write is on its way
-    local note_asks, have_presets = 0, false
+    local note_asks, have_presets, loaded = 0, false, false
     local ask_row
 
     for id = 1, LAST do
@@ -8072,8 +8072,10 @@ do
     end
 
     -- Every row, whole: a model is written as a list, not a record at a time, and its first record is the list's first
-    -- element (`rows.0`), so a row's record `n` is the list's `n + 1`.
+    -- element (`rows.0`), so a row's record `n` is the list's `n + 1`. Only once the compositor has been read: a logic
+    -- that reloads (a save) starts with every row at nought, and writing that while the page shows would empty the page.
     local function flush()
+        if not loaded then return end
         local rows = { R[0] or { v = 0, s = 0, on = 0, t = "" } }
         for i = 1, LAST do rows[i + 1] = R[i] end
         model.umbv = rows
@@ -8281,6 +8283,7 @@ do
                     R[id].s = not on and 0 or (t.action == "overview-open spread" and 2 or 1)
                 end
             end
+            loaded = true                          -- every row is the compositor's now: from here the page may be written
             flush()
             text.umb_note = "Changes apply at once, and are kept for the next sessions"
         end)
@@ -8296,6 +8299,9 @@ do
         end)
     end
     on("umb_refresh", umb_read)
+    -- A logic that has just loaded has read nothing: ask once, so a page already open is filled before it is touched
+    -- (`flush` writes nothing until then). The page's own open asks again, which costs one helper call.
+    after(1500, function() if on_umb then umb_read() end end)
 end
 
 -- ── The launcher (SUPER + Space) ──────────────────────────────────────────────────────────────────────────────
