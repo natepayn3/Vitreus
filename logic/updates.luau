@@ -85,7 +85,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
 
     -- This shell's commit, its branch, whether there is anything of yours not committed, and pleamar's version.
     local function read_build()
-        git({ "log", "-1", "--format=%h%n%cd%n%s", "--date=format:%b %d, %Y" }, function(out, code)
+        git({ "log", "-1", "--format=%h%n%cd%n%s", "--date=format:" .. tr("%b %d, %Y") }, function(out, code)
             local l = lines(out)
             if code ~= 0 or #l < 3 then
                 text.about_commit = tr("not a git checkout")
@@ -99,7 +99,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
                 local branch = lines(b)[1] or ""
                 git({ "status", "--porcelain", "--untracked-files=no" }, function(st)
                     local dirty = #lines(st) > 0
-                    text.about_commit = l[1] .. (branch ~= "" and (" · " .. branch) or "") .. (dirty and " · local changes" or "")
+                    text.about_commit = l[1] .. (branch ~= "" and (" · " .. branch) or "") .. (dirty and (" · " .. tr("local changes")) or "")
                 end)
             end)
         end)
