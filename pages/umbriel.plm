@@ -33,6 +33,8 @@ part Umbriel {
             on scroll umb_wheel { umb_scroll_to = clamp(umb_scroll_to - wheel * 44, 0, max(0, umb.h - set.h)) }
             on change set_page while set_page == pg_wm { umb_scroll_to = 0 }
             on change panel while panel == settings and set_page == pg_wm { umb_scroll_to = 0 }
+            on change panel while panel != settings { umb_ms_edit = 0; emit umb_ms_close }
+            on change set_page while set_page != pg_wm { umb_ms_edit = 0; emit umb_ms_close }
             on scroll_down while panel == settings and set_page == pg_wm and scroll_pick != 0 { umb_scroll_to = clamp(umb_scroll_to + 320, 0, max(0, umb.h - set.h)) }
             on scroll_up while panel == settings and set_page == pg_wm and scroll_pick != 0 { umb_scroll_to = clamp(umb_scroll_to - 320, 0, max(0, umb.h - set.h)) }
 
@@ -50,7 +52,7 @@ part Umbriel {
             PPillOutline(spx + 424 * pw - 38 * pu, sby + (u.tit + 31) * pu, 76 * pu, 24 * pu, 12 * pu, umb_rst_hit.hover, clamp(3 * (8% + 10% * umb_rst_hit.hover), 0, 1), pu)
             group { scale: rs; pivot: floor(spx + 424 * pw - 38 * pu + 0.5), floor(sby + (u.tit + 31) * pu + 0.5); text "Reset" { at: floor(spx + 424 * pw - 38 * pu + 0.5), floor(sby + (u.tit + 31) * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (72 * pu) / rs; lines: 1; color: ink; family: "Space Grotesk" } }
             zone box umb_rst_hit { at: spx + 424 * pw - 38 * pu, sby + (u.tit + 31) * pu; size: 78 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + (u.tit + 31) * pu - umb.off > sby and sby + (u.tit + 31) * pu - umb.off < sby + set.h * pu; label: "Reset every setting this page keeps" }
-            on press umb_rst_hit { emit umb_reset }
+            on press umb_rst_hit { umb_ms_edit = 0; emit umb_ms_close; emit umb_reset }
 
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 87 * pu + 0.5); text "WINDOWS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 87 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 377 * pu; size: 438 * pw, 554 * pu; corner: 14 * pu } }
@@ -265,16 +267,27 @@ part Umbriel {
             measure ldr_u20
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1242 * pu + 0.5); text "Speed" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1242 * pu + 0.5); measure: ldr_u20; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             measure ldh_u20
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1264 * pu + 0.5); text "The length of every animation with no time of its own" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1264 * pu + 0.5); measure: ldh_u20; anchor: left center; size: 13.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1264 * pu + 0.5); text "The length of every animation with no time of its own" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1264 * pu + 0.5); measure: ldh_u20; anchor: left center; size: 13.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk"; show: umb_ms_edit < 0.5 } }
+            //  The number is also a field: pressing it opens the row's own line as one, so the milliseconds can be typed as
+            //  they are (the slider stops at 1 500; the number does not, up to the compositor's 10 000). Enter keeps it; the
+            //  row goes back to its hint and its number.
+            group {
+                scale: rs
+                pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1264 * pu - 6 * pu + 0.5)
+                input umb_ms_in { at: floor(spx + 14 * pw + 0.5), floor(sby + 1264 * pu - 6 * pu + 0.5); width: (300 * pw) / rs; size: 15.5; color: mint; family: "Space Grotesk"; placeholder: "Milliseconds, then Enter"; show: umb_ms_edit > 0.5 }
+            }
             group {
                 opacity: umbv.21.s != 3
                 PSlider(usl.x0, sby + 1242 * pu, usl.w, umbv.20.v, u20_hit.hover, cu, uwh, 0)
                 PLeader(spx + 14 * pw + (max(ldr_u20.width, ldh_u20.width)) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1242 * pu, u20_hit.hover, pu)
-                group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1242 * pu + 0.5); text umbv.20.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1242 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+                group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1242 * pu + 0.5); text umbv.20.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1242 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_ms_edit < 0.5 } }
             }
             zone box u20_hit { at: usl.x0 + usl.w / 2, sby + 1242 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: umbv.21.s != 3 and sby + 1242 * pu - umb.off > sby and sby + 1242 * pu - umb.off < sby + set.h * pu }
-            on press u20_hit while umbv.21.s != 3 { emit umb_set(20, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u20_hit while umbv.21.s != 3 { umb_ms_edit = 0; emit umb_ms_close; emit umb_set(20, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u20_hit while umbv.21.s != 3 { emit umb_set(20, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 391 * pw, sby + 1242 * pu; size: 66 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u20_val.hover * if(umbv.21.s == 3 or umb_ms_edit > 0.5, 0, 1) }
+            zone box u20_val { at: spx + 391 * pw, sby + 1242 * pu; size: 66 * pw, 28 * pu; cursor: text; active: umbv.21.s != 3 and umb_ms_edit < 0.5 and sby + 1242 * pu - umb.off > sby and sby + 1242 * pu - umb.off < sby + set.h * pu; label: "Speed: type the milliseconds" }
+            on press u20_val { emit umb_ms_open }
 
             measure ldr_u21
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1308 * pu + 0.5); text "Curve" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1308 * pu + 0.5); measure: ldr_u21; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }

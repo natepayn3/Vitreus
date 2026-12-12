@@ -8032,7 +8032,7 @@ do
         [17] = { "appearance.blur.client_requests", "bool" },
         [18] = { "appearance.blur.optimized", "bool" },
         [19] = { "animation.enabled", "bool" },
-        [20] = { "animation.duration_ms", "int", 1, 10000, "ms" },
+        [20] = { "animation.duration_ms", "int", 1, 1500, "ms" },
         -- 21's fourth word is a spring: it fixes its own duration, so Umbriel refuses the value while a duration is set
         -- ("animation.duration_ms has no effect: every animation curve is a spring"). The page drops the duration it
         -- kept before applying it, and its Speed row is dimmed and cannot be touched while a spring is chosen.
@@ -8108,7 +8108,7 @@ do
         BYKEY[k] = id
         if kind == "corner" then BYKEY[k .. ".enabled"] = id; BYKEY[k .. ".action"] = id end
         if kind == "frame" then BYKEY["appearance.title_bar.mode"] = id end
-        R[id] = { v = 0, s = 0, on = 0, t = "" }
+        R[id] = { v = 0, s = 0, on = 0, t = "", n = 0 }
     end
 
     -- Every row, whole: a model is written as a list, not a record at a time, and its first record is the list's first
@@ -8188,6 +8188,7 @@ do
             -- What the compositor has, even past the slider's own ends: the knob stops at its end, the number does not
             -- lie. Only what is *written* is held to the page's range (a value there must be reachable).
             R[id].v = math.max(0, math.min(1, (n - C[id][3]) / math.max(1e-9, C[id][4] - C[id][3])))
+            R[id].n = n
             R[id].t = text_for(id, n)
         end
     end
@@ -8253,6 +8254,7 @@ do
             local n = c[3] + f * (c[4] - c[3])
             if kind == "int" then n = math.floor(n + 0.5) end
             R[id].v = f
+            R[id].n = n
             R[id].t = text_for(id, n)
             push(c[1], toml_num(id, n)); keep(c[1], toml_num(id, n))
         elseif kind == "bool" then
@@ -8311,6 +8313,52 @@ do
         local dir = (t.dir or 1) >= 0 and 1 or -1
         local n = #LISTS[FXKIND[id]] + 1
         set_fx(id, ((R[id].s or 0) + dir) % n)
+    end)
+
+    -- The Speed row's number, typed: the slider stops at 1 500 ms (a track 250 long cannot ask for 10 000), so the value
+    -- itself opens the row's line as a field (`umb_ms_open`), the digits are taken as they come and written once the typing
+    -- rests, and Enter keeps them and closes it. What is typed past the compositor's own end (10 000) is held to it.
+    local MS_MAX = 10000
+    local ms_seq = 0
+    local function set_ms(n)
+        n = math.max(1, math.min(MS_MAX, math.floor(n + 0.5)))
+        R[20].n = n
+        R[20].v = math.max(0, math.min(1, (n - C[20][3]) / (C[20][4] - C[20][3])))
+        R[20].t = text_for(20, n)
+        push(C[20][1], tostring(n)); keep(C[20][1], tostring(n))
+        flush()
+    end
+    on("umb_ms_open", function()
+        if not on_umb or not loaded then return end
+        if R[21].s == 3 then return end                 -- a spring owns the time: the row is dimmed and does nothing
+        local n = math.floor((R[20].n or 0) + 0.5)
+        if n < 1 then n = 1 end
+        text.umb_ms_in = tostring(n)
+        fact.umb_ms_edit = 1
+        focus("umb_ms_in")
+    end)
+    on("umb_ms_close", function()
+        if fact.umb_ms_edit > 0.5 then focus(); fact.umb_ms_edit = 0 end
+    end)
+    on("text:umb_ms_in", function(v)
+        v = (v or ""):gsub("%D", "")
+        if #v > 5 then v = v:sub(1, 5) end
+        v = v:gsub("^0+", "")
+        if v ~= text.umb_ms_in then text.umb_ms_in = v end
+        local n = tonumber(v)
+        if not n or fact.umb_ms_edit < 0.5 then return end
+        ms_seq = ms_seq + 1
+        local mine = ms_seq
+        after(450, function()
+            if mine == ms_seq and fact.umb_ms_edit > 0.5 then set_ms(n) end
+        end)
+    end)
+    on("submit:umb_ms_in", function(v)
+        ms_seq = ms_seq + 1
+        local n = tonumber((v or ""):gsub("%D", ""))
+        if n then set_ms(n) end
+        focus()
+        fact.umb_ms_edit = 0
     end)
 
     -- One row, asked again (a write the compositor refused), and every row, as the page opens: one helper call, one line a row.
@@ -8402,13 +8450,25 @@ do
             flush()
             text.umb_note = tr("Changes apply at once, and are kept for the next sessions")
         end)
-        -- The catalogue, once: what the compositor can draw in each slot (`vitreus-umbriel presets`).
+        -- The catalogue, once: what the compositor can draw in each slot (`vitreus-umbriel presets`). A border's inner
+        -- fill (`overlay`, a window preset the border draws while it applies) is part of its border, not a window effect
+        -- of its own: it is left out of the window list, so the Border row is one choice and the fill comes with it.
         if have_presets then return end
         run("vitreus-umbriel", { "presets" }, function(out)
-            local got = false
+            local all, fills = {}, {}
             for line in (out or ""):gmatch("[^\n]+") do
-                local kind, name = line:match("^(%a+)\t(.+)$")
-                if kind and LISTS[kind] then LISTS[kind][#LISTS[kind] + 1] = name; got = true end
+                local kind, name, fill = line:match("^(%a+)\t([^\t]+)\t?(.*)$")
+                if kind and name ~= "" then
+                    all[#all + 1] = { kind = kind, name = name }
+                    if kind == "border" and fill ~= "" then fills[fill] = true end
+                end
+            end
+            local got = false
+            for _, e in ipairs(all) do
+                if LISTS[e.kind] and not (e.kind == "window" and fills[e.name]) then
+                    LISTS[e.kind][#LISTS[e.kind] + 1] = e.name
+                    got = true
+                end
             end
             if got then have_presets = true; umb_read() end   -- the names are known now: read again, so the shader rows show theirs
         end)
@@ -8417,6 +8477,7 @@ do
     -- configuration is what the rows show again. One helper call for every key; the page reads itself back after.
     on("umb_reset", function()
         if not on_umb then return end
+        if fact.umb_ms_edit > 0.5 then focus(); fact.umb_ms_edit = 0 end
         local args = { "reset" }
         for id = 1, LAST do
             if C[id][2] == "corner" then
