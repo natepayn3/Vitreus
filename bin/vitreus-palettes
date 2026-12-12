@@ -6,8 +6,10 @@ carries them, the wider set of names the add-on's templates already read (surfac
 outline_variant, hover...), which go to the apps exactly as they come. Vitreus's own are in
 <palettes>; a person's are in ~/.config/pleamar/vitreus-palettes (the template is
 palettes/_template.toml). `group` orders Vitreus's own on Settings > Theme ("common" first, then "less
-common"); a person's have none and are under Yours. `from`, `home` and `licence` are the credit a card and
-the README show. A file that starts with "_" is skipped; a broken one is left out and named in
+common"); a person's have none and are under Yours. Every role the shell paints text with is pushed just
+far enough to read at 4.5:1 on the paper and on the cards, so a value here may come out slightly moved.
+`from`, `home` and `licence` are the credit a card and the README show. A file that starts with "_" is
+skipped; a broken one is left out and named in
 "errors", so one bad palette never costs the others. Prints nothing; exit 1 only when it cannot
 write the result."""
 import colorsys, json, os, re, sys, tomllib
@@ -136,11 +138,13 @@ def read(path, builtin):
         dark = luminance(pal["tint"]) < 0.5
         if (luminance(pal["ink"]) < luminance(pal["faint"])) == dark:
             pal["ink"], pal["faint"] = pal["faint"], pal["ink"]
-        # And both read on the paper and on the cards: the shell paints its own text with them and has no
-        # contrast pass of its own (the add-on's engine has one; the shell does not).
-        for role in ("ink", "faint"):
+        # And every one of them reads on the paper and on the cards: the shell paints text with these and has
+        # no contrast pass of its own (the add-on's engine has one; the shell does not). `alert` is in here
+        # for its one-line and its blocks: a warning nobody can read is worse than no warning.
+        for role in ("ink", "faint", "mint", "minthi", "alert"):
             pal[role] = readable(pal[role], (pal["tint"], pal["panel"]))
-        pal["onmint"] = readable(pal["onmint"], (pal["mint"],), 3.0)
+        # `onmint` is text on the accent, so it comes after `mint` has moved: measured on the ground it lands on.
+        pal["onmint"] = readable(pal["onmint"], (pal["mint"],))
     if missing:
         raise ValueError("palette is missing " + ", ".join(missing))
     group = t.get("group")

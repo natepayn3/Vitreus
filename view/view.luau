@@ -51,13 +51,25 @@ end
 
 local function cut_words(v) v = v or "" if #v > 70 then return v:sub(1, 69) .. "…" end return v end
 
+-- A number that is read has the session's decimal mark between its digits ("31,3 GB"): `locale decimal_point` (LC_NUMERIC, not the
+-- language of the words), asked once at the start, as the shell does (`num_text` in vitreus.luau). Globals: no local is spent on them.
+num_dec = "."
+run("locale", { "decimal_point" }, function(out, code)
+    local d = tostring(out or ""):match("%S+")
+    if code == 0 and d then num_dec = d end
+end)
+function num_text(f, ...)
+    local s = string.format(f, ...)
+    if num_dec == "." then return s end
+    return (s:gsub("(%d)%.(%d)", function(a, b) return a .. num_dec .. b end))
+end
 local function human(bytes)
     bytes = tonumber(bytes) or 0
     if bytes < 1024 then return string.format("%d B", bytes) end
     local units = { "KB", "MB", "GB" }
     local v, u = bytes / 1024, 1
     while v >= 1024 and u < #units do v = v / 1024; u = u + 1 end
-    return string.format(v < 10 and "%.1f %s" or "%.0f %s", v, units[u])
+    return num_text(v < 10 and "%.1f %s" or "%.0f %s", v, units[u])
 end
 
 -- Nothing to show: why, a softer line under it, and whether it is a problem (Peek, the cat who keeps the empty window company, wakes up then). Under it
@@ -741,7 +753,7 @@ local function fill_video_info(path, m, i)
             add("Subtitles", cut(table.concat(names, ", "), 44))
         end
         local br = tonumber(fmt.bit_rate or "")
-        if br then add("Bit rate", br >= 1e6 and string.format("%.1f Mb/s", br / 1e6) or string.format("%d kb/s", math.floor(br / 1000 + 0.5))) end
+        if br then add("Bit rate", br >= 1e6 and num_text("%.1f Mb/s", br / 1e6) or string.format("%d kb/s", math.floor(br / 1000 + 0.5))) end
         add("Format", cut(fmt.format_long_name or "", 44))
         run("sh", { "-c", 'stat -c "%s|%y" "$1" 2> /dev/null', "sh", path }, function(o)
             if st.i ~= i then return end

@@ -45,6 +45,18 @@ local function clean(p)
     end
     return "/" .. table.concat(parts, "/")
 end
+-- A number that is read has the session's decimal mark between its digits ("31,3 GB"): `locale decimal_point` (LC_NUMERIC, not the
+-- language of the words), asked once at the start, as the shell does (`num_text` in vitreus.luau). Globals: no local is spent on them.
+num_dec = "."
+run("locale", { "decimal_point" }, function(out, code)
+    local d = tostring(out or ""):match("%S+")
+    if code == 0 and d then num_dec = d end
+end)
+function num_text(f, ...)
+    local s = string.format(f, ...)
+    if num_dec == "." then return s end
+    return (s:gsub("(%d)%.(%d)", function(a, b) return a .. num_dec .. b end))
+end
 local function size_text(n)
     n = tonumber(n) or 0
     if n < 1000 then return string.format("%d B", n) end
@@ -53,7 +65,7 @@ local function size_text(n)
     for i = 1, #units do
         v = v / 1000
         if v < 1000 or i == #units then
-            return string.format(v < 10 and "%.1f %s" or "%.0f %s", v, units[i])
+            return num_text(v < 10 and "%.1f %s" or "%.0f %s", v, units[i])
         end
     end
 end

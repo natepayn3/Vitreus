@@ -44,15 +44,12 @@ return function()
         end
         return out
     end
-    -- the time of day as the system writes it: 12-hour with AM/PM when the locale has them (`date +%p` says something), 24-hour when not
-    local h24 = false
-    run("date", { "+%p" }, function(out) h24 = tostring(out or ""):match("%S") == nil end)
+    -- the time of day as the shell writes it everywhere (`clock_text`, vitreus.luau): 24-hour by the bar's switch or the session's locale
     local function when(t)
         if t <= 0 then return "" end
         local now = os.time()
         if os.date("%Y%m%d", t) == os.date("%Y%m%d", now) then
-            if h24 then return os.date("%H:%M", t) end
-            return tonumber(os.date("%I", t)) .. os.date(":%M %p", t)
+            return clock_text(tonumber(os.date("%H", t)), tonumber(os.date("%M", t)))
         end
         if now - t < 6 * 86400 then return os.date("%a", t) end
         return (os.date("%b %d", t):gsub(" 0", " "))
