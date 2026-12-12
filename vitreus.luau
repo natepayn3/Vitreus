@@ -8033,10 +8033,10 @@ do
         [18] = { "appearance.blur.optimized", "bool" },
         [19] = { "animation.enabled", "bool" },
         [20] = { "animation.duration_ms", "int", 1, 10000, "ms" },
-        -- 21 leaves the spring out: a spring fixes its own duration, and Umbriel refuses any configuration where a
-        -- duration is set besides it ("animation.duration_ms has no effect: every animation curve is a spring"), which
-        -- this page's Speed row always writes. The spring is a choice for the file, where no duration is given.
-        [21] = { "animation.curve", "word", nil, nil, nil, { "linear", "easeout", "easeinout" } },
+        -- 21's fourth word is a spring: it fixes its own duration, so Umbriel refuses the value while a duration is set
+        -- ("animation.duration_ms has no effect: every animation curve is a spring"). The page drops the duration it
+        -- kept before applying it, and its Speed row is dimmed and cannot be touched while a spring is chosen.
+        [21] = { "animation.curve", "word", nil, nil, nil, { "linear", "easeout", "easeinout", "spring:1,900" } },
         [22] = { "animation.windows_in.style", "word", nil, nil, nil, { "popin", "fade", "zoom", "slide", "none" } },
         [23] = { "animation.windows_in.scale", "float", 0.1, 1, "pct" },
         [24] = { "animation.windows_out.style", "word", nil, nil, nil, { "popin", "fade", "zoom", "slide" } },
@@ -8166,6 +8166,7 @@ do
             local w = raw:gsub('"', "")
             local found = -1
             for k, name in ipairs(C[id][6]) do if name == w then found = k - 1 end end
+            if id == 21 and w:match("^spring:") then found = #C[id][6] - 1 end
             R[id].s = found
         elseif kind == "bool" then
             R[id].on = (raw == "true") and 1 or 0
@@ -8261,6 +8262,16 @@ do
         elseif kind == "word" then
             local i = math.max(0, math.min(#c[6] - 1, math.floor((t.v or 0) + 0.5)))
             R[id].s = i
+            if id == 21 and i == #c[6] - 1 then
+                -- A spring: the duration this page kept is dropped first (or the compositor refuses the curve),
+                -- then the curve goes in. The rows are read again so Speed shows what there is now.
+                run("vitreus-umbriel", { "reset", "animation.duration_ms" }, function()
+                    push(c[1], '"' .. c[6][i + 1] .. '"'); keep(c[1], '"' .. c[6][i + 1] .. '"')
+                    after(600, function() if on_umb then umb_read() end end)
+                end)
+                flush()
+                return
+            end
             local v = '"' .. c[6][i + 1] .. '"'
             push(c[1], v); keep(c[1], v)
         elseif kind == "frame" then

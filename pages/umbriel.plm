@@ -266,24 +266,27 @@ part Umbriel {
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1242 * pu + 0.5); text "Speed" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1242 * pu + 0.5); measure: ldr_u20; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             measure ldh_u20
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1264 * pu + 0.5); text "The length of every animation with no time of its own" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1264 * pu + 0.5); measure: ldh_u20; anchor: left center; size: 13.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
-            PSlider(usl.x0, sby + 1242 * pu, usl.w, umbv.20.v, u20_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (max(ldr_u20.width, ldh_u20.width)) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1242 * pu, u20_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1242 * pu + 0.5); text umbv.20.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1242 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
-            zone box u20_hit { at: usl.x0 + usl.w / 2, sby + 1242 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1242 * pu - umb.off > sby and sby + 1242 * pu - umb.off < sby + set.h * pu }
-            on press u20_hit { emit umb_set(20, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
-            on drag u20_hit { emit umb_set(20, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            group {
+                opacity: umbv.21.s != 3
+                PSlider(usl.x0, sby + 1242 * pu, usl.w, umbv.20.v, u20_hit.hover, cu, uwh, 0)
+                PLeader(spx + 14 * pw + (max(ldr_u20.width, ldh_u20.width)) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1242 * pu, u20_hit.hover, pu)
+                group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1242 * pu + 0.5); text umbv.20.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1242 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            }
+            zone box u20_hit { at: usl.x0 + usl.w / 2, sby + 1242 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: umbv.21.s != 3 and sby + 1242 * pu - umb.off > sby and sby + 1242 * pu - umb.off < sby + set.h * pu }
+            on press u20_hit while umbv.21.s != 3 { emit umb_set(20, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on drag u20_hit while umbv.21.s != 3 { emit umb_set(20, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
 
             measure ldr_u21
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1308 * pu + 0.5); text "Curve" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1308 * pu + 0.5); measure: ldr_u21; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
-            zone box u21_sl { at: spx + 289.0 * pw, sby + 1308 * pu; size: 270 * pw, 24 * pu }
-            SetPick(spx + 199 * pw, sby + 1308 * pu, 90 * pw, 3, 24 * pu, umbv.21.s, u21_sl.hover, pu, 1, 0, 0, if(umbv.21.s < 0, 0, 1))
-            PLeader(spx + 14 * pw + (ldr_u21.width) * rs + 8 * pu, spx + 154.0 * pw - 6 * pu, sby + 1308 * pu, u21_sl.hover, pu)
-            repeat i in 0..3 {
-                let lx = spx + (199 + i * 90) * pw
+            zone box u21_sl { at: spx + 264.0 * pw, sby + 1308 * pu; size: 320 * pw, 24 * pu }
+            SetPick(spx + 144 * pw, sby + 1308 * pu, 80 * pw, 4, 24 * pu, umbv.21.s, u21_sl.hover, pu, 1, 0, 0, if(umbv.21.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + (ldr_u21.width) * rs + 8 * pu, spx + 104.0 * pw - 6 * pu, sby + 1308 * pu, u21_sl.hover, pu)
+            repeat i in 0..4 {
+                let lx = spx + (144 + i * 80) * pw
                 let ly = sby + 1308 * pu
-                box { at: lx, ly; size: 84 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u21_hit.$i.hover }
-                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Linear", "Ease out", "Ease in-out") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (84 * pw) / rs; lines: 1; color: if(umbv.21.s == i, mint, ink); family: "Space Grotesk" } }
-                zone box u21_hit.$i { at: lx, ly; size: 90 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 1308 * pu - umb.off > sby and sby + 1308 * pu - umb.off < sby + set.h * pu; label: "Curve" }
+                box { at: lx, ly; size: 74 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u21_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "Linear", "Ease out", "Ease in-out", "Spring") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (74 * pw) / rs; lines: 1; color: if(umbv.21.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u21_hit.$i { at: lx, ly; size: 80 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + 1308 * pu - umb.off > sby and sby + 1308 * pu - umb.off < sby + set.h * pu; label: "Curve" }
                 on press u21_hit.$i { emit umb_set(21, i) }
             }
 
