@@ -7989,7 +7989,8 @@ do
         [6]  = { "appearance.shadow.softness", "int", 0, 200, "px" },
         [7]  = { "appearance.drag_opacity", "float", 0, 1, "pct" },
         [8]  = { "appearance.opaque_fullscreen", "bool" },
-        [9]  = { "appearance.prefer_no_csd", "bool" },
+        -- 9 writes two keys (see FRAMES): what the app does with its decoration, and whether Umbriel's bar is there
+        [9]  = { "appearance.prefer_no_csd", "frame" },
         [10] = { "appearance.blur.enabled", "bool" },
         [11] = { "appearance.blur.radius", "int", 0, 100, "px" },
         [12] = { "appearance.blur.passes", "int", 0, 8, "raw" },
@@ -8057,6 +8058,9 @@ do
     local LAST = 71
     -- The shaders the compositor knows, one list each kind (`vitreus-umbriel presets`).
     local LISTS = { border = {}, window = {}, screen = {}, cursor = {}, animation = {} }
+    -- The frame row's five pairs, in its picker's order: prefer_no_csd, and title_bar.mode.
+    local FRAMES = { { true, "off" }, { false, "off" }, { true, "negotiated" }, { true, "on" }, { true, "forced" } }
+    local FRAME = { prefer = nil, mode = nil }
     local FXKIND = { [31] = "animation", [32] = "animation", [33] = "animation", [34] = "animation", [35] = "animation",
                      [39] = "border", [40] = "window", [41] = "screen", [42] = "cursor" }
     local R, BYKEY = {}, {}                     -- what each row reads now, and the row a key belongs to
@@ -8069,6 +8073,7 @@ do
         local kind = C[id][2]
         BYKEY[k] = id
         if kind == "corner" then BYKEY[k .. ".enabled"] = id; BYKEY[k .. ".action"] = id end
+        if kind == "frame" then BYKEY["appearance.title_bar.mode"] = id end
         R[id] = { v = 0, s = 0, on = 0, t = "" }
     end
 
@@ -8089,6 +8094,17 @@ do
     end
 
     local function note(s) text.umb_note = s end
+
+    local function frame_row()
+        if FRAME.prefer == nil then return end
+        local i
+        if FRAME.prefer == "false" then i = 1
+        elseif FRAME.mode == "off" then i = 0
+        elseif FRAME.mode == "negotiated" then i = 2
+        elseif FRAME.mode == "on" then i = 3
+        else i = 4 end
+        R[9].s = i
+    end
 
     -- What the end of a slider reads: pixels, milliseconds, a share as %, a plain number, or the frames' cap (`0` is none).
     local function text_for(id, n)
@@ -8213,6 +8229,12 @@ do
             R[id].s = i
             local v = '"' .. c[6][i + 1] .. '"'
             push(c[1], v); keep(c[1], v)
+        elseif kind == "frame" then
+            local i = math.max(0, math.min(#FRAMES - 1, math.floor((t.v or 0) + 0.5)))
+            R[id].s = i
+            local f = FRAMES[i + 1]
+            push("appearance.prefer_no_csd", tostring(f[1])); keep("appearance.prefer_no_csd", tostring(f[1]))
+            push("appearance.title_bar.mode", '"' .. f[2] .. '"'); keep("appearance.title_bar.mode", '"' .. f[2] .. '"')
         elseif kind == "corner" then
             local i = math.max(0, math.min(2, math.floor((t.v or 0) + 0.5)))
             R[id].s = i
@@ -8249,6 +8271,18 @@ do
     -- One row, asked again (a write the compositor refused), and every row, as the page opens: one helper call, one line a row.
     ask_row = function(key)
         local cid = BYKEY[key]
+        if cid == 9 then
+            run("vitreus-umbriel", { "get", "appearance.prefer_no_csd", "appearance.title_bar.mode" }, function(out)
+                for line in (out or ""):gmatch("[^\n]+") do
+                    local k, v = line:match("^(.-)=(.*)$")
+                    if k == "appearance.prefer_no_csd" then FRAME.prefer = v end
+                    if k == "appearance.title_bar.mode" then FRAME.mode = v end
+                end
+                frame_row()
+                flush()
+            end)
+            return
+        end
         if cid and C[cid][2] == "corner" then
             local base = C[cid][1]
             run("vitreus-umbriel", { "get", base .. ".enabled", base .. ".action" }, function(out)
@@ -8276,6 +8310,9 @@ do
             if C[id][2] == "corner" then
                 args[#args + 1] = C[id][1] .. ".enabled"
                 args[#args + 1] = C[id][1] .. ".action"
+            elseif C[id][2] == "frame" then
+                args[#args + 1] = "appearance.prefer_no_csd"
+                args[#args + 1] = "appearance.title_bar.mode"
             else
                 args[#args + 1] = C[id][1]
             end
@@ -8296,15 +8333,19 @@ do
             for line in (out or ""):gmatch("[^\n]+") do
                 local k, v = line:match("^(.-)=(.*)$")
                 if k then
+                    if k == "appearance.prefer_no_csd" then FRAME.prefer = v
+                    elseif k == "appearance.title_bar.mode" then FRAME.mode = v
+                    end
                     local base, what = k:match("^(hot_corners%.[%a_]+)%.(%a+)$")
                     if base then
                         corners[base] = corners[base] or {}
                         corners[base][what] = v
-                    elseif BYKEY[k] then
+                    elseif BYKEY[k] and BYKEY[k] ~= 9 then
                         apply(BYKEY[k], v)
                     end
                 end
             end
+            frame_row()
             for base, t in pairs(corners) do
                 local id = BYKEY[base .. ".enabled"]
                 if id then
@@ -8336,6 +8377,9 @@ do
             if C[id][2] == "corner" then
                 args[#args + 1] = C[id][1] .. ".enabled"
                 args[#args + 1] = C[id][1] .. ".action"
+            elseif C[id][2] == "frame" then
+                args[#args + 1] = "appearance.prefer_no_csd"
+                args[#args + 1] = "appearance.title_bar.mode"
             else
                 args[#args + 1] = C[id][1]
             end
