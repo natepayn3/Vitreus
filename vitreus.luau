@@ -425,25 +425,58 @@ local months = { "January", "February", "March", "April", "May", "June", "July",
 clk_abbr = { day = { [0] = "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" },
              mon = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" } }
 
--- The dashboard's clock follows the system's own way of writing the time: 24-hour when the locale has no am/pm (`date +%p` is
--- empty), 12-hour with an AM/PM mark when it has. Read at the start and now and then (a changed locale or setting).
+-- A time of day and a number are written one way everywhere but in the clocks with a setting of their own (the bar, the lock screen,
+-- the desktop clock, the greeter). A time is in 24 hours when Settings > Bar > "24-hour clock" says so, or when the session writes it
+-- so (`date +%p` is empty: that locale has no am/pm); the decimal mark is the session's (`locale decimal_point`: LC_NUMERIC, not the
+-- language of the words). Both are asked at the start and now and then (a changed locale or setting), and what is written once is
+-- written again through `lang_hooks` when either changes (`fmt_changed`). Globals, for the modules to call and because this file is
+-- at Luau's limit of 200 locals; `fmt` is written only here and read only inside these functions (a module would read a stale copy).
 local clk24, clk_last = false, nil
+fmt = { dec = "." }
+function clock_24() return clk24 or bar_clk.c24 == true end
+-- `style`: nil "9:05 PM", "lower" "9:05 pm", "tight" "9:05pm", "hour" "9p"; in 24 hours "21:05", and "21" for "hour".
+function clock_text(h, m, style)
+    h, m = math.floor(h) % 24, math.floor(m or 0) % 60
+    if clock_24() then return style == "hour" and string.format("%02d", h) or string.format("%02d:%02d", h, m) end
+    local h12 = h % 12
+    if h12 == 0 then h12 = 12 end
+    if style == "hour" then return h12 .. (h < 12 and "a" or "p") end
+    if style == "tight" then return string.format("%d:%02d%s", h12, m, h < 12 and "am" or "pm") end
+    if style == "lower" then return string.format("%d:%02d %s", h12, m, h < 12 and "am" or "pm") end
+    return string.format("%d:%02d %s", h12, m, h < 12 and "AM" or "PM")
+end
+-- `string.format`, with the session's decimal mark between the digits ("31,3 GB"). For what is read, never for a command's argument.
+function num_text(f, ...)
+    local s = string.format(f, ...)
+    if fmt.dec == "." then return s end
+    return (s:gsub("(%d)%.(%d)", function(a, b) return a .. fmt.dec .. b end))
+end
 local function dash_time(c)
     local h12 = c.hour % 12
     if h12 == 0 then h12 = 12 end
-    text.dsh_hh = clk24 and string.format("%02d", c.hour) or tostring(h12)
-    text.dsh_ap = clk24 and "" or (c.hour < 12 and "AM" or "PM")
-    fact.dsh_ap_on = not clk24
+    local c24 = clock_24()
+    text.dsh_hh = c24 and string.format("%02d", c.hour) or tostring(h12)
+    text.dsh_ap = c24 and "" or (c.hour < 12 and "AM" or "PM")
+    fact.dsh_ap_on = not c24
     text.dsh_m1 = string.format("%d", math.floor(c.minute / 10))
     text.dsh_m2 = string.format("%d", c.minute % 10)
+end
+function fmt_changed()
+    fact.clk_24 = clock_24()
+    bar_clk_paint()
+    for _, fn in ipairs(lang_hooks) do
+        local ok, err = pcall(fn)
+        if not ok then log("format · a hook could not rewrite its texts:", err) end
+    end
 end
 local function clk_detect()
     run("date", { "+%p" }, function(out)
         local v = tostring(out or ""):match("%S") == nil
-        if v ~= clk24 then
-            clk24 = v
-            if clk_last then dash_time(clk_last) end
-        end
+        if v ~= clk24 then clk24 = v; fmt_changed() end
+    end)
+    run("locale", { "decimal_point" }, function(out, code)
+        local d = tostring(out or ""):match("%S+")
+        if code == 0 and d and d ~= fmt.dec then fmt.dec = d; fmt_changed() end
     end)
 end
 clk_detect()
@@ -850,10 +883,7 @@ local nt_hist = {}                        -- newest first: { app, title, body, t
 -- is holding notifications back right now; pressing the tile's pill while only they are `skip`s them until they would have ended.
 local DQ = { on = false, from = 22 * 60, to = 7 * 60, fullscreen = false, fs = false, skip = false }
 function DQ.clock(m)
-    local h = (m // 60) % 24
-    local h12 = h % 12
-    if h12 == 0 then h12 = 12 end
-    return string.format("%d:%02d %s", h12, m % 60, h < 12 and "AM" or "PM")
+    return clock_text((m // 60) % 24, m % 60)
 end
 function DQ.quiet()
     if not DQ.on or DQ.from == DQ.to then return false end
@@ -1120,6 +1150,7 @@ on("nt_q_set", function(v)        -- a handle of the 24-hour track: which * 1000
     after(400, function() if n == dq_fx.save_n then dnd_save(); dnd_refresh() end end)
 end)
 dq_sync()
+table.insert(lang_hooks, function() dq_sync(); dnd_refresh() end)      -- (the two times, and "Quiet until …": written on a change, not on every open)
 every(20000, dnd_refresh)                                   -- quiet hours begin and end by the clock
 -- A fullscreen window is asked of Hyprland (the `fullscreen` of the focused window is 2 for a real fullscreen), only while that switch is on:
 -- when Hyprland's event socket says a window went fullscreen or back, or the focus or the workspace moved (`DQ.poke`, from watch_urgent),
@@ -2446,10 +2477,7 @@ local function parse_key(k)
 end
 local function time12(hhmm)
     local h, mi = hhmm:match("^(%d+):(%d+)$")
-    h, mi = tonumber(h), tonumber(mi)
-    local h12 = h % 12
-    if h12 == 0 then h12 = 12 end
-    return string.format("%d:%02d%s", h12, mi, h < 12 and "am" or "pm")
+    return clock_text(tonumber(h), tonumber(mi), "tight")
 end
 local function on_day(k)
     local list = {}
@@ -6313,7 +6341,7 @@ local function disp_render()
             fact["disp_b." .. i .. ".dirty"] = disp_changed(m, d)
             text["disp_b." .. i .. ".name"] = m.name
             text["disp_b." .. i .. ".mode"] = d.res:gsub("x", " × ") .. " · " .. d.hz .. " Hz"
-            text["disp_b." .. i .. ".scale"] = (d.scale == "auto" and "auto" or disp_num(d.scale, 2)) .. "×"
+            text["disp_b." .. i .. ".scale"] = (d.scale == "auto" and "auto" or num_text("%s", disp_num(d.scale, 2))) .. "×"
             text["disp_b." .. i .. ".wp"] = disp_wp[m.name] or ""
             fact["disp_b." .. i .. ".main"] = d.x == 0 and d.y == 0
         end
@@ -6325,7 +6353,7 @@ local function disp_render()
     text.disp_title = m.name
     text.disp_desc = m.desc ~= "" and m.desc or tr("Unknown display")
     text.disp_cur = require("logic/i18n")()("On now: {w}x{h} @ {hz} Hz · scale {scale}{turned}", {
-        w = m.w, h = m.h, hz = math.floor(m.hz + 0.5), scale = disp_num(m.scale, 2),
+        w = m.w, h = m.h, hz = math.floor(m.hz + 0.5), scale = num_text("%s", disp_num(m.scale, 2)),
         turned = m.transform ~= 0 and require("logic/i18n")()(" · turned {deg}°", { deg = (m.transform % 4) * 90 }) or "" })
     local order, by = disp_options(m)
     text.disp_res_text = (d.res:gsub("x", " × "))
@@ -6361,8 +6389,8 @@ local function disp_render()
     fact.disp_rot = (d.transform or 0) < 4 and (d.transform or 0) or -1
     fact.disp_sdrb = d.sdrb or 1
     fact.disp_sdrs = d.sdrs or 1
-    text.disp_sdrb_text = disp_num(d.sdrb or 1, 2)
-    text.disp_sdrs_text = disp_num(d.sdrs or 1, 2)
+    text.disp_sdrb_text = num_text("%s", disp_num(d.sdrb or 1, 2))
+    text.disp_sdrs_text = num_text("%s", disp_num(d.sdrs or 1, 2))
     -- the topology and the profiles
     local keys = {}
     for _, mm in ipairs(disp_mons) do keys[#keys + 1] = mm.key end
@@ -7059,10 +7087,7 @@ function wx_sky.hm(iso)          -- "2026-11-14T07:12" -> minutes since midnight
     return tonumber(h) * 60 + tonumber(m)
 end
 function wx_sky.clock(mins)
-    local h, m = math.floor(mins / 60), math.floor(mins % 60)
-    local h12 = h % 12
-    if h12 == 0 then h12 = 12 end
-    return string.format("%d:%02d %s", h12, m, h < 12 and "am" or "pm")
+    return clock_text(math.floor(mins / 60), math.floor(mins % 60), "lower")
 end
 function wx_sky_tick()
     -- The clock of the place the weather is for: its sunrise, sunset and hours are in its own time (`timezone=auto`), so the machine's own
@@ -7095,11 +7120,9 @@ function wx_sky_tick()
             local v = hrs.temperature_2m and hrs.temperature_2m[i]
             if type(v) ~= "number" then break end
             local hh = tonumber(tostring(hrs.time[i]):match("T(%d+)")) or 0
-            local h12 = hh % 12
-            if h12 == 0 then h12 = 12 end
             rows[#rows + 1] = {
                 t = v, deg = wx_round(v) .. "°",
-                label = j == 0 and tr("Now") or (h12 .. (hh < 12 and "a" or "p")),
+                label = j == 0 and tr("Now") or clock_text(hh, 0, "hour"),
                 kind = wx_kind((hrs.weather_code and hrs.weather_code[i]) or 3),
                 p = (hrs.precipitation_probability and hrs.precipitation_probability[i]) or 0,
             }
@@ -7175,7 +7198,8 @@ local function wx_show(w)
         local wcode = dd.weather_code[i] or 3
         rows[i].desc = WX_DESC[wcode] and tr(WX_DESC[wcode]) or ""
         local y, m, d = tostring(dd.time[i] or ""):match("^(%d+)-(%d+)-(%d+)$")
-        rows[i].full = i == 1 and tr("Today") or (y and tr(DAYS[os.date("*t", os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 })).wday]) or rows[i].label)
+        -- (`days`, the top one, starts at 0 with Sunday; the calendar's `DAYS` lives inside its own block and is nil here: it stopped every forecast)
+        rows[i].full = i == 1 and tr("Today") or (y and tr(days[os.date("*t", os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 })).wday - 1]) or rows[i].label)
         rows[i].popt = math.floor((rows[i].pop or 0) + 0.5) .. "%"
         wlo, whi = math.min(wlo, ln), math.max(whi, hn)
     end
@@ -7338,7 +7362,7 @@ do
         end
         text.hy_round_text = string.format("%d px", hy.round)
         text.hy_border_text = string.format("%d px", hy.border)
-        text.hy_sens_text = string.format("%.2f", hy.sens)
+        text.hy_sens_text = num_text("%.2f", hy.sens)
     end
     local function hy_show()
         if hy_dirty then return end
@@ -7480,6 +7504,7 @@ do
         end)
     end
     hy_read_again = hy_read
+    table.insert(lang_hooks, hy_show)      -- (the sensitivity is a number written on a change: the session's decimal mark rewrites it)
 
     hy_show()
     hy_read()
@@ -7592,7 +7617,7 @@ do
         fact.wm_idle = inp.idle
         fact.wm_bw, fact.wm_ba, fact.wm_rad = wm.bw, wm.ba, wm.rad
         fact.wm_shd, fact.wm_tb, fact.wm_tbo = wm.shd, wm.tb, wm.tbo
-        text.wm_bw_text = string.format("%.1f px", wm.bw)
+        text.wm_bw_text = num_text("%.1f px", wm.bw)
         text.wm_ba_text = string.format("%d%%", wm.ba)
         text.wm_rad_text = string.format("%d px", wm.rad)
         text.wm_shd_text = string.format("%d%%", wm.shd)
@@ -7607,8 +7632,8 @@ do
         text.wm_fr_text = string.format("%d%%", wm.fr)
         text.wm_share_text = string.format("%d%%", math.floor(wm.share * 100 + 0.5))
         text.wm_gap_text = string.format("%d px", wm.gap)
-        text.wm_ms_text = string.format("%.2f", inp.ms)
-        text.wm_ts_text = string.format("%.2f", inp.ts)
+        text.wm_ms_text = num_text("%.2f", inp.ms)
+        text.wm_ts_text = num_text("%.2f", inp.ts)
         text.wm_idle_text = string.format("%d min", inp.idle)
     end
 
@@ -7808,6 +7833,7 @@ do
         end)
     end
 
+    table.insert(lang_hooks, wm_show)      -- (the border and the speeds are numbers written on a change: the session's decimal mark rewrites them)
     local function in_changed()
         wm_show()
         if in_waiting then return end
@@ -8189,7 +8215,7 @@ end
         local v = n
         for _, u in ipairs(units) do
             v = v / 1024
-            if v < 1024 or u == "TiB" then return string.format(v < 10 and "%.1f %s" or "%.0f %s", v, u) end
+            if v < 1024 or u == "TiB" then return num_text(v < 10 and "%.1f %s" or "%.0f %s", v, u) end
         end
     end
     local function detail(i, k, v) text["lp_k" .. i] = k or ""; text["lp_v" .. i] = v or "" end
@@ -9949,7 +9975,7 @@ require("logic/keybinds")()
         local function weight(parts, fn)
             run("stat", { "-L", "-c", "%s", f }, function(sz)
                 local bytes = tonumber((sz or ""):match("%d+"))
-                if bytes then parts[#parts + 1] = bytes >= 1048576 and string.format("%.1f MB", bytes / 1048576) or string.format("%d KB", math.floor(bytes / 1024 + 0.5)) end
+                if bytes then parts[#parts + 1] = bytes >= 1048576 and num_text("%.1f MB", bytes / 1048576) or string.format("%d KB", math.floor(bytes / 1024 + 0.5)) end
                 fn()
             end)
         end
@@ -10906,8 +10932,8 @@ end)()
         while b >= 1024 and i < #units do b = b / 1024; i = i + 1 end
         if i == 1 then return string.format("%d B", b) end
         if b >= 100 then return string.format("%.0f %s", b, units[i]) end
-        if b >= 10 then return string.format("%.1f %s", b, units[i]) end
-        return string.format("%.2f %s", b, units[i])
+        if b >= 10 then return num_text("%.1f %s", b, units[i]) end
+        return num_text("%.2f %s", b, units[i])
     end
     local function rate(b) return size(b) .. "/s" end
     local function kb(v) return size((v or 0) * 1024) end
@@ -10991,12 +11017,12 @@ end)()
         text.sm_cpu_txt = string.format("%d%%", math.floor(total + 0.5))
         local sum, n = 0, 0
         for _, f in ipairs(c.mhz or {}) do if f > 0 then sum = sum + f; n = n + 1 end end
-        local meta = n > 0 and string.format("%.1f GHz", sum / n / 1000) or ""
+        local meta = n > 0 and num_text("%.1f GHz", sum / n / 1000) or ""
         for _, t in ipairs(d.temps or {}) do
             if t.l == "CPU package" then meta = (meta ~= "" and (meta .. " · ") or "") .. string.format("%d°C", math.floor(t.c + 0.5)); break end
         end
         text.sm_cpu_meta = meta
-        if c.load then text.sm_load = string.format("%.2f  %.2f  %.2f", c.load[1] or 0, c.load[2] or 0, c.load[3] or 0) end
+        if c.load then text.sm_load = num_text("%.2f  %.2f  %.2f", c.load[1] or 0, c.load[2] or 0, c.load[3] or 0) end
         text.sm_uptime = uptime(d.up)
         local cores = {}
         for i, p in ipairs(c.cores or {}) do cores[i] = { pct = clamp(p / 100) } end
@@ -11024,7 +11050,7 @@ end)()
             fact.sm_pw_f = (g.power_max or 0) > 0 and clamp((g.power or 0) / g.power_max) or 0
             text.sm_gpu_name = g.name or ""
             text.sm_gpu_txt = string.format("%d%%", math.floor((g.util or 0) + 0.5))
-            text.sm_gpu_vram = (g.mem_total or 0) > 0 and string.format("%.1f / %.1f GB", (g.mem_used or 0) / 1024, g.mem_total / 1024) or ""
+            text.sm_gpu_vram = (g.mem_total or 0) > 0 and num_text("%.1f / %.1f GB", (g.mem_used or 0) / 1024, g.mem_total / 1024) or ""
             text.sm_gpu_power = (g.power_max or 0) > 0 and string.format("%.0f / %.0f W", g.power or 0, g.power_max) or "—"
             text.sm_gpu_temp = g.temp and string.format("%d°C", math.floor(g.temp + 0.5)) or "—"
             text.sm_gpu_fan = g.fan and string.format("%d%%", math.floor(g.fan + 0.5)) or "—"
@@ -11062,7 +11088,7 @@ end)()
         -- the busiest programs
         local prs = {}
         for i, p in ipairs(d.procs or {}) do
-            prs[i] = { name = p.n, cpu = clamp((p.cpu or 0) / 100), cpu_txt = string.format("%.1f%%", p.cpu or 0), mem_txt = string.format("%.1f%%", p.mem or 0) }
+            prs[i] = { name = p.n, cpu = clamp((p.cpu or 0) / 100), cpu_txt = num_text("%.1f%%", p.cpu or 0), mem_txt = num_text("%.1f%%", p.mem or 0) }
         end
         model.sm_proc = prs
 

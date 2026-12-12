@@ -48,7 +48,7 @@ return function()
 
     -- ── what is going through it ──
     local function rate(b)
-        if b >= 1048576 then return string.format("%.1f MB/s", b / 1048576) end
+        if b >= 1048576 then return num_text("%.1f MB/s", b / 1048576) end
         if b >= 1024 then return string.format("%.0f KB/s", b / 1024) end
         return string.format("%.0f B/s", b)
     end

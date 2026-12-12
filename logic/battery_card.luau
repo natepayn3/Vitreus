@@ -42,9 +42,9 @@ return function()
                 fact["bc.health"] = h
                 text.bc_word = h >= 80 and tr("Good") or (h >= 60 and tr("Fair") or tr("Worn"))
                 if v.unit == "wh" then
-                    text.bc_cap = trf("Holds {now} of {new} Wh it had new", { now = string.format("%.1f", full / 1000), new = string.format("%.1f", design / 1000) })
+                    text.bc_cap = trf("Holds {now} of {new} Wh it had new", { now = num_text("%.1f", full / 1000), new = num_text("%.1f", design / 1000) })
                 else
-                    text.bc_cap = trf("Holds {now} of {new} Ah it had new", { now = string.format("%.2f", full / 1e6), new = string.format("%.2f", design / 1e6) })
+                    text.bc_cap = trf("Holds {now} of {new} Ah it had new", { now = num_text("%.2f", full / 1e6), new = num_text("%.2f", design / 1e6) })
                 end
             else
                 fact["bc.health"] = -1
