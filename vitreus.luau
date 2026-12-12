@@ -3211,10 +3211,10 @@ do
     local function keep_settings()
         local page = tostring(fact.set_page)
         if not PAGES[page] then return end
-        if page == "pg_wm" and fact.panel == "settings" and os.time() - at > HOLD then
-            fact.umb_scroll_to = 0                       -- the visit that left it there is old: this one starts at the top
+        if fact.panel == "settings" and page == "pg_wm" then
+            if os.time() - at > HOLD then fact.umb_scroll_to = 0 end   -- the visit that left it there is old: this one starts at the top
+            at = os.time()                               -- seen now: the hold counts from the last time it was in front of one
         end
-        at = os.time()
         local stamp = page .. "|" .. tostring(fact.umb_scroll_to) .. "|" .. tostring(at)
         if stamp == kept then return end
         kept = stamp
