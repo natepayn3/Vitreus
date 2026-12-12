@@ -8333,7 +8333,8 @@ do
         if R[21].s == 3 then return end                 -- a spring owns the time: the row is dimmed and does nothing
         local n = math.floor((R[20].n or 0) + 0.5)
         if n < 1 then n = 1 end
-        text.umb_ms_in = tostring(n)
+        text.umb_ms_ph = n .. " ms"                     -- what it has now, said while the field is empty
+        text.umb_ms_in = ""
         fact.umb_ms_edit = 1
         focus("umb_ms_in")
     end)
@@ -8357,7 +8358,7 @@ do
         ms_seq = ms_seq + 1
         local digits = (v or ""):gsub("%D", "")      -- `gsub` gives two values: the text, and how many it changed
         local n = tonumber(digits)
-        if n then set_ms(n) end
+        if n then set_ms(n) end                      -- empty keeps what the row has
         focus()
         fact.umb_ms_edit = 0
     end)
