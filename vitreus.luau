@@ -3181,6 +3181,33 @@ local function hide_osd(kind)
     if nt_queue.osd == (kind == "vol" and "volume" or "notif") then nt_queue.set_osd("none") end
 end
 
+-- What Settings was left on: the page, kept in `settings.json` beside the rest and read once as the logic loads, so the panel opens where it
+-- was left (the page is set before anything writes it, so a saved page is not mistaken for a change). A page this session does not have any
+-- more — `pg_wm` off Pleamar-WM and Umbriel, `pg_hypr` off Hyprland and niri, `pg_keys` on Umbriel — is left as it was: the default one stays.
+do
+    local PAGES = { pg_wall = true, pg_glass = true, pg_disp = true, pg_bar = true, pg_ws = true, pg_night = true, pg_hypr = true,
+                    pg_about = true, pg_sys = true, pg_nt = true, pg_lock = true, pg_wm = true, pg_vpn = true, pg_clock = true,
+                    pg_theme = true, pg_keys = true, pg_addons = true, pg_idle = true, pg_greeter = true, pg_style = true }
+    local left = nil
+    local ok, saved = pcall(sys.ask, "files.read", "settings.json", "json")
+    if ok and type(saved) == "table" and PAGES[tostring(saved.page)] then left = tostring(saved.page) end
+    if left then
+        after(1500, function()                   -- once the session knows its compositor (`wm_umb`, `wm_pwm`, `wm_hypr` are asked of it)
+            if fact.panel == "settings" then return end
+            local wm = fact.wm_umb == true or fact.wm_pwm == true
+            if (left == "pg_wm" and not wm) or (left == "pg_hypr" and not (fact.wm_hypr == true or fact.wm_niri == true)) or (left == "pg_keys" and fact.wm_umb == true) then return end
+            fact.set_page = left
+        end)
+    end
+    local kept = left
+    on("fact:ui_gen", function()
+        local page = tostring(fact.set_page)
+        if not PAGES[page] or page == kept then return end
+        kept = page
+        pcall(sys.call, "files.write", "settings.json", { page = page })
+    end)
+end
+
 -- Volume and brightness: whenever one changes, its row comes out in the volume drawer for two seconds (each on its own timer; with both, the drawer
 -- holds both, one above the other). The drawer goes back once neither is out. The brightness has no row while the controls are open: their slider shows it.
 local lvl_gen = { v = 0, b = 0, m = 0 }
