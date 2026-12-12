@@ -5993,7 +5993,9 @@ scene Vitreus {
             image t.logo { at: 12 * dbu - floor(10 * dbu + 0.5) + 1.1 * dbu + 0.7 * dbu * sin(cpf * 47 + t.index * 70) * touch.hover, 12 * dbu - floor(10 * dbu + 0.5) - 0.8 * dbu + 0.7 * dbu * sin(cpf * 43 + t.index * 110) * touch.hover; size: floor(20 * dbu + 0.5), floor(20 * dbu + 0.5); tint: ink; opacity: 12% + 24% * touch.hover; show: cdk_tiles and t.mono }
             image t.icon { at: 0, 0; size: floor(24 * dbu + 0.5), floor(24 * dbu + 0.5); opacity: 88% + 12% * touch.hover; show: cdk_tiles and not t.mono }
         }
-        zone box touch { at: 12 * dbu, 12 * dbu; size: 31 * dbu, 33 * dbu; cursor: pointer; active: cdk_ga * sb > 0.6 and ((vert > 0.5) == (lm > 0.5)) }
+        //  `role: button`: the walk offers the roles a chord can answer (`button`, `toggle`, `tab`, `link`, `item`, `field`),
+    //  and an icon is pressed to open what it stands for. It can be dragged too, which would make it a slider.
+    zone box touch { at: 12 * dbu, 12 * dbu; size: 31 * dbu, 33 * dbu; cursor: pointer; role: button; active: cdk_ga * sb > 0.6 and ((vert > 0.5) == (lm > 0.5)) }
         on enter touch { cdk_hot = cdk_hot + 1 }       // (a count, as adk_hot: going from one icon to the next leaves and enters in the same frame)
         on leave touch { cdk_hot = max(0, cdk_hot - 1) }
         on press touch { cdk_down = 1; cdk_drag = 0; cdk_hx = pointer.x - cdk.rcx; cdk_hy = pointer.y - cdk.rcy }
@@ -6014,7 +6016,8 @@ scene Vitreus {
             image t.icon { at: 0.7 * dbu * sin(apf * 61 + t.index * 50) * touch.hover, 0.7 * dbu * sin(apf * 67 + t.index * 30) * touch.hover; size: floor(24 * dbu + 0.5), floor(24 * dbu + 0.5); opacity: 88% + 12% * touch.hover; tint: ink }
             image t.icon { at: 1.1 * dbu + 0.7 * dbu * sin(apf * 47 + t.index * 70) * touch.hover, -0.8 * dbu + 0.7 * dbu * sin(apf * 43 + t.index * 110) * touch.hover; size: floor(24 * dbu + 0.5), floor(24 * dbu + 0.5); opacity: 12% + 24% * touch.hover; tint: ink }
         }
-        zone box touch { at: 12 * dbu, 12 * dbu; size: 31 * dbu, 33 * dbu; cursor: pointer; active: adk.g > 0.6 and ((vert > 0.5) == (lm > 0.5)) }
+        //  `role: button`, as the corner dock's: pressed to open the add-on, though it can be dragged too.
+    zone box touch { at: 12 * dbu, 12 * dbu; size: 31 * dbu, 33 * dbu; cursor: pointer; role: button; active: adk.g > 0.6 and ((vert > 0.5) == (lm > 0.5)) }
         on enter touch { adk_hot = adk_hot + 1 }
         on leave touch { adk_hot = max(0, adk_hot - 1) }
         on press touch { adk_down = 1; adk_drag = 0; adk_hx = pointer.x - adk.rcx; adk_hy = pointer.y - adk.rcy }
