@@ -3181,38 +3181,24 @@ local function hide_osd(kind)
     if nt_queue.osd == (kind == "vol" and "volume" or "notif") then nt_queue.set_osd("none") end
 end
 
--- What Settings was left on: the page and where every page was scrolled to, kept in `settings.json` beside the rest and read once as the logic
--- loads, so the panel opens exactly there. The scene no longer takes the pages back to their top when they open (see `on change panel` /
--- `on change set_page` in vitreus.plm): the scroll facts are the whole of it. A page this session does not have any more — `pg_wm` off
--- Pleamar-WM and Umbriel, `pg_hypr` off Hyprland and niri, `pg_keys` on Umbriel — is left as it was: the default one stays.
+-- What Settings was left on: the page always, and — for the long Umbriel page — the place inside it, but only for a while: 15 minutes since it
+-- was last seen. Reopening the panel inside that window lands where you were (a setting tested and reverted without hunting for the row again);
+-- after it, the page opens at its top, as every page always did. The page is kept in `settings.json` beside the rest and read once as the
+-- logic loads. A page this session does not have any more — `pg_wm` off Pleamar-WM and Umbriel, `pg_hypr` off Hyprland and niri, `pg_keys`
+-- on Umbriel — is left as it was: the default one stays.
 do
     local PAGES = { pg_wall = true, pg_glass = true, pg_disp = true, pg_bar = true, pg_ws = true, pg_night = true, pg_hypr = true,
                     pg_about = true, pg_sys = true, pg_nt = true, pg_lock = true, pg_wm = true, pg_vpn = true, pg_clock = true,
                     pg_theme = true, pg_keys = true, pg_addons = true, pg_idle = true, pg_greeter = true, pg_style = true }
-    local left, from = nil, nil
+    local HOLD = 900                                    -- seconds the Umbriel page keeps its place (15 minutes)
+    local left, umb, at = nil, 0, 0
     local ok, saved = pcall(sys.ask, "files.read", "settings.json", "json")
     if ok and type(saved) == "table" then
         if PAGES[tostring(saved.page)] then left = tostring(saved.page) end
-        if type(saved.scroll) == "table" then from = saved.scroll end
+        if type(saved.at) == "number" then at = saved.at end
+        if type(saved.scroll) == "table" and type(saved.scroll.umb) == "number" then umb = saved.scroll.umb end
     end
-    if from then                                       -- the facts the pages follow; a page whose number is not there keeps its own
-        if type(from.disp) == "number" then fact.disp_scroll_to = from.disp end
-        if type(from.ad) == "number" then fact.ad_scroll_to = from.ad end
-        if type(from.wm) == "number" then fact.wm_scroll_to = from.wm end
-        if type(from.ck) == "number" then fact.ck_scroll_to = from.ck end
-        if type(from.gl) == "number" then fact.gl_scroll_to = from.gl end
-        if type(from.hy) == "number" then fact.hy_scroll_to = from.hy end
-        if type(from.br) == "number" then fact.br_scroll_to = from.br end
-        if type(from.lk) == "number" then fact.lk_scroll_to = from.lk end
-        if type(from.th) == "number" then fact.th_scroll_to = from.th end
-        if type(from.side) == "number" then fact.side_scroll_to = from.side end
-        if type(from.umb) == "number" then fact.umb_scroll_to = from.umb end
-        if type(from.wsg) == "number" then fact.wsg_scroll_to = from.wsg end
-        if type(from.sty) == "number" then fact.sty_scroll_to = from.sty end
-        if type(from.sm) == "number" then fact.sm_scroll_to = from.sm end
-        if type(from.vpn) == "number" then fact.vpn_scroll_to = from.vpn end
-        if type(from.nt) == "number" then fact.nt_scroll_to = from.nt end
-    end
+    if umb > 0 and os.time() - at <= HOLD then fact.umb_scroll_to = umb end
     if left then
         after(1500, function()                   -- once the session knows its compositor (`wm_umb`, `wm_pwm`, `wm_hypr` are asked of it)
             if fact.panel == "settings" then return end
@@ -3225,23 +3211,18 @@ do
     local function keep_settings()
         local page = tostring(fact.set_page)
         if not PAGES[page] then return end
-        local scroll = { disp = fact.disp_scroll_to, ad = fact.ad_scroll_to, wm = fact.wm_scroll_to, ck = fact.ck_scroll_to,
-                         gl = fact.gl_scroll_to, hy = fact.hy_scroll_to, br = fact.br_scroll_to, lk = fact.lk_scroll_to,
-                         th = fact.th_scroll_to, side = fact.side_scroll_to, umb = fact.umb_scroll_to, wsg = fact.wsg_scroll_to,
-                         sty = fact.sty_scroll_to, sm = fact.sm_scroll_to, vpn = fact.vpn_scroll_to, nt = fact.nt_scroll_to }
-        local stamp = page .. "|" .. tostring(scroll.side) .. "|" .. tostring(scroll.umb) .. "|" .. tostring(scroll.th)
-                       .. "|" .. tostring(scroll.lk) .. "|" .. tostring(scroll.gl) .. "|" .. tostring(scroll.br)
-                       .. "|" .. tostring(scroll.disp) .. "|" .. tostring(scroll.ad) .. "|" .. tostring(scroll.wm)
-                       .. "|" .. tostring(scroll.ck) .. "|" .. tostring(scroll.hy) .. "|" .. tostring(scroll.wsg)
-                       .. "|" .. tostring(scroll.sty) .. "|" .. tostring(scroll.sm) .. "|" .. tostring(scroll.vpn) .. "|" .. tostring(scroll.nt)
+        if page == "pg_wm" and fact.panel == "settings" and os.time() - at > HOLD then
+            fact.umb_scroll_to = 0                       -- the visit that left it there is old: this one starts at the top
+        end
+        at = os.time()
+        local stamp = page .. "|" .. tostring(fact.umb_scroll_to) .. "|" .. tostring(at)
         if stamp == kept then return end
         kept = stamp
-        pcall(sys.call, "files.write", "settings.json", { page = page, scroll = scroll })
+        pcall(sys.call, "files.write", "settings.json", { page = page, at = at, scroll = { umb = fact.umb_scroll_to } })
     end
     on("fact:ui_gen", keep_settings)
-    --  The pages are scrolled while they are open, and `ui_gen` does not move for that: the scroll is written when the panel goes (the last
-    --  `ui_gen` of the visit) and, in case the shell stops while Settings is open, every few seconds while it is. The stamp keeps it silent
-    --  otherwise: a write only when something moved (the logic itself closes the panel, so a `fact:panel` handler would never hear it).
+    --  The page is scrolled while it is open, and `ui_gen` does not move for that: it is written when the panel goes (the last `ui_gen` of the
+    --  visit) and every few seconds while it is, so a shell that stops mid-page still remembers it.
     every(4000, function() if tostring(fact.panel) == "settings" then keep_settings() end end)
 end
 
