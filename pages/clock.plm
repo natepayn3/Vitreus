@@ -1,4 +1,11 @@
 part Clock {
+        //  The samples the clock's styles show (weekday and date) are declared texts, not quoted strings: a string given
+        //  to a component as an argument is drawn as written, while a declared text is translated into the language on screen.
+        text ck_s_wd = "MON"
+        text ck_s_wdl = "Monday"
+        text ck_s_dt = "NOV 16"
+        text ck_s_dts = "16 Nov"
+        text ck_s_dtl = "Nov 16"
         //  ── Widgets page: BEGIN ──
         //  Settings > Widgets. First the desktop clock (desktopclock/): its switch, its style (the chosen one large, and the five as picture tiles), its size, its hours
         //  and its monitor. The scene keeps the settings (desktopclock.json); the logic asks it for them when the
@@ -80,7 +87,7 @@ part Clock {
                     show: i == 0 or i == 2
                     ClockFace(tk, if(i == 2, 1, 0), 1, 0, 0, 9, tx, ty - 8 * pu, mix(ink, mint, tsel), 0, 0.5, 60% + 40% * tsel, 1.3)
                 }
-                ClockStyle(i, tk, tx, ty - 8 * pu, "10:09", "", "MON", "Monday", "NOV 16", "16 Nov", "Nov 16", mix(ink, mint, tsel), 0, 60% + 40% * tsel, mix(ink, mint, tsel), faint, mint, deep, 0, 0, 0, 1, 1, "72°", "")
+                ClockStyle(i, tk, tx, ty - 8 * pu, "10:09", "", ck_s_wd, ck_s_wdl, ck_s_dt, ck_s_dts, ck_s_dtl, mix(ink, mint, tsel), 0, 60% + 40% * tsel, mix(ink, mint, tsel), faint, mint, deep, 0, 0, 0, 1, 1, "72°", "")
                 zone box ck_st.$i { at: tx, ty; size: 76 * pw, 70 * pu; corner: 10 * pu; cursor: pointer; label: pick(i, "Clock style: Glass", "Clock style: Day", "Clock style: Stack", "Clock style: Capsule", "Clock style: Editorial"); active: ty - ck.off > sby and ty - ck.off < sby + set.h * pu }
                 on press ck_st.$i { emit ck_sty_set(i) }
                 group { scale: rs; pivot: floor(tx + 0.5), floor(ty + 24 * pu + 0.5); text pick(i, "Glass", "Day", "Stack", "Capsule", "Editorial") { at: floor(tx + 0.5), floor(ty + 24 * pu + 0.5); anchor: center; size: 13; weight: 600; color: mix(faint, mint, tsel); family: "Space Grotesk" } }

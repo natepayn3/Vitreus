@@ -11,6 +11,9 @@ export PATH="$HOME/.local/bin:$PATH"
 [ -f "$scene" ] && command -v pleamar > /dev/null 2>&1 || exit 1
 pleamar --say vetris hello > /dev/null 2>&1 && exit 0
 
+# The language: the session's, unless the shell's data folder names another (bin/vitreus-lang), as for every scene of the shell.
+lang=$("$here/vitreus-lang" 2> /dev/null) && [ -n "$lang" ] && export LC_MESSAGES="$lang"
+
 # The typeface: the one the shell is drawn in now (its FONTCONFIG_FILE, as bin/vitreus-view does); without the shell running, what bin/vitreus-fonts makes of the settings.
 unset FONTCONFIG_FILE
 sp=$(pgrep -f "pleamar --scene $shell/vitreus.plm" | head -n 1)

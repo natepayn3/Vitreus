@@ -2,6 +2,7 @@
 -- user's that the greeter reads, so nothing asks for a password. `info` is read when the page opens and after each change.
 -- `list(dir)`, `entry(i)` and `home()` are the folder browser's (vitreus.luau's FACE: this module reads none of its globals, which a handler here would see stale).
 return function(list, entry, home)
+    local trf = require("logic/i18n")()
     local ver = 0
     local last_dir = nil              -- where the browser was when something was picked: it opens there again
     local c24 = false
@@ -16,12 +17,12 @@ return function(list, entry, home)
     local function last_line(out, code)
         local last = ""
         for line in (out or ""):gmatch("[^\n]+") do last = line end
-        return last ~= "" and last or ("error " .. tostring(code))
+        return last ~= "" and last or trf("error {code}", { code = tostring(code) })
     end
 
     local function refresh(keep_msg)
         run("vitreus-greeter", { "info" }, function(out, code)
-            if code ~= 0 then say("The login screen's helper could not run: " .. last_line(out, code), true); return end
+            if code ~= 0 then say(trf("The login screen's helper could not run: {why}", { why = last_line(out, code) }), true); return end
             local v = {}
             for k, val in (out or ""):gmatch("([%w_]+)=([^\n]*)") do v[k] = val end
             local ready, writable = v.ready == "1", v.writable == "1"
@@ -30,20 +31,24 @@ return function(list, entry, home)
             active = v.active == "1" and ready and writable
             fact.gr_active = active
             fact.gr_sddm = v.sddm == "1"
-            if v.sddm ~= "1" then text.gr_other_t = "Needs SDDM, which is not installed here: another program shows the login screen"
-            elseif v.active == "1" then text.gr_other_t = "Off: an older copy is in use; turn it on to update"
-            else text.gr_other_t = "Off: SDDM shows " .. ((v.other or "") ~= "" and ("the " .. v.other .. " login screen") or "its own login screen") end
+            if v.sddm ~= "1" then text.gr_other_t = tr("Needs SDDM, which is not installed here: another program shows the login screen")
+            elseif v.active == "1" then text.gr_other_t = tr("Off: an older copy is in use; turn it on to update")
+            else
+                local other = v.other or ""
+                text.gr_other_t = other ~= "" and trf("Off: SDDM shows the {name} login screen", { name = other })
+                    or tr("Off: SDDM shows its own login screen")
+            end
             fact.gr_writable = writable
             fact.gr_own = v.kind == "picture" or v.kind == "video"
             c24 = v.clock == "24"
             fact.gr_c24 = c24 and 1 or 0
-            if v.kind == "video" then text.gr_kind_t = "Video"
-            elseif v.kind == "picture" then text.gr_kind_t = "Picture"
-            elseif ready then text.gr_kind_t = "Vitreus's own picture"
-            else text.gr_kind_t = v.name == "video" and "The video installed earlier" or "The picture installed earlier" end
+            if v.kind == "video" then text.gr_kind_t = tr("Video")
+            elseif v.kind == "picture" then text.gr_kind_t = tr("Picture")
+            elseif ready then text.gr_kind_t = tr("Vitreus's own picture")
+            else text.gr_kind_t = v.name == "video" and tr("The video installed earlier") or tr("The picture installed earlier") end
             if v.kind == "picture" or v.kind == "video" then text.gr_name_t = v.name or ""
-            elseif ready then text.gr_name_t = "Installed with the login screen"
-            else text.gr_name_t = "Open another to change it" end
+            elseif ready then text.gr_name_t = tr("Installed with the login screen")
+            else text.gr_name_t = tr("Open another to change it") end
             ver = ver + 1
             local pv = (v.poster and v.poster ~= "") and (v.poster .. "?" .. ver) or ""
             text.gr_poster = pv
@@ -51,7 +56,7 @@ return function(list, entry, home)
             -- a video with nothing to play it: the greeter shows its first frame, and says nothing (it has nowhere to)
             local video = v.kind == "video" or (v.kind == "theme" and v.name == "video")
             if video and v.mm ~= "1" and v.sddm == "1" then
-                say("To play on the login screen, a video needs qt6-multimedia and qt6-multimedia-ffmpeg (pacman -S qt6-multimedia qt6-multimedia-ffmpeg): until then it shows its first frame", true)
+                say(tr("To play on the login screen, a video needs qt6-multimedia and qt6-multimedia-ffmpeg (pacman -S qt6-multimedia qt6-multimedia-ffmpeg): until then it shows its first frame"), true)
             elseif not keep_msg then
                 say("", false)
             end
@@ -66,7 +71,7 @@ return function(list, entry, home)
         run("vitreus-greeter", args, function(out, code)
             fact.gr_busy = false
             if code ~= 0 then
-                say("Not changed: " .. last_line(out, code), true)
+                say(trf("Not changed: {why}", { why = last_line(out, code) }), true)
                 refresh(true)
                 return
             end
@@ -84,7 +89,7 @@ return function(list, entry, home)
         if not e or e.dir then return end
         last_dir = e.path:match("^(.*)/[^/]*$")
         local name = e.path:match("[^/]+$") or e.path
-        change({ "set", e.path }, e.vid and ("Making the login screen's video from " .. name .. "…") or "")
+        change({ "set", e.path }, e.vid and trf("Making the login screen's video from {name}…", { name = name }) or "")
     end)
     on("gr_default", function()
         change({ "default" }, "")
@@ -102,12 +107,12 @@ return function(list, entry, home)
         active = on
         fact.gr_active = on
         fact.gr_busy = true
-        say(on and "Turning the Vitreus login screen on…" or "Turning the Vitreus login screen off…", false)
+        say(on and tr("Turning the Vitreus login screen on…") or tr("Turning the Vitreus login screen off…"), false)
         run("vitreus-greeter", on and { "install" } or { "use", "off" }, function(out, code)
             fact.gr_busy = false
-            if code == 126 then say("Not changed: the password was cancelled", true)
-            elseif code == 127 then say("Not changed: the password was not accepted, or no password box could open", true)
-            elseif code ~= 0 then say("Not changed: " .. last_line(out, code), true)
+            if code == 126 then say(tr("Not changed: the password was cancelled"), true)
+            elseif code == 127 then say(tr("Not changed: the password was not accepted, or no password box could open"), true)
+            elseif code ~= 0 then say(trf("Not changed: {why}", { why = last_line(out, code) }), true)
             else say("", false) end
             refresh(true)
         end, { errors = true })
@@ -115,11 +120,14 @@ return function(list, entry, home)
 
     on("gr_preview", function()
         run("vitreus-greeter", { "preview" }, function(out, code)
-            if code ~= 0 then say("Could not open it: " .. last_line(out, code), true) end
+            if code ~= 0 then say(trf("Could not open it: {why}", { why = last_line(out, code) }), true) end
         end, { errors = true })
     end)
 
     -- (`ui_gen`, vitreus.plm: the panel or the page changed, whoever changed it; `fact:set_page` is not told of a page the logic opened, nor of Settings opened again on the same page)
     on("fact:ui_gen", function() if fact.panel == "settings" and fact.set_page == "pg_greeter" then refresh() end end)
     after(1500, function() refresh() end)       -- (the launcher's «Settings: Greeter» sets the page from the logic, which no `fact:` handler hears)
+    --  What this module writes itself is translated with tr(), and a sentence it joins with trf() (logic/i18n); both are written again when the
+    --  language changes (logic/language.luau runs these): `refresh` is the one function that writes the page's lines.
+    table.insert(lang_hooks, refresh)
 end

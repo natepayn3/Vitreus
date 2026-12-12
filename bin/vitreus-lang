@@ -1,0 +1,39 @@
+#!/bin/sh
+# vitreus-lang: the one override of the shell's language. Prints the locale to start a scene with, or nothing.
+#
+# Every scene starts in the session's language by itself (pleamar reads LC_ALL, LC_MESSAGES, LANG). Someone who would rather have another
+# (English instead of a translation that is not finished, say) writes its code in one line of the shell's data folder:
+#
+#   echo en > ~/.local/share/pleamar/vitreus/language        (take the file away to follow the session again)
+#
+# and each scene started after that is in it: the shell and its widgets (bin/vitreus-keep, and whatever the shell starts itself), Files,
+# View, Vetris and the file chooser (their own launchers). They all ask here, so they cannot disagree. Nothing in Settings: the file is all.
+#
+# What is printed is a locale the system has (`locale -a`: es_ES.utf8 for `es`), to be given as LC_MESSAGES: only the words change, not
+# how the time, the numbers or the money are written. A bare `es` would do for pleamar, but the programs a scene runs would be left with
+# no locale at all (glibc refuses the whole environment when one part names a locale that is not there), so without one nothing is
+# printed and the reason goes to stderr (exit 1). English needs none: C.UTF-8 is always there.
+#
+# The code must be `en` or a folder of lang/. With no file, or the session already in that language, nothing is printed (exit 0).
+# LC_ALL, in a session that sets it, is above LC_MESSAGES for every program: the override cannot be heard there, and that is said too.
+here=$(dirname "$(readlink -f "$0")")
+f="${XDG_DATA_HOME:-$HOME/.local/share}/pleamar/vitreus/language"
+[ -r "$f" ] || exit 0
+code=$(head -n 1 "$f" | tr -d ' \t\r' | tr 'A-Z-' 'a-z_')
+[ -n "$code" ] || exit 0
+no() { printf 'vitreus-lang: %s: the session keeps its own language\n' "$*" >&2; exit 1; }
+case "$code" in *[!a-z_]*) no "«$code» in $f is not a language's code (en, es…)" ;; esac
+[ "$code" = en ] || [ -d "$here/../lang/$code" ] || no "«$code» in $f has no folder in lang/"
+# what the session says now, as pleamar reads it: es_ES.UTF-8 is es_es
+now=""
+for v in "${LC_ALL:-}" "${LC_MESSAGES:-}" "${LANG:-}"; do
+    case "$v" in "" | C | POSIX) ;; *) now=$(printf %s "${v%%[.@]*}" | tr 'A-Z' 'a-z'); break ;; esac
+done
+[ -n "$now" ] || now=en
+case "$now" in "$code" | "$code"_*) exit 0 ;; esac
+[ -z "${LC_ALL:-}" ] || no "LC_ALL ($LC_ALL) is set, and it is above the «$code» of $f"
+have=$(locale -a 2> /dev/null | grep -i -m 1 -E "^${code}(_[a-z]+)?\.utf-?8\$")
+[ -n "$have" ] || have=$(locale -a 2> /dev/null | grep -i -m 1 -E "^${code}(_[a-z]+)?\$")
+[ -n "$have" ] || { [ "$code" = en ] && have=C.UTF-8; }
+[ -n "$have" ] || no "«$code» in $f needs one of its locales on the system (locale -a has none: see /etc/locale.gen)"
+printf '%s\n' "$have"

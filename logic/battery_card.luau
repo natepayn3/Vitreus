@@ -3,6 +3,7 @@
 -- (those ask for the password through polkit unless udev/70-vitreus-battery.rules is installed).
 -- The limits are stepped by 5 % in the card and written once the clicks stop for a moment, so a run of presses is one password prompt.
 return function()
+    local trf = require("logic/i18n")()
     local HELP = {
         Standard = "Charges at the usual pace, all the way to 100 %.",
         Adaptive = "Learns how you use the laptop and keeps the charge lower while it is mostly plugged in.",
@@ -39,22 +40,22 @@ return function()
             if full and design and design > 0 then
                 local h = math.floor(full / design * 100 + 0.5)
                 fact["bc.health"] = h
-                text.bc_word = h >= 80 and "Good" or (h >= 60 and "Fair" or "Worn")
+                text.bc_word = h >= 80 and tr("Good") or (h >= 60 and tr("Fair") or tr("Worn"))
                 if v.unit == "wh" then
-                    text.bc_cap = string.format("Holds %.1f of %.1f Wh it had new", full / 1000, design / 1000)
+                    text.bc_cap = trf("Holds {now} of {new} Wh it had new", { now = string.format("%.1f", full / 1000), new = string.format("%.1f", design / 1000) })
                 else
-                    text.bc_cap = string.format("Holds %.2f of %.2f Ah it had new", full / 1e6, design / 1e6)
+                    text.bc_cap = trf("Holds {now} of {new} Ah it had new", { now = string.format("%.2f", full / 1e6), new = string.format("%.2f", design / 1e6) })
                 end
             else
                 fact["bc.health"] = -1
                 text.bc_word = ""
-                text.bc_cap = "The battery does not report its capacity"
+                text.bc_cap = tr("The battery does not report its capacity")
             end
             local bits = {}
             if v.maker and v.maker ~= "" then bits[#bits + 1] = v.maker end
             if v.tech and v.tech ~= "" then bits[#bits + 1] = v.tech end
             local cyc = tonumber(v.cycles)
-            if cyc and cyc > 0 then bits[#bits + 1] = cyc .. (cyc == 1 and " cycle" or " cycles") end
+            if cyc and cyc > 0 then bits[#bits + 1] = cyc == 1 and tr("1 cycle") or trf("{n} cycles", { n = cyc }) end
             text.bc_detail = table.concat(bits, " · ")
             -- The charge modes: "Trickle [Fast] Standard Adaptive Custom".
             modes, cur = {}, nil
@@ -67,7 +68,7 @@ return function()
             for _, n in ipairs(modes) do rows[#rows + 1] = { name = n, on = (n == cur) } end
             model.bc_modes = rows
             fact["bc.nmodes"] = #modes
-            text.bc_desc = cur and (HELP[cur] or "") or ""
+            text.bc_desc = cur and HELP[cur] and tr(HELP[cur]) or ""
             has_start = tonumber(v.start) ~= nil
             has_thr = tonumber(v["end"]) ~= nil
             if has_thr then
@@ -92,12 +93,12 @@ return function()
     local function fail(out, code)
         if code == 0 then text.bc_err = ""; fact["bc.err"] = false; return end
         fact["bc.err"] = true
-        if code == 126 or code == 127 then text.bc_err = "Not changed: the password was cancelled"; return end
-        if code == 4 then text.bc_err = "Saved in the BIOS: it takes effect after a restart"; return end
+        if code == 126 or code == 127 then text.bc_err = tr("Not changed: the password was cancelled"); return end
+        if code == 4 then text.bc_err = tr("Saved in the BIOS: it takes effect after a restart"); return end
         local last = ""
         for line in (out or ""):gmatch("[^\n]+") do last = line end
         last = last:gsub("^.-: ", "", 1)
-        text.bc_err = "Not changed: " .. (last ~= "" and last or ("error " .. tostring(code)))
+        text.bc_err = trf("Not changed: {why}", { why = last ~= "" and last or trf("error {code}", { code = tostring(code) }) })
     end
 
     -- One change, straight (the kernel's files) or, with a BIOS password, held until it is typed into the panel.
@@ -155,7 +156,7 @@ return function()
         local rows = {}
         for _, n in ipairs(modes) do rows[#rows + 1] = { name = n, on = (n == cur) } end
         model.bc_modes = rows
-        text.bc_desc = HELP[cur] or ""
+        text.bc_desc = HELP[cur] and tr(HELP[cur]) or ""
         show_thr()
         apply({ "mode", name })
     end)
@@ -197,4 +198,6 @@ return function()
     fact["bc.busy"] = false
     fact["bc.pwask"] = false
     refresh()
+    --  What this module writes itself is translated with tr(), and written again when the language changes (logic/language.luau runs these).
+    table.insert(lang_hooks, refresh)
 end

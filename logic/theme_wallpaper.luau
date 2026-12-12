@@ -11,6 +11,7 @@
 --   crop(fs, done) make the gallery's 16:9 thumbnails of `fs`;  thumb(f): the one to show for `f`
 --   theme()       the theme in use: its id and its name
 return function(w)
+    local trf = require("logic/i18n")()
     local FILE = "theme-wallpapers.json"
     local PER = 16
     local pins = {}
@@ -31,7 +32,7 @@ return function(w)
         if not id then return end
         local p = pins[id]
         fact.tpw_on = p ~= nil
-        text.tpw_title = "Wallpaper for " .. name
+        text.tpw_title = trf("Wallpaper for {name}", { name = name })
         if p then
             w.crop({ p }, function() if pins[id] == p then text.tpw_path = w.thumb(p) end end)
         else

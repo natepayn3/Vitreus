@@ -16,6 +16,7 @@
 -- is on every monitor there is, up to `MAX`. With `others: "frame"` in bar.json (Settings > Bar, "Frame on the other monitors")
 -- the copies of the other monitors stay open with the frame and its notches (launcher, Settings, desk) and no bar.
 return function(with_dirs)
+    local trf = require("logic/i18n")()
     local MAX = 4                    -- as many as the page shows in its row of tiles and the scene declares (`bar_c0`…`bar_c3`)
     local FPS_FREE = 480             -- `rate:`'s ceiling in the language: the scene is left to the monitor
     local FPS = { FPS_FREE, 120, 60 } -- what the page offers, in the order of its chips (`rate:` in the scene has a line for each)
@@ -176,20 +177,29 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
         end
         fact.bar_rest = #sel < #B.mons
         if B.busy then
-            text.bar_msg = "Moving the bar…"
+            text.bar_msg = tr("Moving the bar…")
         elseif B.note then
-            text.bar_msg = B.note
+            text.bar_msg = trf(B.note, B.note_slots)
         else
             local gone = {}
             for _, n in ipairs(B.pref or {}) do if #B.mons > 0 and not connected(n) then gone[#gone + 1] = n end end
-            text.bar_msg = #gone > 0 and (table.concat(gone, ", ") .. (#gone > 1 and " aren't" or " isn't") .. " plugged in: the bar waits for " .. (#gone > 1 and "them" or "it") .. ".") or ""
+            text.bar_msg = #gone > 0 and (#gone > 1
+                and trf("{names} aren't plugged in: the bar waits for them.", { names = table.concat(gone, ", ") })
+                or trf("{names} isn't plugged in: the bar waits for it.", { names = table.concat(gone, ", ") })) or ""
             -- More copies wanted than fit (target() stops at B.fit): say so, rather than a monitor left bare without a word.
             if text.bar_msg == "" and B.fit and B.fit < MAX then
                 local l, need = layout(), 0
                 if others() then need = #l end
                 for _, name in ipairs(chosen()) do for i, n in ipairs(l) do if n == name and i > need then need = i end end end
                 if need > B.fit then
-                    text.bar_msg = "The shell fits on " .. B.fit .. " monitor" .. (B.fit > 1 and "s" or "") .. " at once: " .. (others() and "turn off the frame on the others, or " or "") .. "choose fewer."
+                    local frame = others()
+                    text.bar_msg = frame
+                        and (B.fit > 1
+                            and trf("The shell fits on {n} monitors at once: turn off the frame on the others, or choose fewer.", { n = B.fit })
+                            or trf("The shell fits on {n} monitor at once: turn off the frame on the others, or choose fewer.", { n = B.fit }))
+                        or (B.fit > 1
+                            and trf("The shell fits on {n} monitors at once: choose fewer.", { n = B.fit })
+                            or trf("The shell fits on {n} monitor at once: choose fewer.", { n = B.fit }))
                 end
             end
         end
@@ -216,7 +226,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
                 if code ~= 0 then
                     B.busy = false
                     show()
-                    text.bar_msg = "Couldn't change where the bar shows."
+                    text.bar_msg = tr("Couldn't change where the bar shows.")
                     return
                 end
                 B.file = value
@@ -291,8 +301,10 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
             table.sort(mons, function(a, b) if a.x ~= b.x then return a.x < b.x end return a.y < b.y end)
             for i, m in ipairs(mons) do
                 local where = #mons == 1 and "" or (i == 1 and "left" or (i == #mons and "right" or "middle"))
-                if m.tall then where = where == "" and "portrait" or (where .. ", portrait") end
-                m.sub = where
+                local side = where == "" and "" or tr(where)
+                local sub = side
+                if m.tall then sub = where == "" and tr("portrait") or (side .. ", " .. tr("portrait")) end
+                m.sub = sub
             end
             local sig = {}
             for _, m in ipairs(mons) do sig[#sig + 1] = m.name end
@@ -338,11 +350,12 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
         for _, n in ipairs(sel) do
             if n == m.name then chosen_now = true else now[#now + 1] = n end
         end
-        B.note = nil
+        B.note, B.note_slots = nil, nil
         if chosen_now then
             if #now == 0 then B.note = "The bar needs a monitor." else sel = now end
         elseif #sel >= MAX then
-            B.note = "The bar is on " .. MAX .. " monitors at the most: let one go first."
+            -- (what the page says is translated where it is written, `show`, so the number rides in its slots)
+            B.note, B.note_slots = "The bar is on {n} monitors at the most: let one go first.", { n = MAX }
         else
             sel[#sel + 1] = m.name
         end

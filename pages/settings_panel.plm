@@ -13,6 +13,27 @@ part SettingsPanel {
         let sl = pcx - 298 * pu - 54.75 * pu                            // their left edge
         let spx = sl + 158 * pu                             // the page's left edge
 
+        //  The breadcrumb's two chevrons and the words beside them: where they go depends on how wide the words are, which the
+        //  language decides (SETTINGS/AJUSTES, LOOK/ASPECTO, Wallpaper/Fondo), so it is measured, never a number that was right in
+        //  the English. `measure` is filled by the text that carries it, and `rs` is the panel's opening scale, which the words
+        //  follow and the offsets do not.
+        measure m_bc_set
+        measure m_bc_1
+        measure m_bc_2
+        measure m_bc_3
+        measure m_bc_4
+        //  Which group a page belongs to, as the sidebar lights it (the row's section): the Add-ons page is SHELL.
+        let bc_o1 = 1 - set_pgh - set_pga - set_pgs - set_pgw - set_pgv - set_pgy - set_pgb - set_pgws - set_pgk - set_pgt - set_pgl - set_pgd - set_pgn - set_pgi - set_pgg - set_pgo
+        let bc_o2 = set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl
+        let bc_o3 = set_pgd + set_pgn + set_pgi + set_pgg
+        let bc_o4 = set_pgh + set_pga + set_pgs + set_pgw + set_pgv + set_pgy
+        let bc_t1 = floor(sl + 40 * pu + 0.5)
+        let bc_x1 = floor(bc_t1 + m_bc_set.width * rs + 13 * pu + 0.5)
+        let bc_t2 = floor(bc_x1 + 11 * pu + 0.5)
+        let bc_sw = m_bc_1.width * bc_o1 + m_bc_2.width * bc_o2 + m_bc_3.width * bc_o3 + m_bc_4.width * bc_o4
+        let bc_x2 = floor(bc_t2 + bc_sw * rs + 11 * pu + 0.5)
+        let bc_t3 = floor(bc_x2 + 9 * pu + 0.5)
+
         //  Header: a badge with a gear, SETTINGS, the breadcrumb, and a cross.
         box { at: sl + 16 * pu, hy; size: 32 * pu, 32 * pu; corner: 9 * pu; color: mint; opacity: 20% }
         group {
@@ -47,34 +68,35 @@ part SettingsPanel {
                 }
             }
         }
-        group { scale: rs; pivot: floor(sl + 40 * pu + 0.5), floor(hy + 0.5); text "SETTINGS" { at: floor(sl + 40 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 30; weight: 700; color: ink; family: "Space Grotesk" } }
-        path { at: sl + 134 * pu, hy; stroke: 1.3 * pu; color: faint; move -2 * pu, -3.5 * pu; line 2 * pu, 0; line -2 * pu, 3.5 * pu }
-        group { scale: rs; pivot: floor(sl + 146 * pu + 0.5), floor(hy + 0.5); text "LOOK" { at: floor(sl + 146 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 17; weight: 700; color: faint; opacity: 1 - set_pgh - set_pga - set_pgs - set_pgw - set_pgv - set_pgy - set_pgb - set_pgws - set_pgk - set_pgt - set_pgl - set_pgd - set_pgn - set_pgi - set_pgg; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 146 * pu + 0.5), floor(hy + 0.5); text "SHELL" { at: floor(sl + 146 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 17; weight: 700; color: faint; opacity: set_pgb + set_pgws + set_pgk + set_pgt + set_pgl; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 146 * pu + 0.5), floor(hy + 0.5); text "SCREEN" { at: floor(sl + 146 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 17; weight: 700; color: faint; opacity: set_pgd + set_pgn + set_pgi + set_pgg; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 146 * pu + 0.5), floor(hy + 0.5); text "SYSTEM" { at: floor(sl + 146 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 17; weight: 700; color: faint; opacity: set_pgh + set_pga + set_pgs + set_pgw + set_pgv + set_pgy; family: "Space Grotesk" } }
-        path { at: sl + 201 * pu, hy; stroke: 1.3 * pu; color: faint; move -2 * pu, -3.5 * pu; line 2 * pu, 0; line -2 * pu, 3.5 * pu }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Wallpaper" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: 1 - set_pg - set_pgd - set_pgb - set_pgws - set_pgn - set_pgh - set_pga - set_pgs - set_pgt - set_pgl - set_pgw - set_pgv - set_pgk - set_pgp - set_pgy - set_pgo - set_pgi - set_pgg - set_pgx; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Display" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgd; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Glass" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pg; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Style" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgx; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); show: wm_hypr; text "Hyprland" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgh; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); show: wm_niri; text "niri" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgh; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); show: not wm_umb; text "Pleamar-WM" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgw; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); show: wm_umb; text "Umbriel" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgw; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Bar" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgb; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Workspaces" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgws; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "About" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pga; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Idle" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgi; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Greeter" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgg; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Night mode" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgn; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "System monitor" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgs; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Notifications" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgt; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Network" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgv; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Lock screen" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgl; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Widgets" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgk; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Theme" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgp; family: "Space Grotesk" } }
-        group { scale: rs; pivot: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); text "Keybinds" { at: floor(sl + 209 * pu + 0.5), floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgy; family: "Space Grotesk" } }
+        group { scale: rs; pivot: floor(sl + 40 * pu + 0.5), floor(hy + 0.5); text "SETTINGS" { at: bc_t1, floor(hy + 0.5); measure: m_bc_set; anchor: left center; size: 30; weight: 700; color: ink; family: "Space Grotesk" } }
+        path { at: bc_x1, hy; stroke: 1.3 * pu; color: faint; move -2 * pu, -3.5 * pu; line 2 * pu, 0; line -2 * pu, 3.5 * pu }
+        group { scale: rs; pivot: bc_t2, floor(hy + 0.5); text "LOOK" { at: bc_t2, floor(hy + 0.5); anchor: left center; measure: m_bc_1; size: 17; weight: 700; color: faint; opacity: bc_o1; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t2, floor(hy + 0.5); text "SHELL" { at: bc_t2, floor(hy + 0.5); anchor: left center; measure: m_bc_2; size: 17; weight: 700; color: faint; opacity: bc_o2; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t2, floor(hy + 0.5); text "SCREEN" { at: bc_t2, floor(hy + 0.5); anchor: left center; measure: m_bc_3; size: 17; weight: 700; color: faint; opacity: bc_o3; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t2, floor(hy + 0.5); text "SYSTEM" { at: bc_t2, floor(hy + 0.5); anchor: left center; measure: m_bc_4; size: 17; weight: 700; color: faint; opacity: bc_o4; family: "Space Grotesk" } }
+        path { at: bc_x2, hy; stroke: 1.3 * pu; color: faint; move -2 * pu, -3.5 * pu; line 2 * pu, 0; line -2 * pu, 3.5 * pu }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Wallpaper" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: 1 - set_pg - set_pgd - set_pgb - set_pgws - set_pgn - set_pgh - set_pga - set_pgs - set_pgt - set_pgl - set_pgw - set_pgv - set_pgk - set_pgp - set_pgy - set_pgo - set_pgi - set_pgg - set_pgx; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Display" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgd; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Glass" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pg; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Style" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgx; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); show: wm_hypr; text "Hyprland" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgh; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); show: wm_niri; text "niri" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgh; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); show: not wm_umb; text "Pleamar-WM" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgw; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); show: wm_umb; text "Umbriel" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgw; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Bar" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgb; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Workspaces" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgws; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "About" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pga; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Idle" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgi; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Greeter" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgg; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Night mode" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgn; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "System monitor" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgs; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Notifications" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgt; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Network" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgv; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Lock screen" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgl; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Widgets" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgk; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Theme" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgp; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Keybinds" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgy; family: "Space Grotesk" } }
+        group { scale: rs; pivot: bc_t3, floor(hy + 0.5); text "Add-ons" { at: bc_t3, floor(hy + 0.5); anchor: left center; size: 14.5; weight: 700; color: mint; opacity: set_pgo; family: "Space Grotesk" } }
         ellipse { at: pcx + 336.75 * pu, hy; radius: 13 * pu; color: ink; opacity: 5% + 10% * set_x.hover }
         line { from: pcx + 332.25 * pu, hy - 4.5 * pu; to: pcx + 341.25 * pu, hy + 4.5 * pu; width: 1.5 * pu; color: ink; opacity: 60% + 40% * set_x.hover }
         line { from: pcx + 341.25 * pu, hy - 4.5 * pu; to: pcx + 332.25 * pu, hy + 4.5 * pu; width: 1.5 * pu; color: ink; opacity: 60% + 40% * set_x.hover }
@@ -104,21 +126,29 @@ part SettingsPanel {
             clip box { at: sl + 75 * pu, sby + set.h / 2 * pu; size: 150 * pu, set.h * pu; corner: 14 * pu }
             group {
                 move: 0, -side.off
+                measure m_ln_h1
+                measure m_ln_h2
+                measure m_ln_h3
+                measure m_ln_h4
                 group { scale: rs; pivot: sl + 15.8 * pu, sby + side.h1 * pu + 1.6 * pu; text "LOOK" { at: sl + 15.8 * pu, sby + side.h1 * pu + 1.6 * pu; anchor: left center; size: 12.5; weight: 700; color: ink; opacity: 32%; letter_move: letter * 3.2 * pu, 0.9 * pu * sin(letter * 2.4 + 1.3); letter_scale: 1 + 0.07 * sin(letter * 3.7 + 0.5); family: "Space Grotesk" } }
-                group { scale: rs; pivot: floor(sl + 14 * pu + 0.5), floor(sby + side.h1 * pu + 0.5); text "LOOK" { at: floor(sl + 14 * pu + 0.5), floor(sby + side.h1 * pu + 0.5); anchor: left center; size: 13.5; weight: 700; gradient: sl + 14 * pu, sby + side.h1 * pu to sl + 72 * pu, sby + side.h1 * pu, mintlo, minthi; opacity: 100%; letter_move: letter * 3.2 * pu, 0.9 * pu * sin(letter * 2.4 + 1.3); letter_scale: 1 + 0.07 * sin(letter * 3.7 + 0.5); family: "Space Grotesk" } }
+                group { scale: rs; pivot: floor(sl + 14 * pu + 0.5), floor(sby + side.h1 * pu + 0.5); text "LOOK" { at: floor(sl + 14 * pu + 0.5), floor(sby + side.h1 * pu + 0.5); measure: m_ln_h1; anchor: left center; size: 13.5; weight: 700; gradient: sl + 14 * pu, sby + side.h1 * pu to sl + 72 * pu, sby + side.h1 * pu, mintlo, minthi; opacity: 100%; letter_move: letter * 3.2 * pu, 0.9 * pu * sin(letter * 2.4 + 1.3); letter_scale: 1 + 0.07 * sin(letter * 3.7 + 0.5); family: "Space Grotesk" } }
                 group { scale: rs; pivot: sl + 15.8 * pu, sby + side.h2 * pu + 1.6 * pu; text "SHELL" { at: sl + 15.8 * pu, sby + side.h2 * pu + 1.6 * pu; anchor: left center; size: 12.5; weight: 700; color: ink; opacity: 32%; letter_move: letter * 3.2 * pu, 0.9 * pu * sin(letter * 2.4 + 1.3); letter_scale: 1 + 0.07 * sin(letter * 3.7 + 0.5); family: "Space Grotesk" } }
-                group { scale: rs; pivot: floor(sl + 14 * pu + 0.5), floor(sby + side.h2 * pu + 0.5); text "SHELL" { at: floor(sl + 14 * pu + 0.5), floor(sby + side.h2 * pu + 0.5); anchor: left center; size: 13.5; weight: 700; gradient: sl + 14 * pu, sby + side.h2 * pu to sl + 86 * pu, sby + side.h2 * pu, mintlo, minthi; opacity: 100%; letter_move: letter * 3.2 * pu, 0.9 * pu * sin(letter * 2.4 + 1.3); letter_scale: 1 + 0.07 * sin(letter * 3.7 + 0.5); family: "Space Grotesk" } }
+                group { scale: rs; pivot: floor(sl + 14 * pu + 0.5), floor(sby + side.h2 * pu + 0.5); text "SHELL" { at: floor(sl + 14 * pu + 0.5), floor(sby + side.h2 * pu + 0.5); measure: m_ln_h2; anchor: left center; size: 13.5; weight: 700; gradient: sl + 14 * pu, sby + side.h2 * pu to sl + 86 * pu, sby + side.h2 * pu, mintlo, minthi; opacity: 100%; letter_move: letter * 3.2 * pu, 0.9 * pu * sin(letter * 2.4 + 1.3); letter_scale: 1 + 0.07 * sin(letter * 3.7 + 0.5); family: "Space Grotesk" } }
                 group { scale: rs; pivot: sl + 15.8 * pu, sby + side.h3 * pu + 1.6 * pu; text "SCREEN" { at: sl + 15.8 * pu, sby + side.h3 * pu + 1.6 * pu; anchor: left center; size: 12.5; weight: 700; color: ink; opacity: 32%; letter_move: letter * 3.2 * pu, 0.9 * pu * sin(letter * 2.4 + 1.3); letter_scale: 1 + 0.07 * sin(letter * 3.7 + 0.5); family: "Space Grotesk" } }
-                group { scale: rs; pivot: floor(sl + 14 * pu + 0.5), floor(sby + side.h3 * pu + 0.5); text "SCREEN" { at: floor(sl + 14 * pu + 0.5), floor(sby + side.h3 * pu + 0.5); anchor: left center; size: 13.5; weight: 700; gradient: sl + 14 * pu, sby + side.h3 * pu to sl + 104 * pu, sby + side.h3 * pu, mintlo, minthi; opacity: 100%; letter_move: letter * 3.2 * pu, 0.9 * pu * sin(letter * 2.4 + 1.3); letter_scale: 1 + 0.07 * sin(letter * 3.7 + 0.5); family: "Space Grotesk" } }
+                group { scale: rs; pivot: floor(sl + 14 * pu + 0.5), floor(sby + side.h3 * pu + 0.5); text "SCREEN" { at: floor(sl + 14 * pu + 0.5), floor(sby + side.h3 * pu + 0.5); measure: m_ln_h3; anchor: left center; size: 13.5; weight: 700; gradient: sl + 14 * pu, sby + side.h3 * pu to sl + 104 * pu, sby + side.h3 * pu, mintlo, minthi; opacity: 100%; letter_move: letter * 3.2 * pu, 0.9 * pu * sin(letter * 2.4 + 1.3); letter_scale: 1 + 0.07 * sin(letter * 3.7 + 0.5); family: "Space Grotesk" } }
                 //  A thin line from each group's name to the edge (a stroke and a fainter one a hair off, in pencil); the open page's group lights up.
-                line { from: sl + 48 * pu, sby + side.h1 * pu; to: sl + 138 * pu, sby + (side.h1 - 0.4) * pu; width: 1.2 * pu; color: mix(ink, mint, clamp(1 - (set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl + set_pgd + set_pgn + set_pgi + set_pgg + set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga), 0, 1)); opacity: 18% + 42% * clamp(1 - (set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl + set_pgd + set_pgn + set_pgi + set_pgg + set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga), 0, 1) }
-                line { from: sl + 50 * pu, sby + (side.h1 + 0.6) * pu; to: sl + 136 * pu, sby + (side.h1 + 0.8) * pu; width: 0.8 * pu; color: mix(ink, mint, clamp(1 - (set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl + set_pgd + set_pgn + set_pgi + set_pgg + set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga), 0, 1)); opacity: 6% + 16% * clamp(1 - (set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl + set_pgd + set_pgn + set_pgi + set_pgg + set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga), 0, 1) }
-                line { from: sl + 54 * pu, sby + side.h2 * pu; to: sl + 138 * pu, sby + (side.h2 - 0.4) * pu; width: 1.2 * pu; color: mix(ink, mint, clamp(set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl, 0, 1)); opacity: 18% + 42% * clamp(set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl, 0, 1) }
-                line { from: sl + 56 * pu, sby + (side.h2 + 0.6) * pu; to: sl + 136 * pu, sby + (side.h2 + 0.8) * pu; width: 0.8 * pu; color: mix(ink, mint, clamp(set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl, 0, 1)); opacity: 6% + 16% * clamp(set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl, 0, 1) }
-                line { from: sl + 63 * pu, sby + side.h3 * pu; to: sl + 138 * pu, sby + (side.h3 - 0.4) * pu; width: 1.2 * pu; color: mix(ink, mint, clamp(set_pgd + set_pgn + set_pgi + set_pgg, 0, 1)); opacity: 18% + 42% * clamp(set_pgd + set_pgn + set_pgi + set_pgg, 0, 1) }
-                line { from: sl + 65 * pu, sby + (side.h3 + 0.6) * pu; to: sl + 136 * pu, sby + (side.h3 + 0.8) * pu; width: 0.8 * pu; color: mix(ink, mint, clamp(set_pgd + set_pgn + set_pgi + set_pgg, 0, 1)); opacity: 6% + 16% * clamp(set_pgd + set_pgn + set_pgi + set_pgg, 0, 1) }
-                line { from: sl + 65 * pu, sby + side.h4 * pu; to: sl + 138 * pu, sby + (side.h4 - 0.4) * pu; width: 1.2 * pu; color: mix(ink, mint, clamp(set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga, 0, 1)); opacity: 18% + 42% * clamp(set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga, 0, 1) }
-                line { from: sl + 67 * pu, sby + (side.h4 + 0.6) * pu; to: sl + 136 * pu, sby + (side.h4 + 0.8) * pu; width: 0.8 * pu; color: mix(ink, mint, clamp(set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga, 0, 1)); opacity: 6% + 16% * clamp(set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga, 0, 1) }
+                let ln_h1 = sl + 14 * pu + m_ln_h1.width * rs + 28 * pu
+                let ln_h2 = sl + 14 * pu + m_ln_h2.width * rs + 28 * pu
+                let ln_h3 = sl + 14 * pu + m_ln_h3.width * rs + 28 * pu
+                let ln_h4 = sl + 14 * pu + m_ln_h4.width * rs + 28 * pu
+                line { from: ln_h1, sby + side.h1 * pu; to: sl + 138 * pu, sby + (side.h1 - 0.4) * pu; width: 1.2 * pu; color: mix(ink, mint, clamp(1 - (set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl + set_pgd + set_pgn + set_pgi + set_pgg + set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga), 0, 1)); opacity: 18% + 42% * clamp(1 - (set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl + set_pgd + set_pgn + set_pgi + set_pgg + set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga), 0, 1) }
+                line { from: ln_h1 + 2 * pu, sby + (side.h1 + 0.6) * pu; to: sl + 136 * pu, sby + (side.h1 + 0.8) * pu; width: 0.8 * pu; color: mix(ink, mint, clamp(1 - (set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl + set_pgd + set_pgn + set_pgi + set_pgg + set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga), 0, 1)); opacity: 6% + 16% * clamp(1 - (set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl + set_pgd + set_pgn + set_pgi + set_pgg + set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga), 0, 1) }
+                line { from: ln_h2, sby + side.h2 * pu; to: sl + 138 * pu, sby + (side.h2 - 0.4) * pu; width: 1.2 * pu; color: mix(ink, mint, clamp(set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl, 0, 1)); opacity: 18% + 42% * clamp(set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl, 0, 1) }
+                line { from: ln_h2 + 2 * pu, sby + (side.h2 + 0.6) * pu; to: sl + 136 * pu, sby + (side.h2 + 0.8) * pu; width: 0.8 * pu; color: mix(ink, mint, clamp(set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl, 0, 1)); opacity: 6% + 16% * clamp(set_pgb + set_pgws + set_pgk + set_pgo + set_pgt + set_pgl, 0, 1) }
+                line { from: ln_h3, sby + side.h3 * pu; to: sl + 138 * pu, sby + (side.h3 - 0.4) * pu; width: 1.2 * pu; color: mix(ink, mint, clamp(set_pgd + set_pgn + set_pgi + set_pgg, 0, 1)); opacity: 18% + 42% * clamp(set_pgd + set_pgn + set_pgi + set_pgg, 0, 1) }
+                line { from: ln_h3 + 2 * pu, sby + (side.h3 + 0.6) * pu; to: sl + 136 * pu, sby + (side.h3 + 0.8) * pu; width: 0.8 * pu; color: mix(ink, mint, clamp(set_pgd + set_pgn + set_pgi + set_pgg, 0, 1)); opacity: 6% + 16% * clamp(set_pgd + set_pgn + set_pgi + set_pgg, 0, 1) }
+                line { from: ln_h4, sby + side.h4 * pu; to: sl + 138 * pu, sby + (side.h4 - 0.4) * pu; width: 1.2 * pu; color: mix(ink, mint, clamp(set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga, 0, 1)); opacity: 18% + 42% * clamp(set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga, 0, 1) }
+                line { from: ln_h4 + 2 * pu, sby + (side.h4 + 0.6) * pu; to: sl + 136 * pu, sby + (side.h4 + 0.8) * pu; width: 0.8 * pu; color: mix(ink, mint, clamp(set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga, 0, 1)); opacity: 6% + 16% * clamp(set_pgh + set_pgw + set_pgs + set_pgv + set_pgy + set_pga, 0, 1) }
                 //  The thumb on the open page: the pickers' (SetPick) — the accent, pencil-shaded, in its own crooked outline — standing between its two edges, which
                 //  travel apart (sb_ld quick, sb_tl late), so it stretches over the rows between the old page and the new one, narrows a little, and gathers.
                 let sbt.a = sby + (min(sb_ld, sb_tl) - 14) * pu
@@ -141,7 +171,7 @@ part SettingsPanel {
                     path { at: sl + 30 * pu, sby + side.wp * pu; color: mix(mint, ink, clamp(set_pg + set_pgd + set_pgb + set_pgws + set_pgn + set_pgh + set_pga + set_pgs + set_pgt + set_pgl + set_pgw + set_pgv + set_pgk + set_pgp + set_pgy + set_pgo + set_pgi + set_pgg + set_pgx, 0, 1)); move -5 * pu, 3 * pu; line -1.5 * pu, -1 * pu; line 1 * pu, 1.5 * pu; line 2.5 * pu, -1.5 * pu; line 5 * pu, 3 * pu; close }
                     ellipse { at: sl + 33 * pu, sby + (side.wp - 3) * pu; radius: 1.2 * pu; color: mix(mint, ink, clamp(set_pg + set_pgd + set_pgb + set_pgws + set_pgn + set_pgh + set_pga + set_pgs + set_pgt + set_pgl + set_pgw + set_pgv + set_pgk + set_pgp + set_pgy + set_pgo + set_pgi + set_pgg + set_pgx, 0, 1)) }
                 }
-                group { scale: rs * (1 + 0.1 * (1 - clamp(set_pg + set_pgd + set_pgb + set_pgws + set_pgn + set_pgh + set_pga + set_pgs + set_pgt + set_pgl + set_pgw + set_pgv + set_pgk + set_pgp + set_pgy + set_pgo + set_pgi + set_pgg + set_pgx, 0, 1))); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.wp * pu + 0.5); text "Wallpaper" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.wp * pu + 0.5); anchor: left center; size: 16; weight: 600; color: mix(mint, ink, clamp(set_pg + set_pgd + set_pgb + set_pgws + set_pgn + set_pgh + set_pga + set_pgs + set_pgt + set_pgl + set_pgw + set_pgv + set_pgk + set_pgp + set_pgy + set_pgo + set_pgi + set_pgg + set_pgx, 0, 1)); opacity: 100% - 15% * clamp(set_pg + set_pgd + set_pgb + set_pgws + set_pgn + set_pgh + set_pga + set_pgs + set_pgt + set_pgl + set_pgw + set_pgv + set_pgk + set_pgp + set_pgy + set_pgo + set_pgi + set_pgg + set_pgx, 0, 1); family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * (1 - clamp(set_pg + set_pgd + set_pgb + set_pgws + set_pgn + set_pgh + set_pga + set_pgs + set_pgt + set_pgl + set_pgw + set_pgv + set_pgk + set_pgp + set_pgy + set_pgo + set_pgi + set_pgg + set_pgx, 0, 1))); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.wp * pu + 0.5); text "Wallpaper" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.wp * pu + 0.5); anchor: left center; size: side.fs; weight: 600; color: mix(mint, ink, clamp(set_pg + set_pgd + set_pgb + set_pgws + set_pgn + set_pgh + set_pga + set_pgs + set_pgt + set_pgl + set_pgw + set_pgv + set_pgk + set_pgp + set_pgy + set_pgo + set_pgi + set_pgg + set_pgx, 0, 1)); opacity: 100% - 15% * clamp(set_pg + set_pgd + set_pgb + set_pgws + set_pgn + set_pgh + set_pga + set_pgs + set_pgt + set_pgl + set_pgw + set_pgv + set_pgk + set_pgp + set_pgy + set_pgo + set_pgi + set_pgg + set_pgx, 0, 1); family: "Space Grotesk" } }
                 //  Glass: a pane with a highlight across its corner.
                 group {
                     opacity: 65% + 35% * set_pg
@@ -151,7 +181,7 @@ part SettingsPanel {
                     box { at: sl + 30 * pu, sby + side.gl * pu; size: 13 * pu, 13 * pu; corner: 3.5 * pu; stroke: 1.3 * pu; color: mix(ink, mint, set_pg) }
                     line { from: sl + 26.5 * pu, sby + (side.gl + 2.5) * pu; to: sl + 30.5 * pu, sby + (side.gl - 3) * pu; width: 1.1 * pu; color: mix(ink, mint, set_pg); opacity: 80% }
                 }
-                group { scale: rs * (1 + 0.1 * set_pg); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.gl * pu + 0.5); text "Glass" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.gl * pu + 0.5); anchor: left center; size: 16; weight: 600; color: mix(ink, mint, set_pg); opacity: 85% + 15% * set_pg; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pg); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.gl * pu + 0.5); text "Glass" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.gl * pu + 0.5); anchor: left center; size: side.fs; weight: 600; color: mix(ink, mint, set_pg); opacity: 85% + 15% * set_pg; family: "Space Grotesk" } }
                 //  Style: a pencil, leaning, with a wavy stroke drawn under its tip.
                 group {
                     opacity: 65% + 35% * set_pgx
@@ -162,7 +192,7 @@ part SettingsPanel {
                     line { from: sl + 33 * pu, sby + (side.st - 3.5) * pu; to: sl + 35 * pu, sby + (side.st - 1.5) * pu; width: 1.1 * pu; color: mix(ink, mint, set_pgx) }
                     path { at: sl + 30 * pu, sby + side.st * pu; stroke: 1.1 * pu; color: mix(ink, mint, set_pgx); opacity: 70%; move -7 * pu, 7 * pu; curve -2 * pu, 7 * pu via -4.5 * pu, 5.2 * pu; curve 3 * pu, 7 * pu via 0.5 * pu, 8.8 * pu }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgx); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.st * pu + 0.5); text "Style" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.st * pu + 0.5); anchor: left center; size: 16; weight: 600; color: mix(ink, mint, set_pgx); opacity: 85% + 15% * set_pgx; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgx); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.st * pu + 0.5); text "Style" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.st * pu + 0.5); anchor: left center; size: side.fs; weight: 600; color: mix(ink, mint, set_pgx); opacity: 85% + 15% * set_pgx; family: "Space Grotesk" } }
                 //  Display: a screen on its stand.
                 group {
                     opacity: 65% + 35% * set_pgd
@@ -173,7 +203,7 @@ part SettingsPanel {
                     line { from: sl + 30 * pu, sby + (side.dp + 3.5) * pu; to: sl + 30 * pu, sby + (side.dp + 6) * pu; width: 1.3 * pu; color: mix(ink, mint, set_pgd) }
                     line { from: sl + 26.5 * pu, sby + (side.dp + 6.5) * pu; to: sl + 33.5 * pu, sby + (side.dp + 6.5) * pu; width: 1.3 * pu; color: mix(ink, mint, set_pgd) }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgd); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.dp * pu + 0.5); text "Display" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.dp * pu + 0.5); anchor: left center; size: 16; weight: 600; color: mix(ink, mint, set_pgd); opacity: 85% + 15% * set_pgd; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgd); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.dp * pu + 0.5); text "Display" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.dp * pu + 0.5); anchor: left center; size: side.fs; weight: 600; color: mix(ink, mint, set_pgd); opacity: 85% + 15% * set_pgd; family: "Space Grotesk" } }
                 //  Bar: a pill with its three dots, the bar itself.
                 group {
                     opacity: 65% + 35% * set_pgb
@@ -183,7 +213,7 @@ part SettingsPanel {
                     box { at: sl + 30 * pu, sby + side.bar * pu; size: 16 * pu, 8 * pu; corner: 4 * pu; stroke: 1.3 * pu; color: mix(ink, mint, set_pgb) }
                     repeat k in 0..3 { ellipse { at: sl + (6 + 21 + k * 3) * pu, sby + side.bar * pu; radius: 0.9 * pu; color: mix(ink, mint, set_pgb) } }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgb); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.bar * pu + 0.5); text "Bar" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.bar * pu + 0.5); anchor: left center; size: 16; weight: 600; color: mix(ink, mint, set_pgb); opacity: 85% + 15% * set_pgb; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgb); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.bar * pu + 0.5); text "Bar" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.bar * pu + 0.5); anchor: left center; size: side.fs; weight: 600; color: mix(ink, mint, set_pgb); opacity: 85% + 15% * set_pgb; family: "Space Grotesk" } }
                 //  Workspaces: three marks in a row, the middle one lit, the last empty (under Bar: the bar's workspace marks).
                 group {
                     opacity: 65% + 35% * set_pgws
@@ -194,7 +224,7 @@ part SettingsPanel {
                     box { at: sl + 30 * pu, sby + side.ws * pu; size: 6.5 * pu, 4 * pu; corner: 2 * pu; color: mix(ink, mint, set_pgws) }
                     box { at: sl + 35.5 * pu, sby + side.ws * pu; size: 3.5 * pu, 3.5 * pu; corner: 1.75 * pu; stroke: 1 * pu; color: mix(ink, mint, set_pgws) }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgws); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.ws * pu + 0.5); text "Workspaces" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.ws * pu + 0.5); anchor: left center; size: 16; weight: 600; color: mix(ink, mint, set_pgws); opacity: 85% + 15% * set_pgws; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgws); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.ws * pu + 0.5); text "Workspaces" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.ws * pu + 0.5); anchor: left center; size: side.fs; weight: 600; color: mix(ink, mint, set_pgws); opacity: 85% + 15% * set_pgws; family: "Space Grotesk" } }
                 //  Night mode: the same crescent as the Power window's Sleep button, a little smaller.
                 group {
                     opacity: 65% + 35% * set_pgn
@@ -203,7 +233,7 @@ part SettingsPanel {
                     move: set_pgn * 0.6 * pu * sin(floor(time * 5 * pn_rate) * 53 + 40), set_pgn * 0.6 * pu * sin(floor(time * 5 * pn_rate) * 61)
                     path { at: sl + 30 * pu, sby + side.nm * pu; stroke: 1.6 * pu; color: mix(ink, mint, set_pgn); move 5.97 * pu, 2.28 * pu; line 5.59 * pu, 3.07 * pu; line 5.10 * pu, 3.80 * pu; line 4.51 * pu, 4.45 * pu; line 3.84 * pu, 5.02 * pu; line 3.09 * pu, 5.48 * pu; line 2.29 * pu, 5.83 * pu; line 1.44 * pu, 6.06 * pu; line 0.57 * pu, 6.18 * pu; line -0.30 * pu, 6.16 * pu; line -1.17 * pu, 6.03 * pu; line -2.01 * pu, 5.77 * pu; line -2.81 * pu, 5.40 * pu; line -3.54 * pu, 4.92 * pu; line -4.20 * pu, 4.34 * pu; line -4.77 * pu, 3.68 * pu; line -5.24 * pu, 2.94 * pu; line -5.60 * pu, 2.14 * pu; line -5.85 * pu, 1.30 * pu; line -5.97 * pu, 0.42 * pu; line -5.96 * pu, -0.45 * pu; line -5.84 * pu, -1.32 * pu; line -5.59 * pu, -2.16 * pu; line -5.23 * pu, -2.96 * pu; line -4.76 * pu, -3.70 * pu; line -4.18 * pu, -4.36 * pu; line -3.53 * pu, -4.94 * pu; line -2.79 * pu, -5.42 * pu; line -1.99 * pu, -5.79 * pu; line -1.15 * pu, -6.04 * pu; line -0.29 * pu, -6.18 * pu; line -0.70 * pu, -5.70 * pu; line -1.05 * pu, -5.18 * pu; line -1.34 * pu, -4.63 * pu; line -1.56 * pu, -4.05 * pu; line -1.71 * pu, -3.44 * pu; line -1.79 * pu, -2.82 * pu; line -1.80 * pu, -2.20 * pu; line -1.73 * pu, -1.57 * pu; line -1.59 * pu, -0.96 * pu; line -1.38 * pu, -0.37 * pu; line -1.10 * pu, 0.19 * pu; line -0.76 * pu, 0.71 * pu; line -0.36 * pu, 1.20 * pu; line 0.09 * pu, 1.63 * pu; line 0.60 * pu, 2.00 * pu; line 1.14 * pu, 2.31 * pu; line 1.71 * pu, 2.56 * pu; line 2.31 * pu, 2.74 * pu; line 2.93 * pu, 2.84 * pu; line 3.56 * pu, 2.87 * pu; line 4.18 * pu, 2.84 * pu; line 4.80 * pu, 2.72 * pu; line 5.39 * pu, 2.53 * pu; line 5.97 * pu, 2.28 * pu; line 5.97 * pu, 2.28 * pu }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgn); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.nm * pu + 0.5); text "Night mode" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.nm * pu + 0.5); anchor: left center; size: 16; weight: 600; color: mix(ink, mint, set_pgn); opacity: 85% + 15% * set_pgn; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgn); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.nm * pu + 0.5); text "Night mode" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.nm * pu + 0.5); anchor: left center; size: side.fs; weight: 600; color: mix(ink, mint, set_pgn); opacity: 85% + 15% * set_pgn; family: "Space Grotesk" } }
                 zone box side_nt { at: sl + 75 * pu, sby + side.nm * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; active: sby + side.nm * pu - side.off > sby and sby + side.nm * pu - side.off < sby + set.h * pu }
                 on press side_nt { set_page = pg_night }
                 //  Idle: a small clock face.
@@ -216,7 +246,7 @@ part SettingsPanel {
                     line { from: sl + 30 * pu, sby + side.id * pu; to: sl + 30 * pu, sby + (side.id - 3.6) * pu; width: 1.4 * pu; color: mix(ink, mint, set_pgi) }
                     line { from: sl + 30 * pu, sby + side.id * pu; to: sl + 32.6 * pu, sby + (side.id + 1.6) * pu; width: 1.4 * pu; color: mix(ink, mint, set_pgi) }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgi); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.id * pu + 0.5); text "Idle" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.id * pu + 0.5); anchor: left center; size: 16; weight: 600; color: mix(ink, mint, set_pgi); opacity: 85% + 15% * set_pgi; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgi); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.id * pu + 0.5); text "Idle" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.id * pu + 0.5); anchor: left center; size: side.fs; weight: 600; color: mix(ink, mint, set_pgi); opacity: 85% + 15% * set_pgi; family: "Space Grotesk" } }
                 zone box side_id { at: sl + 75 * pu, sby + side.id * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; active: sby + side.id * pu - side.off > sby and sby + side.id * pu - side.off < sby + set.h * pu }
                 on press side_id { set_page = pg_idle }
                 //  Greeter (the login screen): an arrow going in through a door. Only where SDDM is installed.
@@ -230,11 +260,11 @@ part SettingsPanel {
                     line { from: sl + 23.5 * pu, sby + side.gg * pu; to: sl + 31.5 * pu, sby + side.gg * pu; width: 1.5 * pu; color: mix(ink, mint, set_pgg) }
                     path { at: sl + 30 * pu, sby + side.gg * pu; stroke: 1.5 * pu; color: mix(ink, mint, set_pgg); move -1.6 * pu, -3.4 * pu; line 1.8 * pu, 0; line -1.6 * pu, 3.4 * pu }
                 }
-                group { show: gr_sddm; scale: rs * (1 + 0.1 * set_pgg); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.gg * pu + 0.5); text "Greeter" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.gg * pu + 0.5); anchor: left center; size: 16; weight: 600; color: mix(ink, mint, set_pgg); opacity: 85% + 15% * set_pgg; family: "Space Grotesk" } }
+                group { show: gr_sddm; scale: rs * (1 + side.gr * set_pgg); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.gg * pu + 0.5); text "Greeter" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.gg * pu + 0.5); anchor: left center; size: side.fs; weight: 600; color: mix(ink, mint, set_pgg); opacity: 85% + 15% * set_pgg; family: "Space Grotesk" } }
                 zone box side_gg { at: sl + 75 * pu, sby + side.gg * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; show: gr_sddm; label: "Greeter"; active: sby + side.gg * pu - side.off > sby and sby + side.gg * pu - side.off < sby + set.h * pu }
                 on press side_gg { set_page = pg_greeter }
                 group { scale: rs; pivot: sl + 15.8 * pu, sby + side.h4 * pu + 1.6 * pu; text "SYSTEM" { at: sl + 15.8 * pu, sby + side.h4 * pu + 1.6 * pu; anchor: left center; size: 12.5; weight: 700; color: ink; opacity: 32%; letter_move: letter * 3.2 * pu, 0.9 * pu * sin(letter * 2.4 + 1.3); letter_scale: 1 + 0.07 * sin(letter * 3.7 + 0.5); family: "Space Grotesk" } }
-                group { scale: rs; pivot: floor(sl + 14 * pu + 0.5), floor(sby + side.h4 * pu + 0.5); text "SYSTEM" { at: floor(sl + 14 * pu + 0.5), floor(sby + side.h4 * pu + 0.5); anchor: left center; size: 13.5; weight: 700; gradient: sl + 14 * pu, sby + side.h4 * pu to sl + 106 * pu, sby + side.h4 * pu, mintlo, minthi; opacity: 100%; letter_move: letter * 3.2 * pu, 0.9 * pu * sin(letter * 2.4 + 1.3); letter_scale: 1 + 0.07 * sin(letter * 3.7 + 0.5); family: "Space Grotesk" } }
+                group { scale: rs; pivot: floor(sl + 14 * pu + 0.5), floor(sby + side.h4 * pu + 0.5); text "SYSTEM" { at: floor(sl + 14 * pu + 0.5), floor(sby + side.h4 * pu + 0.5); measure: m_ln_h4; anchor: left center; size: 13.5; weight: 700; gradient: sl + 14 * pu, sby + side.h4 * pu to sl + 106 * pu, sby + side.h4 * pu, mintlo, minthi; opacity: 100%; letter_move: letter * 3.2 * pu, 0.9 * pu * sin(letter * 2.4 + 1.3); letter_scale: 1 + 0.07 * sin(letter * 3.7 + 0.5); family: "Space Grotesk" } }
                 //  Hyprland: a window with its title bar.
                 group {
                     opacity: 65% + 35% * set_pgh
@@ -244,8 +274,8 @@ part SettingsPanel {
                     box { at: sl + 30 * pu, sby + side.hy * pu; size: 14 * pu, 11 * pu; corner: 2 * pu; stroke: 1.3 * pu; color: mix(ink, mint, set_pgh); show: wm_hypr or wm_niri }
                     line { from: sl + 23 * pu, sby + (side.hy - 2) * pu; to: sl + 37 * pu, sby + (side.hy - 2) * pu; width: 1.3 * pu; color: mix(ink, mint, set_pgh); show: wm_hypr or wm_niri }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgh); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.hy * pu + 0.5); show: wm_hypr; text "Hyprland" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.hy * pu + 0.5); anchor: left center; size: 16; weight: 600; color: mix(ink, mint, set_pgh); opacity: 85% + 15% * set_pgh; family: "Space Grotesk" } }
-                group { scale: rs * (1 + 0.1 * set_pgh); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.hy * pu + 0.5); show: wm_niri; text "niri" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.hy * pu + 0.5); anchor: left center; size: 16; weight: 600; color: mix(ink, mint, set_pgh); opacity: 85% + 15% * set_pgh; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgh); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.hy * pu + 0.5); show: wm_hypr; text "Hyprland" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.hy * pu + 0.5); anchor: left center; size: side.fs; weight: 600; color: mix(ink, mint, set_pgh); opacity: 85% + 15% * set_pgh; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgh); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.hy * pu + 0.5); show: wm_niri; text "niri" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.hy * pu + 0.5); anchor: left center; size: side.fs; weight: 600; color: mix(ink, mint, set_pgh); opacity: 85% + 15% * set_pgh; family: "Space Grotesk" } }
                 //  Pleamar-WM: two tiles side by side.
                 group {
                     opacity: 65% + 35% * set_pgw
@@ -255,8 +285,8 @@ part SettingsPanel {
                     box { at: sl + 30 * pu, sby + side.wm * pu; size: 14 * pu, 11 * pu; corner: 2 * pu; stroke: 1.3 * pu; color: mix(ink, mint, set_pgw); show: wm_pwm or wm_umb }
                     line { from: sl + 32 * pu, sby + (side.wm - 5.5) * pu; to: sl + 32 * pu, sby + (side.wm + 5.5) * pu; width: 1.3 * pu; color: mix(ink, mint, set_pgw); show: wm_pwm or wm_umb }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgw); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.wm * pu + 0.5); show: wm_pwm; text "Pleamar-WM" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.wm * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgw); opacity: 85% + 15% * set_pgw; family: "Space Grotesk" } }
-                group { scale: rs * (1 + 0.1 * set_pgw); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.wm * pu + 0.5); show: wm_umb; text "Umbriel" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.wm * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgw); opacity: 85% + 15% * set_pgw; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgw); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.wm * pu + 0.5); show: wm_pwm; text "Pleamar-WM" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.wm * pu + 0.5); anchor: left center; size: side.fs; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgw); opacity: 85% + 15% * set_pgw; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgw); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.wm * pu + 0.5); show: wm_umb; text "Umbriel" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.wm * pu + 0.5); anchor: left center; size: side.fs; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgw); opacity: 85% + 15% * set_pgw; family: "Space Grotesk" } }
                 zone box side_wm { at: sl + 75 * pu, sby + side.wm * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; show: wm_pwm or wm_umb; active: sby + side.wm * pu - side.off > sby and sby + side.wm * pu - side.off < sby + set.h * pu }
                 on press side_wm { set_page = pg_wm }
                 //  About: an i in a circle.
@@ -269,7 +299,7 @@ part SettingsPanel {
                     line { from: sl + 30 * pu, sby + side.ab * pu; to: sl + 30 * pu, sby + (side.ab + 3.5) * pu; width: 1.3 * pu; color: mix(ink, mint, set_pga) }
                     ellipse { at: sl + 30 * pu, sby + (side.ab - 3.2) * pu; radius: 0.9 * pu; color: mix(ink, mint, set_pga) }
                 }
-                group { scale: rs * (1 + 0.1 * set_pga); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.ab * pu + 0.5); text "About" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.ab * pu + 0.5); anchor: left center; size: 16; weight: 600; color: mix(ink, mint, set_pga); opacity: 85% + 15% * set_pga; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pga); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.ab * pu + 0.5); text "About" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.ab * pu + 0.5); anchor: left center; size: side.fs; weight: 600; color: mix(ink, mint, set_pga); opacity: 85% + 15% * set_pga; family: "Space Grotesk" } }
                 //  System monitor: a pulse line.
                 group {
                     opacity: 65% + 35% * set_pgs
@@ -278,7 +308,7 @@ part SettingsPanel {
                     move: set_pgs * 0.6 * pu * sin(floor(time * 5 * pn_rate) * 53 + 40), set_pgs * 0.6 * pu * sin(floor(time * 5 * pn_rate) * 61)
                     path { at: sl + 30 * pu, sby + side.mon * pu; stroke: 1.3 * pu; color: mix(ink, mint, set_pgs); move -7 * pu, 1 * pu; line -3.5 * pu, 1 * pu; line -1.5 * pu, -5 * pu; line 1.5 * pu, 5 * pu; line 3.5 * pu, -1 * pu; line 7 * pu, -1 * pu }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgs); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.mon * pu + 0.5); text "System monitor" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.mon * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgs); opacity: 85% + 15% * set_pgs; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgs); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.mon * pu + 0.5); text "System monitor" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.mon * pu + 0.5); anchor: left center; size: side.fs; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgs); opacity: 85% + 15% * set_pgs; family: "Space Grotesk" } }
                 //  Notifications: a bell.
                 group {
                     opacity: 65% + 35% * set_pgt
@@ -288,7 +318,7 @@ part SettingsPanel {
                     path { at: sl + 30 * pu, sby + side.nt * pu; stroke: 1.3 * pu; color: mix(ink, mint, set_pgt); move -5.5 * pu, 4 * pu; line -5.5 * pu, 3 * pu; line -4 * pu, 1.5 * pu; line -4 * pu, -2.5 * pu; curve 4 * pu, -2.5 * pu via 0, -9 * pu; line 4 * pu, 1.5 * pu; line 5.5 * pu, 3 * pu; line 5.5 * pu, 4 * pu; close }
                     ellipse { at: sl + 30 * pu, sby + (side.nt + 6.5) * pu; radius: 1.6 * pu; color: mix(ink, mint, set_pgt) }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgt); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.nt * pu + 0.5); text "Notifications" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.nt * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgt); opacity: 85% + 15% * set_pgt; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgt); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.nt * pu + 0.5); text "Notifications" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.nt * pu + 0.5); anchor: left center; size: side.fs; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgt); opacity: 85% + 15% * set_pgt; family: "Space Grotesk" } }
                 //  Lock screen: a padlock.
                 group {
                     opacity: 65% + 35% * set_pgl
@@ -298,7 +328,7 @@ part SettingsPanel {
                     path { at: sl + 30 * pu, sby + side.lk * pu - 2.5 * pu; stroke: 1.3 * pu; color: mix(ink, mint, set_pgl); move -3.5 * pu, -1 * pu; line -3.5 * pu, -4 * pu; curve 3.5 * pu, -4 * pu via 0 * pu, -10.5 * pu; line 3.5 * pu, -1 * pu }
                     box { at: sl + 30 * pu, sby + side.lk * pu + 2 * pu; size: 12 * pu, 8.5 * pu; corner: 2.2 * pu; stroke: 1.3 * pu; color: mix(ink, mint, set_pgl) }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgl); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.lk * pu + 0.5); text "Lock screen" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.lk * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgl); opacity: 85% + 15% * set_pgl; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgl); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.lk * pu + 0.5); text "Lock screen" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.lk * pu + 0.5); anchor: left center; size: side.fs; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgl); opacity: 85% + 15% * set_pgl; family: "Space Grotesk" } }
                 //  Widgets: four small tiles.
                 group {
                     opacity: 65% + 35% * set_pgk
@@ -310,7 +340,7 @@ part SettingsPanel {
                     box { at: sl + 26.5 * pu, sby + (side.ck + 3.5) * pu; size: 5.5 * pu, 5.5 * pu; corner: 1.5 * pu; stroke: 1.3 * pu; color: mix(ink, mint, set_pgk) }
                     box { at: sl + 33.5 * pu, sby + (side.ck + 3.5) * pu; size: 5.5 * pu, 5.5 * pu; corner: 1.5 * pu; stroke: 1.3 * pu; color: mix(ink, mint, set_pgk) }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgk); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.ck * pu + 0.5); text "Widgets" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.ck * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgk); opacity: 85% + 15% * set_pgk; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgk); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.ck * pu + 0.5); text "Widgets" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.ck * pu + 0.5); anchor: left center; size: side.fs; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgk); opacity: 85% + 15% * set_pgk; family: "Space Grotesk" } }
                 //  Add-ons: a tile with a plus, a place for more.
                 group {
                     opacity: 65% + 35% * set_pgo
@@ -321,7 +351,7 @@ part SettingsPanel {
                     line { from: sl + 30 * pu, sby + (side.ao - 3) * pu; to: sl + 30 * pu, sby + (side.ao + 3) * pu; width: 1.3 * pu; color: mix(ink, mint, set_pgo) }
                     line { from: sl + 27 * pu, sby + side.ao * pu; to: sl + 33 * pu, sby + side.ao * pu; width: 1.3 * pu; color: mix(ink, mint, set_pgo) }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgo); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.ao * pu + 0.5); text "Add-ons" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.ao * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgo); opacity: 85% + 15% * set_pgo; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgo); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.ao * pu + 0.5); text "Add-ons" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.ao * pu + 0.5); anchor: left center; size: side.fs; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgo); opacity: 85% + 15% * set_pgo; family: "Space Grotesk" } }
                 zone box side_ao { at: sl + 75 * pu, sby + side.ao * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; active: sby + side.ao * pu - side.off > sby and sby + side.ao * pu - side.off < sby + set.h * pu }
                 on press side_ao { set_page = pg_addons }
                 //  Theme: a palette with its three dabs of colour.
@@ -335,7 +365,7 @@ part SettingsPanel {
                     ellipse { at: sl + 31 * pu, sby + (side.th - 2.5) * pu; radius: 1.3 * pu; color: mix(ink, mint, set_pgp) }
                     ellipse { at: sl + 32.5 * pu, sby + (side.th + 1.5) * pu; radius: 1.3 * pu; color: mix(ink, mint, set_pgp) }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgp); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.th * pu + 0.5); text "Theme" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.th * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgp); opacity: 85% + 15% * set_pgp; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgp); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.th * pu + 0.5); text "Theme" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.th * pu + 0.5); anchor: left center; size: side.fs; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgp); opacity: 85% + 15% * set_pgp; family: "Space Grotesk" } }
                 zone box side_th { at: sl + 75 * pu, sby + side.th * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; active: sby + side.th * pu - side.off > sby and sby + side.th * pu - side.off < sby + set.h * pu }
                 on press side_th { set_page = pg_theme }
                 //  Network (it was VPN): a globe.
@@ -349,7 +379,7 @@ part SettingsPanel {
                     path { at: sl + 30 * pu, sby + side.vpn * pu; stroke: 1.3 * pu; color: mix(ink, mint, set_pgv); move 0, -7 * pu; curve 0, 7 * pu via 6.4 * pu, 0 }
                     path { at: sl + 30 * pu, sby + side.vpn * pu; stroke: 1.3 * pu; color: mix(ink, mint, set_pgv); move 0, -7 * pu; curve 0, 7 * pu via -6.4 * pu, 0 }
                 }
-                group { scale: rs * (1 + 0.1 * set_pgv); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.vpn * pu + 0.5); text "Network" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.vpn * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgv); opacity: 85% + 15% * set_pgv; family: "Space Grotesk" } }
+                group { scale: rs * (1 + side.gr * set_pgv); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.vpn * pu + 0.5); text "Network" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.vpn * pu + 0.5); anchor: left center; size: side.fs; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgv); opacity: 85% + 15% * set_pgv; family: "Space Grotesk" } }
                 zone box side_vpn { at: sl + 75 * pu, sby + side.vpn * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; active: sby + side.vpn * pu - side.off > sby and sby + side.vpn * pu - side.off < sby + set.h * pu }
                 on press side_vpn { set_page = pg_vpn }
                 //  Keybinds: a keyboard, a plate of keys.
@@ -362,7 +392,7 @@ part SettingsPanel {
                     repeat k in 0..3 { ellipse { at: sl + (6 + 20.5 + k * 3.5) * pu, sby + (side.ky - 2) * pu; radius: 0.8 * pu; color: mix(ink, mint, set_pgy) } }
                     line { from: sl + 27 * pu, sby + (side.ky + 2.2) * pu; to: sl + 33 * pu, sby + (side.ky + 2.2) * pu; width: 1.2 * pu; color: mix(ink, mint, set_pgy) }
                 }
-                group { show: not wm_umb; scale: rs * (1 + 0.1 * set_pgy); pivot: floor(sl + 46 * pu + 0.5), floor(sby + side.ky * pu + 0.5); text "Keybinds" { at: floor(sl + 46 * pu + 0.5), floor(sby + side.ky * pu + 0.5); anchor: left center; size: 16; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgy); opacity: 85% + 15% * set_pgy; family: "Space Grotesk" } }
+                group { show: not wm_umb; scale: rs * (1 + side.gr * set_pgy); pivot: floor(sl + side.tx * pu + 0.5), floor(sby + side.ky * pu + 0.5); text "Keybinds" { at: floor(sl + side.tx * pu + 0.5), floor(sby + side.ky * pu + 0.5); anchor: left center; size: side.fs; weight: 600; width: (102 * pu) / rs; lines: 1; color: mix(ink, mint, set_pgy); opacity: 85% + 15% * set_pgy; family: "Space Grotesk" } }
                 zone box side_ky { at: sl + 75 * pu, sby + side.ky * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; show: not wm_umb; active: sby + side.ky * pu - side.off > sby and sby + side.ky * pu - side.off < sby + set.h * pu }
                 on press side_ky { set_page = pg_keys }
                 zone box side_lk { at: sl + 75 * pu, sby + side.lk * pu; size: 134 * pu, 28 * pu; corner: 10 * pu; cursor: pointer; active: sby + side.lk * pu - side.off > sby and sby + side.lk * pu - side.off < sby + set.h * pu }

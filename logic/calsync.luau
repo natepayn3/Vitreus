@@ -13,6 +13,7 @@
 --   quiet()     Do Not Disturb is on
 --   time12(s)   "15:30" -> "3:30pm"
 return function(repaint, quiet, time12)
+    local trf = require("logic/i18n")()
     local MAX_FEEDS = 4
     local EVERY = 15 * 60 * 1000
     local S = { feeds = {}, events = {}, state = {}, at = 0, busy = false, again = false, byday = {}, cache = nil }
@@ -45,13 +46,13 @@ return function(repaint, quiet, time12)
 
     local function feed_name(i)
         local f = S.feeds[(tonumber(i) or 0) + 1]
-        return f and f.name and f.name ~= "" and f.name or "Calendar"
+        return f and f.name and f.name ~= "" and f.name or tr("Calendar")
     end
     --  The host of a link, to name a calendar not fetched yet: never the link itself (its path is the secret, and "user:password@" may be in it).
     local function host_of(url)
         local h = tostring(url or ""):match("^%a[%w+.-]*://([^/?#]*)") or ""
         h = h:gsub("^.*@", ""):gsub(":%d*$", "")
-        return h ~= "" and h or "Calendar"
+        return h ~= "" and h or tr("Calendar")
     end
 
     local function paint_feeds()
@@ -59,18 +60,18 @@ return function(repaint, quiet, time12)
         for _, f in ipairs(S.feeds) do
             local sub
             if f.error and f.error ~= "" then
-                sub = f.ok == false and (f.count or 0) > 0 and (f.error .. " · showing the last copy") or f.error
+                sub = f.ok == false and (f.count or 0) > 0 and trf("{error} · showing the last copy", { error = f.error }) or f.error
             elseif f.count == nil then
-                sub = "Not fetched yet"
+                sub = tr("Not fetched yet")
             else
-                sub = f.count == 1 and "1 event" or string.format("%d events", f.count)
-                if (tonumber(f.skipped) or 0) > 0 then sub = sub .. string.format(" · %d could not be read", f.skipped) end
+                sub = f.count == 1 and tr("1 event") or trf("{n} events", { n = f.count })
+                if (tonumber(f.skipped) or 0) > 0 then sub = trf("{events} · {n} could not be read", { events = sub, n = f.skipped }) end
             end
             rows[#rows + 1] = { name = (f.name and f.name ~= "") and f.name or host_of(f.url), sub = sub, bad = (f.error or "") ~= "" }
         end
         model.cal_feeds = rows
         if S.busy then
-            text.cs_status = "Syncing…"
+            text.cs_status = tr("Syncing…")
         elseif #S.feeds == 0 then
             text.cs_status = ""
         elseif S.at > 0 then
@@ -78,7 +79,7 @@ return function(repaint, quiet, time12)
             local now = os.date("*t")
             local when = time12(string.format("%02d:%02d", t.hour, t.min))
             if t.year ~= now.year or t.yday ~= now.yday then when = os.date("%b %d", S.at) .. ", " .. when end
-            text.cs_status = "Synced " .. when
+            text.cs_status = trf("Synced {when}", { when = when })
         else
             text.cs_status = ""
         end
@@ -140,7 +141,7 @@ return function(repaint, quiet, time12)
                         index(); save(); repaint()
                     end
                 else
-                    for _, f in ipairs(S.feeds) do if (f.error or "") == "" then f.error = "could not sync" end end
+                    for _, f in ipairs(S.feeds) do if (f.error or "") == "" then f.error = tr("could not sync") end end
                 end
                 paint_feeds()
                 if S.again then S.again = false; sync() end
@@ -168,11 +169,11 @@ return function(repaint, quiet, time12)
         local low = url:lower()
         -- (a blank inside it is no link either, and the links go to the helper one a line)
         if not (low:match("^https?://") or low:match("^webcals?://")) or url:find("[%s%c]") then
-            text.cs_status = "That is not a link"
+            text.cs_status = tr("That is not a link")
             return
         end
         for _, f in ipairs(S.feeds) do if f.url == url then text.cs_in = ""; return end end
-        if #S.feeds >= MAX_FEEDS then text.cs_status = "Four calendars at most" return end
+        if #S.feeds >= MAX_FEEDS then text.cs_status = tr("Four calendars at most") return end
         S.feeds[#S.feeds + 1] = { url = url, name = "" }
         text.cs_in = ""
         save(); paint_feeds()
@@ -200,6 +201,8 @@ return function(repaint, quiet, time12)
 
     -- A fresh copy a few seconds after the start (the network may still be coming up), then every 15 minutes.
     paint_feeds()
+    --  What this module writes itself is translated with tr(), and written again when the language changes (logic/language.luau runs these).
+    table.insert(lang_hooks, paint_feeds)
     after(6000, function() if #S.feeds > 0 then sync() end end)
     every(EVERY, function() if #S.feeds > 0 then sync() end end)
 
@@ -216,7 +219,7 @@ return function(repaint, quiet, time12)
                 local at = tonumber(h) * 60 + tonumber(m)
                 if now >= at - 5 and now < at + 5 then
                     if not quiet() then
-                        local body = (now < at and "Starts at " or "Started at ") .. time12(e.time)
+                        local body = (now < at and trf("Starts at {time}", { time = time12(e.time) }) or trf("Started at {time}", { time = time12(e.time) }))
                         if (e.where or "") ~= "" then body = body .. " · " .. e.where end
                         run("notify-send", { "-a", feed_name(e.feed), "--", e.title, body }, function() end)
                     end
@@ -237,7 +240,7 @@ return function(repaint, quiet, time12)
             local st = S.state[e.key]
             local title = feed_name(e.feed) .. " · " .. e.title
             -- the last day of one that runs over several: no time of its own (it reads as a whole day), and when it is over
-            if e.time == "" and (e["end"] or "") ~= "" then title = title .. " · until " .. time12(e["end"]) end
+            if e.time == "" and (e["end"] or "") ~= "" then title = trf("{title} · until {time}", { title = title, time = time12(e["end"]) }) end
             out[#out + 1] = { date = e.date, time = e.time, title = title, done = st and st.done == true or false,
                               synced = true, key = e.key }
         end

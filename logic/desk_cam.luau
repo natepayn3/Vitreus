@@ -62,7 +62,7 @@ return function()
         got = false
         fact.cam_on = true
         fact.cam_live = false
-        text.cam_msg = "Starting the camera…"
+        text.cam_msg = tr("Starting the camera…")
         local mine
         mine = spawn("ffmpeg", { "-loglevel", "error", "-f", "v4l2", "-input_format", "mjpeg", "-framerate", "30", "-video_size", "640x480", "-i", "/dev/video0",
                                  "-filter_complex", fc,
@@ -78,11 +78,11 @@ return function()
                 if showing() then
                     tries = tries + 1
                     if tries <= 4 then
-                        text.cam_msg = "The camera is busy: trying again…"
+                        text.cam_msg = tr("The camera is busy: trying again…")
                         after(1500, function() if showing() then start() end end)
                     else
                         fact.cam_on = false
-                        text.cam_msg = "No camera could be opened"
+                        text.cam_msg = tr("No camera could be opened")
                     end
                 else
                     fact.cam_on = false
@@ -161,9 +161,9 @@ return function()
             local file = dir .. "/photo-" .. os.date("%Y%m%d-%H%M%S") .. ".jpg"
             run("mkdir", { "-p", dir }, function()
                 run("cp", { frame_file, file }, function(_, c)
-                    if c ~= 0 then text.cam_msg = "The photo could not be saved"; return end
+                    if c ~= 0 then text.cam_msg = tr("The photo could not be saved"); return end
                     local shelved = desk_shelf_add and desk_shelf_add(file)      -- (false with the Shelf locked: it was said to be there all the same)
-                    local said = shelved and "Saved to Pictures/myPad, and on the Shelf" or "Saved to Pictures/myPad"
+                    local said = shelved and tr("Saved to Pictures/myPad, and on the Shelf") or tr("Saved to Pictures/myPad")
                     text.cam_msg = said
                     after(2500, function() if text.cam_msg == said then text.cam_msg = "" end end)
                 end)

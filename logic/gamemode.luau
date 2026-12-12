@@ -31,7 +31,7 @@ return function()
 
     local function show()
         fact.game_on = G.on
-        text.game_status = G.on and "On" or "Off"
+        text.game_status = G.on and tr("On") or tr("Off")
     end
     local function say(title, body)
         pcall(run, "notify-send", { "-a", "Vitreus", title, body }, function() end)
@@ -55,8 +55,8 @@ return function()
             end
             if discharging then
                 fact.game_k = 0.45
-                text.game_status = "Needs AC power"
-                say("Game Mode", "Needs AC power: every lever trades battery and heat for latency")
+                text.game_status = tr("Needs AC power")
+                say(tr("Game Mode"), tr("Needs AC power: every lever trades battery and heat for latency"))
                 after(2500, function() fact.game_k = 1; show() end)
                 return
             end
@@ -111,5 +111,7 @@ return function()
     on("game_toggle", function()
         if G.on then stop() else start() end
     end)
+    --  The status is translated with tr(), and written again when the language changes (logic/language.luau runs these).
+    table.insert(lang_hooks, show)
     show()
 end
