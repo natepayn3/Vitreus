@@ -8113,6 +8113,8 @@ do
         [24] = { "animation.windows_out.style", "word", nil, nil, nil, { "popin", "fade", "zoom", "slide" } },
         [25] = { "animation.windows_out.scale", "float", 0.1, 1, "pct" },
         [26] = { "animation.workspaces.style", "word", nil, nil, nil, { "slide", "reveal" } },
+        -- 27 and 29 are `enabled`, which turns the *fade* of the shade off, not the shade (zero is the off): the page draws
+        -- the amount only (28, 30) and never writes them, so a person's own `enabled` stays as it is.
         [27] = { "animation.dim_unfocused.enabled", "bool" },
         [28] = { "animation.dim_unfocused.dim", "float", 0, 1, "pct" },
         [29] = { "animation.dialogs.enabled", "bool" },
