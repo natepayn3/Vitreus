@@ -130,12 +130,23 @@ part Umbriel {
             zone box u8_hit { at: spx + 424 * pw - 19 * pu, sby + 380 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 380 * pu - umb.off > sby and sby + 380 * pu - umb.off < sby + set.h * pu; label: "Opaque when full-screen" }
             on press u8_hit { emit umb_set(8, if(umbv.8.on > 0.5, 0, 1)) }
 
+            //  The frame: who draws a window's decoration. Umbriel asks applications to leave it to itself
+            //  (`appearance.prefer_no_csd`) and draws its title bar on its own terms (`appearance.title_bar.mode`), so the
+            //  one row writes the pair: what the app does, and whether Umbriel's bar is there.
+            let u.w9 = u.win + 316
             measure ldr_u9
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 416 * pu + 0.5); text "Undecorated, as the app wants" { at: floor(spx + 14 * pw + 0.5), floor(sby + 416 * pu + 0.5); measure: ldr_u9; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
-            SettingsSwitch(spx + 424 * pw, sby + 416 * pu, umbv.9.on, u9_hit.pressed, u9_hit.hover, mint)
-            PLeader(spx + 14 * pw + ldr_u9.width * rs + 8 * pu, spx + 424 * pw - 40 * pu, sby + 416 * pu, u9_hit.hover, pu)
-            zone box u9_hit { at: spx + 424 * pw - 19 * pu, sby + 416 * pu; size: 44 * pu, 28 * pu; cursor: pointer; active: sby + 416 * pu - umb.off > sby and sby + 416 * pu - umb.off < sby + set.h * pu; label: "Undecorated, as the app wants" }
-            on press u9_hit { emit umb_set(9, if(umbv.9.on > 0.5, 0, 1)) }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + u.w9 * pu + 0.5); text "Window frame" { at: floor(spx + 14 * pw + 0.5), floor(sby + u.w9 * pu + 0.5); measure: ldr_u9; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            zone box u9_sl { at: spx + 292.0 * pw, sby + u.w9 * pu; size: 264 * pw, 24 * pu }
+            SetPick(spx + 127 * pw, sby + u.w9 * pu, 66 * pw, 5, 24 * pu, umbv.9.s, u9_sl.hover, pu, 1, 0, 0, if(umbv.9.s < 0, 0, 1))
+            PLeader(spx + 14 * pw + ldr_u9.width * rs + 8 * pu, spx + 94.0 * pw - 6 * pu, sby + u.w9 * pu, u9_sl.hover, pu)
+            repeat i in 0..5 {
+                let lx = spx + (127 + i * 66) * pw
+                let ly = sby + u.w9 * pu
+                box { at: lx, ly; size: 60 * pw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * u9_hit.$i.hover }
+                group { scale: rs; pivot: floor(lx + 0.5), floor(ly + 0.5); text pick(i, "None", "As the app", "If asked", "If unstated", "Always") { at: floor(lx + 0.5), floor(ly + 0.5); anchor: center; align: center; size: 14; weight: 600; width: (60 * pw) / rs; lines: 1; color: if(umbv.9.s == i, mint, ink); family: "Space Grotesk" } }
+                zone box u9_hit.$i { at: lx, ly; size: 66 * pw, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + u.w9 * pu - umb.off > sby and sby + u.w9 * pu - umb.off < sby + set.h * pu; label: "Window frame" }
+                on press u9_hit.$i { emit umb_set(9, i) }
+            }
 
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 461 * pu + 0.5); text "BLUR" { at: floor(spx + 14 * pw + 0.5), floor(sby + 461 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 646 * pu; size: 438 * pw, 344 * pu; corner: 14 * pu } }
