@@ -122,6 +122,11 @@ return function()
     -- later works without touching this file. The bar and the dock are what is left when no panel is out.
     -- Only while Settings > Bar > "Key hints" is on (`bar_hints`, logic/key_hints.luau). Off, the key is not the shell's: it goes back to what the
     -- window manager had on it (pleamar-wm's fullscreen, niri's maximized column; Hyprland binds nothing there).
+    -- Whether the compositor can say which monitor is focused, which is where the pointer is with
+    -- `follows_mouse`. Elsewhere (`which` fails) the walk starts as it always did.
+    local have_umbriel = false
+    run("which", { "umbriel" }, function(out, code) have_umbriel = code == 0 and out ~= nil and out:find("umbriel") ~= nil end)
+
     on("hints_toggle", function()
         if fact.bar_hints ~= true then
             if fact.wm_niri == true then run("niri", { "msg", "action", "maximize-column" }, function() end)
@@ -131,15 +136,36 @@ return function()
         -- With an add-on's panel in front the walk is its own (logic/addons.luau tells it): this scene's zones
         -- are behind that panel, and two walkings at once would fight for the keyboard.
         if fact.ax_open == true then return end
-        -- Before the walk: its zones are read when it starts, and the two scroll targets answer
-        -- only while it lasts (`ph_any`). Set after, they were left out of the first walk. The scene
-        -- sets `ph_ok` when it really has rows; if this one never started (nothing pressable), the
-        -- keyboard and the targets would be kept for nothing, so they are let go here.
-        fact.ph_any = 1
-        fact.ph_ok = 0
-        emit("panel_hints")
-        after(400, function()
-            if fact.ph_ok ~= 1 then fact.ph_any = 0 end
+        local function walk_start()
+            -- Before the walk: its zones are read when it starts, and the two scroll targets answer
+            -- only while it lasts (`ph_any`). Set after, they were left out of the first walk. The scene
+            -- sets `ph_ok` when it really has rows; if this one never started (nothing pressable), the
+            -- keyboard and the targets would be kept for nothing, so they are let go here.
+            fact.ph_any = 1
+            fact.ph_ok = 0
+            emit("panel_hints")
+            after(400, function()
+                if fact.ph_ok ~= 1 then fact.ph_any = 0 end
+            end)
+        end
+        -- Which monitor the walk is for: the one the pointer is on, which the compositor says as the
+        -- focused output (Umbriel: `workspaces`, `(focused)`, with `follows_mouse`). Wayland keeps the
+        -- pointer to itself, so this is how it is known; the scene offers the bar of that copy only.
+        if not have_umbriel then walk_start() return end
+        run("umbriel", { "workspaces" }, function(out, code)
+            local mon = ""
+            if code == 0 and out then
+                for line in out:gmatch("[^\n]+") do
+                    if line:find("%(focused%)") then mon = (line:match("^%s*%*?%s*([^:]-)%s*:") or "") end
+                end
+            end
+            local i = -1
+            for k = 0, 4 do
+                local name = text["screen." .. k .. ".name"]
+                if name and name ~= "" and name == mon then i = k end
+            end
+            fact.walk_mon = i
+            walk_start()
         end)
     end)
     on("desk_toggle", function()
