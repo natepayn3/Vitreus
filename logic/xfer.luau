@@ -8,9 +8,9 @@ return function()
     local proc = nil
     local function size(n)
         n = tonumber(n) or 0
-        if n >= 1e9 then return string.format("%.1f GB", n / 1e9) end
+        if n >= 1e9 then return num_text("%.1f GB", n / 1e9) end
         if n >= 1e7 then return string.format("%d MB", math.floor(n / 1e6 + 0.5)) end
-        if n >= 1e6 then return string.format("%.1f MB", n / 1e6) end
+        if n >= 1e6 then return num_text("%.1f MB", n / 1e6) end
         return string.format("%d KB", math.floor(n / 1e3 + 0.5))
     end
     local function eta(s)                                    -- 40 s, 3 min, 1 h 12 min

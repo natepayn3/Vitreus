@@ -43,10 +43,7 @@ void main() {
     -- Half hours, 0 to 47, as the clock is read here.
     local function slot_text(i)
         local m = i * 30
-        local h, mm = m // 60, m % 60
-        local h12 = h % 12
-        if h12 == 0 then h12 = 12 end
-        return string.format("%d:%02d %s", h12, mm, h < 12 and "AM" or "PM")
+        return clock_text(m // 60, m % 60)
     end
 
     local function in_window(now)                        -- now, in minutes; handles a window that crosses midnight

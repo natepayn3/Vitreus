@@ -10,12 +10,13 @@ return function()
     if ok and type(saved) == "table" and saved.c24 == true then c24 = true end
     bar_clk.c24 = c24
     fact.bar_c24 = c24
+    fact.clk_24 = clock_24()
     bar_clk_paint()
     on("bar_c24_toggle", function()
         c24 = not c24
         bar_clk.c24 = c24
         fact.bar_c24 = c24
-        bar_clk_paint()
+        fmt_changed()       -- (repaints the clock, and every time of day written once: Night mode, the quiet hours, the weather)
         pcall(sys.call, "files.write", "bar-clock.json", { c24 = c24 })
     end)
 end
