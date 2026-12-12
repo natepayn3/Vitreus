@@ -3181,16 +3181,38 @@ local function hide_osd(kind)
     if nt_queue.osd == (kind == "vol" and "volume" or "notif") then nt_queue.set_osd("none") end
 end
 
--- What Settings was left on: the page, kept in `settings.json` beside the rest and read once as the logic loads, so the panel opens where it
--- was left (the page is set before anything writes it, so a saved page is not mistaken for a change). A page this session does not have any
--- more — `pg_wm` off Pleamar-WM and Umbriel, `pg_hypr` off Hyprland and niri, `pg_keys` on Umbriel — is left as it was: the default one stays.
+-- What Settings was left on: the page and where every page was scrolled to, kept in `settings.json` beside the rest and read once as the logic
+-- loads, so the panel opens exactly there. The scene no longer takes the pages back to their top when they open (see `on change panel` /
+-- `on change set_page` in vitreus.plm): the scroll facts are the whole of it. A page this session does not have any more — `pg_wm` off
+-- Pleamar-WM and Umbriel, `pg_hypr` off Hyprland and niri, `pg_keys` on Umbriel — is left as it was: the default one stays.
 do
     local PAGES = { pg_wall = true, pg_glass = true, pg_disp = true, pg_bar = true, pg_ws = true, pg_night = true, pg_hypr = true,
                     pg_about = true, pg_sys = true, pg_nt = true, pg_lock = true, pg_wm = true, pg_vpn = true, pg_clock = true,
                     pg_theme = true, pg_keys = true, pg_addons = true, pg_idle = true, pg_greeter = true, pg_style = true }
-    local left = nil
+    local left, from = nil, nil
     local ok, saved = pcall(sys.ask, "files.read", "settings.json", "json")
-    if ok and type(saved) == "table" and PAGES[tostring(saved.page)] then left = tostring(saved.page) end
+    if ok and type(saved) == "table" then
+        if PAGES[tostring(saved.page)] then left = tostring(saved.page) end
+        if type(saved.scroll) == "table" then from = saved.scroll end
+    end
+    if from then                                       -- the facts the pages follow; a page whose number is not there keeps its own
+        if type(from.disp) == "number" then fact.disp_scroll_to = from.disp end
+        if type(from.ad) == "number" then fact.ad_scroll_to = from.ad end
+        if type(from.wm) == "number" then fact.wm_scroll_to = from.wm end
+        if type(from.ck) == "number" then fact.ck_scroll_to = from.ck end
+        if type(from.gl) == "number" then fact.gl_scroll_to = from.gl end
+        if type(from.hy) == "number" then fact.hy_scroll_to = from.hy end
+        if type(from.br) == "number" then fact.br_scroll_to = from.br end
+        if type(from.lk) == "number" then fact.lk_scroll_to = from.lk end
+        if type(from.th) == "number" then fact.th_scroll_to = from.th end
+        if type(from.side) == "number" then fact.side_scroll_to = from.side end
+        if type(from.umb) == "number" then fact.umb_scroll_to = from.umb end
+        if type(from.wsg) == "number" then fact.wsg_scroll_to = from.wsg end
+        if type(from.sty) == "number" then fact.sty_scroll_to = from.sty end
+        if type(from.sm) == "number" then fact.sm_scroll_to = from.sm end
+        if type(from.vpn) == "number" then fact.vpn_scroll_to = from.vpn end
+        if type(from.nt) == "number" then fact.nt_scroll_to = from.nt end
+    end
     if left then
         after(1500, function()                   -- once the session knows its compositor (`wm_umb`, `wm_pwm`, `wm_hypr` are asked of it)
             if fact.panel == "settings" then return end
@@ -3199,13 +3221,28 @@ do
             fact.set_page = left
         end)
     end
-    local kept = left
-    on("fact:ui_gen", function()
+    local kept = nil
+    local function keep_settings()
         local page = tostring(fact.set_page)
-        if not PAGES[page] or page == kept then return end
-        kept = page
-        pcall(sys.call, "files.write", "settings.json", { page = page })
-    end)
+        if not PAGES[page] then return end
+        local scroll = { disp = fact.disp_scroll_to, ad = fact.ad_scroll_to, wm = fact.wm_scroll_to, ck = fact.ck_scroll_to,
+                         gl = fact.gl_scroll_to, hy = fact.hy_scroll_to, br = fact.br_scroll_to, lk = fact.lk_scroll_to,
+                         th = fact.th_scroll_to, side = fact.side_scroll_to, umb = fact.umb_scroll_to, wsg = fact.wsg_scroll_to,
+                         sty = fact.sty_scroll_to, sm = fact.sm_scroll_to, vpn = fact.vpn_scroll_to, nt = fact.nt_scroll_to }
+        local stamp = page .. "|" .. tostring(scroll.side) .. "|" .. tostring(scroll.umb) .. "|" .. tostring(scroll.th)
+                       .. "|" .. tostring(scroll.lk) .. "|" .. tostring(scroll.gl) .. "|" .. tostring(scroll.br)
+                       .. "|" .. tostring(scroll.disp) .. "|" .. tostring(scroll.ad) .. "|" .. tostring(scroll.wm)
+                       .. "|" .. tostring(scroll.ck) .. "|" .. tostring(scroll.hy) .. "|" .. tostring(scroll.wsg)
+                       .. "|" .. tostring(scroll.sty) .. "|" .. tostring(scroll.sm) .. "|" .. tostring(scroll.vpn) .. "|" .. tostring(scroll.nt)
+        if stamp == kept then return end
+        kept = stamp
+        pcall(sys.call, "files.write", "settings.json", { page = page, scroll = scroll })
+    end
+    on("fact:ui_gen", keep_settings)
+    --  The pages are scrolled while they are open, and `ui_gen` does not move for that: the scroll is written when the panel goes (the last
+    --  `ui_gen` of the visit) and, in case the shell stops while Settings is open, every few seconds while it is. The stamp keeps it silent
+    --  otherwise: a write only when something moved (the logic itself closes the panel, so a `fact:panel` handler would never hear it).
+    every(4000, function() if tostring(fact.panel) == "settings" then keep_settings() end end)
 end
 
 -- Volume and brightness: whenever one changes, its row comes out in the volume drawer for two seconds (each on its own timer; with both, the drawer
