@@ -49,6 +49,18 @@ require("widget_place")({
 fact.shown = cfg.shown
 
 local function clamp(v) return math.max(0, math.min(1, v or 0)) end
+-- A number that is read has the session's decimal mark between its digits ("31,3 GB"): `locale decimal_point` (LC_NUMERIC, not the
+-- language of the words), asked once at the start, as the shell does (`num_text` in vitreus.luau). Globals: no local is spent on them.
+num_dec = "."
+run("locale", { "decimal_point" }, function(out, code)
+    local d = tostring(out or ""):match("%S+")
+    if code == 0 and d then num_dec = d end
+end)
+function num_text(f, ...)
+    local s = string.format(f, ...)
+    if num_dec == "." then return s end
+    return (s:gsub("(%d)%.(%d)", function(a, b) return a .. num_dec .. b end))
+end
 local function size(b)
     b = b or 0
     local units = { "B", "KB", "MB", "GB", "TB", "PB" }
@@ -56,8 +68,8 @@ local function size(b)
     while b >= 1024 and i < #units do b = b / 1024; i = i + 1 end
     if i == 1 then return string.format("%d B", b) end
     if b >= 100 then return string.format("%.0f %s", b, units[i]) end
-    if b >= 10 then return string.format("%.1f %s", b, units[i]) end
-    return string.format("%.2f %s", b, units[i])
+    if b >= 10 then return num_text("%.1f %s", b, units[i]) end
+    return num_text("%.2f %s", b, units[i])
 end
 local function uptime(s)
     s = s or 0
@@ -79,7 +91,7 @@ local function on_line(line)
     text.cpu_txt = string.format("%d%%", math.floor(total + 0.5))
     local sum, n = 0, 0
     for _, f in ipairs(d.cpu.mhz or {}) do if f > 0 then sum = sum + f; n = n + 1 end end
-    local meta = n > 0 and string.format("%.1f GHz", sum / n / 1000) or ""
+    local meta = n > 0 and num_text("%.1f GHz", sum / n / 1000) or ""
     for _, t in ipairs(d.temps or {}) do
         if t.l == "CPU package" then meta = (meta ~= "" and (meta .. " · ") or "") .. string.format("%d°C", math.floor(t.c + 0.5)); break end
     end
@@ -89,7 +101,7 @@ local function on_line(line)
     local mt = math.max(m.total or 1, 1)
     fact.mem_f = clamp((m.used or 0) / mt)
     text.mem_txt = string.format("%d%%", math.floor(clamp((m.used or 0) / mt) * 100 + 0.5))
-    text.mem_meta = string.format("%.1f / %.1f GB", (m.used or 0) / 1048576, (m.total or 0) / 1048576)
+    text.mem_meta = num_text("%.1f / %.1f GB", (m.used or 0) / 1048576, (m.total or 0) / 1048576)
 
     local g = d.gpu
     fact.gpu_on = g ~= nil
@@ -97,7 +109,7 @@ local function on_line(line)
         fact.gpu_f = clamp((g.util or 0) / 100)
         text.gpu_txt = string.format("%d%%", math.floor((g.util or 0) + 0.5))
         local parts = {}
-        if (g.mem_total or 0) > 0 then parts[#parts + 1] = string.format("%.1f / %.1f GB", (g.mem_used or 0) / 1024, g.mem_total / 1024) end
+        if (g.mem_total or 0) > 0 then parts[#parts + 1] = num_text("%.1f / %.1f GB", (g.mem_used or 0) / 1024, g.mem_total / 1024) end
         if g.temp then parts[#parts + 1] = string.format("%d°C", math.floor(g.temp + 0.5)) end
         text.gpu_meta = table.concat(parts, " · ")
     end

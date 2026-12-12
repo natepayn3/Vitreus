@@ -42,13 +42,13 @@ return function(with_dirs)
             have = code == 0 and (out or "") ~= ""
             fact.mail_have = have
             if have then
-                if after_build then status("Built. Add an account above", false) end
+                if after_build then status(tr("Built. Add an account above"), false) end
             else
                 run("which", { "cargo" }, function(cout, ccode)
                     if ccode == 0 and (cout or "") ~= "" then
-                        status(after_build and "It did not build: install.sh's log says why (~/.local/state/vitreus/install.log)" or "Mail needs vitreus-mail, which is not built yet: press Build it", true)
+                        status(after_build and tr("It did not build: install.sh's log says why (~/.local/state/vitreus/install.log)") or tr("Mail needs vitreus-mail, which is not built yet: press Build it"), true)
                     else
-                        status("Mail needs Rust to build vitreus-mail: sudo pacman -S rust (or sudo apt install cargo), then Build it", true)
+                        status(tr("Mail needs Rust to build vitreus-mail: sudo pacman -S rust (or sudo apt install cargo), then Build it"), true)
                     end
                 end)
             end
@@ -61,7 +61,7 @@ return function(with_dirs)
         if busy or have then return end
         busy = true
         fact.mail_busy = true
-        status("Building vitreus-mail: a minute or two the first time…", false)
+        status(tr("Building vitreus-mail: a minute or two the first time…"), false)
         with_dirs(function(d)
             run("setsid", { "-w", "sh", d.conf .. "/install.sh", "--refresh" }, function()
                 busy = false
@@ -76,8 +76,8 @@ return function(with_dirs)
         local email = ((text.mail_email or ""):gsub("^%s+", ""):gsub("%s+$", ""))
         local pass = text.mail_pass or ""
         text.mail_pass = ""
-        if email == "" or not email:find("@", 1, true) then status("Type the email address first", true); return end
-        if pass == "" then status("Type its password first (an app password for Gmail, iCloud and Yahoo)", true); return end
+        if email == "" or not email:find("@", 1, true) then status(tr("Type the email address first"), true); return end
+        if pass == "" then status(tr("Type its password first (an app password for Gmail, iCloud and Yahoo)"), true); return end
         busy = true
         fact.mail_busy = true
         turn = turn + 1
@@ -90,7 +90,7 @@ return function(with_dirs)
             turn = turn + 1
             busy = false
             fact.mail_busy = false
-            status("The mail server did not answer: try again", true)
+            status(tr("The mail server did not answer: try again"), true)
         end)
         run("vitreus-mail", { "add", "--stdin", email }, function(out, code)
             if turn ~= mine then refresh(); return end
@@ -103,7 +103,7 @@ return function(with_dirs)
                 text.mail_email = ""
                 status("Added. New mail from " .. email .. " comes in as notifications", false)
             else
-                local why = last:match("^error (.*)$") or "It did not work (vitreus-mail add from a terminal says more)"
+                local why = last:match("^error (.*)$") or tr("It did not work (vitreus-mail add from a terminal says more)")
                 status(why, true)
             end
             refresh()

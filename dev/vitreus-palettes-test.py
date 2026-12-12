@@ -142,6 +142,41 @@ if got:
            round(contrast(got[0]["palette"][role], "#777777"), 2) >= 4.45, True)
     eq("ink on the paper still reaches 4.5:1", round(contrast(got[0]["palette"]["ink"], "#1e1e2e"), 2) >= 4.5, True)
 
+# ── every role the shell paints text with reads on the paper and on the cards ─────────────────────────────
+# `alert` went unchecked: a warning painted on the cards is text like any other, and a warning nobody can
+# read is worse than none. `mint` and `minthi` are text too, not just an accent to look at.
+dull = run({"apagada.toml": palette("Apagada")
+            .replace('mint    = "#74c7ec"', 'mint    = "#4a4b60"')
+            .replace('minthi  = "#bce4f6"', 'minthi  = "#4a4b60"')
+            .replace('alert   = "#f38ba8"', 'alert   = "#4a4b60"')})
+got = [q for q in dull["palettes"] if q["id"] == "apagada"]
+eq("a palette with everything too close to the cards is accepted", len(got), 1)
+if got:
+    for role in ("mint", "minthi", "alert"):
+        for ground in ("tint", "panel"):
+            eq("%s reads on %s" % (role, "the paper" if ground == "tint" else "the cards"),
+               round(contrast(got[0]["palette"][role], got[0]["palette"][ground]), 2) >= 4.5, True)
+
+# `onmint` is text on the accent, so it is measured on the accent after `mint` has moved, not before: a
+# ratio reached against the old accent is a ratio against a colour that is no longer there.
+accent = run({"acento.toml": palette("Acento")
+              .replace('mint    = "#74c7ec"', 'mint    = "#50516b"')
+              .replace('onmint  = "#1e1e2e"', 'onmint  = "#5a5b72"')})
+got = [q for q in accent["palettes"] if q["id"] == "acento"]
+eq("a palette with a moved accent is accepted", len(got), 1)
+if got:
+    eq("the accent did move", got[0]["palette"]["mint"] != "#50516b", True)
+    eq("onmint reads on the final accent",
+       round(contrast(got[0]["palette"]["onmint"], got[0]["palette"]["mint"]), 2) >= 4.5, True)
+
+# Nothing moves in a palette that already read: the pass is a repair, never a house style.
+fine = [q for q in run({"fina.toml": palette("Fina")})["palettes"] if q["id"] == "fina"]
+eq("a palette that already read is read", len(fine), 1)
+if fine:
+    for role, want in (("ink", "#cdd6f4"), ("faint", "#a6adc8"), ("mint", "#74c7ec"), ("minthi", "#bce4f6"),
+                       ("alert", "#f38ba8"), ("onmint", "#1e1e2e")):
+        eq("%s of a palette that already read is left as it was" % role, fine[0]["palette"][role], want)
+
 if failures > 0:
     print("%d failure(s)" % failures)
     sys.exit(1)

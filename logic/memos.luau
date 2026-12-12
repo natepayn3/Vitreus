@@ -67,16 +67,11 @@ return function(with_dirs)
         end)
     end
     local function clock(n) n = math.floor((n or 0) + 0.5); return string.format("%d:%02d", n // 60, n % 60) end
-    -- the time of day as the system writes it: 12-hour with AM/PM when the locale has them (`date +%p` says something), 24-hour when not
-    local h24 = false
+    -- the time of day as the shell writes it everywhere (`clock_text`, vitreus.luau): 24-hour by the bar's switch or the session's locale
     local render
-    run("date", { "+%p" }, function(out) h24 = tostring(out or ""):match("%S") == nil; if render then render() end end)
-    local function at(t)
-        if h24 then return os.date("%H:%M", t) end
-        local h = tonumber(os.date("%I", t))
-        return h .. os.date(":%M %p", t)
-    end
+    local function at(t) return clock_text(tonumber(os.date("%H", t)), tonumber(os.date("%M", t))) end
     local playing, play_k, play_el, play_len = nil, -1, 0, 0
+    table.insert(lang_hooks, function() if render then render() end end)      -- (the times are written once per change)
     render = function()
         local rows = {}
         for i, m in ipairs(list) do

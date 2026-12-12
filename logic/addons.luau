@@ -3,6 +3,7 @@
 -- updating Vitreus never touches it. A switch starts the scene under `vitreus-keep` (started again if it stops) or stops it; which are on is kept in addons-state.json,
 -- and the ones that are on start with the shell. An add-on is not sandboxed: its scene declares what it runs and reads in its own `permissions`.
 return function()
+    local trf = require("logic/i18n")()
     local MAX = 12
     local list, errors, folder, template = {}, {}, "", ""
     local enabled = {}
@@ -405,31 +406,31 @@ return function()
         local rows = {}
         for k, a in ipairs(list) do
             if k > MAX then break end
-            local by = a.author ~= "" and ("by " .. a.author) or ""
-            if a.version ~= "" then by = (by ~= "" and (by .. "  ·  ") or "") .. "version " .. a.version end
-            if a.repo ~= "" then by = (by ~= "" and (by .. "  ·  ") or "") .. "source" end      -- hosted by its author: the line links to the repository
+            local by = a.author ~= "" and trf("by {author}", { author = a.author }) or ""
+            if a.version ~= "" then by = (by ~= "" and (by .. "  ·  ") or "") .. trf("version {version}", { version = a.version }) end
+            if a.repo ~= "" then by = (by ~= "" and (by .. "  ·  ") or "") .. tr("source") end      -- hosted by its author: the line links to the repository
             local need = needs[a.id]
             local note = ""
             if asked == a.id then
-                note = a.mine and "Delete it? Press the bin again · it goes to the trash" or "Remove it? Press the bin again · you can bring it back below"
-            elseif need and #need > 0 then note = "To use Boost, install " .. table.concat(need, " and ") end
-            rows[#rows + 1] = { name = a.name, desc = a.description ~= "" and a.description or "No description", by = note ~= "" and note or by, has = a.repo ~= "", on = enabled[a.id] == true, need = note ~= "", mine = a.mine == true, ask = asked == a.id }
+                note = a.mine and tr("Delete it? Press the bin again · it goes to the trash") or tr("Remove it? Press the bin again · you can bring it back below")
+            elseif need and #need > 0 then note = trf("To use Boost, install {names}", { names = table.concat(need, ", ") }) end
+            rows[#rows + 1] = { name = a.name, desc = a.description ~= "" and a.description or tr("No description"), by = note ~= "" and note or by, has = a.repo ~= "", on = enabled[a.id] == true, need = note ~= "", mine = a.mine == true, ask = asked == a.id }
         end
         model.addons = rows
         place_cards(nil)
         if #errors > 0 then
-            text.ad_note = errors[1] .. (#errors > 1 and ("  (+" .. (#errors - 1) .. " more)") or "")
+            text.ad_note = #errors > 1 and trf("{first}  (+{n} more)", { first = errors[1], n = #errors - 1 }) or errors[1]
         elseif #list > MAX then
-            text.ad_note = "Only the first " .. MAX .. " add-ons are shown"
+            text.ad_note = trf("Only the first {n} add-ons are shown", { n = MAX })
         else
-            text.ad_note = "Yours go in ~/.config/pleamar/vitreus-addons"
+            text.ad_note = tr("Yours go in ~/.config/pleamar/vitreus-addons")
         end
         fact.ad_err = #errors > 0
         fact.ad_hidn = hidden_n
-        text.ad_hid = hidden_n > 0 and (hidden_n .. (hidden_n == 1 and " add-on" or " add-ons") .. " removed from this list · press to bring back") or ""
+        text.ad_hid = hidden_n > 0 and (hidden_n == 1 and tr("1 add-on removed from this list · press to bring back") or trf("{n} add-ons removed from this list · press to bring back", { n = hidden_n })) or ""
         show_slot()
         publish_widgets()
-        text.ad_tpl = template ~= "" and "Templates: addons/_template (window), addons/_template_drawer (panel)" or ""   -- short enough for the line; the folders sit in the shell's own folder
+        text.ad_tpl = template ~= "" and tr("Templates: addons/_template (window), addons/_template_drawer (panel)") or ""   -- short enough for the line; the folders sit in the shell's own folder
     end
 
     local function start(a)
@@ -556,7 +557,7 @@ return function()
         if type(data) ~= "string" then return end
         run("vitreus-addons", { "--remove", data, a.id }, function(_, code)
             refresh(false)
-            if code ~= 0 then after(800, function() text.ad_note = "Could not delete " .. a.name end) end
+            if code ~= 0 then after(800, function() text.ad_note = trf("Could not delete {name}", { name = a.name }) end) end
         end)
     end)
     on("addons_unhide", function()
@@ -573,6 +574,8 @@ return function()
     end)
     pcall(load_list)       -- the list the last run left (addons.json): the pill's icons are there at once; the scan below, once the shell is up, brings it up to date
     show()
+    --  What this module writes itself is translated with tr(), and written again when the language changes (logic/language.luau runs these).
+    table.insert(lang_hooks, show)
     after(5000, function() refresh(true) end)       -- with the desktop's own scenes, once the shell is up
     -- What vitreus.luau hands on: the add-ons' desktop widgets, for Settings > Theme > Pin widgets (logic/theme_widgets.luau).
     return { widgets = addon_widgets }

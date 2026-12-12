@@ -3,6 +3,7 @@
 -- `idle.conf` in the data folder, which pleamar-wm/hypridle.conf reads (`source =`), and starts hypridle again. Kept in idle.json. On pleamar-wm the screen-off time is also
 -- written into `idle off-after` in session.conf, which that window manager reads at login. The numbers are minutes; the Hyprland screen-off line is hypridle's DPMS.
 return function(with_dirs)
+    local trf = require("logic/i18n")()
     local STEPS = { 0, 1, 2, 3, 5, 7, 10, 15, 20, 30, 45, 60, 90, 120 }
     local I = { lock = 5, off = 7, sleep = 0, force = 0 }   -- force: 1 locks even while a video holds idle off
     local KEYS = { "lock", "off", "sleep" }
@@ -10,10 +11,10 @@ return function(with_dirs)
     local pending = 0
 
     local function words(m)
-        if m == 0 then return "Never" end
-        if m < 60 then return m .. (m == 1 and " minute" or " minutes") end
-        if m % 60 == 0 then return (m // 60) .. (m == 60 and " hour" or " hours") end
-        return (m // 60) .. " h " .. (m % 60) .. " min"
+        if m == 0 then return tr("Never") end
+        if m < 60 then return trf(m == 1 and "{n} minute" or "{n} minutes", { n = m }) end
+        if m % 60 == 0 then return trf(m == 60 and "{n} hour" or "{n} hours", { n = m // 60 }) end
+        return trf("{h} h {m} min", { h = m // 60, m = m % 60 })
     end
     local function show()
         text.idle_lock_t, text.idle_off_t, text.idle_sleep_t = words(I.lock), words(I.off), words(I.sleep)

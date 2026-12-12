@@ -18,7 +18,7 @@ return function(with_dirs, reload, apply, refresh_local)
     local syncing, note_n = false, 0
     local function say(s) text.wh_status = s end
     local function idle_line()
-        return (W.key == "" or W.user == "") and "Needs your username and API key" or "Download everything in your collections"
+        return (W.key == "" or W.user == "") and tr("Needs your username and API key") or tr("Download everything in your collections")
     end
     local function note(s)                -- a word on the card's sync line, for four seconds (not while a sync is talking there)
         if syncing then return end
@@ -39,8 +39,8 @@ return function(with_dirs, reload, apply, refresh_local)
     local function show_keys()
         fact.wh_sfw, fact.wh_sk, fact.wh_nsfw = W.sfw, W.sketchy, W.nsfw
         fact.wh_key = W.key ~= ""
-        text.wh_keyinfo = W.key ~= "" and "Key saved" or "No key"
-        text.wh_key_ph = W.key ~= "" and "Saved · paste a new one to replace it" or "Paste your API key (wallhaven.cc › Settings › Account)"
+        text.wh_keyinfo = W.key ~= "" and tr("Key saved") or tr("No key")
+        text.wh_key_ph = W.key ~= "" and tr("Saved · paste a new one to replace it") or tr("Paste your API key (wallhaven.cc › Settings › Account)")
         if not syncing then text.wh_sync_t = idle_line() end
         text.wh_sort_t = SORTS[sort][2]
         fact.wh_sort_i = sort - 1
@@ -52,7 +52,7 @@ return function(with_dirs, reload, apply, refresh_local)
 
     local function search(p)
         if not DIR or not CACHE then return end
-        if W.nsfw and W.key == "" then results = {}; show_page(); say("NSFW needs an API key: set it below (wallhaven.cc > Account)"); return end
+        if W.nsfw and W.key == "" then results = {}; show_page(); say(tr("NSFW needs an API key: set it below (wallhaven.cc > Account)")); return end
         local q = (text.wh_q or ""):gsub("^%s+", ""):gsub("%s+$", "")
         local s = SORTS[sort][1]
         if s == "relevance" and q == "" then s = "toplist" end
@@ -73,7 +73,7 @@ return function(with_dirs, reload, apply, refresh_local)
             "--purity", purity(), "--config", DIR .. "/wallhaven.json", "--", q }, function(out, code)
             if mine ~= token then return end
             busy = false
-            if code ~= 0 then results = {}; page = 0; pages = 1; show_page(); say("Could not reach Wallhaven: check the network and the key"); return end
+            if code ~= 0 then results = {}; page = 0; pages = 1; show_page(); say(tr("Could not reach Wallhaven: check the network and the key")); return end
             local rows = {}
             for line in (out or ""):gmatch("[^\n]+") do
                 local id, thumb, res = line:match("^R\t([^\t]+)\t([^\t]+)\t?(.*)$")
@@ -85,7 +85,7 @@ return function(with_dirs, reload, apply, refresh_local)
             end
             results, page = rows, p
             show_page()
-            if #rows == 0 then say("Nothing found") end
+            if #rows == 0 then say(tr("Nothing found")) end
         end)
     end
 
@@ -103,7 +103,7 @@ return function(with_dirs, reload, apply, refresh_local)
         busy = true
         model.wps = {}
         fact.wp_sel = -1
-        say("Asking Bing…")
+        say(tr("Asking Bing…"))
         run("vitreus-wallhaven", { "--bing", "--thumbs", CACHE }, function(out, code)
             if mine ~= token then return end
             busy = false
@@ -115,7 +115,7 @@ return function(with_dirs, reload, apply, refresh_local)
             results, page, pages = rows, 0, 1
             if code == 0 and #rows > 0 then B.rows, B.at = rows, os.time() end
             show_page()
-            if #rows == 0 then say("Could not reach Bing: check the network") end
+            if #rows == 0 then say(tr("Could not reach Bing: check the network")) end
         end)
     end
 
@@ -147,11 +147,11 @@ return function(with_dirs, reload, apply, refresh_local)
     wh_hook.pick = function(i)
         local r = results[i + 1]
         if not r or not FOLDER or FOLDER == "" then return end
-        text.wp_pager = "Downloading…"
+        text.wp_pager = tr("Downloading…")
         local args = src == 2 and { "--bing-one", r.id, "--dir", FOLDER } or { "--one", r.id, "--dir", FOLDER, "--config", DIR .. "/wallhaven.json" }
         run("vitreus-wallhaven", args, function(out, code)
             local path = (out or ""):match("[^\n]+")
-            if code ~= 0 or not path then leave_busy_note("Download failed"); return end
+            if code ~= 0 or not path then leave_busy_note(tr("Download failed")); return end
             reload()
             apply(path)
             text.wp_pager = string.format("%d / %d", page + 1, pages)
@@ -161,7 +161,7 @@ return function(with_dirs, reload, apply, refresh_local)
     on("wh_toggle", function(which)
         local k = ({ [0] = "sfw", [1] = "sketchy", [2] = "nsfw" })[math.floor((tonumber(which) or 0) + 0.5)]
         if not k then return end
-        if k == "nsfw" and not W.nsfw and W.key == "" then note("NSFW needs your API key first"); show_keys(); return end
+        if k == "nsfw" and not W.nsfw and W.key == "" then note(tr("NSFW needs your API key first")); show_keys(); return end
         W[k] = not W[k]
         if not (W.sfw or W.sketchy or W.nsfw) then W.sfw = true end        -- (one of them stays on)
         say("")
@@ -174,8 +174,8 @@ return function(with_dirs, reload, apply, refresh_local)
         if k == "" then return end
         if k:match("^[%w]+$") and #k >= 16 and #k <= 64 then
             W.key = k; text.wh_key_in = ""
-            show_keys(); save(); note("Key saved")
-        elseif not quiet then note("That does not look like an API key") end
+            show_keys(); save(); note(tr("Key saved"))
+        elseif not quiet then note(tr("That does not look like an API key")) end
     end
     local function take_user()
         local u = (text.wh_user_in or ""):gsub("%s+", "")
@@ -184,7 +184,7 @@ return function(with_dirs, reload, apply, refresh_local)
         show_keys(); save()
     end
     on("wh_savekey", function() take_key(false) end)
-    on("wh_saveuser", function() take_user(); if W.user ~= "" then note("Username saved") end end)
+    on("wh_saveuser", function() take_user(); if W.user ~= "" then note(tr("Username saved")) end end)
     local key_typed, user_typed = 0, 0
     on("text:wh_key_in", function(v)           -- a pasted key (Wallhaven's are 32 letters and digits) is kept at once
         key_typed = key_typed + 1
@@ -202,12 +202,12 @@ return function(with_dirs, reload, apply, refresh_local)
     on("wh_sync", function()
         if syncing or not DIR then return end
         take_user(); take_key(true)
-        if W.user == "" or W.key == "" then note("Needs your username and API key"); return end
-        if not FOLDER or FOLDER == "" then note("No wallpaper folder yet"); return end
+        if W.user == "" or W.key == "" then note(tr("Needs your username and API key")); return end
+        if not FOLDER or FOLDER == "" then note(tr("No wallpaper folder yet")); return end
         syncing = true
         fact.wh_syncing, fact.wh_sync_p = true, 0
         text.wh_sync_btn = "0 %"
-        text.wh_sync_t = "Starting…"
+        text.wh_sync_t = tr("Starting…")
         local got_new, summary = 0, nil
         spawn("vitreus-wallhaven", { "--sync", W.user, "--dir", FOLDER, "--config", DIR .. "/wallhaven.json" }, function(line)
             local tag, a, b, c = line:match("^(%u)\t([^\t]*)\t?([^\t]*)\t?([^\t]*)$")
@@ -228,9 +228,9 @@ return function(with_dirs, reload, apply, refresh_local)
         end, function(_, code)
             syncing = false
             fact.wh_syncing, fact.wh_sync_p = false, 0
-            text.wh_sync_btn = "Sync"
+            text.wh_sync_btn = tr("Sync")
             if summary then text.wh_sync_t = summary
-            elseif code ~= 0 and (text.wh_sync_t == "Starting…" or (text.wh_sync_t or ""):match("…$")) then text.wh_sync_t = "Sync failed" end
+            elseif code ~= 0 and (text.wh_sync_t == tr("Starting…") or (text.wh_sync_t or ""):match("…$")) then text.wh_sync_t = tr("Sync failed") end
             if got_new > 0 then reload() end
         end)
     end)
@@ -246,6 +246,8 @@ return function(with_dirs, reload, apply, refresh_local)
         end
         text.wh_user_in = W.user
         show_keys()
+        --  What this module writes itself is translated with tr(), and written again when the language changes (logic/language.luau runs these).
+        table.insert(lang_hooks, show_keys)
         -- (the wallpaper folder: wpv.dir, set by the gallery once it has found it)
         every(2000, function() FOLDER = (text.wp_dirpath or "") end)
         FOLDER = text.wp_dirpath or ""

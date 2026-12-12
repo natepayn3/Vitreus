@@ -170,15 +170,18 @@ while :; do
     # pleamar's timing lines: off, unless asked for (see the top of this file).
     timing_unset="-u PLEAMAR_TIMING"; timing_set=""
     if [ "${VITREUS_TIMING:-0}" = 1 ] || [ -e "$data/timing" ]; then timing_unset=""; timing_set="PLEAMAR_TIMING=1"; fi
+    # The language: the session's, unless the data folder's `language` file names another (bin/vitreus-lang, which says why when it cannot).
+    lang_set=""
+    lang=$("$(dirname "$(readlink -f "$0")")/vitreus-lang" 2>> "$L") && [ -n "$lang" ] && lang_set="LC_MESSAGES=$lang"
     # env takes its options (-u) before its NAME=value words: after the first of those, the next word is the command.
     # In the background, so the hang watch can run beside it; `wait` gives its exit code as running it in the foreground did.
     if [ -n "$fonts" ]; then
         # shellcheck disable=SC2086
-        env $gpu_unset $timing_unset $gpu_set $timing_set FONTCONFIG_FILE="$fonts" pleamar --scene "$P" --no-hud "$@" >> "$L" 2>&1 9>&- &
+        env $gpu_unset $timing_unset $gpu_set $timing_set $lang_set FONTCONFIG_FILE="$fonts" pleamar --scene "$P" --no-hud "$@" >> "$L" 2>&1 9>&- &
     else
         # Not the font setup this keeper itself was started under (a theme change since): that one is no longer the shell's typeface.
         # shellcheck disable=SC2086
-        env $gpu_unset $timing_unset -u FONTCONFIG_FILE $gpu_set $timing_set pleamar --scene "$P" --no-hud "$@" >> "$L" 2>&1 9>&- &
+        env $gpu_unset $timing_unset -u FONTCONFIG_FILE $gpu_set $timing_set $lang_set pleamar --scene "$P" --no-hud "$@" >> "$L" 2>&1 9>&- &
     fi
     spid=$!
     watch_hang "$spid" "$logsize" 9>&- < /dev/null &

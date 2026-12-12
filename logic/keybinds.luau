@@ -5,6 +5,7 @@
 -- reloaded; pleamar-wm reads its keys when it starts. The scene shows the rows (`kb_rows`), the chips for the modifiers and a box that
 -- records the next key (`kb_press`, the codes of pages/keybinds_keys.plm: modifiers * 100 + the key's place in KEYS).
 return function()
+    local trf = require("logic/i18n")()
     local KEYS = {}
     for k in ("a b c d e f g h i j k l m n o p q r s t u v w x y z F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 space Return Tab Print BackSpace Delete Insert Home End Prior Next Left Right Up Down comma period slash semicolon apostrophe bracketleft bracketright backslash minus equal grave"):gmatch("%S+") do
         KEYS[#KEYS + 1] = k
@@ -126,7 +127,7 @@ return function()
         local model_rows = {}
         for i, r in ipairs(K.rows) do
             local parts, w, off = caps(r.mask, r.key)
-            local row = { name = r.name, chg = r.changed }
+            local row = { name = tr(r.name), chg = r.changed }
             local names = { "a", "b", "c", "d" }
             for j = 1, 4 do
                 row[names[j]] = parts[j] or ""
@@ -149,7 +150,7 @@ return function()
         if wm() ~= "hypr" or K.grab == on then return end
         K.grab = on
         run("hyprctl", { "eval", on and HYPR_IN or HYPR_OUT }, function(out, code)
-            if on and code ~= 0 then K.grab = false; text.kb_msg = "Hyprland keeps its own shortcuts while this listens" end
+            if on and code ~= 0 then K.grab = false; text.kb_msg = tr("Hyprland keeps its own shortcuts while this listens") end
         end)
     end
     -- (a shell that starts while Hyprland is still in that submap: the last one stopped while listening)
@@ -217,7 +218,7 @@ return function()
                     hk = table.concat(names, " + ")
                 end
             end
-            if code == 0 then text.bar_hints_sub = hk and (hk .. " puts a letter on all you can press") or "No key for it yet: add one in Settings > Keybinds" end
+            if code == 0 then text.bar_hints_sub = hk and trf("{keys} puts a letter on all you can press", { keys = hk }) or tr("No key for it yet: add one in Settings > Keybinds") end
             show()
             if fn then fn() end
         end)
@@ -249,7 +250,7 @@ return function()
         fact.kb_sel = i - 1
         listen(true)          -- it listens from here on: the next shortcut pressed is the new one
         fact.kb_mod = r.mask
-        text.kb_name = r.name
+        text.kb_name = tr(r.name)
         text.kb_msg = ""
         pick_text()
         dirty()
@@ -287,9 +288,9 @@ return function()
     -- Writes combo `mask`, `key` in place of what row `r` has, in the file; then reloads the window manager and reads the file again.
     local function apply(r, mask, key)
         local old, new = r.text, write_combo(mask, key)
-        if not new:match("^[%w_ %+]+$") or not old:match("^[%w_ %+]+$") then text.kb_msg = "That key cannot be written to the file" return end
+        if not new:match("^[%w_ %+]+$") or not old:match("^[%w_ %+]+$") then text.kb_msg = tr("That key cannot be written to the file") return end
         for i, o in ipairs(K.rows) do
-            if o ~= r and o.mask == mask and o.key == key then text.kb_msg = "Already used by " .. o.name return end
+            if o ~= r and o.mask == mask and o.key == key then text.kb_msg = trf("Already used by {name}", { name = tr(o.name) }) return end
         end
         local script
         if wm() == "hypr" then
@@ -301,14 +302,14 @@ return function()
                      's|^\\(bind[[:space:]]\\{1,\\}\\)' .. old .. '\\([[:space:]]\\)|\\1' .. new .. '\\2|'
         end
         run("sed", { "-i", "--follow-symlinks", script, path() }, function(_, code)
-            if code ~= 0 then text.kb_msg = "Could not write " .. path() return end
+            if code ~= 0 then text.kb_msg = trf("Could not write {path}", { path = path() }) return end
             local function done()
                 read(function()
                     K.sel = 0
                     fact.kb_sel = -1
                     listen(false)
                     fact.kb_dirty = false
-                    text.kb_msg = wm() == "hypr" and "Saved. Hyprland has the new key." or (wm() == "niri" and "Saved. niri has the new key." or "Saved. Pleamar-WM uses it from its next start.")
+                    text.kb_msg = wm() == "hypr" and tr("Saved. Hyprland has the new key.") or (wm() == "niri" and tr("Saved. niri has the new key.") or tr("Saved. Pleamar-WM uses it from its next start."))
                 end)
             end
             if wm() == "hypr" then run("hyprctl", { "reload" }, function() done() end) else done() end     -- (niri reloads a file it includes by itself)
@@ -327,7 +328,7 @@ return function()
         local r = K.rows[K.sel]
         if not r then return end
         local old = r.text
-        if not old:match("^[%w_ %+]+$") then text.kb_msg = "That key cannot be written to the file" return end
+        if not old:match("^[%w_ %+]+$") then text.kb_msg = tr("That key cannot be written to the file") return end
         local script
         if wm() == "hypr" then
             script = 's|^\\(hl\\.bind("' .. old .. '",\\)|' .. REMOVED.hypr .. '\\1|'
@@ -337,14 +338,14 @@ return function()
             script = 's|^\\(bind[[:space:]]\\{1,\\}' .. old .. '[[:space:]].*\\)$|' .. REMOVED.pwm .. '\\1\\nunbind ' .. old .. '|'
         end
         run("sed", { "-i", "--follow-symlinks", script, path() }, function(_, code)
-            if code ~= 0 then text.kb_msg = "Could not write " .. path() return end
+            if code ~= 0 then text.kb_msg = trf("Could not write {path}", { path = path() }) return end
             local function done()
                 read(function()
                     K.sel = 0
                     fact.kb_sel = -1
                     listen(false)
                     fact.kb_dirty = false
-                    text.kb_msg = "Removed “" .. r.name .. "”. Reset to defaults puts it back."
+                    text.kb_msg = trf("Removed “{name}”. Reset to defaults puts it back.", { name = tr(r.name) })
                 end)
             end
             if wm() == "hypr" then run("hyprctl", { "reload" }, function() done() end) else done() end
@@ -423,7 +424,7 @@ return function()
         for _, a in ipairs(drop) do args[#args + 1] = a end
         args[#args + 1] = path()
         run("sed", args, function(_, code)
-            if code ~= 0 then text.kb_msg = "Could not write " .. path() return end
+            if code ~= 0 then text.kb_msg = trf("Could not write {path}", { path = path() }) return end
             -- (a second pass: `$a` never fires when the last line is one of those just deleted)
             local add = { "-i", "--follow-symlinks" }
             for _, line in ipairs(default_lines(w)) do
@@ -432,14 +433,14 @@ return function()
             end
             add[#add + 1] = path()
             run("sed", add, function(_, code2)
-                if code2 ~= 0 then text.kb_msg = "Could not write " .. path() return end
+                if code2 ~= 0 then text.kb_msg = trf("Could not write {path}", { path = path() }) return end
                 local function done()
                     read(function()
                         K.sel = 0
                         fact.kb_sel = -1
                         listen(false)
                         fact.kb_dirty = false
-                        text.kb_msg = (w == "hypr" or w == "niri") and "Back to the default keys." or "Back to the default keys. Pleamar-WM uses them from its next start."
+                        text.kb_msg = (w == "hypr" or w == "niri") and tr("Back to the default keys.") or tr("Back to the default keys. Pleamar-WM uses them from its next start.")
                     end)
                 end
                 if w == "hypr" then run("hyprctl", { "reload" }, function() done() end) else done() end
@@ -447,11 +448,16 @@ return function()
         end)
     end)
 
+    --  What this module says and the rows' names are translated with tr(), and a sentence it joins with trf() (logic/i18n); the names in ACTS are
+    --  changed at the two places they are written. Both are written again when the language changes (logic/language.luau runs these): `show` writes
+    --  the rows, and `read` the Bar page's "Key hints" line beside them; a message is written again the next time the page does something.
+    table.insert(lang_hooks, show)
+    table.insert(lang_hooks, read)
     after(4000, refresh)        -- (once the window manager is known: the Bar page's "Key hints" line names its key before the Keybinds page is ever opened)
 
     on("kb_reset", function()
         local r = K.rows[K.sel]
-        if not r or not r.def then text.kb_msg = "No stock key for this one" return end
+        if not r or not r.def then text.kb_msg = tr("No stock key for this one") return end
         apply(r, r.def[1], r.def[2])
     end)
 end

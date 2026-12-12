@@ -2,6 +2,7 @@
 -- in their own order (a new one comes first; Home's Notes widget moves them, `note_move`). One is open while `note_sel` is its place; its lines are the inputs `nl.0` .. `nl.9`, kept as they are typed.
 -- Home's Notes widget shows them (the `notes` model). Other modules keep a note with the global `desk_note_add(title, lines)` (an answer in Ask, a Clip entry).
 return function()
+    local trf = require("logic/i18n")()
     local MAX, LINES = 16, 10
     local notes = {}                                      -- { lines = { ... }, t = when it was last changed }
     local sel = -1                                        -- the open one, as a place in `notes` (0-based), or -1
@@ -30,7 +31,7 @@ return function()
     end
     local function title_of(n)
         for _, l in ipairs(n.lines) do if trim(l) ~= "" then return trim(l) end end
-        return "Untitled"
+        return tr("Untitled")
     end
     local function body_of(n, skip)                       -- the lines after the title that say something
         local out, past = {}, false
@@ -43,15 +44,12 @@ return function()
         end
         return out
     end
-    -- the time of day as the system writes it: 12-hour with AM/PM when the locale has them (`date +%p` says something), 24-hour when not
-    local h24 = false
-    run("date", { "+%p" }, function(out) h24 = tostring(out or ""):match("%S") == nil end)
+    -- the time of day as the shell writes it everywhere (`clock_text`, vitreus.luau): 24-hour by the bar's switch or the session's locale
     local function when(t)
         if t <= 0 then return "" end
         local now = os.time()
         if os.date("%Y%m%d", t) == os.date("%Y%m%d", now) then
-            if h24 then return os.date("%H:%M", t) end
-            return tonumber(os.date("%I", t)) .. os.date(":%M %p", t)
+            return clock_text(tonumber(os.date("%H", t)), tonumber(os.date("%M", t)))
         end
         if now - t < 6 * 86400 then return os.date("%a", t) end
         return (os.date("%b %d", t):gsub(" 0", " "))
@@ -88,11 +86,13 @@ return function()
     end
     load()
     render()
+    --  What this module writes itself is translated with tr(), and written again when the language changes (logic/language.luau runs these).
+    table.insert(lang_hooks, render)
 
     -- The list is full: say so and keep them all. (A new note used to push the oldest one out without a word.)
     local function full()
-        text.desk_ai_msg = "Notes are full (" .. MAX .. "): delete one first"
-        pcall(run, "notify-send", { "-a", "Vitreus", "Notes are full", "There is room for " .. MAX .. ". Delete one to keep another." }, function() end)
+        text.desk_ai_msg = trf("Notes are full ({n}): delete one first", { n = MAX })
+        pcall(run, "notify-send", { "-a", "Vitreus", tr("Notes are full"), trf("There is room for {n}. Delete one to keep another.", { n = MAX }) }, function() end)
     end
 
     -- (false when there was no room for it, and nothing was kept)
@@ -174,7 +174,7 @@ return function()
         local n = sel >= 0 and notes[sel + 1]
         if not n or not desk_sticky_new then return end
         desk_sticky_new(note_text(n))
-        text.desk_ai_msg = "Copied to the desktop"
+        text.desk_ai_msg = tr("Copied to the desktop")
     end)
     on("note_ai", function(k)
         local n = sel >= 0 and notes[sel + 1]

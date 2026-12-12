@@ -7,11 +7,28 @@
 -- `~/.config/pleamar/updates.conf` (`update topgrade`, one line, `#` starts a comment): it is typed as it is written, so a script of
 -- their own does too.
 return function()
+    local trf = require("logic/i18n")()
     local helper = nil
     local last = 0
     local busy = false
     local custom = nil                    -- the person's own update command, from ~/.config/pleamar/updates.conf
     local function update_cmd() return custom or ((helper or "paru") .. " -Syu") end
+    -- What the card and the widget's line said the last time they were worked out (the state and how many updates there were), so that a language
+    -- change writes them again without asking anything.
+    local said_state, said_n = nil, 0
+    local function labels()
+        if said_state == nil then return end
+        if said_state == 4 then
+            text.aur_msg = said_n == 0 and tr("No AUR helper")
+                or (said_n == 1 and tr("1 update (AUR not checked)") or trf("{n} updates (AUR not checked)", { n = said_n }))
+            return
+        elseif said_state == 3 then
+            text.aur_msg = tr("Could not check")
+            return
+        end
+        text.aur_msg = said_n == 0 and tr("Up to date") or (said_n == 1 and tr("1 update") or trf("{n} updates", { n = said_n }))
+        text.aur_line = said_n == 0 and tr("System · up to date") or (said_n == 1 and tr("System · 1 update") or trf("System · {n} updates", { n = said_n }))
+    end
     local function read_update()
         -- (the scene's own `files` are its folder: the person's config is read as the session reads it)
         run("printenv", { "HOME", "XDG_CONFIG_HOME" }, function(out)
@@ -62,20 +79,23 @@ return function()
             -- its Install paru).
             if helper == nil then
                 fact.aur_state = 4
-                text.aur_msg = #all == 0 and "No AUR helper" or ((#all == 1 and "1 update" or (#all .. " updates")) .. " (AUR not checked)")
+                said_state, said_n = 4, #all
+                labels()
                 return
             end
             -- What was not asked is not "up to date" (no network, no `checkupdates`, or a helper that failed): with
             -- nothing to show, say so instead of guessing.
             if #all == 0 and (repo_ok == false or aur_ok == false) then
                 fact.aur_state = 3
-                text.aur_msg = "Could not check"
+                said_state = 3
+                labels()
                 return
             end
             fact.aur_state = 2
-            text.aur_msg = #all == 0 and "Up to date" or (#all == 1 and "1 update" or (#all .. " updates"))
+            said_state, said_n = 2, #all
+            labels()
             -- the widget's line, kept here too for a widget that starts later (`get aur_line`)
-            local line = #all == 0 and "System · up to date" or string.format("System · %d update%s", #all, #all == 1 and "" or "s")
+            local line = text.aur_line
             text.aur_line = line
             run("pleamar", { "--say", "desktopsysmon", "text aur_txt " .. line }, function()
                 run("pleamar", { "--say", "desktopsysmon", "fact aur_on true" }, function() end)
@@ -107,7 +127,7 @@ return function()
             if c == 0 then helper = "paru"; text.aur_cmd = update_cmd(); if then_check then check(true) end; return end
             run("which", { "yay" }, function(_, c2)
                 if c2 == 0 then helper = "yay"; text.aur_cmd = update_cmd(); if then_check then check(true) end
-                else fact.aur_state = 4; text.aur_msg = "No AUR helper"; if then_check then check(true) end end
+                else fact.aur_state = 4; said_state, said_n = 4, 0; labels(); if then_check then check(true) end end
             end)
         end)
     end
@@ -151,4 +171,6 @@ return function()
         fact.aup_busy = true
         after(fresh and 900 or 0, function() sys.call("terminal.write", name, typed .. "\r") end)
     end)
+    --  What this module writes itself is translated with tr(), and written again when the language changes (logic/language.luau runs these).
+    table.insert(lang_hooks, labels)
 end

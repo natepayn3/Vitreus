@@ -24,7 +24,7 @@ return function()
     local function show(k)
         local v = cfg[k]
         if k == "cols" then text.fw_cols_text = string.format("%d", v)
-        elseif k == "sens" then text.fw_sens_text = string.format("%.1fx", v)
+        elseif k == "sens" then text.fw_sens_text = num_text("%.1fx", v)
         elseif k == "hgt" then text.fw_hgt_text = string.format("%d", v)
         elseif k == "bl" then text.fw_bl_text = string.format("%d%%", math.floor(v * 100 + 0.5)) end
     end
@@ -79,6 +79,7 @@ return function()
     -- Which monitor shows it ("Show on"): the chips are the monitors in hyprctl's order, as the system monitor's are (`cv_m.*`, logic/clock.luau).
     -- The scene is told the chosen one's size, which each of its copies (one per monitor) compares with its own; one that is not plugged in: all of them.
     local mons = {}
+    table.insert(lang_hooks, function() show("sens") end)      -- (a number written on a change: the session's decimal mark rewrites it)
     local function show_mon()
         local at, w, h = 0, 0, 0
         for i, m in ipairs(mons) do if m.name == cfg.mon then at, w, h = i, m.w, m.h end end
