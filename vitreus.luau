@@ -8002,7 +8002,10 @@ do
         [18] = { "appearance.blur.optimized", "bool" },
         [19] = { "animation.enabled", "bool" },
         [20] = { "animation.duration_ms", "int", 1, 10000, "ms" },
-        [21] = { "animation.curve", "word", nil, nil, nil, { "linear", "easeout", "easeinout", "spring:1,900" } },
+        -- 21 leaves the spring out: a spring fixes its own duration, and Umbriel refuses any configuration where a
+        -- duration is set besides it ("animation.duration_ms has no effect: every animation curve is a spring"), which
+        -- this page's Speed row always writes. The spring is a choice for the file, where no duration is given.
+        [21] = { "animation.curve", "word", nil, nil, nil, { "linear", "easeout", "easeinout" } },
         [22] = { "animation.windows_in.style", "word", nil, nil, nil, { "popin", "fade", "zoom", "slide", "none" } },
         [23] = { "animation.windows_in.scale", "float", 0.1, 1, "pct" },
         [24] = { "animation.windows_out.style", "word", nil, nil, nil, { "popin", "fade", "zoom", "slide" } },
