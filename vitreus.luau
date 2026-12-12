@@ -8355,7 +8355,8 @@ do
     end)
     on("submit:umb_ms_in", function(v)
         ms_seq = ms_seq + 1
-        local n = tonumber((v or ""):gsub("%D", ""))
+        local digits = (v or ""):gsub("%D", "")      -- `gsub` gives two values: the text, and how many it changed
+        local n = tonumber(digits)
         if n then set_ms(n) end
         focus()
         fact.umb_ms_edit = 0
