@@ -2,7 +2,7 @@
 # vitreus-umbriel — what Settings > Umbriel keeps in the compositor's configuration.
 #
 #   vitreus-umbriel get KEY...      the compositor's value of each key: `KEY=value`, one per line
-#   vitreus-umbriel presets         the effect presets it knows: `kind<TAB>name`, one per line
+#   vitreus-umbriel presets         the effect presets it knows: `kind<TAB>name<TAB>its inner fill`, one per line
 #   vitreus-umbriel set KEY VALUE   keep a value (TOML, as it should be written) for the next sessions
 #   vitreus-umbriel reset KEY...    forget a value: the person's own configuration applies again
 #   vitreus-umbriel drop            forget everything and take the include out
@@ -222,7 +222,7 @@ case "$cmd" in
         umbriel effects 2>/dev/null | awk -F'\t' '
             /^Presets$/ { sec = 1; next }
             /^Pools$/ { sec = 0 }
-            sec && NR > 2 && $2 != "" { print $2 "\t" $1 }
+            sec && NR > 2 && $2 != "" { print $2 "\t" $1 "\t" $4 }
         '
         ;;
     set)

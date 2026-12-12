@@ -8419,13 +8419,25 @@ do
             flush()
             text.umb_note = "Changes apply at once, and are kept for the next sessions"
         end)
-        -- The catalogue, once: what the compositor can draw in each slot (`vitreus-umbriel presets`).
+        -- The catalogue, once: what the compositor can draw in each slot (`vitreus-umbriel presets`). A border's inner
+        -- fill (`overlay`, a window preset the border draws while it applies) is part of its border, not a window effect
+        -- of its own: it is left out of the window list, so the Border row is one choice and the fill comes with it.
         if have_presets then return end
         run("vitreus-umbriel", { "presets" }, function(out)
-            local got = false
+            local all, fills = {}, {}
             for line in (out or ""):gmatch("[^\n]+") do
-                local kind, name = line:match("^(%a+)\t(.+)$")
-                if kind and LISTS[kind] then LISTS[kind][#LISTS[kind] + 1] = name; got = true end
+                local kind, name, fill = line:match("^(%a+)\t([^\t]+)\t?(.*)$")
+                if kind and name ~= "" then
+                    all[#all + 1] = { kind = kind, name = name }
+                    if kind == "border" and fill ~= "" then fills[fill] = true end
+                end
+            end
+            local got = false
+            for _, e in ipairs(all) do
+                if LISTS[e.kind] and not (e.kind == "window" and fills[e.name]) then
+                    LISTS[e.kind][#LISTS[e.kind] + 1] = e.name
+                    got = true
+                end
             end
             if got then have_presets = true; umb_read() end   -- the names are known now: read again, so the shader rows show theirs
         end)
