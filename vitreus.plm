@@ -17,6 +17,7 @@ scene Vitreus {
     spring quick = 581, 47
     spring slow = 39, 13
     spring gentle = 263, 28
+    spring jelly = 330, 9          // the shader list of Settings > Umbriel: it goes past where it lands and comes back (pages/umbriel.plm)
     //  The palette (palette-live.plm). The logic sets these from the wallpaper (Iris); what is here is the stock look it starts from.
     fact pal_ink_r = 0.9608   // #f5f7f5
     fact pal_ink_g = 0.9686
@@ -4454,6 +4455,82 @@ scene Vitreus {
     //  The switch of the Settings, drawn exactly like the Control Center's (the Notifications tile's, say) without the little icon on the knob: a track that is
     //  a dark hollow off and raised and lit from inside on, a solid knob that swells while it moves and under the finger, and the light that travels with it.
     //  `rx` is the track's right edge, `cy` its middle, `k` how on it is (0 to 1, a spring), `press` how pressed (the row's zone `.pressed`), `hot` its hover (`.hover`), `acc` the colour on.
+
+    //  A choice made from a list, and the pill *is* the list: shut, it is the row's control —the one in use, a
+    //  chevron—; pressed, the same shape widens to the left and stretches downwards with the panel's springs, and the
+    //  options are discovered inside it, one by one, as the window that holds them grows. Nothing appears beside it or
+    //  over it: it is one surface, like a drawer, opening. What it holds is the caller's —`for r in rows { DropRow(…) }`—
+    //  so one component serves every list; `sel` marks the one in use and `toggle` is what the pill asks the page for.
+    //  `maxh` is how much room there is under the row: past it, the wheel walks the rest.
+    component Drop(value: text, x0: number, y0: number, w: number, wl: number, row: number, n: number, sel: number, open: bool, maxh: number, toggle: event, u: number = du) {
+        let room = max(row, min(n * row, maxh))           // never less than one line, whatever the room says
+        let head = 28 * u                                  // the pill's own height, which stays the header when it opens
+        //  0 shut, 1 open: the whole shape is this, and the two axes travel on springs of their own —the width on a
+        //  jelly that goes past and comes back, the height on a gentler one— so it stretches a moment before it
+        //  settles, the way a sheet does when it is let go.
+        prop k = 0 ~jelly
+        follow k = if(open, 1, 0)
+        prop kt = 0 ~gentle
+        follow kt = if(open, 1, 0)
+        let wide = w + (wl - w) * k
+        let tall = head + (9 * u + room) * kt                      // the padding opens with it: shut, it is exactly the pill
+        let rt = x0 + w / 2                                 // the right edge does not move: it grows to the left
+        let lf = rt - wide
+        let tp = y0 - head / 2                              // nor the top: it grows downwards
+        //  The shape: shut, it is the shell's own outline and nothing else —the pencil's, with its jitter and its
+        //  echo line, as every slot and pill of Settings is (`PPillOutline`)— and it only grows a surface of its own as
+        //  it opens, because the rows must be read over the page. The corners are a stadium's, not a card's.
+        let rad = min(tall / 2, 15 * u)                    // a stadium while it is shut, a card's corners once it is a list
+        let hot0 = max(head.hover, clamp(k, 0, 1))
+        body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k) * clamp(k, 0, 1); shadow: 0, 4 * u, 15 * u, 34% * clamp(k, 0, 1), #000000; box { at: lf + wide / 2, tp + tall / 2; size: wide, tall; corner: rad } }
+        box { at: lf + wide / 2, tp + tall / 2; size: wide, tall; corner: rad; color: obsidian; opacity: card_fill * (1 - obs) * clamp(k, 0, 1) }
+        box { at: lf + wide / 2, tp + tall / 2; size: wide, tall; corner: rad; color: ink; opacity: (veil) * (1 - obs) * clamp(k, 0, 1) }
+        PPillOutline(rt - wide / 2, tp + tall / 2, wide, tall, rad, hot0, 0.62, u)
+        //  The header: the one in use, always in the same line, sliding with the edge that moves.
+        group {
+            scale: rs
+            pivot: floor(lf + 12 * u + 0.5), floor(y0 + 0.5)
+            //  Under the pointer it boils a hair, five times a second, as the chosen icon of the sidebar does: drawn by
+            //  hand rather than printed.
+            move: head.hover * 0.5 * u * sin(floor(time * 5 * pn_rate) * 53), head.hover * 0.5 * u * sin(floor(time * 5 * pn_rate) * 61)
+            text value { at: floor(lf + 12 * u + 0.5), floor(y0 + 0.5); anchor: left center; size: 14.5; weight: 600; width: (wide - 46 * u) / rs; lines: 1; color: mix(ink, mint, clamp(k, 0, 1)); opacity: 72% + 28% * clamp(k, 0, 1); family: "Space Grotesk" }
+        }
+        path { at: floor(rt - 21 * u + 0.5), y0 - 2.5 * u; stroke: 1.9 * u; color: mix(ink, mint, clamp(k, 0, 1)); opacity: 85% * (1 - k); move 0, 0; line 5.5 * u, 5.5 * u; line 11 * u, 0 }
+        zone box head { at: x0, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value }
+        on press head { emit toggle }
+        //  The options, discovered: the window they are seen through is `tall` less the header, so as the shape grows
+        //  each one comes into sight instead of appearing at once. The wheel walks what does not fit.
+        group {
+            show: k > 0.02
+            //  What it holds boils with its outline while it is open, the same five times a second as everything of
+            //  this shell that is drawn by hand: the whole list breathes with the line that closes it.
+            move: k * 0.4 * u * sin(floor(time * 5 * pn_rate) * 53), k * 0.4 * u * sin(floor(time * 5 * pn_rate) * 61)
+            column dcol {
+                at: floor(lf + 5 * u + 0.5), floor(tp + head + 4 * u + 0.5)
+                view: max(1, wide - 10 * u), max(1, room * kt)         // whole rows: the plate is 9 u more than this, never less
+                content: n * row
+                gap: 0
+                children
+            }
+            box { at: lf + wide / 2, tp + head + 1 * u; size: wide - 16 * u, 1 * u; color: ink; opacity: 10% * k }
+        }
+    }
+
+    //  A line of a `Drop`: the one in use in the accent, with its mark. `pick` carries the place it was given.
+    component DropRow(label: text, at: number, sel: number, w: number, rh: number, pick: event, u: number = du) {
+        size: w, rh
+        let hot = max(rw.hover, if(at == sel, 1, 0))
+        box { at: w / 2, rh / 2; size: w - 4 * u, rh - 2; corner: 7 * u; color: mint; opacity: if(at == sel, 12%, 0) + 8% * rw.hover }
+        group {
+            scale: rs
+            pivot: floor(8 * u + 0.5), floor(rh / 2 + 0.5)
+            move: hot * 0.5 * u * sin(floor(time * 5 * pn_rate) * 53), hot * 0.5 * u * sin(floor(time * 5 * pn_rate) * 61)
+            text label { at: floor(8 * u + 0.5), floor(rh / 2 + 0.5); anchor: left center; size: 14 + 0.6 * hot; weight: 500; width: (w - 30 * u) / rs; lines: 1; color: if(at == sel, mint, ink); family: "Space Grotesk" }
+        }
+        ellipse { at: w - 12 * u, rh / 2; radius: 2.6 * u + 0.5 * u * hot; color: mint; show: at == sel }
+        zone box rw { at: w / 2, rh / 2; size: w, rh; cursor: pointer; label: label }
+        on press rw { emit pick(at) }
+    }
 
     component SettingsSwitch(rx: number, cy: number, k: number, press: number, hot: number, acc: color, u: number = du) {
         let sm = clamp(4 * k * (1 - k), 0, 1)             // how much it is moving (0 at rest, 1 half way)
