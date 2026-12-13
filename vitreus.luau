@@ -3840,8 +3840,10 @@ function iris_fx.push_room()
         run("pleamar", { "--say", scene, "fact room_t " .. r[1], "fact room_r " .. r[2], "fact room_b " .. r[3], "fact room_l " .. r[4] }, function() end)
     end
 end
-on("fact:bar_anchor", function() iris_fx.push_room() end)
-on("fact:bar_frame", function() iris_fx.push_room() end)
+--  The bar's room in the compositor (`layout.struts`) follows where the bar is and whether it has a frame: without a
+--  sync here, a frame or a side turned on after the shell loaded left the windows under the bar for the whole session.
+on("fact:bar_anchor", function() iris_fx.push_room(); wm_frame_sync() end)
+on("fact:bar_frame", function() iris_fx.push_room(); wm_frame_sync() end)
 on("fact:bar_seg", function() iris_fx.push_room() end)
 
 on("pal_push", function() iris_fx.push_pal(); iris_fx.push_room() end)
