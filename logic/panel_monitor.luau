@@ -122,11 +122,6 @@ return function()
     -- later works without touching this file. The bar and the dock are what is left when no panel is out.
     -- Only while Settings > Bar > "Key hints" is on (`bar_hints`, logic/key_hints.luau). Off, the key is not the shell's: it goes back to what the
     -- window manager had on it (pleamar-wm's fullscreen, niri's maximized column; Hyprland binds nothing there).
-    -- Whether the compositor can say which monitor is focused (Umbriel: `workspaces`, `(focused)`),
-    -- which is where the pointer is with `follows_mouse`. Elsewhere the walk starts as it always did.
-    local have_umbriel = false
-    run("which", { "umbriel" }, function(out, code) have_umbriel = code == 0 and out ~= nil and out:find("umbriel") ~= nil end)
-
     on("hints_toggle", function()
         if fact.bar_hints ~= true then
             if fact.wm_niri == true then run("niri", { "msg", "action", "maximize-column" }, function() end)
@@ -136,61 +131,19 @@ return function()
         -- With an add-on's panel in front the walk is its own (logic/addons.luau tells it): this scene's zones
         -- are behind that panel, and two walkings at once would fight for the keyboard.
         if fact.ax_open == true then return end
-        -- Which monitor the walk is for: the one the pointer is on. Wayland keeps the pointer to
-        -- itself, so it is asked of whoever knows it — Hyprland says where it is, Umbriel says which
-        -- output has the focus (with `follows_mouse`, the pointer's). The scene then offers the bar
-        -- of that copy only. Nowhere to ask: -1, and every copy offers as before.
-        local function walk_start()
-            -- Before the walk: its zones are read when it starts, and the two scroll targets answer
-            -- only while it lasts (`ph_any`). Set after, they were left out of the first walk. The scene
-            -- sets `ph_ok` when it really has rows; if this one never started (nothing pressable), the
-            -- keyboard and the targets would be kept for nothing, so they are let go here.
-            fact.ph_any = 1
-            fact.ph_ok = 0
-            emit("panel_hints")
-            after(400, function()
-                if fact.ph_ok ~= 1 then fact.ph_any = 0 end
-            end)
-        end
-        local function mon_index(name)
-            if not name or name == "" then return -1 end
-            for k = 0, 4 do
-                if text["screen." .. k .. ".name"] == name then return k end
-            end
-            return -1
-        end
-        local function start_for(i) fact.walk_mon = i walk_start() end
-        -- Hyprland: the pointer itself (`cursorpos`) and where each monitor is (`monitors -j`, whose
-        -- sizes are the mode's: the scale takes them to the layout's the pointer is in).
-        local function walk_by_hypr()
-            run("hyprctl", { "cursorpos" }, function(pos, code)
-                local px, py = (pos or ""):match("^%s*([%-%d%.]+),%s*([%-%d%.]+)")
-                if code ~= 0 or not px then start_for(-1) return end
-                run("hyprctl", { "monitors", "-j" }, function(out, code2)
-                    local ok, list = pcall(json.decode, out or "")
-                    if code2 ~= 0 or not ok or type(list) ~= "table" then start_for(-1) return end
-                    local x, y, name = tonumber(px), tonumber(py), nil
-                    for _, m in ipairs(list) do
-                        local sc = tonumber(m.scale) or 1
-                        local w, h = (tonumber(m.width) or 0) / sc, (tonumber(m.height) or 0) / sc
-                        if x and y and x >= m.x and x < m.x + w and y >= m.y and y < m.y + h then name = m.name end
-                    end
-                    start_for(mon_index(name))
-                end)
-            end)
-        end
-        if fact.wm_hypr == true then walk_by_hypr()
-        elseif have_umbriel then
-            run("umbriel", { "workspaces" }, function(out, code)
-                local mon = ""
-                if code == 0 and out then
-                    for line in out:gmatch("[^\n]+") do
-                        if line:find("%(focused%)") then mon = (line:match("^%s*%*?%s*([^:]-)%s*:") or "") end
-                    end
-                end
-                start_for(mon_index(mon))
-            end)
-        else start_for(-1) end
+        -- Before the walk: its zones are read when it starts, and the two scroll targets answer
+        -- only while it lasts (`ph_any`). Set after, they were left out of the first walk. The scene
+        -- sets `ph_ok` when it really has rows; if this one never started (nothing pressable), the
+        -- keyboard and the targets would be kept for nothing, so they are let go here.
+        fact.ph_any = 1
+        fact.ph_ok = 0
+        -- A moment before asking: what is taken out by `ph_any` (the notification handles, `nt_vis_*`)
+        -- follows it a frame later, and the walk reads the zones when it starts. Emitted in the same
+        -- breath, those were read as still in and got no letter.
+        after(300, function() emit("panel_hints") end)
+        after(400, function()
+            if fact.ph_ok ~= 1 then fact.ph_any = 0 end
+        end)
     end)
     on("desk_toggle", function()
         toggle_here(function() return fact.desk_open == true end, function(v)

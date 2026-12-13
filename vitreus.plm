@@ -10210,12 +10210,6 @@ scene Vitreus {
     //  `panel_hints.count` resolves to the copy that draws: outside it reads another copy and
     //  was 0, which is why the `Next`/`Prior` rules did not fire on the monitor the panel was on.
     fact ph_any = 0
-    //  Which copy the walk is for (`screen.index`), from the focused output (logic/panel_monitor.luau):
-    //  -1 means nobody said, and every copy offers its bar as before.
-    fact walk_mon = -1
-    //  The walk has rows (its count went above 0): the logic, that set `ph_any` before asking for
-    //  it, reads this to know it started, and clears `ph_any` itself if it did not. A rule per copy
-    //  cannot: the copy that is not walking has no rows and would clear it while the other walks.
     fact ph_ok = 0
     //  While a page is really scrolling, the pills step aside. Each page has its own scroll
     //  spring (`wp_scroll`) chasing its target (`wp_scroll_to`): while any of them is behind,
@@ -10273,8 +10267,12 @@ scene Vitreus {
             //  overlap.
             let bw = 4.5 * pu + 6.2 * pu * letras
             let bh = 13 * pu
-            let bx = floor(h.x - bw * 0.5 + 0.5)
-            let by = floor(h.y - bh * 0.5 + 0.5) + (1 - ein) * 10 * pu
+            //  Inside the screen: a zone at the very edge (the notification handles, on the frame)
+            //  would have its pill half out of it, and half a pill is no pill.
+            let px = clamp(h.x, bw * 0.5 + 26 * pu, screen.width - bw * 0.5 - 26 * pu)
+            let py = clamp(h.y, bh * 0.5 + 26 * pu, screen.height - bh * 0.5 - 26 * pu)
+            let bx = floor(px - bw * 0.5 + 0.5)
+            let by = floor(py - bh * 0.5 + 0.5) + (1 - ein) * 10 * pu
             //  If the engine had to move it off its zone, a thin thread says which one it
             //  belongs to: never guess which switch this code opens.
             let gx = clamp(h.x, h.zx, h.zx + h.w)
