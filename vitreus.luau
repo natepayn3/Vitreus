@@ -8396,6 +8396,13 @@ do
         push(C[id][1], v); keep(C[id][1], v)
         flush()
     end
+    -- One taken from the whole list (the page's own, `pages/umbriel.plm`), not stepped to: it is the same write.
+    on("umb_fx_at", function(t)
+        if type(t) ~= "table" then return end
+        local id = math.floor((t.id or 0) + 0.5)
+        if not FXKIND[id] then return end
+        set_fx(id, math.floor((t.at or 0) + 0.5))
+    end)
     on("umb_fx", function(t)
         if type(t) ~= "table" then return end
         local id = math.floor((t.id or 0) + 0.5)
@@ -8563,7 +8570,15 @@ do
                     got = true
                 end
             end
-            if got then have_presets = true; umb_read() end   -- the names are known now: read again, so the shader rows show theirs
+            if got then
+                have_presets = true
+                --  The catalogue as the page's list shows it: record 0 is "None" (the compositor's ""), then a record
+                --  per preset in the rows' own order, so a record's place is the number `set_fx` takes.
+                local rows = { { label = "None" } }
+                for i, n in ipairs(LISTS.animation) do rows[i + 1] = { label = n } end
+                model.fxnames = rows
+                umb_read()   -- the names are known now: read again, so the shader rows show theirs
+            end
         end)
     end
     -- Reset: the compositor drops the overrides this page made and the helper forgets them, so the person's own

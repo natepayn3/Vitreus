@@ -1,4 +1,12 @@
 part Umbriel {
+    //  The shader rows are lists of two hundred presets and the arrows walk them one at a time, so a row's value
+    //  opens the whole list under it instead: `fx_open` says it is open, `fx_ay` where the press left the row (the
+    //  page goes on scrolling under it) and `fxnames` is the catalogue itself, filled by the logic from
+    //  `vitreus-umbriel presets`. Record 0 is "None": the row with nothing drawn, which the compositor writes as "".
+    fact fx_open = false
+    fact fx_ay = 0
+    event fx_pick(at)
+    event umb_fx_at(id, at) ->
         //  The Umbriel page (System, the window-manager row): the compositor, whole. What it is made of, what moves, the
         //  shaders it draws and how it lays windows out are Umbriel's own (`appearance.*`, `animation.*`, `effects.*`,
         //  `layout.*`, `overview.*`, `hot_corners.*` in its config): the page asks for every row at once with
@@ -34,6 +42,7 @@ part Umbriel {
             on change panel while panel != settings { umb_ms_edit = 0; emit umb_ms_close }
             on change set_page while set_page != pg_wm { umb_ms_edit = 0; emit umb_ms_close }
             on key Escape while umb_ms_edit > 0.5 { umb_ms_edit = 0; emit umb_ms_close }
+            on fx_pick(at) { fx_open = false; emit umb_fx_at(31, at) }
             on scroll_down while panel == settings and set_page == pg_wm and scroll_pick != 0 { umb_scroll_to = clamp(umb_scroll_to + 320, 0, max(0, umb.h - set.h)) }
             on scroll_up while panel == settings and set_page == pg_wm and scroll_pick != 0 { umb_scroll_to = clamp(umb_scroll_to - 320, 0, max(0, umb.h - set.h)) }
 
@@ -395,6 +404,9 @@ part Umbriel {
 
             measure ldr_u31
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1428 * pu + 0.5); text "Window open" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1428 * pu + 0.5); measure: ldr_u31; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            box { at: spx + 313 * pw, sby + 1428 * pu; size: 118 * pw, 24 * pu; corner: 12 * pu; color: ink; opacity: 7% * u31_val.hover }
+            zone box u31_val { at: spx + 313 * pw, sby + 1428 * pu; size: 122 * pw, 28 * pu; cursor: pointer; active: sby + 1428 * pu - umb.off > sby and sby + 1428 * pu - umb.off < sby + set.h * pu; label: "Window open: the whole list" }
+            on press u31_val { fx_ay = sby + 1428 * pu; fx_open = true }
             measure umn31
             group { scale: rs; pivot: floor(spx + 374 * pw + 0.5), floor(sby + 1428 * pu + 0.5); text umbv.31.t { at: floor(spx + 374 * pw + 0.5), floor(sby + 1428 * pu + 0.5); anchor: right center; align: right; size: 15.5; weight: 600; measure: umn31; color: mint; family: "Space Grotesk" } }
             PLeader(spx + 14 * pw + (ldr_u31.width) * rs + 8 * pu, spx + 374 * pw - umn31.width * rs - 6 * pu, sby + 1428 * pu, max(u31_prev.hover, u31_next.hover), pu)
@@ -898,6 +910,41 @@ part Umbriel {
                 on press u71_hit.$i { emit umb_set(71, i) }
             }
 
+            }
+
+            //  The row a shader list belongs to, a line each: the one in use in the accent, the whole catalogue under
+            //  it. It takes its width and its place from the list that holds it.
+            component FxRow(r: record, at: number, sel: number, w: number, pick: event) {
+                size: w, 26 * pu
+                box { at: w / 2, 13 * pu; size: w - 4 * pu, 24 * pu; corner: 7 * pu; color: mint; opacity: if(at == sel, 12%, 0) + 8% * row.hover }
+                group { scale: rs; pivot: floor(7 * pu + 0.5), floor(13 * pu + 0.5); text r.label { at: floor(7 * pu + 0.5), floor(13 * pu + 0.5); anchor: left center; size: 14; weight: 500; width: (w - 16 * pu) / rs; lines: 1; color: if(at == sel, mint, ink); family: "Space Grotesk" } }
+                zone box row { at: w / 2, 13 * pu; size: w, 26 * pu; cursor: pointer; label: r.label }
+                on press row { emit pick(at) }
+            }
+
+            //  The list the row opened: the whole catalogue under it, the wheel to walk it, a press to take one. It is
+            //  drawn after every row, so it sits over the page, and the panel's clip still holds it: it never leaves the
+            //  room it is seen in. Nine lines are seen; the rest is a turn of the wheel away.
+            let fx.h = (min(9, max(1, fxnames.count)) * 26 + 10) * pu
+            let fx.w = 330 * pw
+            let fx.top = clamp(fx_ay - umb.off + 20 * pu, sby + 8 * pu, sby + set.h * pu - fx.h - 8 * pu)
+            group {
+                show: fx_open
+                //  A press anywhere else closes it: declared before the rows, so their own presses still win.
+                zone box fx_off { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu; label: "Close the list" }
+                on press fx_off { fx_open = false }
+                on key Escape while fx_open { fx_open = false }
+                body { color: mix(obsidian, ink, 4%); opacity: obs; box { at: spx + 209 * pw, fx.top + fx.h / 2; size: fx.w, fx.h; corner: 12 * pu } }
+                box { at: spx + 209 * pw, fx.top + fx.h / 2; size: fx.w, fx.h; corner: 12 * pu; color: obsidian; opacity: card_fill * (1 - obs) }
+                box { at: spx + 209 * pw, fx.top + fx.h / 2; size: fx.w, fx.h; corner: 12 * pu; color: ink; opacity: (veil) * (1 - obs) }
+                box { at: spx + 209 * pw, fx.top + fx.h / 2; size: fx.w, fx.h; corner: 12 * pu; stroke: 1 * pu; color: ink; opacity: 14% }
+                column fxl {
+                    at: floor(spx + 209 * pw - fx.w / 2 + 5 * pu + 0.5), floor(fx.top + 5 * pu + 0.5)
+                    view: fx.w - 10 * pu, fx.h - 10 * pu
+                    content: max(1, fxnames.count) * 26 * pu
+                    gap: 0
+                    for r in fxnames { FxRow(r, r.index, umbv.31.s, fx.w - 10 * pu, fx_pick) }
+                }
             }
 
             //  The page's thumb, at its side (the panel keeps one height): dragged or pressed, the page goes there.
