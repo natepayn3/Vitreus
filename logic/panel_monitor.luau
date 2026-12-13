@@ -122,6 +122,16 @@ return function()
     -- later works without touching this file. The bar and the dock are what is left when no panel is out.
     -- Only while Settings > Bar > "Key hints" is on (`bar_hints`, logic/key_hints.luau). Off, the key is not the shell's: it goes back to what the
     -- window manager had on it (pleamar-wm's fullscreen, niri's maximized column; Hyprland binds nothing there).
+    -- The walk's handles are out with `ph_arm` (set below, before the walk is asked) and go back in
+    -- when it ends. Not the moment the count reaches 0: the engine republishes its rows while the
+    -- walk settles —which copy it walks, the zones that moved— and the count passes through 0 in
+    -- between. A second without rows is the end.
+    on("fact:ph_ok", function(v)
+        if v == 1 or v == true then return end
+        after(1000, function()
+            if fact.ph_ok ~= 1 then fact.ph_arm = 0 end
+        end)
+    end)
     on("hints_toggle", function()
         if fact.bar_hints ~= true then
             if fact.wm_niri == true then run("niri", { "msg", "action", "maximize-column" }, function() end)
@@ -137,12 +147,18 @@ return function()
         -- keyboard and the targets would be kept for nothing, so they are let go here.
         fact.ph_any = 1
         fact.ph_ok = 0
-        -- A moment before asking: what is taken out by `ph_any` (the notification handles, `nt_vis_*`)
+        -- The handles are out with this, from here until the walk ends: `ph_ok` says the walk has
+        -- rows, which is only after it started, so the walk itself read them still in; `ph_any` is
+        -- their count, which changes while the walk settles, so they came out and went back in.
+        fact.ph_arm = 1
+        -- A moment before asking: what is taken out by `ph_arm` (the notification handles, `nt_vis_*`)
         -- follows it a frame later, and the walk reads the zones when it starts. Emitted in the same
         -- breath, those were read as still in and got no letter.
         after(300, function() emit("panel_hints") end)
-        after(400, function()
-            if fact.ph_ok ~= 1 then fact.ph_any = 0 end
+        -- (Long enough to be after the walk has been asked —300 ms— and has published its rows: at
+        -- 400 it was still empty, and the handles went back in before they could be read.)
+        after(1500, function()
+            if fact.ph_ok ~= 1 then fact.ph_any = 0; fact.ph_arm = 0 end
         end)
     end)
     on("desk_toggle", function()
