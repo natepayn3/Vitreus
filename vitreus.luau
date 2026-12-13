@@ -8326,10 +8326,7 @@ do
         if kind == "int" or kind == "float" then
             local n = c[3] + f * (c[4] - c[3])
             if kind == "int" then n = math.floor(n + 0.5) end
-            -- With a border preset selected the ring is what the effect draws on: below one pixel the compositor
-            -- stops compositing the effect, so the row keeps its minimum instead of breaking it behind the scenes.
-            if id == 2 and (R[39].s or 0) > 0 and n < 1 then n = 1 end
-            R[id].v = math.max(0, math.min(1, (n - c[3]) / math.max(1e-9, c[4] - c[3])))
+            R[id].v = f
             R[id].n = n
             R[id].t = text_for(id, n)
             push(c[1], toml_num(id, n)); keep(c[1], toml_num(id, n))
@@ -8379,14 +8376,6 @@ do
         R[id].t = at == 0 and tr("None") or short(list[at])
         local v = '"' .. (at == 0 and "" or list[at]) .. '"'
         push(C[id][1], v); keep(C[id][1], v)
-        -- A border preset paints the frame itself: the native ring only has to be there for the effect to draw on, so
-        -- the width rests at its minimum. At zero the compositor draws no ring, nothing marks the effect's box as
-        -- drawn, and the effect is never composited: the window would lose both.
-        if C[id][1] == "effects.border" and at > 0 then
-            local minimum = toml_num(2, 1)
-            apply(2, minimum)
-            push(C[2][1], minimum); keep(C[2][1], minimum)
-        end
         flush()
     end
     on("umb_fx", function(t)
