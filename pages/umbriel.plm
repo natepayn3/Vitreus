@@ -914,36 +914,40 @@ part Umbriel {
 
             //  The row a shader list belongs to, a line each: the one in use in the accent, the whole catalogue under
             //  it. It takes its width and its place from the list that holds it.
-            component FxRow(r: record, at: number, sel: number, w: number, pick: event) {
-                size: w, 26 * pu
-                box { at: w / 2, 13 * pu; size: w - 4 * pu, 24 * pu; corner: 7 * pu; color: mint; opacity: if(at == sel, 12%, 0) + 8% * row.hover }
-                group { scale: rs; pivot: floor(7 * pu + 0.5), floor(13 * pu + 0.5); text r.label { at: floor(7 * pu + 0.5), floor(13 * pu + 0.5); anchor: left center; size: 14; weight: 500; width: (w - 16 * pu) / rs; lines: 1; color: if(at == sel, mint, ink); family: "Space Grotesk" } }
-                zone box row { at: w / 2, 13 * pu; size: w, 26 * pu; cursor: pointer; label: r.label }
+            component FxRow(r: record, at: number, sel: number, w: number, rh: number, pick: event) {
+                size: w, rh
+                box { at: w / 2, rh / 2; size: w - 4 * pu, rh - 2; corner: 7 * pu; color: mint; opacity: if(at == sel, 12%, 0) + 8% * row.hover }
+                group { scale: rs; pivot: floor(7 * pu + 0.5), floor(rh / 2 + 0.5); text r.label { at: floor(7 * pu + 0.5), floor(rh / 2 + 0.5); anchor: left center; size: 14; weight: 500; width: (w - 16 * pu) / rs; lines: 1; color: if(at == sel, mint, ink); family: "Space Grotesk" } }
+                zone box row { at: w / 2, rh / 2; size: w, rh; cursor: pointer; label: r.label }
                 on press row { emit pick(at) }
             }
 
             //  The list the row opened: the whole catalogue under it, the wheel to walk it, a press to take one. It is
             //  drawn after every row, so it sits over the page, and the panel's clip still holds it: it never leaves the
             //  room it is seen in. Nine lines are seen; the rest is a turn of the wheel away.
-            let fx.h = (min(9, max(1, fxnames.count)) * 26 + 10) * pu
-            let fx.w = 330 * pw
-            let fx.top = clamp(fx_ay - umb.off + 20 * pu, sby + 8 * pu, sby + set.h * pu - fx.h - 8 * pu)
+            let fx.rh = floor(26 * pu + 0.5)      // a whole number of pixels a row: a fraction per row adds up and clips the last one
+            let fx.n = min(8, max(1, fxnames.total))
+            let fx.h = fx.n * fx.rh + 14 * pu
+            let fx.w = 410 * pw
+            let fx.top = clamp(fx_ay - umb.off + 16 * pu, sby + 8 * pu, sby + set.h * pu - fx.h - 8 * pu)
             group {
                 show: fx_open
                 //  A press anywhere else closes it: declared before the rows, so their own presses still win.
                 zone box fx_off { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu; label: "Close the list" }
                 on press fx_off { fx_open = false }
                 on key Escape while fx_open { fx_open = false }
-                body { color: mix(obsidian, ink, 4%); opacity: obs; box { at: spx + 209 * pw, fx.top + fx.h / 2; size: fx.w, fx.h; corner: 12 * pu } }
-                box { at: spx + 209 * pw, fx.top + fx.h / 2; size: fx.w, fx.h; corner: 12 * pu; color: obsidian; opacity: card_fill * (1 - obs) }
-                box { at: spx + 209 * pw, fx.top + fx.h / 2; size: fx.w, fx.h; corner: 12 * pu; color: ink; opacity: (veil) * (1 - obs) }
-                box { at: spx + 209 * pw, fx.top + fx.h / 2; size: fx.w, fx.h; corner: 12 * pu; stroke: 1 * pu; color: ink; opacity: 14% }
+                //  The card's own plate, to its own width and corners: the list is not a box laid over the page, it is
+                //  the card opened where the row is, so it reads as the same surface and not as something floating.
+                body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); box { at: spx + 219 * pw, fx.top + fx.h / 2; size: fx.w, fx.h; corner: 14 * pu } }
+                box { at: spx + 219 * pw, fx.top + fx.h / 2; size: fx.w, fx.h; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }
+                box { at: spx + 219 * pw, fx.top + fx.h / 2; size: fx.w, fx.h; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+                box { at: spx + 219 * pw, fx.top + fx.h / 2; size: fx.w, fx.h; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
                 column fxl {
-                    at: floor(spx + 209 * pw - fx.w / 2 + 5 * pu + 0.5), floor(fx.top + 5 * pu + 0.5)
-                    view: fx.w - 10 * pu, fx.h - 10 * pu
-                    content: max(1, fxnames.count) * 26 * pu
+                    at: floor(spx + 14 * pw + 6 * pu + 0.5), floor(fx.top + 6 * pu + 0.5)
+                    view: fx.w - 12 * pu, fx.n * fx.rh
+                    content: (fxnames.total + 2) * fx.rh      // two rows of slack: the end must be reachable even if a row is a pixel taller
                     gap: 0
-                    for r in fxnames { FxRow(r, r.index, umbv.31.s, fx.w - 10 * pu, fx_pick) }
+                    for r in fxnames { FxRow(r, r.index, umbv.31.s, fx.w - 12 * pu, fx.rh, fx_pick) }
                 }
             }
 
