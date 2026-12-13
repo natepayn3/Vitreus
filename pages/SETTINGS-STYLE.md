@@ -52,6 +52,8 @@ Choices made in a `repeat` cannot have their zones read from outside it: put a p
   A name with a hint under it keeps its leader on the **control's** line, from the end of the name: the hint sits on the line below and never moves the dots (they start after `ldr_….width`, as in any row).
 - **Every slider is one row**: its name on the left, the track in the middle (`spx + 122`, 250 long, 12 thick) and its value right-aligned at `spx + 424`, all on the name's line.
   A hint goes on its own line under the row (22 below it), never between the name and the track; labels under the track's ends (6500 K / 2500 K) sit there too.
+- **A setting that cannot apply stays in place, dimmed, never hidden**: Speed under a spring curve is still drawn (35 %) and
+  reads as off, so the card keeps its shape and the row is found where it was.
 - **Only the control can be pressed**, never the whole row: a switch's zone is the switch (`at: rx - 19 * cu, cy; size: 44 * cu, 28 * cu`), with a `label:` naming the
   setting, since no words are inside it any more.
 
