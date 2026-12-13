@@ -905,7 +905,8 @@ part Umbriel {
             //  is now, so the page scrolls under them and the list grows as much as the room under the row allows.
             let fx.rh = floor(26 * pu + 0.5)                       // a whole number of pixels a row: a fraction per row adds up
             let fx.y0 = sby + 1428 * pu - umb.off
-            let fx.maxh = floor(max(fx.rh * 2, sby + set.h * pu - fx.y0 - 56 * pu) / fx.rh) * fx.rh
+            let fx.maxh = floor(clamp(sby + set.h * pu - fx.y0 - 56 * pu, fx.rh, 6 * fx.rh) / fx.rh) * fx.rh
+            //  Six lines at most: past that the wheel walks it (and a list taller than the panel is clipped by it).
             zone box fx_off { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu; active: fx_open; label: "Close the list" }
             on press fx_off { fx_open = false }
             on key Escape while fx_open { fx_open = false }
