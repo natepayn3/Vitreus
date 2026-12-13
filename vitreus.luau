@@ -8163,8 +8163,9 @@ do
         [69] = { "hot_corners.top_right", "corner", nil, nil, nil, { "", "overview-open", "overview-open spread" } },
         [70] = { "hot_corners.bottom_left", "corner", nil, nil, nil, { "", "overview-open", "overview-open spread" } },
         [71] = { "hot_corners.bottom_right", "corner", nil, nil, nil, { "", "overview-open", "overview-open spread" } },
+        [72] = { "animation.windows_drag.on_moves", "bool" },
     }
-    local LAST = 71
+    local LAST = 72
     -- The shaders the compositor knows, one list each kind (`vitreus-umbriel presets`).
     local LISTS = { border = {}, window = {}, screen = {}, cursor = {}, animation = {} }
     -- The frame row's five pairs, in its picker's order: prefer_no_csd, and title_bar.mode.
