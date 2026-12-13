@@ -8301,6 +8301,7 @@ do
     -- The rows that also move something of the shell: the corners are the frame's (concentric with the windows'), and the gap is the
     -- room the bar keeps (the struts are the room less the gap, worked out once the slider rests: `wm_frame_sync`).
     local gap_asks = 0
+    local gap_writes = 0
     local function settled(id)
         if id == 1 then
             local n = math.floor(C[1][3] + R[1].v * (C[1][4] - C[1][3]) + 0.5)
@@ -8329,7 +8330,20 @@ do
             R[id].v = f
             R[id].n = n
             R[id].t = text_for(id, n)
-            push(c[1], toml_num(id, n)); keep(c[1], toml_num(id, n))
+            if id == 4 then
+                -- El hueco se escribe cuando el deslizador reposa: cada paso recompone las ventanas (y en los valores
+                -- altos las deja diminutas), así que en pleno arrastre no se ve el ajuste, solo el traqueteo. El
+                -- número de la fila sigue la mano igual; el escritorio recoge el valor al parar.
+                gap_writes = gap_writes + 1
+                local mine = gap_writes
+                local v = toml_num(id, n)
+                after(200, function()
+                    if mine ~= gap_writes then return end
+                    push(C[4][1], v); keep(C[4][1], v)
+                end)
+            else
+                push(c[1], toml_num(id, n)); keep(c[1], toml_num(id, n))
+            end
         elseif kind == "bool" then
             local on = (t.v or 0) > 0.5
             R[id].on = on and 1 or 0
