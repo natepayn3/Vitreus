@@ -35,8 +35,8 @@ Choices made in a `repeat` cannot have their zones read from outside it: put a p
 - Cards are 438 wide, corner 14, with a hairline edge (`stroke: 1 * pu`, ink at `hair`, after the veil box), on `spx + 219`; content starts at `spx + 14` and controls end at `spx + 424`.
 - **14 inside every card, on all four sides.** The first row's label sits at the card's top + 28, and the last row's bottom (a hint's descenders, a pill's edge)
   at 14 above the card's bottom, as the content is 14 in from either side. Nothing touches or crowds an edge.
-- **52 from one row to the next, whatever the row holds**, a hint included: the same rhythm in every card, whether a row explains itself or not.
-  The hint sits at `ty + 18`, so a row with one is 44 tall and a plain one 28; the rest is air, and it is what the next row's label needs above it.
+- **40 from one row to the next, whatever the row holds**, a hint included: the same rhythm in every card, whether a row explains itself or not.
+  The hint sits at `ty + 16`, so a row with one is 42 tall and a plain one 28; the rest is air, and it is what the next row's label needs above it.
   A hint that wraps to two lines makes its row taller, never the rhythm shorter. Measure, do not guess: the rows of a card read evenly only when every
   step in it is the same.
 - **8 units between cards**, always: the bottom of one card to the top of the next. A loose caption or hint between two cards keeps 8 above and 8 below its line box. A page's length (`xx.h` in vitreus.plm) follows its last card.
