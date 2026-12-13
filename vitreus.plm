@@ -7429,9 +7429,9 @@ scene Vitreus {
     zone box ntz_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + 6 * cu) / 2; size: nt_w + 24 * cu, lf.t + 6 * cu; active: sb > 0.5 and lm > 0.5 }
     zone box ntz_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + 6 * cu) / 2, yo + (th.b + 6 * cu) / 2, bt); size: nt_w + 24 * cu, th.b + 6 * cu; active: sb > 0.5 and fm > 0.5 }
     zone box ntn_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + nt_d) / 2; size: nt_w, lf.t + nt_d; cursor: pointer; active: lm > 0.5 and nt_vis_t.$screen > 0.5 }
-    zone box ntn_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + nt_d) / 2, yo + (th.b + nt_d) / 2, bt); size: nt_w, th.b + nt_d; cursor: pointer; active: (fm > 0.5 or ph_any > 0) and nt_vis_b.$screen > 0.5 }
+    zone box ntn_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + nt_d) / 2, yo + (th.b + nt_d) / 2, bt); size: nt_w, th.b + nt_d; cursor: pointer; active: (fm > 0.5 or ph_ok > 0) and nt_vis_b.$screen > 0.5 }
     zone box ntz_l { at: (th.l + 6 * cu) / 2, mix(ncy, yo + vb - ncy, bt); size: th.l + 6 * cu, nt_w + 24 * cu; active: sb > 0.5 and tm > 0.5 }
-    zone box ntn_l { at: (th.l + nt_d) / 2, mix(ncy, yo + vb - ncy, bt); size: th.l + nt_d, nt_w; cursor: pointer; active: (tm > 0.5 or ph_any > 0) and nt_vis_l.$screen > 0.5 }
+    zone box ntn_l { at: (th.l + nt_d) / 2, mix(ncy, yo + vb - ncy, bt); size: th.l + nt_d, nt_w; cursor: pointer; active: (tm > 0.5 or ph_ok > 0) and nt_vis_l.$screen > 0.5 }
     zone box ax_body { at: mix(dax.ex, screen.width - dax.ex, rt), mix(dax.ey, yo + vb - dax.ey, bt); size: dax.ew, dax.eh; active: ax_open and axo > 0.5 }
     zone box ntp_t { at: mix(dl.ex, screen.width - dl.ex, rt), mix(dl.ey, yo + vb - dl.ey, bt); size: dl.ew + 8, dl.eh + 8; active: fm > 0.5 and panel == launch }
     zone box ntp_b { at: mix(ds.ex, screen.width - ds.ex, rt), mix(ds.ey, yo + vb - ds.ey, bt); size: ds.ew + 8, ds.eh + 8; active: fm > 0.5 and panel == settings }
@@ -7457,10 +7457,10 @@ scene Vitreus {
     prop nt_hold_b.3 = 0 ~238ms
     follow nt_hold_t.$screen = if(max(ntz_t.hover, max(ntn_t.hover, ntp_t.hover)) > 0.5, 1, 0)
     follow nt_hold_l.$screen = if(max(ntz_l.hover, max(ntn_l.hover, if(bt > 0.5, ntp_b.hover, ntp_t.hover))) > 0.5, 1, 0)
-    follow nt_vis_l.$screen = if(nt_hold_l.$screen > 0.3 or ph_any > 0, 1, 0)
+    follow nt_vis_l.$screen = if(nt_hold_l.$screen > 0.3 or ph_ok > 0, 1, 0)
     follow nt_hold_b.$screen = if(max(ntz_b.hover, max(ntn_b.hover, if(bt > 0.5, ntp_t.hover, ntp_b.hover))) > 0.5, 1, 0)
     follow nt_vis_t.$screen = if(nt_hold_t.$screen > 0.3, 1, 0)
-    follow nt_vis_b.$screen = if(nt_hold_b.$screen > 0.3 or ph_any > 0, 1, 0)
+    follow nt_vis_b.$screen = if(nt_hold_b.$screen > 0.3 or ph_ok > 0, 1, 0)
     //  The corner dock: the pinned apps in one row, in one of the two corners of the edge opposite the bar (the bottom for the Island and the top strip, the
     //  right edge for the left strip; the right and the bottom are the same drawing mirrored, like everything else). Along the bottom the corners are the left
     //  and the right; down the right edge they are the top and the bottom, and the row still lies along the screen's horizontal edge. It is a pill of the frame's glass
@@ -7738,7 +7738,7 @@ scene Vitreus {
     on change dz0 < 0.06 while dz0 < 0.06 and not desk_open and fm > 0.5 { dprip: 0 ~16ms; dprip: 1 ~510ms after 30ms }
     follow desk_sel = desk_tab
     zone box ntz_r { at: mix(screen.width - (th.r + 6 * cu) / 2, (th.r + 6 * cu) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: th.r + 6 * cu, nt_w + 24 * cu; active: sb > 0.5 and fm > 0.5 and not desk_open }
-    zone box ntn_r { at: mix(screen.width - (th.r + nt_d) / 2, (th.r + nt_d) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: th.r + nt_d, nt_w; cursor: pointer; active: (fm > 0.5 or ph_any > 0) and nt_vis_r.$screen > 0.5 and not desk_open }
+    zone box ntn_r { at: mix(screen.width - (th.r + nt_d) / 2, (th.r + nt_d) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: th.r + nt_d, nt_w; cursor: pointer; active: (fm > 0.5 or ph_ok > 0) and nt_vis_r.$screen > 0.5 and not desk_open }
     prop nt_vis_r.0 = 0 ~calm
     prop nt_vis_r.1 = 0 ~calm
     prop nt_vis_r.2 = 0 ~calm
@@ -10240,7 +10240,7 @@ scene Vitreus {
         //  The list appears: the wave rises. It goes: back to its place, for next time.
         on change panel_hints.count { ph_any = panel_hints.count }
         on change panel_hints.count while panel_hints.count > 0 { ph_in: 1; ph_pop: 1; ph_ok = 1 }
-        on change panel_hints.count while panel_hints.count == 0 { ph_in: 0; ph_pop: 0 }
+        on change panel_hints.count while panel_hints.count == 0 { ph_in: 0; ph_pop: 0; ph_ok = 0 }
         opacity: clamp(panel_hints.count, 0, 1) * (1 - ph_hide)
         let letras = if(panel_hints.count <= 9, 1, if(panel_hints.count <= 72, 2, 3))
         for h in panel_hints {
@@ -10267,10 +10267,10 @@ scene Vitreus {
             //  overlap.
             let bw = 4.5 * pu + 6.2 * pu * letras
             let bh = 13 * pu
-            //  Inside the screen: a zone at the very edge (the notification handles, on the frame)
-            //  would have its pill half out of it, and half a pill is no pill.
-            let px = clamp(h.x, bw * 0.5 + 26 * pu, screen.width - bw * 0.5 - 26 * pu)
-            let py = clamp(h.y, bh * 0.5 + 26 * pu, screen.height - bh * 0.5 - 26 * pu)
+            //  A zone at the very edge (the notification handles, on the frame) would have its
+            //  pill half out of the picture: it is brought in, but only as far as it takes.
+            let px = clamp(h.x, bw * 0.5, screen.width - bw * 0.5)
+            let py = clamp(h.y, bh * 0.5, screen.height - bh * 0.5)
             let bx = floor(px - bw * 0.5 + 0.5)
             let by = floor(py - bh * 0.5 + 0.5) + (1 - ein) * 10 * pu
             //  If the engine had to move it off its zone, a thin thread says which one it
