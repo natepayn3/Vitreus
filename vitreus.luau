@@ -8581,7 +8581,7 @@ do
                     return rows
                 end
                 --  How wide each list must be: the longest preset name of its kind, in characters, so a list is never wider
-                --  than the words in it nor narrower. (8.4 units a letter at 14, measured on the page.)
+                --  than the words in it nor narrower. (6.2 units a letter at 14, measured on the page.)
                 local function longest(kind)
                     local n = 0
                     for _, name in ipairs(LISTS[kind] or {}) do n = math.max(n, #name) end
