@@ -1312,7 +1312,9 @@ end)
 on("face_home", function() local h = FACE.home(); if h ~= "" then FACE.load(h) end end)
 on("face_set", function(i)
     local e = FACE.ent[(tonumber(i) or 0) + 1]
+    -- where ~/.face is: the system monitor says, but it only runs while the dashboard or System page is open, so the home folder serves too
     local face = text.sm_face
+    if face == "" and FACE.h ~= "" then face = FACE.h .. "/.face" end
     if not e or e.dir or face == "" then return end
     run("magick", { e.path .. "[0]", "-auto-orient", "-resize", "512x512^", "-gravity", "center", "-extent", "512x512", "PNG:" .. face }, function(_, code)
         if code ~= 0 then return end
