@@ -4485,7 +4485,10 @@ scene Vitreus {
         body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k) * clamp(k, 0, 1); shadow: 0, 4 * u, 15 * u, 34% * clamp(k, 0, 1), #000000; box { at: lf + wide / 2, tp + tall / 2; size: wide, tall; corner: rad } }
         box { at: lf + wide / 2, tp + tall / 2; size: wide, tall; corner: rad; color: obsidian; opacity: card_fill * (1 - obs) * clamp(k, 0, 1) }
         box { at: lf + wide / 2, tp + tall / 2; size: wide, tall; corner: rad; color: ink; opacity: (veil) * (1 - obs) * clamp(k, 0, 1) }
-        PPillOutline(rt - wide / 2, tp + tall / 2, wide, tall, rad, hot0, 0.62, u)
+        //  Under the pointer it fills with the accent, as the segment in use of a `SetPick` does: that is the shell's way
+        //  of saying this is the one you are about to take. Open, the surface of the list takes its place.
+        box { at: lf + wide / 2, tp + tall / 2; size: wide, tall; corner: rad; color: mint; opacity: 22% * head.hover * (1 - clamp(k, 0, 1)) }
+        PPillOutline(rt - wide / 2, tp + tall / 2, wide, tall, rad, hot0, 0.62 + 0.3 * max(head.hover, clamp(k, 0, 1)), u)
         //  The header: the one in use, always in the same line, sliding with the edge that moves.
         group {
             scale: rs
@@ -4493,9 +4496,9 @@ scene Vitreus {
             //  Under the pointer it boils a hair, five times a second, as the chosen icon of the sidebar does: drawn by
             //  hand rather than printed.
             move: head.hover * 0.5 * u * sin(floor(time * 5 * pn_rate) * 53), head.hover * 0.5 * u * sin(floor(time * 5 * pn_rate) * 61)
-            text value { at: floor(lf + 12 * u + 0.5), floor(y0 + 0.5); anchor: left center; size: 14.5; weight: 600; width: (wide - 46 * u) / rs; lines: 1; color: mix(ink, mint, clamp(k, 0, 1)); opacity: 72% + 28% * clamp(k, 0, 1); family: "Space Grotesk" }
+            text value { at: floor(lf + 12 * u + 0.5), floor(y0 + 0.5); anchor: left center; size: 14.5; weight: 600; width: (wide - 46 * u) / rs; lines: 1; color: mix(ink, mint, max(head.hover, clamp(k, 0, 1))); opacity: 72% + 28% * max(head.hover, clamp(k, 0, 1)); family: "Space Grotesk" }
         }
-        path { at: floor(rt - 21 * u + 0.5), y0 - 2.5 * u; stroke: 1.9 * u; color: mix(ink, mint, clamp(k, 0, 1)); opacity: 85% * (1 - k); move 0, 0; line 5.5 * u, 5.5 * u; line 11 * u, 0 }
+        path { at: floor(rt - 21 * u + 0.5), y0 - 2.5 * u; stroke: 1.9 * u; color: mix(ink, mint, max(head.hover, clamp(k, 0, 1))); opacity: 85% * (1 - clamp(k, 0, 1)); move 0, 0; line 5.5 * u, 5.5 * u; line 11 * u, 0 }
         zone box head { at: x0, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value }
         on press head { emit toggle }
         //  The options, discovered: the window they are seen through is `tall` less the header, so as the shape grows
