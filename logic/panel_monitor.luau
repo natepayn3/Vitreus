@@ -122,6 +122,19 @@ return function()
     -- later works without touching this file. The bar and the dock are what is left when no panel is out.
     -- Only while Settings > Bar > "Key hints" is on (`bar_hints`, logic/key_hints.luau). Off, the key is not the shell's: it goes back to what the
     -- window manager had on it (pleamar-wm's fullscreen, niri's maximized column; Hyprland binds nothing there).
+    -- Whether the compositor can say which monitor is focused, which is where the pointer is with
+    -- `follows_mouse`. Elsewhere (`which` fails) the walk starts as it always did.
+    local have_umbriel = false
+    run("which", { "umbriel" }, function(out, code) have_umbriel = code == 0 and out ~= nil and out:find("umbriel") ~= nil end)
+    -- The handles' tabs are out while the walk is asked (`ph_arm`) and while it has rows (`ph_ok`).
+    -- The engine republishes its rows as the walk settles and the count can pass through 0 there, so
+    -- one check that finds none is not the end: about a second without rows is.
+    local function watch_arm()
+        after(400, function()
+            if fact.ph_arm ~= 1 then return end
+            if fact.ph_ok == 1 then watch_arm() else fact.ph_arm = 0 end
+        end)
+    end
     on("hints_toggle", function()
         if fact.bar_hints ~= true then
             if fact.wm_niri == true then run("niri", { "msg", "action", "maximize-column" }, function() end)
@@ -131,20 +144,49 @@ return function()
         -- With an add-on's panel in front the walk is its own (logic/addons.luau tells it): this scene's zones
         -- are behind that panel, and two walkings at once would fight for the keyboard.
         if fact.ax_open == true then return end
-        -- Before the walk: its zones are read when it starts, and the two scroll targets answer
-        -- only while it lasts (`ph_any`). Set after, they were left out of the first walk. The scene
-        -- sets `ph_ok` when it really has rows; if this one never started (nothing pressable), the
-        -- keyboard and the targets would be kept for nothing, so they are let go here.
-        fact.ph_any = 1
-        fact.ph_ok = 0
-        -- Straight away: the handles are zones with the frame, so there is nothing to wait for. The
-        -- 300 ms it took to let their tabs out felt like the key had not been heard, and a second
-        -- press ended the walk it had just started.
-        after(30, function() emit("panel_hints") end)
-        -- If it never started (nothing pressable), the keyboard and the scroll targets would be kept
-        -- for nothing: let go of them here.
-        after(1500, function()
-            if fact.ph_ok ~= 1 then fact.ph_any = 0 end
+        local function walk_start()
+            -- Before the walk: its zones are read when it starts, and the two scroll targets answer
+            -- only while it lasts (`ph_any`). Set after, they were left out of the first walk. The scene
+            -- sets `ph_ok` when it really has rows; if this one never started (nothing pressable), the
+            -- keyboard and the targets would be kept for nothing, so they are let go here.
+            fact.ph_any = 1
+            fact.ph_ok = 0
+            -- The handles' tabs come out with this, before the walk reads the zones: their spring
+            -- alone took too long and the zones were read still in — about one try in three.
+            fact.ph_arm = 1
+            watch_arm()
+            -- Straight away: the zones are there with `ph_arm`, so nothing is waited for. The 300 ms
+            -- it took to let the tabs out felt like the key had not been heard, and a second press
+            -- ended the walk it had just started.
+            after(30, function() emit("panel_hints") end)
+            -- If it never started (nothing pressable), the keyboard and the scroll targets would be
+            -- kept for nothing: let go of them here.
+            after(1500, function()
+                if fact.ph_ok ~= 1 then fact.ph_any = 0; fact.ph_arm = 0 end
+            end)
+        end
+        -- Which monitor the walk is for: the one the pointer is on, which the compositor says as the
+        -- focused output (Umbriel: `workspaces`, `(focused)`, with `follows_mouse`). Wayland keeps the
+        -- pointer to itself, so this is how the scene knows; the bar of the other copies stands down
+        -- while the walk lasts. The engine does the same from pleamar 0.8.14, from the pointer where
+        -- there is one; this keeps an older engine right on a two-monitor desktop.
+        -- (Without an answer the gate is off: a `walk_mon` left from an earlier walk would close the
+        -- bar of the monitor the walk is on.)
+        if not have_umbriel then fact.walk_mon = -1 walk_start() return end
+        run("umbriel", { "workspaces" }, function(out, code)
+            local mon = ""
+            if code == 0 and out then
+                for line in out:gmatch("[^\n]+") do
+                    if line:find("%(focused%)") then mon = (line:match("^%s*%*?%s*([^:]-)%s*:") or "") end
+                end
+            end
+            local i = -1
+            for k = 0, 4 do
+                local name = text["screen." .. k .. ".name"]
+                if name and name ~= "" and name == mon then i = k end
+            end
+            fact.walk_mon = i
+            walk_start()
         end)
     end)
     on("desk_toggle", function()
