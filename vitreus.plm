@@ -704,6 +704,7 @@ scene Vitreus {
     //  the compositor's own key and value (`umb_set` in vitreus.luau) and keeps it.
     event umb_set(id, v) ->
     event umb_fx(id, dir) ->
+    event umb_fx_at(id, at) ->             // one preset taken from a list (Settings > Umbriel: Drop), same writer as the arrows
     event umb_refresh ->            // the page opened: ask the compositor what it has
     event umb_reset ->              // every row back to the person's own config: what the page kept is dropped
     event umb_ms_open ->            // the Speed row's number, pressed: open its line as a field
@@ -4480,7 +4481,7 @@ scene Vitreus {
     //  first and the lists after them, and only the open one is seen. What it holds is the caller's —`for r in rows {
     //  DropRow(…) }`— so one component serves every list; `sel` marks the one in use, `toggle` is what the pill asks the
     //  page for and `maxh` the room there is under the row (past it, the wheel and the bar walk the rest).
-    component Drop(value: text, x0: number, y0: number, w: number, wl: number, row: number, n: number, sel: number, open: bool, maxh: number, up: bool, part: number, toggle: event, u: number = du) {
+    component Drop(value: text, x0: number, y0: number, w: number, wl: number, row: number, n: number, sel: number, open: bool, maxh: number, up: bool, part: number, toggle: event, hot: event, u: number = du) {
         let room = max(row, min(n * row, maxh))           // never less than one line, whatever the room says
         let head = 28 * u                                  // the pill's own height, which stays the header when it opens
         //  0 shut, 1 open: the whole shape is this, and the two axes travel on springs of their own —the width on a
@@ -4491,7 +4492,7 @@ scene Vitreus {
         prop kt = 0 ~gentle
         follow kt = if(open, 1, 0)
         let wide = w + (wl - w) * k
-        let tall = head + (13 * u + room) * kt
+        let tall = head + (10 * u + room) * kt
         let sw = if(part == 0, w, wide)                    // the pill never grows: only the list does
         let sh = if(part == 0, head, tall)
         let rt = x0 + w / 2                                 // the right edge does not move: it grows to the left
@@ -4537,6 +4538,11 @@ scene Vitreus {
         zone box headl { at: rt - w / 2, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 1 and k > 0.005 }
         on press head { emit toggle }
         on press headl { emit toggle }
+        //  The page draws the dotted line to the pill, and it boils while the pointer is over it: it hears it from here.
+        on enter head { emit hot(1) }
+        on leave head { emit hot(0) }
+        on enter headl { emit hot(1) }
+        on leave headl { emit hot(0) }
         //  The options, discovered: the window they are seen through is `tall` less the header, so as the shape grows
         //  each one comes into sight instead of appearing at once. The wheel walks what does not fit.
         group {
@@ -4546,7 +4552,7 @@ scene Vitreus {
             move: k * 0.4 * u * sin(floor(time * 5 * pn_rate) * 53), k * 0.4 * u * sin(floor(time * 5 * pn_rate) * 61)
             column dcol {
                 at: floor(lf + 5 * u + 0.5), floor(if(up, tp + 8 * u, tp + head + 4 * u) + 0.5)
-                view: max(1, sw - 10 * u), max(1, room * kt)         // whole rows: the plate is 9 u more than this, never less
+                view: max(1, sw - 8 * u), max(1, room * kt)         // whole rows: the plate is 9 u more than this, never less
                 content: n * row
                 gap: 0
                 children
