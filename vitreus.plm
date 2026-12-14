@@ -7547,7 +7547,7 @@ scene Vitreus {
     let nt_d = 15 * cu                                     // how far it hangs out of the frame
     zone box ntz_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + 6 * cu) / 2; size: nt_w + 24 * cu, lf.t + 6 * cu; active: sb > 0.5 and lm > 0.5 }
     zone box ntz_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + 6 * cu) / 2, yo + (th.b + 6 * cu) / 2, bt); size: nt_w + 24 * cu, th.b + 6 * cu; active: sb > 0.5 and fm > 0.5 }
-    zone box ntn_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + nt_d) / 2; size: nt_w, lf.t + nt_d; cursor: pointer; active: lm > 0.5 and nt_vis_t.$screen > 0.5 }
+    zone box ntn_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + nt_d) / 2; size: nt_w, lf.t + nt_d; cursor: pointer; active: lm > 0.5 and (nt_vis_t.$screen > 0.5 or ph_arm > 0) }
     zone box ntn_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + nt_d) / 2, yo + (th.b + nt_d) / 2, bt); size: nt_w, th.b + nt_d; cursor: pointer; active: (fm > 0.5 or ph_ok > 0) and (nt_vis_b.$screen > 0.5 or ph_arm > 0) }
     zone box ntz_l { at: (th.l + 6 * cu) / 2, mix(ncy, yo + vb - ncy, bt); size: th.l + 6 * cu, nt_w + 24 * cu; active: sb > 0.5 and tm > 0.5 }
     zone box ntn_l { at: (th.l + nt_d) / 2, mix(ncy, yo + vb - ncy, bt); size: th.l + nt_d, nt_w; cursor: pointer; active: (tm > 0.5 or ph_ok > 0) and (nt_vis_l.$screen > 0.5 or ph_arm > 0) }
@@ -7578,7 +7578,7 @@ scene Vitreus {
     follow nt_hold_l.$screen = if(max(ntz_l.hover, max(ntn_l.hover, if(bt > 0.5, ntp_b.hover, ntp_t.hover))) > 0.5, 1, 0)
     follow nt_vis_l.$screen = if(nt_hold_l.$screen > 0.3 or ph_ok > 0, 1, 0)
     follow nt_hold_b.$screen = if(max(ntz_b.hover, max(ntn_b.hover, if(bt > 0.5, ntp_t.hover, ntp_b.hover))) > 0.5, 1, 0)
-    follow nt_vis_t.$screen = if(nt_hold_t.$screen > 0.3, 1, 0)
+    follow nt_vis_t.$screen = if(nt_hold_t.$screen > 0.3 or ph_ok > 0, 1, 0)
     follow nt_vis_b.$screen = if(nt_hold_b.$screen > 0.3 or ph_ok > 0, 1, 0)
     //  The corner dock: the pinned apps in one row, in one of the two corners of the edge opposite the bar (the bottom for the Island and the top strip, the
     //  right edge for the left strip; the right and the bottom are the same drawing mirrored, like everything else). Along the bottom the corners are the left

@@ -160,13 +160,19 @@ return function()
             -- only while it lasts (`ph_any`). Set after, they were left out of the first walk. The scene
             -- sets `ph_ok` when it really has rows; if this one never started (nothing pressable), the
             -- keyboard and the targets would be kept for nothing, so they are let go here.
+            -- A press while the walk has rows is the one that ends it: the handles go back in at once.
+            local stopping = fact.ph_ok == 1
             fact.ph_any = 1
             fact.ph_ok = 0
-            -- The handles' tabs come out with this, before the walk reads the zones: their spring
+            -- The handles are zones with this, before the walk reads the zones: their tab's spring
             -- alone took too long and the zones were read still in — about one try in three.
-            fact.ph_arm = 1
-            arm_missing = 0
-            watch_arm()
+            if stopping then
+                fact.ph_arm = 0
+            else
+                fact.ph_arm = 1
+                arm_missing = 0
+                watch_arm()
+            end
             -- Straight away: the zones are there with `ph_arm`, so nothing is waited for. The 300 ms
             -- it took to let the tabs out felt like the key had not been heard, and a second press
             -- ended the walk it had just started.
