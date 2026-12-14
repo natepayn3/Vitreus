@@ -17,7 +17,7 @@ scene Vitreus {
     spring quick = 581, 47
     spring slow = 39, 13
     spring gentle = 263, 28
-    spring jelly = 210, 24         // the shader list of Settings > Umbriel (pages/umbriel.plm): it lands a little past and settles, no more
+    spring jelly = 240, 20         // the shader list of Settings > Umbriel (pages/umbriel.plm): lands ~6% past and settles
     //  The palette (palette-live.plm). The logic sets these from the wallpaper (Iris); what is here is the stock look it starts from.
     fact pal_ink_r = 0.9608   // #f5f7f5
     fact pal_ink_g = 0.9686
@@ -4486,24 +4486,25 @@ scene Vitreus {
         let head = 28 * u                                  // the pill's own height, which stays the header when it opens
         //  0 shut, 1 open: the whole shape is this, both axes riding the same jelly (the bounce is the jelly, not a
         //  lag between them: on two springs the width closed before the height and the plate passed through a narrow
-        //  column). Named kw/kh —not k/kt— because a prop keeps the spring it was born with through a hot reload:
-        //  these two were born with the old 330/9 and the shell kept closing with it however the jelly was retuned.
-        prop kw = 0 ~jelly
-        follow kw = if(open, 1, 0)
-        prop kh = 0 ~jelly
-        follow kh = if(open, 1, 0)
-        let wide = w + (wl - w) * max(kw, 0)
-        let tall = head + (10 * u + room) * max(kh, 0)
+        //  column). A prop keeps the spring it was born with through a hot reload (k/kt were born with the old 330/9
+        //  and went on closing with it however the jelly was retuned), so retuning the jelly means renaming them:
+        //  k/kt -> kw/kh -> fw/fh.
+        prop fw = 0 ~jelly
+        follow fw = if(open, 1, 0)
+        prop fh = 0 ~jelly
+        follow fh = if(open, 1, 0)
+        let wide = w + (wl - w) * max(fw, 0)
+        let tall = head + (10 * u + room) * max(fh, 0)
         let sw = if(part == 0, w, wide)                    // the pill never grows: only the list does
         let sh = if(part == 0, head, tall)
         let rt = x0 + w / 2                                 // the right edge does not move: it grows to the left
         let lf = rt - sw
         let tp = if(part == 0, y0 - head / 2, if(up, y0 + head / 2 - tall, y0 - head / 2))
         let rad = min(sh / 2, 15 * u)                       // a stadium while it is shut, a card's corners once it is a list
-        let hot0 = max(head.hover, clamp(kw, 0, 1))
+        let hot0 = max(head.hover, clamp(fw, 0, 1))
         //  The list's own surface, solid in every mode: a card's `body` is the shell's own glass and follows `obs` and
         //  `card_fill`, which in some themes leave it see-through — fine for a card, wrong for a list over the page.
-        box { at: lf + sw / 2, tp + sh / 2; size: sw, sh; corner: rad; color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: if(kw > 0.01, 1, 0); show: part == 1 }
+        box { at: lf + sw / 2, tp + sh / 2; size: sw, sh; corner: rad; color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: if(fw > 0.01, 1, 0); show: part == 1 }
         //  The shape is filled the way the shell fills the chosen row of its own sidebar: a bed of the accent at 22% and
         //  the pencil's hatching over it at 0.2 —or the marker, the gradient, plain or dots— inset at the ends so it stays
         //  inside the stadium. Both shaders take the shape's *whole* height in `h` and draw a stroke of 0.76 of it.
@@ -4512,8 +4513,8 @@ scene Vitreus {
         //  Opened, it starts on the one in use, clear of the edges: the list is as tall as the room it has, and the
         //  chosen line is brought into it (centred where there is room to).
         on change open while open { dcol.scroll: clamp(sel * row - (room - row) / 2, 0, max(0, n * row - room)) }
-        let ulk = max(ul, clamp(kw, 0, 1))                 // the pointer lights it; opening keeps it lit
-        let hk = max(ul, 0.4 * clamp(kw, 0, 1))            // and the hatching comes down while it is open, or the words cannot be read on it
+        let ulk = max(ul, clamp(fw, 0, 1))                 // the pointer lights it; opening keeps it lit
+        let hk = max(ul, 0.4 * clamp(fw, 0, 1))            // and the hatching comes down while it is open, or the words cannot be read on it
         let fr2 = if(ulk > 0.02, floor(time * 5 * pn_rate), 0)
         let jt2 = 0.2 * pn_wob * u
         let hh = head
@@ -4521,11 +4522,11 @@ scene Vitreus {
         let hhm = 9.5 * u
         //  One shape, drawn by one pass: the pill's while it is shut (part 0), the list's once it opens (part 1). Both
         //  drawing it would put a second pill under the first when it closes.
-        let mine = if(part == 1, kw > 0.005 or kh > 0.005, kw <= 0.005 and kh <= 0.005)   // both springs, or the plate snapped away while still tall
+        let mine = if(part == 1, fw > 0.005 or fh > 0.005, fw <= 0.005 and fh <= 0.005)   // both springs, or the plate snapped away while still tall
         box { at: lf + sw / 2, y0; size: sw, head; corner: rad; color: mint; opacity: 22% * ulk; show: mine }
         shader pencilhatch { at: lf + hhm, y0 - hh; size: sw - 2 * hhm, 2 * hh; values: hsp * 0.5, 9000, hsp, hh * 0.92, jt2, fr2, 0.8 * u, 0; colors: mint; opacity: pn_hatch * 0.2 * hk; show: mine and pn_fill_i == 0 and ulk > 0.02 }
         shader fillstyle { at: lf, y0 - hh; size: sw, 2 * hh; values: 0.1 * hh, sw - 0.1 * hh, 0.8 * hh, min(hh / 2, 11 * u) - 0.1 * hh, pn_fill_i, fr2, jt2, u; colors: mint; opacity: pn_hatch * 0.32 * hk; show: mine and pn_fill_i > 0 and ulk > 0.02 }
-        PPillOutline(rt - sw / 2, tp + sh / 2, sw, sh, rad, hot0, 0.62 + 0.3 * max(head.hover, clamp(kw, 0, 1)), u) { show: mine }
+        PPillOutline(rt - sw / 2, tp + sh / 2, sw, sh, rad, hot0, 0.62 + 0.3 * max(head.hover, clamp(fw, 0, 1)), u) { show: mine }
         //  The header: the one in use, always in the same line, sliding with the edge that moves.
         group {
             show: mine
@@ -4534,12 +4535,12 @@ scene Vitreus {
             //  Under the pointer it boils a hair, five times a second, as the chosen icon of the sidebar does: drawn by
             //  hand rather than printed.
             move: head.hover * 0.5 * u * sin(floor(time * 5 * pn_rate) * 53), head.hover * 0.5 * u * sin(floor(time * 5 * pn_rate) * 61)
-            text value { at: floor(lf + 12 * u + 0.5), floor(y0 + 0.5); anchor: left center; size: 14.5; weight: 600; width: (sw - 46 * u) / rs; lines: 1; color: mix(ink, mint, max(head.hover, clamp(kw, 0, 1))); opacity: 72% + 28% * max(head.hover, clamp(kw, 0, 1)); family: "Space Grotesk" }
+            text value { at: floor(lf + 12 * u + 0.5), floor(y0 + 0.5); anchor: left center; size: 14.5; weight: 600; width: (sw - 46 * u) / rs; lines: 1; color: mix(ink, mint, max(head.hover, clamp(fw, 0, 1))); opacity: 72% + 28% * max(head.hover, clamp(fw, 0, 1)); family: "Space Grotesk" }
         }
-        path { at: floor(rt - 21 * u + 0.5), y0 - 2.5 * u; show: mine; stroke: 1.9 * u; color: mix(ink, mint, max(head.hover, clamp(kw, 0, 1))); opacity: 85% * (1 - clamp(kw, 0, 1)); move 0, 0; line 5.5 * u, 5.5 * u; line 11 * u, 0 }
+        path { at: floor(rt - 21 * u + 0.5), y0 - 2.5 * u; show: mine; stroke: 1.9 * u; color: mix(ink, mint, max(head.hover, clamp(fw, 0, 1))); opacity: 85% * (1 - clamp(fw, 0, 1)); move 0, 0; line 5.5 * u, 5.5 * u; line 11 * u, 0 }
         //  The pill is the control when it is shut; open, its header is (a press there closes it).
-        zone box head { at: x0, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 0 and kw <= 0.005 }
-        zone box headl { at: rt - w / 2, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 1 and kw > 0.005 }
+        zone box head { at: x0, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 0 and fw <= 0.005 }
+        zone box headl { at: rt - w / 2, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 1 and fw > 0.005 }
         on press head { emit toggle }
         on press headl { emit toggle }
         //  The page draws the dotted line to the pill, and it boils while the pointer is over it: it hears it from here.
@@ -4550,18 +4551,18 @@ scene Vitreus {
         //  The options, discovered: the window they are seen through is `tall` less the header, so as the shape grows
         //  each one comes into sight instead of appearing at once. The wheel walks what does not fit.
         group {
-            show: part == 1 and kw > 0.02
+            show: part == 1 and fw > 0.02
             //  What it holds boils with its outline while it is open, the same five times a second as everything of
             //  this shell that is drawn by hand: the whole list breathes with the line that closes it.
-            move: kw * 0.4 * u * sin(floor(time * 5 * pn_rate) * 53), kw * 0.4 * u * sin(floor(time * 5 * pn_rate) * 61)
+            move: fw * 0.4 * u * sin(floor(time * 5 * pn_rate) * 53), fw * 0.4 * u * sin(floor(time * 5 * pn_rate) * 61)
             column dcol {
                 at: floor(lf + 5 * u + 0.5), floor(if(up, tp + 8 * u, tp + head + 4 * u) + 0.5)
-                view: max(1, sw - 8 * u), max(1, room * kh)         // whole rows: the plate is 9 u more than this, never less
+                view: max(1, sw - 8 * u), max(1, room * fh)         // whole rows: the plate is 9 u more than this, never less
                 content: n * row
                 gap: 0
                 children
             }
-            box { at: lf + sw / 2, if(up, tp + tall - head - 1 * u, tp + head + 1 * u); size: sw - 16 * u, 1 * u; color: ink; opacity: 10% * kw }
+            box { at: lf + sw / 2, if(up, tp + tall - head - 1 * u, tp + head + 1 * u); size: sw - 16 * u, 1 * u; color: ink; opacity: 10% * fw }
             //  Its bar, when there is more than is seen: a track and a thumb to be pressed and dragged, as the panel's
             //  own (a zone, so the hints walk it and a hand can take it).
             let vh = max(1, dcol.height)
@@ -4570,8 +4571,8 @@ scene Vitreus {
             let by = if(up, tp + 8 * u, tp + head + 4 * u)
             group {
                 show: over > 1
-                box { at: rt - 6 * u, by + vh / 2; size: 2.5 * u, vh; corner: 1.25 * u; color: ink; opacity: 6% * kw }
-                box { at: rt - 6 * u, by + th / 2 + clamp(dcol.scroll / over, 0, 1) * (vh - th); size: 2.5 * u, th; corner: 1.25 * u; color: mix(ink, mint, clamp(bar.pressed, 0, 1)); opacity: (22% + 36% * bar.hover) * kw }
+                box { at: rt - 6 * u, by + vh / 2; size: 2.5 * u, vh; corner: 1.25 * u; color: ink; opacity: 6% * fw }
+                box { at: rt - 6 * u, by + th / 2 + clamp(dcol.scroll / over, 0, 1) * (vh - th); size: 2.5 * u, th; corner: 1.25 * u; color: mix(ink, mint, clamp(bar.pressed, 0, 1)); opacity: (22% + 36% * bar.hover) * fw }
                 zone box bar { at: rt - 6 * u, by + vh / 2; size: 14 * u, vh; cursor: pointer; label: "Scroll the list" }
                 on press bar { dcol.scroll: clamp((pointer.y - by - th / 2) / max(1, vh - th) * over, 0, over) }
                 on drag bar { dcol.scroll: clamp((pointer.y - by - th / 2) / max(1, vh - th) * over, 0, over) }
