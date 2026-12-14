@@ -36,9 +36,25 @@ part Umbriel {
             let umb.h = 3356
             let umb.sc = clamp(umb_scroll, 0, max(0, umb.h - set.h))
             let umb.off = floor(umb.sc * pu + 0.5)        // whole pixels: text that is shifted by a fraction of one is resampled, and looks soft
+
+            //  The shader list's geometry, here because the wheel's rule needs it: a whole number of pixels a row, the
+            //  row's place on screen, and the box the list itself takes.
+            let fx.rh = floor(26 * pu + 0.5)
+            let fx.y0 = sby + 1428 * pu - umb.off
+            //  It opens downwards, or upwards when the row is too near the bottom for a list - and that way it never runs
+            //  under the panel's edge. Six whole lines at most: past that the wheel and the bar walk the rest.
+            let fx.below = sby + set.h * pu - fx.y0 - 56 * pu
+            let fx.above = fx.y0 - sby - 26 * pu
+            let fx.up = fx.below < 3 * fx.rh and fx.above > fx.below
+            let fx.maxh = floor(clamp(if(fx.up, fx.above, fx.below), fx.rh, 6 * fx.rh) / fx.rh) * fx.rh
+            //  The list's own box: while the wheel is over it, the page does not take the turn - it is the list's.
+            let fx.rx = spx + 355 * pw + 60 * pw
+            let fx.lx = fx.rx - 250 * pw - 4 * pu
+            let fx.ty = if(fx.up, fx.y0 - fx.maxh - 40 * pu, fx.y0 - 16 * pu)
+            let fx.by = if(fx.up, fx.y0 + 16 * pu, fx.y0 + fx.maxh + 40 * pu)
             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
             zone box umb_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
-            on scroll umb_wheel { umb_scroll_to = clamp(umb_scroll_to - wheel * 44, 0, max(0, umb.h - set.h)); umb_ms_edit = 0; emit umb_ms_close }
+            on scroll umb_wheel while not (fx_open and pointer.y - ty.set > fx.ty and pointer.y - ty.set < fx.by and pointer.x - tx.pnl > fx.lx and pointer.x - tx.pnl < fx.rx) { umb_scroll_to = clamp(umb_scroll_to - wheel * 44, 0, max(0, umb.h - set.h)); umb_ms_edit = 0; emit umb_ms_close }
             on change panel while panel != settings { umb_ms_edit = 0; emit umb_ms_close }
             on change set_page while set_page != pg_wm { umb_ms_edit = 0; emit umb_ms_close }
             on key Escape while umb_ms_edit > 0.5 { umb_ms_edit = 0; emit umb_ms_close }
@@ -905,14 +921,7 @@ part Umbriel {
             //  The shader rows' lists (one row for now, Window open): the panel behind them, which is what closes
             //  one, and the Drop itself, drawn after every row so it is over the page. Both hang from where the row
             //  is now, so the page scrolls under them and the list grows as much as the room under the row allows.
-            let fx.rh = floor(26 * pu + 0.5)                       // a whole number of pixels a row: a fraction per row adds up
             let fx.y0 = sby + 1428 * pu - umb.off
-            //  It opens downwards, or upwards when the row is too near the bottom for a list - and that way it never runs
-            //  under the panel's edge. Six whole lines at most: past that the wheel and the bar walk the rest.
-            let fx.below = sby + set.h * pu - fx.y0 - 56 * pu
-            let fx.above = fx.y0 - sby - 26 * pu
-            let fx.up = fx.below < 3 * fx.rh and fx.above > fx.below
-            let fx.maxh = floor(clamp(if(fx.up, fx.above, fx.below), fx.rh, 6 * fx.rh) / fx.rh) * fx.rh
             zone box fx_off { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu; active: fx_open; label: "Close the list" }
             on press fx_off { fx_open = false }
             on key Escape while fx_open { fx_open = false }
