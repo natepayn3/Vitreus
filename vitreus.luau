@@ -8572,11 +8572,19 @@ do
             end
             if got then
                 have_presets = true
-                --  The catalogue as the page's list shows it: record 0 is "None" (the compositor's ""), then a record
-                --  per preset in the rows' own order, so a record's place is the number `set_fx` takes.
-                local rows = { { label = "None" } }
-                for i, n in ipairs(LISTS.animation) do rows[i + 1] = { label = n } end
-                model.fxnames = rows
+                --  The catalogues as the page's lists show them: record 0 is "None" (the compositor's ""), then a record
+                --  per preset in the rows' own order, with `ix` the number `set_fx` takes. `ix` is also the key the row
+                --  copies are walked by, so a copy always answers with its own record however far the list is scrolled.
+                local function catalogue(kind)
+                    local rows = { { label = "None", ix = 0 } }
+                    for i, n in ipairs(LISTS[kind] or {}) do rows[i + 1] = { label = n, ix = i } end
+                    return rows
+                end
+                model.fxnames = catalogue("animation")
+                model.fxbord = catalogue("border")
+                model.fxwin = catalogue("window")
+                model.fxscr = catalogue("screen")
+                model.fxcur = catalogue("cursor")
                 umb_read()   -- the names are known now: read again, so the shader rows show theirs
             end
         end)
