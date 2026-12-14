@@ -4493,25 +4493,15 @@ scene Vitreus {
         let ulk = max(ul, clamp(k, 0, 1))                 // the pointer lights it; opening keeps it lit
         let fr2 = if(ulk > 0.02, floor(time * 5 * pn_rate), 0)
         let jt2 = 0.2 * pn_wob * u
-        let ux0 = lf + 12 * u
-        let ux1 = ux0 + mval.width * rs * ulk
-        let uy = y0 + 9.5 * u
-        let uly = y0 + 12.5 * u
         //  The shape is filled the way the shell fills the chosen row of its own sidebar (Settings' thumb): a bed of the
         //  accent at 22% and the pencil's hatching over it at 0.2, inset at the ends so it stays inside the stadium, or
         //  the marker, the gradient, plain or dots in its place. Same numbers as there, so it reads the same.
         let ph = head / 2                                     // the half height: what the two shaders call `h`
         let hsp = max(2.6 * u, wide / 84)
-        let hhm = 9.5 * u
+        let hhm = 6 * u
         box { at: lf + wide / 2, y0; size: wide, head; corner: rad; color: mint; opacity: 22% * ulk }
-        shader pencilhatch { at: lf + hhm, y0 - ph; size: wide - 2 * hhm, 2 * ph; values: hsp * 0.5, 9000, hsp, ph * 0.92, jt2, fr2, 0.8 * u, 0; colors: mint; opacity: pn_hatch * 0.2 * ulk; show: pn_fill_i == 0 and ulk > 0.02 }
-        shader fillstyle { at: lf, y0 - ph; size: wide, 2 * ph; values: 0.1 * ph, wide - 0.1 * ph, 0.8 * ph, min(ph, 11 * u) - 0.1 * ph, pn_fill_i, fr2, jt2, u; colors: mint; opacity: pn_hatch * 0.32 * ulk; show: pn_fill_i > 0 and ulk > 0.02 }
-        path { stroke: 1.2 * u; color: mint; opacity: 62% * ulk
-               move ux0 + jt2 * sin(fr2 * 57 + 91), uly + jt2 * sin(fr2 * 62 + 17)
-               line ux1 + jt2 * sin(fr2 * 61 + 43), uly + jt2 * sin(fr2 * 68 + 29) }
-        path { stroke: 0.8 * u; color: mint; opacity: 26% * pn_echo * ulk
-               move ux0 + 0.4 * u + jt2 * sin(fr2 * 72 + 11), uly + 1.2 * u + jt2 * sin(fr2 * 77 + 53)
-               line ux1 + 0.4 * u + jt2 * sin(fr2 * 79 + 61), uly + 1.2 * u + jt2 * sin(fr2 * 71 + 37) }
+        shader pencilhatch { at: lf + hhm, y0 - ph; size: wide - 2 * hhm, 2 * ph; values: hsp * 0.5, 9000, hsp, ph * 1.02, jt2, fr2, 0.8 * u, 0; colors: mint; opacity: pn_hatch * 0.2 * ulk; show: pn_fill_i == 0 and ulk > 0.02 }
+        shader fillstyle { at: lf, y0 - ph; size: wide, 2 * ph; values: 0.1 * ph, wide - 0.1 * ph, 0.92 * ph, min(ph, 11 * u) - 0.1 * ph, pn_fill_i, fr2, jt2, u; colors: mint; opacity: pn_hatch * 0.32 * ulk; show: pn_fill_i > 0 and ulk > 0.02 }
         PPillOutline(rt - wide / 2, tp + tall / 2, wide, tall, rad, hot0, 0.62 + 0.3 * max(head.hover, clamp(k, 0, 1)), u)
         //  The header: the one in use, always in the same line, sliding with the edge that moves.
         measure mval
