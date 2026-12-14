@@ -97,6 +97,7 @@ scene Vitreus {
     event xfer_go ->                    // a row of it pressed: a finished download is shown in Files, one under way shows its folder, an update brings its terminal forward
     model bt_devices max 28 { name: text; address: text; paired: bool; connected: bool; battery: number; busy: number; hd: number; kind: number }
     model fxnames max 240 { label: text; ix: number }     // the shader catalogue, record 0 "None" then one per preset (Settings > Umbriel: a row's list, pages/umbriel.plm)
+    fact fxw = 0                              // the longest shader preset name, in characters: its lists are as wide as that
     model fxbord max 240 { label: text; ix: number }      // the same for the four effect rows of Settings > Umbriel: border, window, screen, cursor
     model fxwin max 240 { label: text; ix: number }
     model fxscr max 240 { label: text; ix: number }
@@ -4466,7 +4467,16 @@ scene Vitreus {
     //  over it: it is one surface, like a drawer, opening. What it holds is the caller's —`for r in rows { DropRow(…) }`—
     //  so one component serves every list; `sel` marks the one in use and `toggle` is what the pill asks the page for.
     //  `maxh` is how much room there is under the row: past it, the wheel walks the rest.
-    component Drop(value: text, x0: number, y0: number, w: number, wl: number, row: number, n: number, sel: number, open: bool, maxh: number, up: bool, toggle: event, u: number = du) {
+    //  A choice made from a list, and the pill *is* the list: shut, it is the row's control —the one in use, a chevron—;
+    //  pressed, the same shape widens to the left and stretches downwards with the panel's springs, and the options are
+    //  discovered inside it, one by one, as the window that holds them grows. Nothing appears beside it or over it.
+    //
+    //  It is drawn in two parts, and the caller places them in two passes: `part` 0 is the pill, `part` 1 is the list. The
+    //  language paints in the order things are written and there is no other way to say "on top", so the pills all go
+    //  first and the lists after them, and only the open one is seen. What it holds is the caller's —`for r in rows {
+    //  DropRow(…) }`— so one component serves every list; `sel` marks the one in use, `toggle` is what the pill asks the
+    //  page for and `maxh` the room there is under the row (past it, the wheel and the bar walk the rest).
+    component Drop(value: text, x0: number, y0: number, w: number, wl: number, row: number, n: number, sel: number, open: bool, maxh: number, up: bool, part: number, toggle: event, u: number = du) {
         let room = max(row, min(n * row, maxh))           // never less than one line, whatever the room says
         let head = 28 * u                                  // the pill's own height, which stays the header when it opens
         //  0 shut, 1 open: the whole shape is this, and the two axes travel on springs of their own —the width on a
@@ -4477,69 +4487,62 @@ scene Vitreus {
         prop kt = 0 ~gentle
         follow kt = if(open, 1, 0)
         let wide = w + (wl - w) * k
-        let tall = head + (13 * u + room) * kt                     // the padding opens with it: shut, it is exactly the pill
+        let tall = head + (13 * u + room) * kt
+        let sw = if(part == 0, w, wide)                    // the pill never grows: only the list does
+        let sh = if(part == 0, head, tall)
         let rt = x0 + w / 2                                 // the right edge does not move: it grows to the left
-        let lf = rt - wide
-        let tp = if(up, y0 + head / 2 - tall, y0 - head / 2)   // downwards from the pill's top, or upwards from its bottom
-        //  The shape: shut, it is the shell's own outline and nothing else —the pencil's, with its jitter and its
-        //  echo line, as every slot and pill of Settings is (`PPillOutline`)— and it only grows a surface of its own as
-        //  it opens, because the rows must be read over the page. The corners are a stadium's, not a card's.
-        let rad = min(tall / 2, 15 * u)                    // a stadium while it is shut, a card's corners once it is a list
+        let lf = rt - sw
+        let tp = if(part == 0, y0 - head / 2, if(up, y0 + head / 2 - tall, y0 - head / 2))
+        let rad = min(sh / 2, 15 * u)                       // a stadium while it is shut, a card's corners once it is a list
         let hot0 = max(head.hover, clamp(k, 0, 1))
-        //  Its own surface, solid in every mode: a card's `body` is the shell's own glass and follows `obs` and
-        //  `card_fill`, which in some themes leave it see-through - fine for a card, wrong for a list over the page.
-        box { at: lf + wide / 2, tp + tall / 2; size: wide, tall; corner: rad; color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: clamp(k, 0, 1) }
-        //  Under the pointer a line runs under the words, drawn by hand from the left: no tint, a stroke, and it goes back
-        //  when the pointer leaves. Its pace, its crookedness and its echo are Style's (`pn_rate`, `pn_wob`, `pn_echo`),
-        //  so whatever the pencil is set to, this is drawn the same way.
+        //  The list's own surface, solid in every mode: a card's `body` is the shell's own glass and follows `obs` and
+        //  `card_fill`, which in some themes leave it see-through — fine for a card, wrong for a list over the page.
+        box { at: lf + sw / 2, tp + sh / 2; size: sw, sh; corner: rad; color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: clamp(k, 0, 1) * (1 - part) }
+        //  The shape is filled the way the shell fills the chosen row of its own sidebar: a bed of the accent at 22% and
+        //  the pencil's hatching over it at 0.2 —or the marker, the gradient, plain or dots— inset at the ends so it stays
+        //  inside the stadium. Both shaders take the shape's *whole* height in `h` and draw a stroke of 0.76 of it.
         prop ul = 0 ~quick
         follow ul = if(head.hover, 1, 0)
         let ulk = max(ul, clamp(k, 0, 1))                 // the pointer lights it; opening keeps it lit
         let fr2 = if(ulk > 0.02, floor(time * 5 * pn_rate), 0)
         let jt2 = 0.2 * pn_wob * u
-        //  The shape is filled the way the shell fills the chosen row of its own sidebar (Settings' thumb): a bed of the
-        //  accent at 22% and the pencil's hatching over it at 0.2, inset at the ends so it stays inside the stadium, or
-        //  the marker, the gradient, plain or dots in its place. Same numbers as there, so it reads the same.
-        //  The two shaders take the shape's *whole* height in `h` and draw a stroke of 0.76 of it (the sidebar's row is
-        //  hatched with those numbers), so a shape whose height is 28 is filled from top to bottom.
         let hh = head
-        let hsp = max(2.6 * u, wide / 84)
+        let hsp = max(2.6 * u, sw / 84)
         let hhm = 9.5 * u
-        box { at: lf + wide / 2, y0; size: wide, head; corner: rad; color: mint; opacity: 22% * ulk }
-        shader pencilhatch { at: lf + hhm, y0 - hh; size: wide - 2 * hhm, 2 * hh; values: hsp * 0.5, 9000, hsp, hh * 0.92, jt2, fr2, 0.8 * u, 0; colors: mint; opacity: pn_hatch * 0.2 * ulk; show: pn_fill_i == 0 and ulk > 0.02 }
-        shader fillstyle { at: lf, y0 - hh; size: wide, 2 * hh; values: 0.1 * hh, wide - 0.1 * hh, 0.8 * hh, min(hh / 2, 11 * u) - 0.1 * hh, pn_fill_i, fr2, jt2, u; colors: mint; opacity: pn_hatch * 0.32 * ulk; show: pn_fill_i > 0 and ulk > 0.02 }
-        PPillOutline(rt - wide / 2, tp + tall / 2, wide, tall, rad, hot0, 0.62 + 0.3 * max(head.hover, clamp(k, 0, 1)), u)
+        box { at: lf + sw / 2, y0; size: sw, head; corner: rad; color: mint; opacity: 22% * ulk }
+        shader pencilhatch { at: lf + hhm, y0 - hh; size: sw - 2 * hhm, 2 * hh; values: hsp * 0.5, 9000, hsp, hh * 0.92, jt2, fr2, 0.8 * u, 0; colors: mint; opacity: pn_hatch * 0.2 * ulk; show: pn_fill_i == 0 and ulk > 0.02 }
+        shader fillstyle { at: lf, y0 - hh; size: sw, 2 * hh; values: 0.1 * hh, sw - 0.1 * hh, 0.8 * hh, min(hh / 2, 11 * u) - 0.1 * hh, pn_fill_i, fr2, jt2, u; colors: mint; opacity: pn_hatch * 0.32 * ulk; show: pn_fill_i > 0 and ulk > 0.02 }
+        PPillOutline(rt - sw / 2, tp + sh / 2, sw, sh, rad, hot0, 0.62 + 0.3 * max(head.hover, clamp(k, 0, 1)), u)
         //  The header: the one in use, always in the same line, sliding with the edge that moves.
-        measure mval
         group {
             scale: rs
             pivot: floor(lf + 12 * u + 0.5), floor(y0 + 0.5)
             //  Under the pointer it boils a hair, five times a second, as the chosen icon of the sidebar does: drawn by
             //  hand rather than printed.
             move: head.hover * 0.5 * u * sin(floor(time * 5 * pn_rate) * 53), head.hover * 0.5 * u * sin(floor(time * 5 * pn_rate) * 61)
-            text value { at: floor(lf + 12 * u + 0.5), floor(y0 + 0.5); anchor: left center; size: 14.5; weight: 600; width: (wide - 46 * u) / rs; lines: 1; color: mix(ink, mint, max(head.hover, clamp(k, 0, 1))); opacity: 72% + 28% * max(head.hover, clamp(k, 0, 1)); family: "Space Grotesk" }
-            //  The same words, not drawn: they are what tells the line under them how long it must be (the one above is
-            //  cut to the pill, so its own measure is the box it was given and not its ink).
-            text value { at: floor(lf + 12 * u + 0.5), floor(y0 + 0.5); anchor: left center; size: 14.5; weight: 600; measure: mval; opacity: 0; family: "Space Grotesk" }
+            text value { at: floor(lf + 12 * u + 0.5), floor(y0 + 0.5); anchor: left center; size: 14.5; weight: 600; width: (sw - 46 * u) / rs; lines: 1; color: mix(ink, mint, max(head.hover, clamp(k, 0, 1))); opacity: 72% + 28% * max(head.hover, clamp(k, 0, 1)); family: "Space Grotesk" }
         }
         path { at: floor(rt - 21 * u + 0.5), y0 - 2.5 * u; stroke: 1.9 * u; color: mix(ink, mint, max(head.hover, clamp(k, 0, 1))); opacity: 85% * (1 - clamp(k, 0, 1)); move 0, 0; line 5.5 * u, 5.5 * u; line 11 * u, 0 }
-        zone box head { at: x0, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value }
+        //  The pill is the control when it is shut; open, its header is (a press there closes it).
+        zone box head { at: x0, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 0 }
+        zone box headl { at: rt - w / 2, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 1 }
         on press head { emit toggle }
+        on press headl { emit toggle }
         //  The options, discovered: the window they are seen through is `tall` less the header, so as the shape grows
         //  each one comes into sight instead of appearing at once. The wheel walks what does not fit.
         group {
-            show: k > 0.02
+            show: part == 1 and k > 0.02
             //  What it holds boils with its outline while it is open, the same five times a second as everything of
             //  this shell that is drawn by hand: the whole list breathes with the line that closes it.
             move: k * 0.4 * u * sin(floor(time * 5 * pn_rate) * 53), k * 0.4 * u * sin(floor(time * 5 * pn_rate) * 61)
             column dcol {
                 at: floor(lf + 5 * u + 0.5), floor(if(up, tp + 8 * u, tp + head + 4 * u) + 0.5)
-                view: max(1, wide - 10 * u), max(1, room * kt)         // whole rows: the plate is 9 u more than this, never less
+                view: max(1, sw - 10 * u), max(1, room * kt)         // whole rows: the plate is 9 u more than this, never less
                 content: n * row
                 gap: 0
                 children
             }
-            box { at: lf + wide / 2, if(up, tp + tall - head - 1 * u, tp + head + 1 * u); size: wide - 16 * u, 1 * u; color: ink; opacity: 10% * k }
+            box { at: lf + sw / 2, if(up, tp + tall - head - 1 * u, tp + head + 1 * u); size: sw - 16 * u, 1 * u; color: ink; opacity: 10% * k }
             //  Its bar, when there is more than is seen: a track and a thumb to be pressed and dragged, as the panel's
             //  own (a zone, so the hints walk it and a hand can take it).
             let vh = max(1, dcol.height)
@@ -4557,7 +4560,6 @@ scene Vitreus {
         }
     }
 
-    //  A line of a `Drop`: the one in use in the accent, with its mark. `pick` carries the place it was given.
     component DropRow(label: text, at: number, sel: number, w: number, rh: number, pick: event, u: number = du) {
         size: w, rh
         let hot = max(rw.hover, if(at == sel, 1, 0))
