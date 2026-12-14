@@ -8580,13 +8580,18 @@ do
                     for i, n in ipairs(LISTS[kind] or {}) do rows[i + 1] = { label = n, ix = i } end
                     return rows
                 end
-                --  How wide the lists must be: the longest preset name, in characters, so the pill does not open a window
-                --  wider than the words in it.
-                local longest = 0
-                for _, k in ipairs({ "animation", "border", "window", "screen", "cursor" }) do
-                    for _, n in ipairs(LISTS[k] or {}) do longest = math.max(longest, #n) end
+                --  How wide each list must be: the longest preset name of its kind, in characters, so a list is never wider
+                --  than the words in it nor narrower. (8.4 units a letter at 14, measured on the page.)
+                local function longest(kind)
+                    local n = 0
+                    for _, name in ipairs(LISTS[kind] or {}) do n = math.max(n, #name) end
+                    return n
                 end
-                fact.fxw = longest
+                fact.fxw_an = longest("animation")
+                fact.fxw_bo = longest("border")
+                fact.fxw_wi = longest("window")
+                fact.fxw_sc = longest("screen")
+                fact.fxw_cu = longest("cursor")
                 model.fxnames = catalogue("animation")
                 model.fxbord = catalogue("border")
                 model.fxwin = catalogue("window")
