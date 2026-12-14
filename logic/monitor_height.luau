@@ -33,7 +33,9 @@ return function()
         calm = 0
         base = latest
         -- a moment first, for the mode switch to finish (Hyprland can report two steps in a row)
-        exec_on_desktop("sleep 1.5; pkill -f '^([^ ]*/)?pleamar --scene .*/vitreus/(vitreus.plm|desktop)'")
+        -- (the wallpaper scene too: its picture is drawn at `screen.width` x `screen.height`, which stay the old size, and it was left
+        -- in a corner of the new screen over awww's)
+        exec_on_desktop("sleep 1.5; pkill -f '^([^ ]*/)?pleamar --scene .*/vitreus/(vitreus.plm|desktop|wptrans/wptrans.plm)'")
     end
     local function check_change(list)
         local now = {}
