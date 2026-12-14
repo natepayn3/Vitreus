@@ -128,12 +128,23 @@ return function()
     run("which", { "umbriel" }, function(out, code) have_umbriel = code == 0 and out ~= nil and out:find("umbriel") ~= nil end)
     -- The handles' tabs are out while the walk is asked (`ph_arm`) and while it has rows (`ph_ok`).
     -- The engine republishes its rows as the walk settles and the count can pass through 0 there, so
-    -- one check that finds none is not the end: about a second without rows is.
+    -- one check that finds none is not the end: three in a row (about 1.2 s) is.
+    local arm_missing = 0
+    local arm_watching = false
     local function watch_arm()
-        after(400, function()
-            if fact.ph_arm ~= 1 then return end
-            if fact.ph_ok == 1 then watch_arm() else fact.ph_arm = 0 end
-        end)
+        if arm_watching then return end
+        arm_watching = true
+        local function look()
+            if fact.ph_arm ~= 1 then arm_watching = false; arm_missing = 0; return end
+            if fact.ph_ok == 1 then
+                arm_missing = 0
+            else
+                arm_missing = arm_missing + 1
+                if arm_missing >= 3 then fact.ph_arm = 0; arm_watching = false; arm_missing = 0; return end
+            end
+            after(400, look)
+        end
+        after(400, look)
     end
     on("hints_toggle", function()
         if fact.bar_hints ~= true then
@@ -154,6 +165,7 @@ return function()
             -- The handles' tabs come out with this, before the walk reads the zones: their spring
             -- alone took too long and the zones were read still in — about one try in three.
             fact.ph_arm = 1
+            arm_missing = 0
             watch_arm()
             -- Straight away: the zones are there with `ph_arm`, so nothing is waited for. The 300 ms
             -- it took to let the tabs out felt like the key had not been heard, and a second press
@@ -172,7 +184,11 @@ return function()
         -- there is one; this keeps an older engine right on a two-monitor desktop.
         -- (Without an answer the gate is off: a `walk_mon` left from an earlier walk would close the
         -- bar of the monitor the walk is on.)
-        if not have_umbriel then fact.walk_mon = -1 walk_start() return end
+        if not have_umbriel then
+            fact.walk_mon = -1
+            walk_start()
+            return
+        end
         run("umbriel", { "workspaces" }, function(out, code)
             local mon = ""
             if code == 0 and out then
