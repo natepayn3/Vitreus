@@ -4508,17 +4508,22 @@ scene Vitreus {
         prop ul = 0 ~quick
         follow ul = if(head.hover, 1, 0)
         let ulk = max(ul, clamp(k, 0, 1))                 // the pointer lights it; opening keeps it lit
+        let hk = max(ul, 0.4 * clamp(k, 0, 1))            // and the hatching comes down while it is open, or the words cannot be read on it
         let fr2 = if(ulk > 0.02, floor(time * 5 * pn_rate), 0)
         let jt2 = 0.2 * pn_wob * u
         let hh = head
         let hsp = max(2.6 * u, sw / 84)
         let hhm = 9.5 * u
-        box { at: lf + sw / 2, y0; size: sw, head; corner: rad; color: mint; opacity: 22% * ulk }
-        shader pencilhatch { at: lf + hhm, y0 - hh; size: sw - 2 * hhm, 2 * hh; values: hsp * 0.5, 9000, hsp, hh * 0.92, jt2, fr2, 0.8 * u, 0; colors: mint; opacity: pn_hatch * 0.2 * ulk; show: pn_fill_i == 0 and ulk > 0.02 }
-        shader fillstyle { at: lf, y0 - hh; size: sw, 2 * hh; values: 0.1 * hh, sw - 0.1 * hh, 0.8 * hh, min(hh / 2, 11 * u) - 0.1 * hh, pn_fill_i, fr2, jt2, u; colors: mint; opacity: pn_hatch * 0.32 * ulk; show: pn_fill_i > 0 and ulk > 0.02 }
+        //  One shape, drawn by one pass: the pill's while it is shut (part 0), the list's once it opens (part 1). Both
+        //  drawing it would put a second pill under the first when it closes.
+        let mine = if(part == 1, k > 0.005, k <= 0.005)
+        box { at: lf + sw / 2, y0; size: sw, head; corner: rad; color: mint; opacity: 22% * ulk; show: mine }
+        shader pencilhatch { at: lf + hhm, y0 - hh; size: sw - 2 * hhm, 2 * hh; values: hsp * 0.5, 9000, hsp, hh * 0.92, jt2, fr2, 0.8 * u, 0; colors: mint; opacity: pn_hatch * 0.2 * hk; show: mine and pn_fill_i == 0 and ulk > 0.02 }
+        shader fillstyle { at: lf, y0 - hh; size: sw, 2 * hh; values: 0.1 * hh, sw - 0.1 * hh, 0.8 * hh, min(hh / 2, 11 * u) - 0.1 * hh, pn_fill_i, fr2, jt2, u; colors: mint; opacity: pn_hatch * 0.32 * hk; show: mine and pn_fill_i > 0 and ulk > 0.02 }
         PPillOutline(rt - sw / 2, tp + sh / 2, sw, sh, rad, hot0, 0.62 + 0.3 * max(head.hover, clamp(k, 0, 1)), u)
         //  The header: the one in use, always in the same line, sliding with the edge that moves.
         group {
+            show: mine
             scale: rs
             pivot: floor(lf + 12 * u + 0.5), floor(y0 + 0.5)
             //  Under the pointer it boils a hair, five times a second, as the chosen icon of the sidebar does: drawn by
@@ -4526,10 +4531,10 @@ scene Vitreus {
             move: head.hover * 0.5 * u * sin(floor(time * 5 * pn_rate) * 53), head.hover * 0.5 * u * sin(floor(time * 5 * pn_rate) * 61)
             text value { at: floor(lf + 12 * u + 0.5), floor(y0 + 0.5); anchor: left center; size: 14.5; weight: 600; width: (sw - 46 * u) / rs; lines: 1; color: mix(ink, mint, max(head.hover, clamp(k, 0, 1))); opacity: 72% + 28% * max(head.hover, clamp(k, 0, 1)); family: "Space Grotesk" }
         }
-        path { at: floor(rt - 21 * u + 0.5), y0 - 2.5 * u; stroke: 1.9 * u; color: mix(ink, mint, max(head.hover, clamp(k, 0, 1))); opacity: 85% * (1 - clamp(k, 0, 1)); move 0, 0; line 5.5 * u, 5.5 * u; line 11 * u, 0 }
+        path { at: floor(rt - 21 * u + 0.5), y0 - 2.5 * u; show: mine; stroke: 1.9 * u; color: mix(ink, mint, max(head.hover, clamp(k, 0, 1))); opacity: 85% * (1 - clamp(k, 0, 1)); move 0, 0; line 5.5 * u, 5.5 * u; line 11 * u, 0 }
         //  The pill is the control when it is shut; open, its header is (a press there closes it).
-        zone box head { at: x0, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 0 }
-        zone box headl { at: rt - w / 2, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 1 }
+        zone box head { at: x0, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 0 and k <= 0.005 }
+        zone box headl { at: rt - w / 2, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 1 and k > 0.005 }
         on press head { emit toggle }
         on press headl { emit toggle }
         //  The options, discovered: the window they are seen through is `tall` less the header, so as the shape grows
