@@ -4464,7 +4464,7 @@ scene Vitreus {
     //  `maxh` is how much room there is under the row: past it, the wheel walks the rest.
     component Drop(value: text, x0: number, y0: number, w: number, wl: number, row: number, n: number, sel: number, open: bool, maxh: number, up: bool, toggle: event, u: number = du) {
         let room = max(row, min(n * row, maxh))           // never less than one line, whatever the room says
-        let head = 34 * u                                  // the pill's own height, which stays the header when it opens
+        let head = 28 * u                                  // the pill's own height, which stays the header when it opens
         //  0 shut, 1 open: the whole shape is this, and the two axes travel on springs of their own —the width on a
         //  jelly that goes past and comes back, the height on a gentler one— so it stretches a moment before it
         //  settles, the way a sheet does when it is let go.
@@ -4480,7 +4480,7 @@ scene Vitreus {
         //  The shape: shut, it is the shell's own outline and nothing else —the pencil's, with its jitter and its
         //  echo line, as every slot and pill of Settings is (`PPillOutline`)— and it only grows a surface of its own as
         //  it opens, because the rows must be read over the page. The corners are a stadium's, not a card's.
-        let rad = min(tall / 2, 17 * u)                    // a stadium while it is shut, a card's corners once it is a list
+        let rad = min(tall / 2, 15 * u)                    // a stadium while it is shut, a card's corners once it is a list
         let hot0 = max(head.hover, clamp(k, 0, 1))
         body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k) * clamp(k, 0, 1); shadow: 0, 4 * u, 15 * u, 34% * clamp(k, 0, 1), #000000; box { at: lf + wide / 2, tp + tall / 2; size: wide, tall; corner: rad } }
         box { at: lf + wide / 2, tp + tall / 2; size: wide, tall; corner: rad; color: obsidian; opacity: card_fill * (1 - obs) * clamp(k, 0, 1) }
@@ -4496,12 +4496,14 @@ scene Vitreus {
         //  The shape is filled the way the shell fills the chosen row of its own sidebar (Settings' thumb): a bed of the
         //  accent at 22% and the pencil's hatching over it at 0.2, inset at the ends so it stays inside the stadium, or
         //  the marker, the gradient, plain or dots in its place. Same numbers as there, so it reads the same.
-        let ph = head / 2                                     // the half height: what the two shaders call `h`
+        //  The two shaders take the shape's *whole* height in `h` and draw a stroke of 0.76 of it (the sidebar's row is
+        //  hatched with those numbers), so a shape whose height is 28 is filled from top to bottom.
+        let hh = head
         let hsp = max(2.6 * u, wide / 84)
-        let hhm = 6 * u
+        let hhm = 9.5 * u
         box { at: lf + wide / 2, y0; size: wide, head; corner: rad; color: mint; opacity: 22% * ulk }
-        shader pencilhatch { at: lf + hhm, y0 - ph; size: wide - 2 * hhm, 2 * ph; values: hsp * 0.5, 9000, hsp, ph * 1.02, jt2, fr2, 0.8 * u, 0; colors: mint; opacity: pn_hatch * 0.2 * ulk; show: pn_fill_i == 0 and ulk > 0.02 }
-        shader fillstyle { at: lf, y0 - ph; size: wide, 2 * ph; values: 0.1 * ph, wide - 0.1 * ph, 0.92 * ph, min(ph, 11 * u) - 0.1 * ph, pn_fill_i, fr2, jt2, u; colors: mint; opacity: pn_hatch * 0.32 * ulk; show: pn_fill_i > 0 and ulk > 0.02 }
+        shader pencilhatch { at: lf + hhm, y0 - hh; size: wide - 2 * hhm, 2 * hh; values: hsp * 0.5, 9000, hsp, hh * 0.92, jt2, fr2, 0.8 * u, 0; colors: mint; opacity: pn_hatch * 0.2 * ulk; show: pn_fill_i == 0 and ulk > 0.02 }
+        shader fillstyle { at: lf, y0 - hh; size: wide, 2 * hh; values: 0.1 * hh, wide - 0.1 * hh, 0.8 * hh, min(hh / 2, 11 * u) - 0.1 * hh, pn_fill_i, fr2, jt2, u; colors: mint; opacity: pn_hatch * 0.32 * ulk; show: pn_fill_i > 0 and ulk > 0.02 }
         PPillOutline(rt - wide / 2, tp + tall / 2, wide, tall, rad, hot0, 0.62 + 0.3 * max(head.hover, clamp(k, 0, 1)), u)
         //  The header: the one in use, always in the same line, sliding with the edge that moves.
         measure mval
