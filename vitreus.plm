@@ -4462,7 +4462,7 @@ scene Vitreus {
     //  over it: it is one surface, like a drawer, opening. What it holds is the caller's —`for r in rows { DropRow(…) }`—
     //  so one component serves every list; `sel` marks the one in use and `toggle` is what the pill asks the page for.
     //  `maxh` is how much room there is under the row: past it, the wheel walks the rest.
-    component Drop(value: text, x0: number, y0: number, w: number, wl: number, row: number, n: number, sel: number, open: bool, maxh: number, toggle: event, u: number = du) {
+    component Drop(value: text, x0: number, y0: number, w: number, wl: number, row: number, n: number, sel: number, open: bool, maxh: number, up: bool, toggle: event, u: number = du) {
         let room = max(row, min(n * row, maxh))           // never less than one line, whatever the room says
         let head = 28 * u                                  // the pill's own height, which stays the header when it opens
         //  0 shut, 1 open: the whole shape is this, and the two axes travel on springs of their own —the width on a
@@ -4473,10 +4473,10 @@ scene Vitreus {
         prop kt = 0 ~gentle
         follow kt = if(open, 1, 0)
         let wide = w + (wl - w) * k
-        let tall = head + (9 * u + room) * kt                      // the padding opens with it: shut, it is exactly the pill
+        let tall = head + (13 * u + room) * kt                     // the padding opens with it: shut, it is exactly the pill
         let rt = x0 + w / 2                                 // the right edge does not move: it grows to the left
         let lf = rt - wide
-        let tp = y0 - head / 2                              // nor the top: it grows downwards
+        let tp = if(up, y0 + head / 2 - tall, y0 - head / 2)   // downwards from the pill's top, or upwards from its bottom
         //  The shape: shut, it is the shell's own outline and nothing else —the pencil's, with its jitter and its
         //  echo line, as every slot and pill of Settings is (`PPillOutline`)— and it only grows a surface of its own as
         //  it opens, because the rows must be read over the page. The corners are a stadium's, not a card's.
@@ -4506,13 +4506,27 @@ scene Vitreus {
             //  this shell that is drawn by hand: the whole list breathes with the line that closes it.
             move: k * 0.4 * u * sin(floor(time * 5 * pn_rate) * 53), k * 0.4 * u * sin(floor(time * 5 * pn_rate) * 61)
             column dcol {
-                at: floor(lf + 5 * u + 0.5), floor(tp + head + 4 * u + 0.5)
+                at: floor(lf + 5 * u + 0.5), floor(if(up, tp + 8 * u, tp + head + 4 * u) + 0.5)
                 view: max(1, wide - 10 * u), max(1, room * kt)         // whole rows: the plate is 9 u more than this, never less
                 content: n * row
                 gap: 0
                 children
             }
-            box { at: lf + wide / 2, tp + head + 1 * u; size: wide - 16 * u, 1 * u; color: ink; opacity: 10% * k }
+            box { at: lf + wide / 2, if(up, tp + tall - head - 1 * u, tp + head + 1 * u); size: wide - 16 * u, 1 * u; color: ink; opacity: 10% * k }
+            //  Its bar, when there is more than is seen: a track and a thumb to be pressed and dragged, as the panel's
+            //  own (a zone, so the hints walk it and a hand can take it).
+            let vh = max(1, dcol.height)
+            let over = max(0, dcol.content - vh)
+            let th = max(14 * u, vh * vh / max(1, dcol.content))
+            let by = if(up, tp + 8 * u, tp + head + 4 * u)
+            group {
+                show: over > 1
+                box { at: rt - 6 * u, by + vh / 2; size: 2.5 * u, vh; corner: 1.25 * u; color: ink; opacity: 6% * k }
+                box { at: rt - 6 * u, by + th / 2 + clamp(dcol.scroll / over, 0, 1) * (vh - th); size: 2.5 * u, th; corner: 1.25 * u; color: mix(ink, mint, clamp(bar.pressed, 0, 1)); opacity: (22% + 36% * bar.hover) * k }
+                zone box bar { at: rt - 6 * u, by + vh / 2; size: 14 * u, vh; cursor: pointer; label: "Scroll the list" }
+                on press bar { dcol.scroll: clamp((pointer.y - by - th / 2) / max(1, vh - th) * over, 0, over) }
+                on drag bar { dcol.scroll: clamp((pointer.y - by - th / 2) / max(1, vh - th) * over, 0, over) }
+            }
         }
     }
 

@@ -43,6 +43,8 @@ part Umbriel {
             on change set_page while set_page != pg_wm { umb_ms_edit = 0; emit umb_ms_close }
             on key Escape while umb_ms_edit > 0.5 { umb_ms_edit = 0; emit umb_ms_close }
             on fx_toggle { toggle fx_open }
+            on change panel while panel != settings { fx_open = false }
+            on change set_page while set_page != pg_wm { fx_open = false }
             on fx_pick(at) { fx_open = false; emit umb_fx_at(31, at) }
             on scroll_down while panel == settings and set_page == pg_wm and scroll_pick != 0 { umb_scroll_to = clamp(umb_scroll_to + 320, 0, max(0, umb.h - set.h)) }
             on scroll_up while panel == settings and set_page == pg_wm and scroll_pick != 0 { umb_scroll_to = clamp(umb_scroll_to - 320, 0, max(0, umb.h - set.h)) }
@@ -905,12 +907,16 @@ part Umbriel {
             //  is now, so the page scrolls under them and the list grows as much as the room under the row allows.
             let fx.rh = floor(26 * pu + 0.5)                       // a whole number of pixels a row: a fraction per row adds up
             let fx.y0 = sby + 1428 * pu - umb.off
-            let fx.maxh = floor(clamp(sby + set.h * pu - fx.y0 - 56 * pu, fx.rh, 6 * fx.rh) / fx.rh) * fx.rh
-            //  Six lines at most: past that the wheel walks it (and a list taller than the panel is clipped by it).
+            //  It opens downwards, or upwards when the row is too near the bottom for a list - and that way it never runs
+            //  under the panel's edge. Six whole lines at most: past that the wheel and the bar walk the rest.
+            let fx.below = sby + set.h * pu - fx.y0 - 56 * pu
+            let fx.above = fx.y0 - sby - 26 * pu
+            let fx.up = fx.below < 3 * fx.rh and fx.above > fx.below
+            let fx.maxh = floor(clamp(if(fx.up, fx.above, fx.below), fx.rh, 6 * fx.rh) / fx.rh) * fx.rh
             zone box fx_off { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu; active: fx_open; label: "Close the list" }
             on press fx_off { fx_open = false }
             on key Escape while fx_open { fx_open = false }
-            Drop(umbv.31.t, spx + 355 * pw, fx.y0, 120 * pw, 250 * pw, fx.rh, fxnames.total, umbv.31.s, fx_open, fx.maxh, fx_toggle, pu) {
+            Drop(umbv.31.t, spx + 355 * pw, fx.y0, 120 * pw, 250 * pw, fx.rh, fxnames.total, umbv.31.s, fx_open, fx.maxh, fx.up, fx_toggle, pu) {
                 for r in fxnames { DropRow(r.label, r.index, umbv.31.s, 250 * pw - 10 * pu, fx.rh, fx_pick, pu) }
             }
 
