@@ -4495,13 +4495,21 @@ scene Vitreus {
         let jt2 = 0.2 * pn_wob * u
         let ux0 = lf + 12 * u
         let ux1 = ux0 + mval.width * rs * ulk
-        let uy = y0 + 11 * u
+        let uy = y0 + 9.5 * u
+        let uly = y0 + 12.5 * u
+        //  The band the words sit on is filled the way Style fills —the pencil's hatching, or the marker, the gradient,
+        //  plain or dots— in the two shaders the shell's own sliders use, with the pencil's pace and crookedness. Under
+        //  it runs the line. Nothing of this is a colour of its own: it is the style, applied.
+        let bh = 9 * u
+        shader pencilhatch { at: ux0, uy - bh / 2; size: mval.width * rs * ulk, bh; values: 0, mval.width * rs * ulk, 3.4 * u, 4 * u, jt2, fr2, 1 * u, 0; colors: mint; opacity: 0.55 * pn_hatch * ulk; show: pn_fill_i == 0 and ulk > 0.02 }
+        shader pencilhatch { at: ux0 + 0.3 * u, uy - bh / 2 + 0.25 * u; size: mval.width * rs * ulk, bh; values: 0, mval.width * rs * ulk, 3.4 * u, 4 * u, jt2, fr2, 0.7 * u, 1; colors: mint; opacity: 0.24 * pn_hatch * ulk; show: pn_fill_i == 0 and ulk > 0.02 }
+        shader fillstyle { at: ux0, uy - bh / 2; size: mval.width * rs * ulk, bh; values: 1.5 * u, mval.width * rs * ulk - 1.5 * u, 6 * u, 3 * u, pn_fill_i, fr2, jt2, u; colors: mint; opacity: 0.6 * pn_hatch * ulk; show: pn_fill_i > 0 and ulk > 0.02 }
         path { stroke: 1.2 * u; color: mint; opacity: 78% * ulk
-               move ux0 + jt2 * sin(fr2 * 57 + 91), uy + jt2 * sin(fr2 * 62 + 17)
-               line ux1 + jt2 * sin(fr2 * 61 + 43), uy + jt2 * sin(fr2 * 68 + 29) }
+               move ux0 + jt2 * sin(fr2 * 57 + 91), uly + jt2 * sin(fr2 * 62 + 17)
+               line ux1 + jt2 * sin(fr2 * 61 + 43), uly + jt2 * sin(fr2 * 68 + 29) }
         path { stroke: 0.8 * u; color: mint; opacity: 26% * pn_echo * ulk
-               move ux0 + 0.4 * u + jt2 * sin(fr2 * 72 + 11), uy + 1.2 * u + jt2 * sin(fr2 * 77 + 53)
-               line ux1 + 0.4 * u + jt2 * sin(fr2 * 79 + 61), uy + 1.2 * u + jt2 * sin(fr2 * 71 + 37) }
+               move ux0 + 0.4 * u + jt2 * sin(fr2 * 72 + 11), uly + 1.2 * u + jt2 * sin(fr2 * 77 + 53)
+               line ux1 + 0.4 * u + jt2 * sin(fr2 * 79 + 61), uly + 1.2 * u + jt2 * sin(fr2 * 71 + 37) }
         PPillOutline(rt - wide / 2, tp + tall / 2, wide, tall, rad, hot0, 0.62 + 0.3 * max(head.hover, clamp(k, 0, 1)), u)
         //  The header: the one in use, always in the same line, sliding with the edge that moves.
         measure mval
