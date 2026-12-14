@@ -4198,7 +4198,10 @@ function iris_fx.apply_hypr()
             "-- edits here are overwritten. hyprland.lua loads it after hypr_style.lua, so it wins over the values there.\n" ..
             table.concat(keep, "\n") .. "\n")
         local hypr = d.conf:gsub("/pleamar/shells/vitreus$", "/hypr")
-        run("cp", { "-f", d.data .. "/vitreus_colors.lua", hypr .. "/vitreus_colors.lua" }, function() end)
+        -- Copied only when it differs: Hyprland reloads its whole config when a file of it is written, and that puts every monitor back to
+        -- its saved mode, so the same colours written again at each start undid a new resolution on trial (and its restart came round again).
+        local src, dst = d.data .. "/vitreus_colors.lua", hypr .. "/vitreus_colors.lua"
+        run("cmp", { "-s", src, dst }, function(_, code) if code ~= 0 then run("cp", { "-f", src, dst }, function() end) end end)
     end)
 end
 
