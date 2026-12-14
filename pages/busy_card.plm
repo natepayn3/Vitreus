@@ -10,6 +10,12 @@ part BusyCard {
         show: bzo > 0.01
         opacity: clamp(bzo * 1.4 - 0.4, 0, 1)
         move: 0, (bzo - 1) * bz.h * 0.5 * (1 - 2 * bt * (1 - bz.vt))
+        //  top right, in its own column, 36 in from the right where the rows end: an ×, which puts it away until something new comes (`bz_gone`)
+        let xx = bz.l + bz.w - 15 * bu
+        let xy = bz.top + (bz.pad + 14) * bu
+        ellipse { at: xx, xy; radius: 9 * bu; color: ink; opacity: 10% * xf_x.hover }
+        line { from: xx - 3.5 * bu, xy - 3.5 * bu; to: xx + 3.5 * bu, xy + 3.5 * bu; width: 1.4 * bu; color: ink; opacity: 50% + 50% * xf_x.hover }
+        line { from: xx + 3.5 * bu, xy - 3.5 * bu; to: xx - 3.5 * bu, xy + 3.5 * bu; width: 1.4 * bu; color: ink; opacity: 50% + 50% * xf_x.hover }
         repeat i in 0..4 {
             let ry = bz.top + (bz.pad + i * bz.xrow) * bu        // the row's top
             let tone = if(xfer.$i.st == 3, #e0655a, mint)
@@ -19,7 +25,7 @@ part BusyCard {
             let y2 = floor(ry + 27 * bu + 0.5)
             let y3 = floor(ry + 40 * bu + 0.5)
             let bl = bz.l + 25 * bu                                   // the bar: the row's whole width under the name, the detail under it
-            let bw = bz.w - 25 * bu - 14 * bu
+            let bw = bz.w - 25 * bu - 36 * bu                          // (the rows end 36 in from the right: the × has that column)
             group {
                 show: i < xfer.count
                 opacity: clamp(xfn - i, 0, 1)
@@ -39,17 +45,19 @@ part BusyCard {
                     line { from: bz.l + 10 * bu, y1 - 1 * bu; to: bz.l + 20 * bu, y1 - 1 * bu; width: 1.3 * bu; color: tone }
                     line { from: bz.l + 15 * bu, y1 - 4 * bu; to: bz.l + 15 * bu, y1 + 1.5 * bu; width: 1.3 * bu; color: tone }
                 }
-                text xfer.$i.a { at: bl, y1; anchor: left center; size: 13 * bz; weight: 600; width: bz.w - 25 * bu - 90 * bu; lines: 1; color: ink; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
-                text xfer.$i.c { at: floor(bz.l + bz.w - 14 * bu + 0.5), y1; anchor: right center; align: right; size: 12.5 * bz; weight: 700; color: tone; opacity: beat; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+                text xfer.$i.a { at: bl, y1; anchor: left center; size: 13 * bz; weight: 600; width: bz.w - 25 * bu - 112 * bu; lines: 1; color: ink; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+                text xfer.$i.c { at: floor(bz.l + bz.w - 36 * bu + 0.5), y1; anchor: right center; align: right; size: 12.5 * bz; weight: 700; color: tone; opacity: beat; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
                 //  the bar: its track, and how far; where nobody can say how big it is, only the track, breathing
                 box { at: bl + bw / 2, y2; size: bw, 3.5 * bu; corner: 1.75 * bu; color: ink; opacity: if(xfer.$i.p < 0 and xfer.$i.st == 0, 12% + 10% * sin(time * 150), 14%) }
                 box { at: bl + bw * xf.p.$i / 2, y2; size: max(3.5 * bu, bw * xf.p.$i), 3.5 * bu; corner: 1.75 * bu; color: tone; opacity: if(wait, 55%, 100%); show: xfer.$i.p >= 0 }
                 text xfer.$i.src { at: floor(bl + 0.5), y3; anchor: left center; size: 11.5 * bz; weight: 500; width: bw * 0.48; lines: 1; color: faint; opacity: 80%; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
-                text xfer.$i.b { at: floor(bz.l + bz.w - 14 * bu + 0.5), y3; anchor: right center; align: right; size: 11.5 * bz; weight: 500; width: bw * 0.5; lines: 1; color: faint; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+                text xfer.$i.b { at: floor(bz.l + bz.w - 36 * bu + 0.5), y3; anchor: right center; align: right; size: 11.5 * bz; weight: 500; width: bw * 0.5; lines: 1; color: faint; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
             }
             zone box xf_row.$i { at: bz.cx, ry + bz.xrow * bu / 2; size: bz.w - 10 * bu, (bz.xrow - 2) * bu; cursor: pointer; active: bz.on and bzo > 0.9 and i < xfer.count; label: "{xfer.$i.a}: {xfer.$i.c}, {xfer.$i.b}"; role: button }
             on press xf_row.$i { emit xfer_go(i) }
         }
+        zone box xf_x { at: xx, xy; size: 22 * bu, 22 * bu; cursor: pointer; active: bz.on and bzo > 0.9; label: "Close the status panel"; role: button }
+        on press xf_x { bz_gone = true; bz_seen = xfer.count }
     }
     }
 }

@@ -7260,7 +7260,13 @@ scene Vitreus {
     //  Notches' middle piece (`bz.htop`); along the bottom the same, flipped. Down a side (`bz.vt`) it is the same, upright, in the top corner on the strip's
     //  side: out of the top frame's edge, against the strip. With no panel out, on a monitor with
     //  the bar, and not in the Retro's pixels (the drawers' glass is not there either); `bzo` is how far out it is, `xfn` how many rows deep.
-    let bz.on = xfer.count > 0 and panel == none and sb > 0.5 and px_k < 0.5
+    //  Its × (top right) puts it away for what is on it now (`bz_gone`): `bz_seen` is how many rows there were (or fewer, as they finish), so a new
+    //  download or update brings it back, and so does a time with nothing going on.
+    fact bz_gone = false
+    fact bz_seen = 0
+    on change xfer.count while bz_gone and xfer.count < bz_seen { bz_seen = xfer.count }
+    on change xfer.count while xfer.count == 0 { bz_gone = false }
+    let bz.on = xfer.count > 0 and panel == none and sb > 0.5 and px_k < 0.5 and not (bz_gone and xfer.count <= bz_seen)
     prop bzo = 0 ~calm
     follow bzo = if(bz.on, 1, 0)
     prop xfn = 0 ~calm
