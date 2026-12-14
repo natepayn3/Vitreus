@@ -4485,11 +4485,26 @@ scene Vitreus {
         body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k) * clamp(k, 0, 1); shadow: 0, 4 * u, 15 * u, 34% * clamp(k, 0, 1), #000000; box { at: lf + wide / 2, tp + tall / 2; size: wide, tall; corner: rad } }
         box { at: lf + wide / 2, tp + tall / 2; size: wide, tall; corner: rad; color: obsidian; opacity: card_fill * (1 - obs) * clamp(k, 0, 1) }
         box { at: lf + wide / 2, tp + tall / 2; size: wide, tall; corner: rad; color: ink; opacity: (veil) * (1 - obs) * clamp(k, 0, 1) }
-        //  Under the pointer it fills with the accent, as the segment in use of a `SetPick` does: that is the shell's way
-        //  of saying this is the one you are about to take. Open, the surface of the list takes its place.
-        box { at: lf + wide / 2, tp + tall / 2; size: wide, tall; corner: rad; color: mint; opacity: 22% * head.hover * (1 - clamp(k, 0, 1)) }
+        //  Under the pointer a line runs under the words, drawn by hand from the left: no tint, a stroke, and it goes back
+        //  when the pointer leaves. Its pace, its crookedness and its echo are Style's (`pn_rate`, `pn_wob`, `pn_echo`),
+        //  so whatever the pencil is set to, this is drawn the same way.
+        prop ul = 0 ~quick
+        follow ul = if(head.hover, 1, 0)
+        let ulk = max(ul, clamp(k, 0, 1))                 // the pointer lights it; opening keeps it lit
+        let fr2 = if(ulk > 0.02, floor(time * 5 * pn_rate), 0)
+        let jt2 = 0.2 * pn_wob * u
+        let ux0 = lf + 12 * u
+        let ux1 = ux0 + mval.width * rs * ulk
+        let uy = y0 + 11 * u
+        path { stroke: 1.2 * u; color: mint; opacity: 78% * ulk
+               move ux0 + jt2 * sin(fr2 * 57 + 91), uy + jt2 * sin(fr2 * 62 + 17)
+               line ux1 + jt2 * sin(fr2 * 61 + 43), uy + jt2 * sin(fr2 * 68 + 29) }
+        path { stroke: 0.8 * u; color: mint; opacity: 26% * pn_echo * ulk
+               move ux0 + 0.4 * u + jt2 * sin(fr2 * 72 + 11), uy + 1.2 * u + jt2 * sin(fr2 * 77 + 53)
+               line ux1 + 0.4 * u + jt2 * sin(fr2 * 79 + 61), uy + 1.2 * u + jt2 * sin(fr2 * 71 + 37) }
         PPillOutline(rt - wide / 2, tp + tall / 2, wide, tall, rad, hot0, 0.62 + 0.3 * max(head.hover, clamp(k, 0, 1)), u)
         //  The header: the one in use, always in the same line, sliding with the edge that moves.
+        measure mval
         group {
             scale: rs
             pivot: floor(lf + 12 * u + 0.5), floor(y0 + 0.5)
@@ -4497,6 +4512,9 @@ scene Vitreus {
             //  hand rather than printed.
             move: head.hover * 0.5 * u * sin(floor(time * 5 * pn_rate) * 53), head.hover * 0.5 * u * sin(floor(time * 5 * pn_rate) * 61)
             text value { at: floor(lf + 12 * u + 0.5), floor(y0 + 0.5); anchor: left center; size: 14.5; weight: 600; width: (wide - 46 * u) / rs; lines: 1; color: mix(ink, mint, max(head.hover, clamp(k, 0, 1))); opacity: 72% + 28% * max(head.hover, clamp(k, 0, 1)); family: "Space Grotesk" }
+            //  The same words, not drawn: they are what tells the line under them how long it must be (the one above is
+            //  cut to the pill, so its own measure is the box it was given and not its ink).
+            text value { at: floor(lf + 12 * u + 0.5), floor(y0 + 0.5); anchor: left center; size: 14.5; weight: 600; measure: mval; opacity: 0; family: "Space Grotesk" }
         }
         path { at: floor(rt - 21 * u + 0.5), y0 - 2.5 * u; stroke: 1.9 * u; color: mix(ink, mint, max(head.hover, clamp(k, 0, 1))); opacity: 85% * (1 - clamp(k, 0, 1)); move 0, 0; line 5.5 * u, 5.5 * u; line 11 * u, 0 }
         zone box head { at: x0, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value }
