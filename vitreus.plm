@@ -4493,13 +4493,18 @@ scene Vitreus {
         follow fw = if(open, 1, 0)
         prop fh = 0 ~jelly
         follow fh = if(open, 1, 0)
-        let wide = w + (wl - w) * max(fw, 0)
-        let tall = head + (10 * u + room) * max(fh, 0)
+        //  Past zero the spring is not clamped away: closing, it dips a little below the pill (the jelly settling)
+        //  and comes back, the shape kept centred on the pill's line so the words stay in the middle. The dip is
+        //  held to 70%: the room is many pills tall, so its full 6% would flatten the pill by more than a third.
+        let fwx = if(fw < 0, 0.7 * fw, fw)
+        let fhx = if(fh < 0, 0.7 * fh, fh)
+        let wide = w + (wl - w) * fwx
+        let tall = head + (10 * u + room) * fhx
         let sw = if(part == 0, w, wide)                    // the pill never grows: only the list does
         let sh = if(part == 0, head, tall)
         let rt = x0 + w / 2                                 // the right edge does not move: it grows to the left
         let lf = rt - sw
-        let tp = if(part == 0, y0 - head / 2, if(up, y0 + head / 2 - tall, y0 - head / 2))
+        let tp = if(part == 0, y0 - head / 2, if(fh < 0, y0 - tall / 2, if(up, y0 + head / 2 - tall, y0 - head / 2)))
         let rad = min(sh / 2, 15 * u)                       // a stadium while it is shut, a card's corners once it is a list
         let hot0 = max(head.hover, clamp(fw, 0, 1))
         //  The list's own surface, solid in every mode: a card's `body` is the shell's own glass and follows `obs` and
@@ -4522,7 +4527,7 @@ scene Vitreus {
         let hhm = 9.5 * u
         //  One shape, drawn by one pass: the pill's while it is shut (part 0), the list's once it opens (part 1). Both
         //  drawing it would put a second pill under the first when it closes.
-        let mine = if(part == 1, fw > 0.005 or fh > 0.005, fw <= 0.005 and fh <= 0.005)   // both springs, or the plate snapped away while still tall
+        let mine = if(part == 1, abs(fw) > 0.005 or abs(fh) > 0.005, abs(fw) <= 0.005 and abs(fh) <= 0.005)   // both ways of every spring: the dip below the pill is the last wobble, drawn by the list's pass
         box { at: lf + sw / 2, y0; size: sw, head; corner: rad; color: mint; opacity: 22% * ulk; show: mine }
         shader pencilhatch { at: lf + hhm, y0 - hh; size: sw - 2 * hhm, 2 * hh; values: hsp * 0.5, 9000, hsp, hh * 0.92, jt2, fr2, 0.8 * u, 0; colors: mint; opacity: pn_hatch * 0.2 * hk; show: mine and pn_fill_i == 0 and ulk > 0.02 }
         shader fillstyle { at: lf, y0 - hh; size: sw, 2 * hh; values: 0.1 * hh, sw - 0.1 * hh, 0.8 * hh, min(hh / 2, 11 * u) - 0.1 * hh, pn_fill_i, fr2, jt2, u; colors: mint; opacity: pn_hatch * 0.32 * hk; show: mine and pn_fill_i > 0 and ulk > 0.02 }
@@ -4539,7 +4544,7 @@ scene Vitreus {
         }
         path { at: floor(rt - 21 * u + 0.5), y0 - 2.5 * u; show: mine; stroke: 1.9 * u; color: mix(ink, mint, max(head.hover, clamp(fw, 0, 1))); opacity: 85% * (1 - clamp(fw, 0, 1)); move 0, 0; line 5.5 * u, 5.5 * u; line 11 * u, 0 }
         //  The pill is the control when it is shut; open, its header is (a press there closes it).
-        zone box head { at: x0, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 0 and fw <= 0.005 }
+        zone box head { at: x0, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 0 and abs(fw) <= 0.005 and abs(fh) <= 0.005 }
         zone box headl { at: rt - w / 2, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 1 and fw > 0.005 }
         on press head { emit toggle }
         on press headl { emit toggle }
