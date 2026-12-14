@@ -4497,14 +4497,16 @@ scene Vitreus {
         let ux1 = ux0 + mval.width * rs * ulk
         let uy = y0 + 9.5 * u
         let uly = y0 + 12.5 * u
-        //  The band the words sit on is filled the way Style fills —the pencil's hatching, or the marker, the gradient,
-        //  plain or dots— in the two shaders the shell's own sliders use, with the pencil's pace and crookedness. Under
-        //  it runs the line. Nothing of this is a colour of its own: it is the style, applied.
-        let bh = 9 * u
-        shader pencilhatch { at: ux0, uy - bh / 2; size: mval.width * rs * ulk, bh; values: 0, mval.width * rs * ulk, 3.4 * u, 4 * u, jt2, fr2, 1 * u, 0; colors: mint; opacity: 0.55 * pn_hatch * ulk; show: pn_fill_i == 0 and ulk > 0.02 }
-        shader pencilhatch { at: ux0 + 0.3 * u, uy - bh / 2 + 0.25 * u; size: mval.width * rs * ulk, bh; values: 0, mval.width * rs * ulk, 3.4 * u, 4 * u, jt2, fr2, 0.7 * u, 1; colors: mint; opacity: 0.24 * pn_hatch * ulk; show: pn_fill_i == 0 and ulk > 0.02 }
-        shader fillstyle { at: ux0, uy - bh / 2; size: mval.width * rs * ulk, bh; values: 1.5 * u, mval.width * rs * ulk - 1.5 * u, 6 * u, 3 * u, pn_fill_i, fr2, jt2, u; colors: mint; opacity: 0.6 * pn_hatch * ulk; show: pn_fill_i > 0 and ulk > 0.02 }
-        path { stroke: 1.2 * u; color: mint; opacity: 78% * ulk
+        //  The shape is filled the way the shell fills the chosen row of its own sidebar (Settings' thumb): a bed of the
+        //  accent at 22% and the pencil's hatching over it at 0.2, inset at the ends so it stays inside the stadium, or
+        //  the marker, the gradient, plain or dots in its place. Same numbers as there, so it reads the same.
+        let ph = head / 2                                     // the half height: what the two shaders call `h`
+        let hsp = max(2.6 * u, wide / 84)
+        let hhm = 9.5 * u
+        box { at: lf + wide / 2, y0; size: wide, head; corner: rad; color: mint; opacity: 22% * ulk }
+        shader pencilhatch { at: lf + hhm, y0 - ph; size: wide - 2 * hhm, 2 * ph; values: hsp * 0.5, 9000, hsp, ph * 0.92, jt2, fr2, 0.8 * u, 0; colors: mint; opacity: pn_hatch * 0.2 * ulk; show: pn_fill_i == 0 and ulk > 0.02 }
+        shader fillstyle { at: lf, y0 - ph; size: wide, 2 * ph; values: 0.1 * ph, wide - 0.1 * ph, 0.8 * ph, min(ph, 11 * u) - 0.1 * ph, pn_fill_i, fr2, jt2, u; colors: mint; opacity: pn_hatch * 0.32 * ulk; show: pn_fill_i > 0 and ulk > 0.02 }
+        path { stroke: 1.2 * u; color: mint; opacity: 62% * ulk
                move ux0 + jt2 * sin(fr2 * 57 + 91), uly + jt2 * sin(fr2 * 62 + 17)
                line ux1 + jt2 * sin(fr2 * 61 + 43), uly + jt2 * sin(fr2 * 68 + 29) }
         path { stroke: 0.8 * u; color: mint; opacity: 26% * pn_echo * ulk
