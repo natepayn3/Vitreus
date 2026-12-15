@@ -288,6 +288,9 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
             local mons = {}
             if ok and type(list) == "table" then
                 for _, j in ipairs(list) do
+                    -- Hyprland's stand-in while a monitor drops out for a moment (a mode switch in its OSD): not a monitor, so no copy
+                    -- and no restart for it. With nothing else plugged in the list is empty, and the bar waits for its monitor (#106).
+                    if j.name == "FALLBACK" then continue end
                     local t = j.transform or 0
                     local tall = t == 1 or t == 3 or t == 5 or t == 7
                     local sc = (j.scale and j.scale > 0) and j.scale or 1

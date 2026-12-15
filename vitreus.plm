@@ -87,7 +87,7 @@ scene Vitreus {
     //  moving paints nothing, so a cap only ever slowed what was moving (the notches, the drawers, the bar's hovers each needed an exemption from the old 12 a second).
     surface { size: full, full; anchor: bar_anchor; margin: 0; level: top, overlay while panel == launch or panel == settings or panel == volume or panel == notif; reserve: 62 while bar_anchor == top and not bar_frame and bar_size > 0.995 and bar_size < 1.005 and not bar_ah; rate: 480, 120 while bar_fps == 120 and not (media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) and not sky.calm, 60 while ((media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) or bar_fps == 60) and not sky.calm, 30 while sky.calm; screens: each max 2; open: sb > 0.5 or bar_others; keyboard: on_demand while (panel != none and panel != volume and panel != notif) or wp_picker_open or ov_open or pk_open or desk_kb or (desk_open and ws_empty) or (((cdk_hot > 0.5 and cdk_ga > 0.5) or cdk_down > 0.5) and ws_empty) or dash_open or (axf_on and ax_open) or ph_any > 0 }
     permissions { services: "say:*", "files", "files.write", "files.remove", "auth", "clock", "clock.seconds", "thumbnails", "thumbnails.*", "audio", "audio.*", "window", "window.activate", "media", "media.*", "workspaces", "workspaces.focus", "brightness", "brightness.*", "battery", "network", "network.*", "bluetooth", "bluetooth.*", "apps", "tray", "tray.*", "notifications", "notifications.*"
-                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "locale", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-palettes", "vitreus-zen", "vitreus-wallhaven", "vitreus-wallscan", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-xfer", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail", "vitreus-umbriel" }
+                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "locale", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "cmp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-palettes", "vitreus-zen", "vitreus-wallhaven", "vitreus-wallscan", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-xfer", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail", "vitreus-umbriel" }
 
     model wifi_nets max 16 { ssid: text; strength: number; secure: bool; known: bool; active: bool; band: number; bands: text; bandw: number; chan: number; rate: number; sec: text; busy: number }
     model bat_devs max 6 { name: text; level: number }
@@ -193,6 +193,7 @@ scene Vitreus {
     measure dtw.2
     measure dtw.3
     measure dtw.4
+    measure dtab_nb                // how wide the Notifications tab's unread number is (its own: the banner's body has ntb)
     measure sy_cn                  // the System tab's big processor number (pages/systab.plm)
     measure lhw0                   // how wide the launcher's five hints are, to centre each in its cell
     measure lhw1
@@ -6141,7 +6142,9 @@ scene Vitreus {
             image t.logo { at: 12 * dbu - floor(10 * dbu + 0.5) + 1.1 * dbu + 0.7 * dbu * sin(cpf * 47 + t.index * 70) * touch.hover, 12 * dbu - floor(10 * dbu + 0.5) - 0.8 * dbu + 0.7 * dbu * sin(cpf * 43 + t.index * 110) * touch.hover; size: floor(20 * dbu + 0.5), floor(20 * dbu + 0.5); tint: ink; opacity: 12% + 24% * touch.hover; show: cdk_tiles and t.mono }
             image t.icon { at: 0, 0; size: floor(24 * dbu + 0.5), floor(24 * dbu + 0.5); opacity: 88% + 12% * touch.hover; show: cdk_tiles and not t.mono }
         }
-        zone box touch { at: 12 * dbu, 12 * dbu; size: 31 * dbu, 33 * dbu; cursor: pointer; role: button; active: cdk_ga * sb > 0.6 and ((vert > 0.5) == (lm > 0.5)) }
+        //  `role: button`: the walk offers the roles a chord can answer (`button`, `toggle`, `tab`, `link`, `item`, `field`),
+    //  and an icon is pressed to open what it stands for. It can be dragged too, which would make it a slider.
+    zone box touch { at: 12 * dbu, 12 * dbu; size: 31 * dbu, 33 * dbu; cursor: pointer; role: button; active: cdk_ga * sb > 0.6 and ((vert > 0.5) == (lm > 0.5)) }
         on enter touch { cdk_hot = cdk_hot + 1 }       // (a count, as adk_hot: going from one icon to the next leaves and enters in the same frame)
         on leave touch { cdk_hot = max(0, cdk_hot - 1) }
         on press touch { cdk_down = 1; cdk_drag = 0; cdk_hx = pointer.x - cdk.rcx; cdk_hy = pointer.y - cdk.rcy }
@@ -6162,7 +6165,8 @@ scene Vitreus {
             image t.icon { at: 0.7 * dbu * sin(apf * 61 + t.index * 50) * touch.hover, 0.7 * dbu * sin(apf * 67 + t.index * 30) * touch.hover; size: floor(24 * dbu + 0.5), floor(24 * dbu + 0.5); opacity: 88% + 12% * touch.hover; tint: ink }
             image t.icon { at: 1.1 * dbu + 0.7 * dbu * sin(apf * 47 + t.index * 70) * touch.hover, -0.8 * dbu + 0.7 * dbu * sin(apf * 43 + t.index * 110) * touch.hover; size: floor(24 * dbu + 0.5), floor(24 * dbu + 0.5); opacity: 12% + 24% * touch.hover; tint: ink }
         }
-        zone box touch { at: 12 * dbu, 12 * dbu; size: 31 * dbu, 33 * dbu; cursor: pointer; role: button; active: adk.g > 0.6 and ((vert > 0.5) == (lm > 0.5)) }
+        //  `role: button`, as the corner dock's: pressed to open the add-on, though it can be dragged too.
+    zone box touch { at: 12 * dbu, 12 * dbu; size: 31 * dbu, 33 * dbu; cursor: pointer; role: button; active: adk.g > 0.6 and ((vert > 0.5) == (lm > 0.5)) }
         on enter touch { adk_hot = adk_hot + 1 }
         on leave touch { adk_hot = max(0, adk_hot - 1) }
         on press touch { adk_down = 1; adk_drag = 0; adk_hx = pointer.x - adk.rcx; adk_hy = pointer.y - adk.rcy }
@@ -7362,7 +7366,7 @@ scene Vitreus {
     let ds.gx = mix(mix(lp.xl + ds.gw / 2, cx, edg), ds.cL, ssd)
     //  On the Island, Settings leaves the bar as it opens and settles in the middle of the screen: `ss.det` is how far it has left, `ss.dt` its glass's top
     //  once it has (a little above the content, as the bottom is below it), `ss.dy` how far down it has gone.
-    let ss.det = (1 - fm) * if(panel == settings, 1, clamp(ds0, 0, 1))      // (opening, it is where it lands from the first frame and grows there: drifting down from the bar, it was a flat slab under the title at first. Closing, it still rises back to the bar as it shrinks)
+    let ss.det = 1 - fm      // (it is where it lands from the first frame and grows there, and closing it shrinks there too: drifting down from the bar, it was a flat slab under the title at first, and rising back to it on the way out, the bar-drawer close it no longer is)
     let ss.dt = bar.y + bar.h / 2
     let ss.t2 = mix(ss.top, ss.dt + 6 * pu, 1 - fm)                // (on the Island it never comes out of the bar: it starts 6 under it, apart from it, and grows there; out of the bar it made a flat bulge under the title before it let go)
     let ss.dy = ss.det * (vc - (ss.dt + bar.y + bar.h / 2 + ss.ch + 2 * mg) / 2)
@@ -7404,7 +7408,13 @@ scene Vitreus {
     //  Notches' middle piece (`bz.htop`); along the bottom the same, flipped. Down a side (`bz.vt`) it is the same, upright, in the top corner on the strip's
     //  side: out of the top frame's edge, against the strip. With no panel out, on a monitor with
     //  the bar, and not in the Retro's pixels (the drawers' glass is not there either); `bzo` is how far out it is, `xfn` how many rows deep.
-    let bz.on = xfer.count > 0 and panel == none and sb > 0.5 and px_k < 0.5
+    //  Its × (top right) puts it away for what is on it now (`bz_gone`): `bz_seen` is how many rows there were (or fewer, as they finish), so a new
+    //  download or update brings it back, and so does a time with nothing going on.
+    fact bz_gone = false
+    fact bz_seen = 0
+    on change xfer.count while bz_gone and xfer.count < bz_seen { bz_seen = xfer.count }
+    on change xfer.count while xfer.count == 0 { bz_gone = false }
+    let bz.on = xfer.count > 0 and panel == none and sb > 0.5 and px_k < 0.5 and not (bz_gone and xfer.count <= bz_seen)
     prop bzo = 0 ~calm
     follow bzo = if(bz.on, 1, 0)
     prop xfn = 0 ~calm
@@ -7577,6 +7587,10 @@ scene Vitreus {
     zone box ntn_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + nt_d) / 2; size: nt_w, lf.t + nt_d; cursor: pointer; active: lm > 0.5 and (nt_vis_t.$screen > 0.5 or ph_arm > 0) }
     zone box ntn_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + nt_d) / 2, yo + (th.b + nt_d) / 2, bt); size: nt_w, th.b + nt_d; cursor: pointer; active: (fm > 0.5 or ph_ok > 0) and (nt_vis_b.$screen > 0.5 or ph_arm > 0) }
     zone box ntz_l { at: (th.l + 6 * cu) / 2, mix(ncy, yo + vb - ncy, bt); size: th.l + 6 * cu, nt_w + 24 * cu; active: sb > 0.5 and tm > 0.5 }
+    //  The notification handles (left: the launcher, right: the desk, bottom: settings; top: the launcher
+    //  in the side-bar layout) are out only while their strip is hovered (`nt_hold_*`, `nt_vis_*`). A
+    //  letter cannot hover: the walk arms them with `ph_arm` before it reads the zones, and keeps them
+    //  out while it has rows (`ph_ok`).
     zone box ntn_l { at: (th.l + nt_d) / 2, mix(ncy, yo + vb - ncy, bt); size: th.l + nt_d, nt_w; cursor: pointer; active: (tm > 0.5 or ph_ok > 0) and (nt_vis_l.$screen > 0.5 or ph_arm > 0) }
     zone box ax_body { at: mix(dax.ex, screen.width - dax.ex, rt), mix(dax.ey, yo + vb - dax.ey, bt); size: dax.ew, dax.eh; active: ax_open and axo > 0.5 }
     zone box ntp_t { at: mix(dl.ex, screen.width - dl.ex, rt), mix(dl.ey, yo + vb - dl.ey, bt); size: dl.ew + 8, dl.eh + 8; active: fm > 0.5 and panel == launch }
@@ -7603,10 +7617,10 @@ scene Vitreus {
     prop nt_hold_b.3 = 0 ~238ms
     follow nt_hold_t.$screen = if(max(ntz_t.hover, max(ntn_t.hover, ntp_t.hover)) > 0.5, 1, 0)
     follow nt_hold_l.$screen = if(max(ntz_l.hover, max(ntn_l.hover, if(bt > 0.5, ntp_b.hover, ntp_t.hover))) > 0.5, 1, 0)
-    follow nt_vis_l.$screen = if(nt_hold_l.$screen > 0.3 or ph_ok > 0, 1, 0)
+    follow nt_vis_l.$screen = if(nt_hold_l.$screen > 0.3 or ph_ok > 0 or ph_arm > 0, 1, 0)
     follow nt_hold_b.$screen = if(max(ntz_b.hover, max(ntn_b.hover, if(bt > 0.5, ntp_t.hover, ntp_b.hover))) > 0.5, 1, 0)
-    follow nt_vis_t.$screen = if(nt_hold_t.$screen > 0.3 or ph_ok > 0, 1, 0)
-    follow nt_vis_b.$screen = if(nt_hold_b.$screen > 0.3 or ph_ok > 0, 1, 0)
+    follow nt_vis_t.$screen = if(nt_hold_t.$screen > 0.3 or ph_ok > 0 or ph_arm > 0, 1, 0)
+    follow nt_vis_b.$screen = if(nt_hold_b.$screen > 0.3 or ph_ok > 0 or ph_arm > 0, 1, 0)
     //  The corner dock: the pinned apps in one row, in one of the two corners of the edge opposite the bar (the bottom for the Island and the top strip, the
     //  right edge for the left strip; the right and the bottom are the same drawing mirrored, like everything else). Along the bottom the corners are the left
     //  and the right; down the right edge they are the top and the bottom, and the row still lies along the screen's horizontal edge. It is a pill of the frame's glass
@@ -7898,7 +7912,7 @@ scene Vitreus {
     prop nt_hold_r.2 = 0 ~238ms
     prop nt_hold_r.3 = 0 ~238ms
     follow nt_hold_r.$screen = if(max(ntz_r.hover, ntn_r.hover) > 0.5, 1, 0)
-    follow nt_vis_r.$screen = if((nt_hold_r.$screen > 0.3 or ph_ok > 0) and not desk_open, 1, 0)
+    follow nt_vis_r.$screen = if((nt_hold_r.$screen > 0.3 or ph_ok > 0 or ph_arm > 0) and not desk_open, 1, 0)
     on press ntn_r { panel_scr = screen.index; desk_tab = desk_start; desk_open = true }
     //  The focus timer (see the Focus section of vitreus.luau).
     event ft_toggle ->                                      // start, pause or resume; carries the minutes
@@ -10360,6 +10374,9 @@ scene Vitreus {
     //  -1 means nobody said, and every copy offers its bar as before. The engine picks the copy by the
     //  pointer from pleamar 0.8.14; this keeps a two-monitor desktop right on earlier engines.
     fact walk_mon = -1
+    //  The walk has rows (its count went above 0): the logic, that set `ph_any` before asking for
+    //  it, reads this to know it started, and clears `ph_any` itself if it did not. A rule per copy
+    //  cannot: the copy that is not walking has no rows and would clear it while the other walks.
     fact ph_ok = 0
     //  The walk has been asked and has not ended: the handles' tabs come out with this, before the
     //  walk reads the zones (their spring alone took too long and the zones were read still in).

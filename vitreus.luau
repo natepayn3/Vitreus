@@ -752,14 +752,21 @@ local function mp_show(pos)
     text.mp_el = mp_clock(pos)
     if lyr_pos then lyr_pos(pos) end                     -- the lyrics on the cassette's side B follow it (logic/lyrics.luau)
 end
+-- Paused, the place is held where the first reading after the pause had it: Firefox (and Zen) say "Paused" yet keep counting their position on, and
+-- the bar and side B's lyrics went on moving with nothing playing. `mpl.hold` is that place; playing again (or a seek, or another song) lets it go.
+local function mp_take(v)
+    if cava_playing then mpl.hold = nil mp_show(v) return end
+    if not mpl.hold then mpl.hold = v end
+    mp_show(mpl.hold)
+end
 local function mp_read()
     if mp_player == "" or mp_quiet > 0 then return end
     run("playerctl", { "-p", mp_player, "position" }, function(out, code)
         local v = code == 0 and tonumber((tostring(out or "")):match("[%d%.]+")) or nil
-        if v then mp_show(v) return end
+        if v then mp_take(v) return end
         run("playerctl", { "position" }, function(out2, code2)
             local w = code2 == 0 and tonumber((tostring(out2 or "")):match("[%d%.]+")) or nil
-            if w then mp_show(w) end
+            if w then mp_take(w) end
         end)
     end)
 end
@@ -777,6 +784,11 @@ on("fact:mf_out", function(v)
 end)
 sys.watch("media", function(m)
     mp_player = m.player or ""
+    -- the place to hold while paused is read as the pause comes, before the player's own count runs on (see `mp_take`)
+    local key = mp_player .. "|" .. tostring(m.title) .. "|" .. tostring(m.artist)
+    if m.playing == true or key ~= mpl.hold_key then mpl.hold = nil end
+    mpl.hold_key = key
+    if m.playing ~= true and not mpl.hold and (fact.mp_len or 0) > 0 then mp_read() end
     -- What is playing it, for the card's badge: the name the program gives itself over MPRIS ("Chrome", where its bus name says chromium for every browser
     -- of that family), and until that answers, or if it never does, its bus name without the instance and with a capital.
     if mp_player ~= mpl.src_of then
@@ -809,6 +821,7 @@ on("mp_seek", function(f)
     if type(f) ~= "number" or (fact.mp_len or 0) <= 0 or mp_player == "" then return end
     local to = math.max(0, math.min(1, f)) * fact.mp_len
     mp_show(to)                                            -- the bar stays where it was let go, not where the last reading had it
+    if not cava_playing then mpl.hold = to end             -- (paused, it is held there)
     mp_quiet = mp_quiet + 1
     after(1500, function() mp_quiet = math.max(0, mp_quiet - 1) end)
     local secs = string.format("%.2f", to)
@@ -1312,7 +1325,9 @@ end)
 on("face_home", function() local h = FACE.home(); if h ~= "" then FACE.load(h) end end)
 on("face_set", function(i)
     local e = FACE.ent[(tonumber(i) or 0) + 1]
+    -- where ~/.face is: the system monitor says, but it only runs while the dashboard or System page is open, so the home folder serves too
     local face = text.sm_face
+    if face == "" and FACE.h ~= "" then face = FACE.h .. "/.face" end
     if not e or e.dir or face == "" then return end
     run("magick", { e.path .. "[0]", "-auto-orient", "-resize", "512x512^", "-gravity", "center", "-extent", "512x512", "PNG:" .. face }, function(_, code)
         if code ~= 0 then return end
@@ -4245,7 +4260,10 @@ function iris_fx.apply_hypr()
             "-- edits here are overwritten. hyprland.lua loads it after hypr_style.lua, so it wins over the values there.\n" ..
             table.concat(keep, "\n") .. "\n")
         local hypr = d.conf:gsub("/pleamar/shells/vitreus$", "/hypr")
-        run("cp", { "-f", d.data .. "/vitreus_colors.lua", hypr .. "/vitreus_colors.lua" }, function() end)
+        -- Copied only when it differs: Hyprland reloads its whole config when a file of it is written, and that puts every monitor back to
+        -- its saved mode, so the same colours written again at each start undid a new resolution on trial (and its restart came round again).
+        local src, dst = d.data .. "/vitreus_colors.lua", hypr .. "/vitreus_colors.lua"
+        run("cmp", { "-s", src, dst }, function(_, code) if code ~= 0 then run("cp", { "-f", src, dst }, function() end) end end)
     end)
 end
 

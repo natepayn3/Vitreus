@@ -126,6 +126,7 @@ return function()
     -- `follows_mouse`. Elsewhere (`which` fails) the walk starts as it always did.
     local have_umbriel = false
     run("which", { "umbriel" }, function(out, code) have_umbriel = code == 0 and out ~= nil and out:find("umbriel") ~= nil end)
+
     -- The handles' tabs are out while the walk is asked (`ph_arm`) and while it has rows (`ph_ok`).
     -- The engine republishes its rows as the walk settles and the count can pass through 0 there, so
     -- one check that finds none is not the end: three in a row (about 1.2 s) is.

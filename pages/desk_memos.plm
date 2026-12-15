@@ -32,7 +32,8 @@ part DeskMemos {
         }
         zone ellipse mm_rec { at: dsk_xc, mm.ry; radius: 40 * du; cursor: pointer; role: toggle; checked: memo_rec; label: if(memo_rec, "Stop recording", "Record a memo") }
         on press mm_rec { emit memo_toggle }
-        DTC(if(memo_rec, "Recording  {memo_t}", "Press to record"), dsk_xc, mm.ry + 56 * du, 12.5, 600, if(memo_rec, #ff6b7a, faint), 1, mm.w)
+        group { show: memo_rec; group { scale: rs; pivot: floor(dsk_xc + 0.5), floor(mm.ry + 56 * du + 0.5); text "Recording  {memo_t}" { at: floor(dsk_xc + 0.5), floor(mm.ry + 56 * du + 0.5); anchor: center; align: center; size: 12.5; weight: 600; color: #ff6b7a; opacity: 1; width: (mm.w) / rs; lines: 1; family: "Space Grotesk" } } }
+        DTC("Press to record", dsk_xc, mm.ry + 56 * du, 12.5, 600, faint, if(memo_rec, 0, 1), mm.w)
         //  the microphone is muted: a memo would be silence, so it says so, with the way to unmute it
         group {
             show: audio.input_muted
