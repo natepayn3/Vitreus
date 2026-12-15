@@ -2838,16 +2838,11 @@ scene Vitreus {
     fact wp_card_sel = 0
     fact wp_card_base = 0
     text wp_card_name = ""
-    spring wp_crow = 235, 12                  // the row's glide: underdamped, so the accordion swings about 25 % past the card it was sent to and springs back
+    spring wp_crow = 235, 31                  // the row's glide: critically damped, so the cards morph into place and stop, with no swing past the card it was sent to
     prop wp_cpos = 0 ~wp_crow                 // where the row has got to, in cards: it glides to the one in focus
     follow wp_cpos = wp_card_sel
     prop wp_clag = 0 ~136ms                   // the same position, a little behind: `wp_cpos - wp_clag` is how fast the row is moving (the cards bend by it)
     follow wp_clag = wp_cpos
-    //  The overshoot: the same glide on a livelier spring, and only the part of it past the card it was sent to (`wp_card_dir`: the way it went) pushes the
-    //  card coming to the middle on a little, by a share of its width, before it settles back (see `wc.osh`); the slices do not.
-    spring wp_cslide = 260, 11                // about 30 % past, settled in about 0.8 s
-    prop wp_cov = 0 ~wp_cslide
-    follow wp_cov = wp_card_sel
     fact wp_card_dir = 1                      // the way the last step went: 1 on to the right, -1 back to the left (the logic sets it)
     fact wp_card_rip = 0                      // counts the cards kept: each one sets off the ripple
     prop wp_crip = 1 ~510ms                   // the card's ripple, as the island bar's when a panel closes: 0 just born, 1 gone
@@ -2858,11 +2853,11 @@ scene Vitreus {
     on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_cdone: 0 ~16ms; wp_cdone: 1 after 250ms }
     on change wp_picker_open while not wp_picker_open { wp_cdone: 0 ~70ms }
     on change wp_pg while wp_pg < 0.5 { wp_cdone: 0 ~120ms }
-    on change wp_card_wrap { wp_cpos: wp_card_sel ~16ms; wp_clag: wp_card_sel ~16ms; wp_cov: wp_card_sel ~16ms }
-    //  The cards' entrance: every card, all at once and in its own place, grows from a flat line to its full height (the picture squashed with it), on the loose `wp_grow`, so
-    //  it shoots past its height and wobbles back, keeping its volume as it does (wide as a line, slim at the overshoot: `sq`). Closing, each stretches up a little, then snaps
+    on change wp_card_wrap { wp_cpos: wp_card_sel ~16ms; wp_clag: wp_card_sel ~16ms }
+    //  The cards' entrance: every card, all at once and in its own place, grows from a flat line to its full height (the picture squashed with it), on `wp_grow`, so
+    //  it lands just past its height and settles, keeping its volume as it does (wide as a line, slimmer at the top: `sq`). Closing, each stretches up a little, then snaps
     //  shut into a wide line. (The cards read `wp_ce0`; the others are kept for the field and the dots.)
-    spring wp_grow = 480, 23                  // the growth: one bounce, about 14 % past full height and back (the swing after it, 2 %, cannot be seen)
+    spring wp_grow = 480, 34                  // the growth: a soft landing, about 2 % past full height
     prop wp_ce0 = 0 ~wp_grow
     prop wp_ce1 = 0 ~drip
     prop wp_ce2 = 0 ~drip
@@ -2873,7 +2868,7 @@ scene Vitreus {
     prop wp_ce7 = 0 ~drip
     on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce0: 0 ~16ms; wp_ce0: 1 after 20ms }
     on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce0: 0 ~16ms; wp_ce0: 1 after 20ms }
-    on change wp_picker_open while not wp_picker_open { wp_ce0: 1.12 ~90ms after 60ms; wp_ce0: 0 ~170ms after 150ms }
+    on change wp_picker_open while not wp_picker_open { wp_ce0: 1.05 ~90ms after 60ms; wp_ce0: 0 ~170ms after 150ms }
     on change wp_pg while wp_pg < 0.5 { wp_ce0: 0 ~212ms }
     on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce1: 0 ~16ms; wp_ce1: 1 after 40ms }
     on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce1: 0 ~16ms; wp_ce1: 1 after 40ms }
@@ -9870,8 +9865,8 @@ scene Vitreus {
         //  place comes from its distance `d` to `wp_cpos`, which glides, so a slice keeps moving when the slots are refilled one place along. The focused
         //  picture is `wp_big`, drawn over its slice in the same shape; there are two of them, so the one that has just lost the focus can shrink back.
         let wc.px = -(1 - wp_pgp) * screen.width        // the cards are the first page: they wait off to the left
-        let wc.ov = max(0, (wp_cov - wp_card_sel) * wp_card_dir)          // how far the slide has overshot, in cards (0 at rest)
-    let wc.osh = -max(0, (wp_cov - wp_card_sel) * wp_card_dir) * wp_card_dir * clamp(screen.width * 0.34, 400, 660)      // the overshoot: the card coming to the middle carries on past it, and back (px; only that card)
+        let wc.ov = min(0.3, max(0, (wp_cpos - wp_clag) * wp_card_dir) * 0.6)     // how fast the row is moving its way: the card swells and squashes with it, rubbery. Only that way: the lagging copy runs past the row as it stops, and counting that made it swell again (a wiggle)
+        let wc.osh = 0                                               // (the card coming to the middle stops where it is sent: no push past it)
         let wc.cxm = cx + wc.px
         let wc.W = clamp(screen.width * 0.34, 400, 660)              // the focused card
         let wc.H = wc.W * 9 / 16
@@ -9892,8 +9887,8 @@ scene Vitreus {
         let wc.ag = wp_ag
         let wc.ab = wp_ab
         let wc.acc = rgb(wc.ar, wc.ag, wc.ab)
-        //  The wobble: a card bows against the way the row is going (the middle of its sides leads, top and foot trail), and as the spring overshoots and the speed turns, it bows back and settles. `wc.bnd` px.
-        let wc.bnd = clamp((wp_cpos - wp_clag) * wc.sw * 1.6, -wc.sw * 0.8, wc.sw * 0.8)
+        //  The bend: a card bows against the way the row is going (the middle of its sides leads, top and foot trail), by how fast it goes, and eases straight as it stops. `wc.bnd` px.
+        let wc.bnd = min(max(0, (wp_cpos - wp_clag) * wp_card_dir) * wc.sw * 1.6, wc.sw * 0.8) * wp_card_dir     // (bowed only against the way it goes: it eases straight as it stops and never bows back)
         repeat s in 0..15 {
             let wc.d = wp_cards.$s.ix - wp_cpos
             let wc.e = 1 - min(1, abs(wc.d))
