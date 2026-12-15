@@ -4670,7 +4670,9 @@ on("key", function(name, txt)
         if lb == "Down" and not m.ctrl then
             focus()
             if #s.items > 0 then F.move_choice(0, "single", 1) end
-        elseif lb == "f" and m.ctrl then F.close_search() end
+        elseif lb == "f" and m.ctrl then F.close_search()
+        -- Ctrl+C and Ctrl+X still copy and cut the files picked among the results (only the search box was given the keys, so a file found by searching could not be copied)
+        elseif m.ctrl and not m.shift and (lb == "c" or lb == "x") and #picked_list() > 0 then ACT[lb == "c" and 4 or 5]({}) end
         return
     end
     if m.super then return end
