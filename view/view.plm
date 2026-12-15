@@ -1016,8 +1016,8 @@ scene View {
         Tip(15, b0 + 668, pby - 22, if(casting, "Stop playing on the TV  T", "Play on the TV  T"))
     }
     //  A video playing here: its own buttons in the pill, in the middle of it (the picture's tools mean nothing to it): the one before, play or pause,
-    //  the one after; subtitles, the sound track, how fast, looping; full screen, the details; and its file: Files, the trash, the TV.
-    let vb = b0 + 88
+    //  the one after; subtitles, the sound track, how fast, looping; full screen, the details; and its file: Files, a copy of the frame shown, the trash, the TV.
+    let vb = b0 + 66
     group {
         show: inplay
         Tb(vb, by_, 16, 0, "Previous", nav, -1, if(count > 1, 1, 0))
@@ -1038,8 +1038,9 @@ scene View {
         Tb(vb + 360, by_, 24, 12, "Details", do_info, 0, if(has_name, 1, 0), if(info_on, 1, 0))
         box { at: vb + 382, by_; size: 1, 24; color: ink; opacity: 22% }
         Tb(vb + 404, by_, 25, 8, "Show in Files", do_reveal, 0, if(has_name, 1, 0))
-        Tb(vb + 448, by_, 26, 10, "Move to the trash", do_trash, 0, if(has_name, 1, 0))
-        Tb(vb + 492, by_, 27, 14, if(casting, "Stop playing on the TV", "Play on the TV"), do_cast, 0, 1, if(casting, 1, 0))
+        Tb(vb + 448, by_, 29, 9, "Copy this frame", do_copy, 0, if(has_name, 1, 0))
+        Tb(vb + 492, by_, 26, 10, "Move to the trash", do_trash, 0, if(has_name, 1, 0))
+        Tb(vb + 536, by_, 27, 14, if(casting, "Stop playing on the TV", "Play on the TV"), do_cast, 0, 1, if(casting, 1, 0))
         Tip(16, vb, pby - 22, "Previous  Page Up")
         Tip(17, vb + 44, pby - 22, if(vid.playing, "Pause  Space", "Play  Space"))
         Tip(18, vb + 88, pby - 22, "Next  Page Down")
@@ -1050,8 +1051,9 @@ scene View {
         Tip(23, vb + 316, pby - 22, "Full screen  F")
         Tip(24, vb + 360, pby - 22, "Details  I")
         Tip(25, vb + 404, pby - 22, "Show in Files")
-        Tip(26, vb + 448, pby - 22, "Move to the trash  Delete")
-        Tip(27, vb + 492, pby - 22, if(casting, "Stop playing on the TV  T", "Play on the TV  T"))
+        Tip(29, vb + 448, pby - 22, "Copy this frame  Ctrl+C")
+        Tip(26, vb + 492, pby - 22, "Move to the trash  Delete")
+        Tip(27, vb + 536, pby - 22, if(casting, "Stop playing on the TV  T", "Play on the TV  T"))
     }
 
     // ── Cast's list: which TV to play it on, over the pill by the Cast button. A press anywhere else closes it. ──
@@ -1141,7 +1143,7 @@ scene View {
     on key r while has { emit turn(1) }
     on key R while has { emit turn(-1) }
     on key e while has and not is_video { emit do_edit }
-    on key Ctrl+c while has and not is_video { emit do_copy }
+    on key Ctrl+c while has { emit do_copy }
     on key w while has and not is_video { emit do_wall }
     on key Return while has and is_video { emit do_play }
     on key t while has or casting { emit do_cast }

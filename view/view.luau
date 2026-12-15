@@ -479,10 +479,24 @@ on("do_reveal", function()
     run("sh", { "-c", 'v="${VIEW_SHELL:-$HOME/.config/pleamar/shells/vitreus}"; setsid "$v/bin/vitreus-files" "$1" > /dev/null 2>&1 &', "sh", path }, function() end)
 end)
 
--- Copy: the picture itself to the clipboard, as a PNG (what every program can paste); a PNG goes as it is.
+-- What the video says of itself, kept for the words below (its tracks' names, how fast it goes, where it is for Copy): reported with each picture, kept, nothing more.
+local vrep = {}
+pcall(sys.watch, "video", function(r) if type(r) == "table" then vrep = r end end)
+-- Copy: the picture itself to the clipboard, as a PNG (what every program can paste); a PNG goes as it is. A video: the frame at the playhead.
 on("do_copy", function()
     local path = current()
     if not path then return end
+    if fact.is_video then
+        -- (held a moment before the end: at the very end there is no frame left to read)
+        local pos, dur = tonumber(vrep.position) or 0, tonumber(vrep.duration) or 0
+        if dur > 0.1 then pos = math.min(pos, dur - 0.1) end
+        local at = string.format("%.3f", math.max(0, pos))
+        local script = 'f=$(mktemp) && ffmpeg -v error -y -ss "$2" -i "$1" -frames:v 1 -c:v png -f image2pipe - > "$f" && [ -s "$f" ] && wl-copy -t image/png < "$f"; c=$?; rm -f "$f"; exit $c'
+        run("sh", { "-c", script, "sh", path, at }, function(_, code)
+            if code == 0 then say("Frame copied") else say("The frame could not be copied") end
+        end, { output = false })
+        return
+    end
     local script = 'case "$1" in *.png|*.PNG) wl-copy -t image/png < "$1" ;; *) magick "$1[0]" -auto-orient png:- | wl-copy -t image/png ;; esac'
     run("sh", { "-c", script, "sh", path }, function(_, code)
         if code == 0 then say("Copied") else say("It could not be copied") end
@@ -556,9 +570,6 @@ on("vscrub", function(t)
     end
     go()
 end)
--- What the video says of itself, kept for the words below (its tracks' names, how fast it goes): reported with each picture, kept, nothing more.
-local vrep = {}
-pcall(sys.watch, "video", function(r) if type(r) == "table" then vrep = r end end)
 local SPEEDS = { 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3 }
 local function speed_step(d)
     if not fact.inplay then return end
