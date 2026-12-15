@@ -8165,8 +8165,33 @@ do
         [71] = { "hot_corners.bottom_right", "corner", nil, nil, nil, { "", "overview-open", "overview-open spread" } },
         [72] = { "animation.windows_drag.on_moves", "bool" },
         [73] = { "animation.windows_drag.on_resize", "bool" },
+        -- 74..77: one animation event's own speed. Under a spring the length lives in the event's own `curve`
+        -- ("spring:damping,stiffness"), under any other curve in its `duration_ms`; `umb_speed` reads and writes
+        -- whichever the event really uses. The row's key is the event table, the two keys hang off it.
+        [74] = { "animation.windows_in", "speed", 120, 2000, "ms" },
+        [75] = { "animation.windows_out", "speed", 120, 2000, "ms" },
+        [76] = { "animation.windows_move", "speed", 120, 2000, "ms" },
+        [77] = { "animation.workspaces", "speed", 120, 2000, "ms" },
     }
-    local LAST = 73
+    local LAST = 77
+
+    -- The four per-event speeds. New top-level state lives on a global table: the chunk is at Luau's 200-local
+    -- limit. A spring derives its own duration from stiffness and damping, so the speed row keeps the ms it shows
+    -- in step with the curve the event really has: for a spring it turns the ms into a stiffness (keeping the
+    -- damping and so the shape), for anything else it writes `duration_ms`.
+    umb_speed = {
+        ev = { [74] = "windows_in", [75] = "windows_out", [76] = "windows_move", [77] = "workspaces" },
+        -- Each event's curve when the global one is unset: Umbriel's defaults (src/config/config.h).
+        def = { windows_in = { 1, 900 }, windows_out = { 1, 1400 }, windows_move = { 1, 800 }, workspaces = { 1, 800 } },
+        keys = {
+            ["animation.windows_in.curve"] = 74, ["animation.windows_in.duration_ms"] = 74,
+            ["animation.windows_out.curve"] = 75, ["animation.windows_out.duration_ms"] = 75,
+            ["animation.windows_move.curve"] = 76, ["animation.windows_move.duration_ms"] = 76,
+            ["animation.workspaces.curve"] = 77, ["animation.workspaces.duration_ms"] = 77,
+        },
+        evc = {}, evd = {},          -- each event's own curve and duration_ms, as the compositor reports them
+        gcurve = false, gdur = false, -- the shared animation.curve and animation.duration_ms
+    }
     -- The shaders the compositor knows, one list each kind (`vitreus-umbriel presets`).
     local LISTS = { border = {}, window = {}, screen = {}, cursor = {}, animation = {} }
     -- The frame row's five pairs, in its picker's order: prefer_no_csd, and title_bar.mode.
@@ -8182,7 +8207,7 @@ do
     for id = 1, LAST do
         local k = C[id][1]
         local kind = C[id][2]
-        BYKEY[k] = id
+        if kind ~= "speed" then BYKEY[k] = id end
         if kind == "corner" then BYKEY[k .. ".enabled"] = id; BYKEY[k .. ".action"] = id end
         if kind == "frame" then BYKEY["appearance.title_bar.mode"] = id end
         R[id] = { v = 0, s = 0, on = 0, t = "", n = 0 }
@@ -8228,6 +8253,92 @@ do
         return tostring(math.floor(n + 0.5))
     end
 
+    -- Per-event speed: a curve string as the compositor wrote it (quoted or bare), and whether it is a spring.
+    function umb_speed.parse(raw)
+        if raw == nil or raw == false or raw == "" or raw == "null" then return nil end
+        raw = raw:gsub('"', "")
+        local d, k = raw:match("^spring:([%d%.]+),([%d%.]+)$")
+        if d and k then
+            return { spring = true, damping = tonumber(d) or 1, stiffness = tonumber(k) or 100 }
+        end
+        return { spring = false }
+    end
+
+    -- The wall-clock length of a spring, as src/core/animation.cpp `springDurationMs` derives it: the unit step from
+    -- rest has to settle within 1e-4 of its target. A spring owns its duration, so this is the number the row shows.
+    function umb_speed.spring_ms(d, k)
+        k = math.max(1e-4, k or 100)
+        d = math.max(0, d or 0.75)
+        local w0 = math.sqrt(k)
+        local beta = d * w0
+        local function remain(t)
+            local env = math.exp(-beta * t)
+            local pos, vel
+            if math.abs(d - 1) < 1e-5 then
+                pos = 1 - env * (1 + w0 * t)
+                vel = env * (w0 * w0 * t)
+            elseif d < 1 then
+                local wd = w0 * math.sqrt(1 - d * d)
+                local c2 = -beta / wd
+                local x = wd * t
+                pos = 1 + env * (-math.cos(x) + c2 * math.sin(x))
+                vel = env * (w0 * w0 / wd) * math.sin(x)
+            else
+                local wd = w0 * math.sqrt(d * d - 1)
+                local c2 = -beta / wd
+                local ep, em = math.exp(wd * t), math.exp(-wd * t)
+                local ch, sh = (ep + em) / 2, (ep - em) / 2
+                pos = 1 + env * (-ch + c2 * sh)
+                vel = env * (-wd + beta * beta / wd) * sh
+            end
+            return math.sqrt((1 - pos) ^ 2 + (vel / w0) ^ 2)
+        end
+        local lo, hi = 0, 10
+        for _ = 1, 40 do
+            local mid = (lo + hi) / 2
+            if remain(mid) > 1e-4 then lo = mid else hi = mid end
+        end
+        return math.max(1, math.min(10000, math.ceil(hi * 1000)))
+    end
+
+    -- The curve an event really runs: its own if set, else the shared one, else Umbriel's default for that event.
+    function umb_speed.effective(ev)
+        local own = umb_speed.parse(umb_speed.evc[ev])
+        if own then return own end
+        local g = umb_speed.parse(umb_speed.gcurve)
+        if g then return g end
+        local d = umb_speed.def[ev]
+        return { spring = true, damping = d[1], stiffness = d[2] }
+    end
+
+    function umb_speed.ms_for(ev)
+        local eff = umb_speed.effective(ev)
+        if eff.spring then return umb_speed.spring_ms(eff.damping, eff.stiffness) end
+        local n = umb_speed.parse_num(umb_speed.evd[ev])
+        if not n then n = umb_speed.parse_num(umb_speed.gdur) end
+        return math.floor((n or 250) + 0.5)
+    end
+
+    function umb_speed.parse_num(raw)
+        if raw == nil or raw == false or raw == "" or raw == "null" then return nil end
+        return tonumber(raw)
+    end
+
+    function umb_speed.sync_row(id)
+        local ev = umb_speed.ev[id]
+        if not ev then return end
+        local ms = umb_speed.ms_for(ev)
+        local lo, hi = C[id][3], C[id][4]
+        R[id].n = ms
+        R[id].v = math.max(0, math.min(1, (ms - lo) / (hi - lo)))
+        R[id].t = text_for(id, ms)
+    end
+
+    function umb_speed.fmt(d)
+        if math.abs(d - math.floor(d + 0.5)) < 1e-6 then return tostring(math.floor(d + 0.5)) end
+        return tostring(d)
+    end
+
     -- A value as the compositor's TOML says it: numbers bare, words in quotes.
     local function toml_num(id, n)
         if C[id][2] == "int" then return tostring(math.floor(n + 0.5)) end
@@ -8238,6 +8349,7 @@ do
     -- row keeps its own default and the picker shows no word chosen.
     local function apply(id, raw)
         local kind = C[id][2]
+        if kind == "speed" then return end
         raw = (raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
         if kind == "word" then
             local w = raw:gsub('"', "")
@@ -8302,6 +8414,37 @@ do
         end)
     end
 
+    -- One speed slider moved: the ms the row asks for becomes the event's own duration or spring stiffness.
+    function umb_speed.write(id, f)
+        local ev = umb_speed.ev[id]
+        if not ev then return end
+        local eff = umb_speed.effective(ev)
+        local lo, hi = C[id][3], C[id][4]
+        local n = math.floor(lo + math.max(0, math.min(1, f)) * (hi - lo) + 0.5)
+        if eff.spring then
+            -- Settle time scales as 1 / sqrt(stiffness): keep the damping (the shape) and move the stiffness.
+            local cur = umb_speed.spring_ms(eff.damping, eff.stiffness)
+            local k = math.max(1, math.min(10000, math.floor(eff.stiffness * (cur / math.max(1, n)) ^ 2 + 0.5)))
+            local cs = "spring:" .. umb_speed.fmt(eff.damping) .. "," .. tostring(k)
+            local key = "animation." .. ev .. ".curve"
+            umb_speed.evc[ev] = '"' .. cs .. '"'
+            push(key, '"' .. cs .. '"')
+            keep(key, '"' .. cs .. '"')
+            local actual = umb_speed.spring_ms(eff.damping, k)
+            R[id].n = actual
+            R[id].v = math.max(0, math.min(1, (actual - lo) / (hi - lo)))
+            R[id].t = text_for(id, actual)
+        else
+            local key = "animation." .. ev .. ".duration_ms"
+            umb_speed.evd[ev] = tostring(n)
+            R[id].n = n
+            R[id].v = f
+            R[id].t = text_for(id, n)
+            push(key, tostring(n))
+            keep(key, tostring(n))
+        end
+    end
+
     -- The rows that also move something of the shell: the corners are the frame's (concentric with the windows'), and the gap is the
     -- room the bar keeps (the struts are the room less the gap, worked out once the slider rests: `wm_frame_sync`).
     local gap_asks = 0
@@ -8334,6 +8477,11 @@ do
             R[id].v = f
             R[id].n = n
             R[id].t = text_for(id, n)
+            if id == 20 then
+                -- The shared length moved: the speeds that fall back to it follow.
+                umb_speed.gdur = tostring(n)
+                for sid = 74, 77 do umb_speed.sync_row(sid) end
+            end
             if id == 4 then
                 -- El hueco se escribe cuando el deslizador reposa: cada paso recompone las ventanas (y en los valores
                 -- altos las deja diminutas), así que en pleno arrastre no se ve el ajuste, solo el traqueteo. El
@@ -8352,20 +8500,39 @@ do
             local on = (t.v or 0) > 0.5
             R[id].on = on and 1 or 0
             push(c[1], tostring(on)); keep(c[1], tostring(on))
+        elseif kind == "speed" then
+            umb_speed.write(id, f)
         elseif kind == "word" then
             local i = math.max(0, math.min(#c[6] - 1, math.floor((t.v or 0) + 0.5)))
             R[id].s = i
-            if id == 21 and i == #c[6] - 1 then
-                -- A spring: the duration this page kept is dropped first (or the compositor refuses the curve),
-                -- then the curve goes in. The rows are read again so Speed shows what there is now.
-                run("vitreus-umbriel", { "reset", "animation.duration_ms" }, function()
-                    push(c[1], '"' .. c[6][i + 1] .. '"'); keep(c[1], '"' .. c[6][i + 1] .. '"')
+            local v = '"' .. c[6][i + 1] .. '"'
+            if id == 21 then
+                local spring = i == #c[6] - 1
+                -- The per-event overrides go first, and under a spring the durations too (or the compositor refuses a
+                -- duration beside a spring); then the shared curve goes in. The rows are read again so Speed and the
+                -- per-event speeds show what there is now.
+                local args = { "reset", "animation.windows_in.curve", "animation.windows_out.curve",
+                               "animation.windows_move.curve", "animation.workspaces.curve" }
+                if spring then
+                    args[#args + 1] = "animation.duration_ms"
+                    args[#args + 1] = "animation.windows_in.duration_ms"
+                    args[#args + 1] = "animation.windows_out.duration_ms"
+                    args[#args + 1] = "animation.windows_move.duration_ms"
+                    args[#args + 1] = "animation.workspaces.duration_ms"
+                end
+                umb_speed.gcurve = v
+                for ev in pairs(umb_speed.def) do
+                    umb_speed.evc[ev] = false
+                    if spring then umb_speed.evd[ev] = false end
+                end
+                for sid = 74, 77 do umb_speed.sync_row(sid) end
+                run("vitreus-umbriel", args, function()
+                    push(c[1], v); keep(c[1], v)
                     after(600, function() if on_umb then umb_read() end end)
                 end)
                 flush()
                 return
             end
-            local v = '"' .. c[6][i + 1] .. '"'
             push(c[1], v); keep(c[1], v)
         elseif kind == "frame" then
             local i = math.max(0, math.min(#FRAMES - 1, math.floor((t.v or 0) + 0.5)))
@@ -8463,6 +8630,22 @@ do
 
     -- One row, asked again (a write the compositor refused), and every row, as the page opens: one helper call, one line a row.
     ask_row = function(key)
+        local sid = umb_speed.keys[key]
+        if sid then
+            local ev = umb_speed.ev[sid]
+            local ck = "animation." .. ev .. ".curve"
+            local dk = "animation." .. ev .. ".duration_ms"
+            run("vitreus-umbriel", { "get", ck, dk }, function(out)
+                for line in (out or ""):gmatch("[^\n]+") do
+                    local k, v = line:match("^(.-)=(.*)$")
+                    if k == ck then umb_speed.evc[ev] = v
+                    elseif k == dk then umb_speed.evd[ev] = v end
+                end
+                umb_speed.sync_row(sid)
+                flush()
+            end)
+            return
+        end
         local cid = BYKEY[key]
         if cid == 9 then
             run("vitreus-umbriel", { "get", "appearance.prefer_no_csd", "appearance.title_bar.mode" }, function(out)
@@ -8506,6 +8689,9 @@ do
             elseif C[id][2] == "frame" then
                 args[#args + 1] = "appearance.prefer_no_csd"
                 args[#args + 1] = "appearance.title_bar.mode"
+            elseif C[id][2] == "speed" then
+                args[#args + 1] = "animation." .. umb_speed.ev[id] .. ".duration_ms"
+                args[#args + 1] = "animation." .. umb_speed.ev[id] .. ".curve"
             else
                 args[#args + 1] = C[id][1]
             end
@@ -8529,6 +8715,17 @@ do
                     if k == "appearance.prefer_no_csd" then FRAME.prefer = v
                     elseif k == "appearance.title_bar.mode" then FRAME.mode = v
                     end
+                    if k == "animation.curve" then
+                        umb_speed.gcurve = v
+                    elseif k == "animation.duration_ms" then
+                        umb_speed.gdur = v
+                    else
+                        local sid = umb_speed.keys[k]
+                        if sid then
+                            local ev = umb_speed.ev[sid]
+                            if k:match("%.curve$") then umb_speed.evc[ev] = v else umb_speed.evd[ev] = v end
+                        end
+                    end
                     local base, what = k:match("^(hot_corners%.[%a_]+)%.(%a+)$")
                     if base then
                         corners[base] = corners[base] or {}
@@ -8546,6 +8743,7 @@ do
                     R[id].s = not on and 0 or (t.action == "overview-open spread" and 2 or 1)
                 end
             end
+            for sid = 74, 77 do umb_speed.sync_row(sid) end
             loaded = true                          -- every row is the compositor's now: from here the page may be written
             flush()
             text.umb_note = tr("Changes apply at once, and are kept for the next sessions")
@@ -8614,6 +8812,9 @@ do
             elseif C[id][2] == "frame" then
                 args[#args + 1] = "appearance.prefer_no_csd"
                 args[#args + 1] = "appearance.title_bar.mode"
+            elseif C[id][2] == "speed" then
+                args[#args + 1] = "animation." .. umb_speed.ev[id] .. ".duration_ms"
+                args[#args + 1] = "animation." .. umb_speed.ev[id] .. ".curve"
             else
                 args[#args + 1] = C[id][1]
             end
