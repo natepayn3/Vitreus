@@ -1947,6 +1947,8 @@ on("tile", function(i)
     end
     local e = s.items[i + 1]
     if not e then return end
+    -- a result picked during a search takes the keyboard from the search box, which kept Ctrl+C and Ctrl+X for its own text
+    if fact.searching == true then focus() end
     if s.ch_typing then F.ch_typing(false) end
     if s.ch and s.ch.mode == "save" and not e.dir then text.chname = e.name end      -- a file clicked while saving: its name, to save over it
     local shift, ctrl = mods()
