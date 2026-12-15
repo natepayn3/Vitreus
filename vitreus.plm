@@ -10466,10 +10466,16 @@ scene Vitreus {
             //  overlap.
             let bw = 4.5 * pu + 6.2 * pu * letras
             let bh = 13 * pu
+            //  A row of an open shader list (same height as the list's rows, and wide) gets its
+            //  pill in a column clear of the scrollbar, two thirds across the row, with a thread
+            //  to the row's middle so the option it names is never in doubt.
+            let list_row = if(abs(h.h - floor(26 * pu + 0.5)) < 1.5 and h.w > 100 * pw, 1, 0)
+            let ox = if(list_row > 0.5, h.zx + h.w * 0.66, if(is_scroll > 0.5, h.zx + h.w * 0.5, h.x))
+            let oy = if(is_scroll > 0.5, h.zy - 4.6 * pu, h.y)
             //  A zone at the very edge (the notification handles, on the frame) would have its
             //  pill half out of the picture: it is brought in, but only as far as it takes.
-            let px = clamp(h.x, bw * 0.5, screen.width - bw * 0.5)
-            let py = clamp(h.y, bh * 0.5, screen.height - bh * 0.5)
+            let px = clamp(ox, bw * 0.5, screen.width - bw * 0.5)
+            let py = clamp(oy, bh * 0.5, screen.height - bh * 0.5)
             let bx = floor(px - bw * 0.5 + 0.5)
             let by = floor(py - bh * 0.5 + 0.5) + (1 - ein) * 10 * pu
             //  If the engine had to move it off its zone, a thin thread says which one it
@@ -10480,7 +10486,7 @@ scene Vitreus {
             //  The thread goes to the CENTRE of the zone, where the press would land: it
             //  crosses the control a little, but being a thin thread it does not get in the way
             //  and leaves no doubt where it goes.
-            line { from: floor(h.x + 0.5), floor(h.y + 0.5); to: floor(h.zx + h.w * 0.5 + 0.5), floor(h.zy + h.h * 0.5 + 0.5); width: 2.4 * pu; color: mint; opacity: 70% * ein; show: gd > 1.5 * pu }
+            line { from: floor(px + 0.5), floor(py + 0.5); to: floor(h.zx + h.w * 0.5 + 0.5), floor(h.zy + h.h * 0.5 + 0.5); width: 2.4 * pu; color: mint; opacity: 70% * ein; show: gd > 1.5 * pu or list_row > 0.5 or is_scroll > 0.5 }
             group {
                 scale: 0.55 + 0.45 * ph_pop
                 rotate: (1 - ph_pop) * -24deg
