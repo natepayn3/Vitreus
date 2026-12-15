@@ -3196,6 +3196,51 @@ local function hide_osd(kind)
     if nt_queue.osd == (kind == "vol" and "volume" or "notif") then nt_queue.set_osd("none") end
 end
 
+-- What Settings was left on: the page always, and — for the long Umbriel page — the place inside it, but only for a while: 15 minutes since it
+-- was last seen. Reopening the panel inside that window lands where you were (a setting tested and reverted without hunting for the row again);
+-- after it, the page opens at its top, as every page always did. The page is kept in `settings.json` beside the rest and read once as the
+-- logic loads. A page this session does not have any more — `pg_wm` off Pleamar-WM and Umbriel, `pg_hypr` off Hyprland and niri, `pg_keys`
+-- on Umbriel — is left as it was: the default one stays.
+do
+    local PAGES = { pg_wall = true, pg_glass = true, pg_disp = true, pg_bar = true, pg_ws = true, pg_night = true, pg_hypr = true,
+                    pg_about = true, pg_sys = true, pg_nt = true, pg_lock = true, pg_wm = true, pg_vpn = true, pg_clock = true,
+                    pg_theme = true, pg_keys = true, pg_addons = true, pg_idle = true, pg_greeter = true, pg_style = true }
+    local HOLD = 900                                    -- seconds the Umbriel page keeps its place (15 minutes)
+    local left, umb, at = nil, 0, 0
+    local ok, saved = pcall(sys.ask, "files.read", "settings.json", "json")
+    if ok and type(saved) == "table" then
+        if PAGES[tostring(saved.page)] then left = tostring(saved.page) end
+        if type(saved.at) == "number" then at = saved.at end
+        if type(saved.scroll) == "table" and type(saved.scroll.umb) == "number" then umb = saved.scroll.umb end
+    end
+    if umb > 0 and os.time() - at <= HOLD then fact.umb_scroll_to = umb end
+    if left then
+        after(1500, function()                   -- once the session knows its compositor (`wm_umb`, `wm_pwm`, `wm_hypr` are asked of it)
+            if fact.panel == "settings" then return end
+            local wm = fact.wm_umb == true or fact.wm_pwm == true
+            if (left == "pg_wm" and not wm) or (left == "pg_hypr" and not (fact.wm_hypr == true or fact.wm_niri == true)) or (left == "pg_keys" and fact.wm_umb == true) then return end
+            fact.set_page = left
+        end)
+    end
+    local kept = nil
+    local function keep_settings()
+        local page = tostring(fact.set_page)
+        if not PAGES[page] then return end
+        if fact.panel == "settings" and page == "pg_wm" then
+            if os.time() - at > HOLD then fact.umb_scroll_to = 0 end   -- the visit that left it there is old: this one starts at the top
+            at = os.time()                               -- seen now: the hold counts from the last time it was in front of one
+        end
+        local stamp = page .. "|" .. tostring(fact.umb_scroll_to) .. "|" .. tostring(at)
+        if stamp == kept then return end
+        kept = stamp
+        pcall(sys.call, "files.write", "settings.json", { page = page, at = at, scroll = { umb = fact.umb_scroll_to } })
+    end
+    on("fact:ui_gen", keep_settings)
+    --  The page is scrolled while it is open, and `ui_gen` does not move for that: it is written when the panel goes (the last `ui_gen` of the
+    --  visit) and every few seconds while it is, so a shell that stops mid-page still remembers it.
+    every(4000, function() if tostring(fact.panel) == "settings" then keep_settings() end end)
+end
+
 -- Volume and brightness: whenever one changes, its row comes out in the volume drawer for two seconds (each on its own timer; with both, the drawer
 -- holds both, one above the other). The drawer goes back once neither is out. The brightness has no row while the controls are open: their slider shows it.
 local lvl_gen = { v = 0, b = 0, m = 0 }
@@ -3810,8 +3855,10 @@ function iris_fx.push_room()
         run("pleamar", { "--say", scene, "fact room_t " .. r[1], "fact room_r " .. r[2], "fact room_b " .. r[3], "fact room_l " .. r[4] }, function() end)
     end
 end
-on("fact:bar_anchor", function() iris_fx.push_room() end)
-on("fact:bar_frame", function() iris_fx.push_room() end)
+--  The bar's room in the compositor (`layout.struts`) follows where the bar is and whether it has a frame: without a
+--  sync here, a frame or a side turned on after the shell loaded left the windows under the bar for the whole session.
+on("fact:bar_anchor", function() iris_fx.push_room(); wm_frame_sync() end)
+on("fact:bar_frame", function() iris_fx.push_room(); wm_frame_sync() end)
 on("fact:bar_seg", function() iris_fx.push_room() end)
 
 on("pal_push", function() iris_fx.push_pal(); iris_fx.push_room() end)
@@ -8044,45 +8091,318 @@ do
 end
 
 -- ── Settings > Umbriel, the window-manager row there ─────────────────────────────────────────────────────────
--- Under Umbriel the window manager is the compositor itself, and what it has is its own config: the windows' corners and border, the
--- gap between them and the way they are laid out (`appearance.corner_radius`, `appearance.border_width`, `layout.gap`, `layout.mode`).
--- The page asks for them with `umbriel config get` and sets them with `umbriel config set`; a `set` is an override the compositor keeps
--- until it exits (it writes no file), so a change holds until the session ends. It is the same panel row as Settings > Pleamar-WM, and
--- only one of the two pages is there (see `wm_umb` in vitreus.plm).
+-- Under Umbriel the window manager is the compositor itself, and this page is its config: the windows' look and blur, what moves,
+-- the shaders it draws on borders, windows, the screen and the cursor, and how it lays windows out. One row each, numbered as the
+-- scene's `umbv` records are; the scene sends what it read off the row and the logic turns it into the compositor's own key and
+-- value. Every row is applied the moment it is touched, with `umbriel config set` (an override the compositor keeps until it
+-- exits), and then kept by `vitreus-umbriel set` in a file of its own, included from the person's config, so it holds past the
+-- session (`bin/vitreus-umbriel`; the scene's permissions give no `sh`, so the helper does the writing). It is the same panel row
+-- as Settings > Pleamar-WM, and only one of the two pages is there (see `wm_umb` in vitreus.plm).
 do
-    local KEYS = { "appearance.corner_radius", "appearance.border_width", "layout.gap", "layout.mode" }
-    local MODES = { "scrolling", "dwindle", "master", "stacking" }
-    -- What each slider's end is (the scene states the three, `umb_rad_max` and the others: one place for the page's arithmetic and this).
-    local ENDS = { fact.umb_rad_max or 30, fact.umb_bw_max or 10, fact.umb_gap_max or 30 }
-    local IDX = { [KEYS[1]] = 1, [KEYS[2]] = 2, [KEYS[3]] = 3, [KEYS[4]] = 4 }
-    local want, sent, busy = {}, {}, {}        -- the last value asked for each key, the last written, and whether a write is on its way
+    -- A row: `key`, then what it is, then (for a slider) its two ends and what the end reads, or (for a picker and a hot corner)
+    -- the words it offers, in the compositor's spelling. "int" and "float" are sliders, "bool" a switch, "word" a picker, "fx" a
+    -- shader stepped along its list, "corner" a hot corner (two keys: whether it is on, and what it does).
+    local C = {
+        [1]  = { "appearance.corner_radius", "int", 0, 100, "px" },
+        [2]  = { "appearance.border_width", "int", 0, 100, "px" },
+        [3]  = { "appearance.outer_border_width", "int", 0, 100, "px" },
+        [4]  = { "layout.gap", "int", 0, 500, "px" },
+        [5]  = { "appearance.shadow.enabled", "bool" },
+        [6]  = { "appearance.shadow.softness", "int", 0, 200, "px" },
+        [7]  = { "appearance.drag_opacity", "float", 0, 1, "pct" },
+        [8]  = { "appearance.opaque_fullscreen", "bool" },
+        -- 9 writes two keys (see FRAMES): what the app does with its decoration, and whether Umbriel's bar is there
+        [9]  = { "appearance.prefer_no_csd", "frame" },
+        [10] = { "appearance.blur.enabled", "bool" },
+        [11] = { "appearance.blur.radius", "int", 0, 100, "px" },
+        [12] = { "appearance.blur.passes", "int", 0, 8, "raw" },
+        [13] = { "appearance.blur.saturation", "float", 0, 2, "pct" },
+        [14] = { "appearance.blur.brightness", "float", 0, 2, "pct" },
+        [15] = { "appearance.blur.contrast", "float", 0, 2, "pct" },
+        [16] = { "appearance.blur.noise", "float", 0, 1, "pct" },
+        [17] = { "appearance.blur.client_requests", "bool" },
+        [18] = { "appearance.blur.optimized", "bool" },
+        [19] = { "animation.enabled", "bool" },
+        [20] = { "animation.duration_ms", "int", 1, 1500, "ms" },
+        -- 21's fourth word is a spring: it fixes its own duration, so Umbriel refuses the value while a duration is set
+        -- ("animation.duration_ms has no effect: every animation curve is a spring"). The page drops the duration it
+        -- kept before applying it, and its Speed row is dimmed and cannot be touched while a spring is chosen.
+        [21] = { "animation.curve", "word", nil, nil, nil, { "linear", "easeout", "easeinout", "spring:1,900" } },
+        [22] = { "animation.windows_in.style", "word", nil, nil, nil, { "popin", "fade", "zoom", "slide", "none" } },
+        [23] = { "animation.windows_in.scale", "float", 0.1, 1, "pct" },
+        [24] = { "animation.windows_out.style", "word", nil, nil, nil, { "popin", "fade", "zoom", "slide" } },
+        [25] = { "animation.windows_out.scale", "float", 0.1, 1, "pct" },
+        [26] = { "animation.workspaces.style", "word", nil, nil, nil, { "slide", "reveal" } },
+        -- 27 and 29 are `enabled`, which turns the *fade* of the shade off, not the shade (zero is the off): the page draws
+        -- the amount only (28, 30) and never writes them, so a person's own `enabled` stays as it is.
+        [27] = { "animation.dim_unfocused.enabled", "bool" },
+        [28] = { "animation.dim_unfocused.dim", "float", 0, 1, "pct" },
+        [29] = { "animation.dialogs.enabled", "bool" },
+        [30] = { "animation.dialogs.dim", "float", 0, 1, "pct" },
+        [31] = { "animation.windows_in.effect", "fx" },
+        [32] = { "animation.windows_out.effect", "fx" },
+        [33] = { "animation.windows_move.effect", "fx" },
+        [34] = { "animation.workspaces.effect", "fx" },
+        [35] = { "animation.overview.effect", "fx" },
+        [36] = { "animation.windows_drag.physics", "bool" },
+        -- 37 keeps 10..200 of a schema's 1..10000: on a 250-px track a drag would jump by hundreds, and the default is 36
+        [37] = { "animation.windows_drag.stiffness", "float", 10, 200, "num" },
+        [38] = { "animation.windows_drag.damping", "float", 1, 100, "num" },
+        [39] = { "effects.border", "fx" },
+        [40] = { "effects.window", "fx" },
+        [41] = { "effects.screen", "fx" },
+        [42] = { "effects.cursor", "fx" },
+        [43] = { "effects.border_unfocused", "bool" },
+        [44] = { "effects.in_capture", "bool" },
+        [45] = { "effects.max_fps", "int", 0, 240, "fps" },
+        [46] = { "layout.mode", "word", nil, nil, nil, { "scrolling", "dwindle", "master", "stacking" } },
+        [47] = { "layout.master.position", "word", nil, nil, nil, { "left", "right", "center" } },
+        [48] = { "layout.master.default_width_fraction", "float", 0.1, 0.9, "pct" },
+        [49] = { "layout.master.new_on_top", "bool" },
+        [50] = { "layout.master.new_becomes_master", "bool" },
+        [51] = { "layout.dwindle.new_toward_cursor", "bool" },
+        [52] = { "layout.dwindle.preserve_split", "bool" },
+        [53] = { "layout.scrolling.center_focused", "word", nil, nil, nil, { "never", "always", "on_overflow" } },
+        [54] = { "layout.scrolling.scroll_step", "int", 1, 1000, "raw" },
+        [55] = { "layout.client_maximize", "word", nil, nil, nil, { "column", "edges" } },
+        [56] = { "layout.tabs.default_display", "word", nil, nil, nil, { "normal", "tabbed" } },
+        [57] = { "layout.tabs.wrap_focus", "bool" },
+        [58] = { "layout.tabs.scroll_switches_tabs", "bool" },
+        [59] = { "layout.tabs.middle_click_closes", "bool" },
+        [60] = { "overview.zoom", "float", 0.1, 0.75, "pct" },
+        [61] = { "overview.titles", "bool" },
+        [62] = { "overview.shortcuts", "bool" },
+        [63] = { "overview.close_buttons", "bool" },
+        [64] = { "overview.background_blur", "bool" },
+        [65] = { "overview.workspace_wallpaper", "bool" },
+        [66] = { "overview.scroll_factor_horizontal", "float", 0.1, 10, "pct" },
+        [67] = { "overview.scroll_factor_vertical", "float", 0.1, 10, "pct" },
+        [68] = { "hot_corners.top_left", "corner", nil, nil, nil, { "", "overview-open", "overview-open spread" } },
+        [69] = { "hot_corners.top_right", "corner", nil, nil, nil, { "", "overview-open", "overview-open spread" } },
+        [70] = { "hot_corners.bottom_left", "corner", nil, nil, nil, { "", "overview-open", "overview-open spread" } },
+        [71] = { "hot_corners.bottom_right", "corner", nil, nil, nil, { "", "overview-open", "overview-open spread" } },
+        [72] = { "animation.windows_drag.on_moves", "bool" },
+        [73] = { "animation.windows_drag.on_resize", "bool" },
+        -- 74..77: one animation event's own speed. Under a spring the length lives in the event's own `curve`
+        -- ("spring:damping,stiffness"), under any other curve in its `duration_ms`; `umb_speed` reads and writes
+        -- whichever the event really uses. The row's key is the event table, the two keys hang off it.
+        [74] = { "animation.windows_in", "speed", 120, 2000, "ms" },
+        [75] = { "animation.windows_out", "speed", 120, 2000, "ms" },
+        [76] = { "animation.windows_move", "speed", 120, 2000, "ms" },
+        [77] = { "animation.workspaces", "speed", 120, 2000, "ms" },
+    }
+    local LAST = 77
 
-    local function whole(v, hi) return math.max(0, math.min(hi, math.floor(v + 0.5))) end
+    -- The four per-event speeds. New top-level state lives on a global table: the chunk is at Luau's 200-local
+    -- limit. A spring derives its own duration from stiffness and damping, so the speed row keeps the ms it shows
+    -- in step with the curve the event really has: for a spring it turns the ms into a stiffness (keeping the
+    -- damping and so the shape), for anything else it writes `duration_ms`.
+    umb_speed = {
+        ev = { [74] = "windows_in", [75] = "windows_out", [76] = "windows_move", [77] = "workspaces" },
+        -- Each event's curve when the global one is unset: Umbriel's defaults (src/config/config.h).
+        def = { windows_in = { 1, 900 }, windows_out = { 1, 1400 }, windows_move = { 1, 800 }, workspaces = { 1, 800 } },
+        keys = {
+            ["animation.windows_in.curve"] = 74, ["animation.windows_in.duration_ms"] = 74,
+            ["animation.windows_out.curve"] = 75, ["animation.windows_out.duration_ms"] = 75,
+            ["animation.windows_move.curve"] = 76, ["animation.windows_move.duration_ms"] = 76,
+            ["animation.workspaces.curve"] = 77, ["animation.workspaces.duration_ms"] = 77,
+        },
+        evc = {}, evd = {},          -- each event's own curve and duration_ms, as the compositor reports them
+        gcurve = false, gdur = false, -- the shared animation.curve and animation.duration_ms
+    }
+    -- The shaders the compositor knows, one list each kind (`vitreus-umbriel presets`).
+    local LISTS = { border = {}, window = {}, screen = {}, cursor = {}, animation = {} }
+    -- The frame row's five pairs, in its picker's order: prefer_no_csd, and title_bar.mode.
+    local FRAMES = { { true, "off" }, { false, "off" }, { true, "negotiated" }, { true, "on" }, { true, "forced" } }
+    local FRAME = { prefer = nil, mode = nil }
+    local FXKIND = { [31] = "animation", [32] = "animation", [33] = "animation", [34] = "animation", [35] = "animation",
+                     [39] = "border", [40] = "window", [41] = "screen", [42] = "cursor" }
+    local R, BYKEY = {}, {}                     -- what each row reads now, and the row a key belongs to
+    local want, sent, busy = {}, {}, {}         -- the last value asked for each key, the last written, and whether a write is on its way
+    local have_presets, loaded, have_read, reads_failed = false, false, false, 0
+    local ask_row
 
-    local function umb_show(i, n)
-        if i == 1 then fact.umb_rad = n; text.umb_rad_text = n .. " px"
-        elseif i == 2 then fact.umb_bw = n; text.umb_bw_text = n .. " px"
-        else fact.umb_gap = n; text.umb_gap_text = n .. " px"; umb_gap = n end
+    for id = 1, LAST do
+        local k = C[id][1]
+        local kind = C[id][2]
+        if kind ~= "speed" then BYKEY[k] = id end
+        if kind == "corner" then BYKEY[k .. ".enabled"] = id; BYKEY[k .. ".action"] = id end
+        if kind == "frame" then BYKEY["appearance.title_bar.mode"] = id end
+        R[id] = { v = 0, s = 0, on = 0, t = "", n = 0 }
     end
 
-    -- One key as the compositor has it, its row filled when the answer lands. It prints the value bare today (`13`, `dwindle`); the number
-    -- is taken out of the line and the word stripped of quotes all the same, so a change in its output does not leave the page on its
-    -- first values. Also what a refused write asks for, so the row goes back to what is really there.
-    local function umb_get(i)
-        run("umbriel", { "config", "get", KEYS[i] }, function(out)
-            if i == 4 then
-                local mode = (((out or ""):match("%S+") or ""):gsub('"', ""))
-                for k, name in ipairs(MODES) do if mode == name then fact.umb_mode = k - 1 end end
+    -- Every row, whole: a model is written as a list, not a record at a time, and its first record is the list's first
+    -- element (`rows.0`), so a row's record `n` is the list's `n + 1`. Only once the compositor has been read: a logic
+    -- that reloads (a save) starts with every row at nought, and writing that while the page shows would empty the page.
+    local function flush()
+        if not loaded then return end
+        local rows = { R[0] or { v = 0, s = 0, on = 0, t = "" } }
+        for i = 1, LAST do rows[i + 1] = R[i] end
+        model.umbv = rows
+    end
+
+    -- A shader's name as the row can show it: the catalogue's own names run long (`after-dark.somethings-watching`).
+    local function short(name)
+        if #name <= 26 then return name end
+        return name:sub(1, 25) .. "…"
+    end
+
+    local function note(s) text.umb_note = s end
+
+    local function frame_row()
+        if FRAME.prefer == nil then return end
+        local i
+        if FRAME.prefer == "false" then i = 1
+        elseif FRAME.mode == "off" then i = 0
+        elseif FRAME.mode == "negotiated" then i = 2
+        elseif FRAME.mode == "on" then i = 3
+        else i = 4 end
+        R[9].s = i
+    end
+
+    -- What the end of a slider reads: pixels, milliseconds, a share as %, a plain number, or the frames' cap (`0` is none).
+    local function text_for(id, n)
+        local u = C[id][5]
+        if u == "px" then return math.floor(n + 0.5) .. " px" end
+        if u == "ms" then return math.floor(n + 0.5) .. " ms" end
+        if u == "pct" then return math.floor(n * 100 + 0.5) .. " %" end
+        if u == "num" then return string.format("%.0f", n) end
+        if u == "fps" then return n < 0.5 and tr("No cap") or math.floor(n + 0.5) .. " fps" end
+        return tostring(math.floor(n + 0.5))
+    end
+
+    -- Per-event speed: a curve string as the compositor wrote it (quoted or bare), and whether it is a spring.
+    function umb_speed.parse(raw)
+        if raw == nil or raw == false or raw == "" or raw == "null" then return nil end
+        raw = raw:gsub('"', "")
+        local d, k = raw:match("^spring:([%d%.]+),([%d%.]+)$")
+        if d and k then
+            return { spring = true, damping = tonumber(d) or 1, stiffness = tonumber(k) or 100 }
+        end
+        return { spring = false }
+    end
+
+    -- The wall-clock length of a spring, as src/core/animation.cpp `springDurationMs` derives it: the unit step from
+    -- rest has to settle within 1e-4 of its target. A spring owns its duration, so this is the number the row shows.
+    function umb_speed.spring_ms(d, k)
+        k = math.max(1e-4, k or 100)
+        d = math.max(0, d or 0.75)
+        local w0 = math.sqrt(k)
+        local beta = d * w0
+        local function remain(t)
+            local env = math.exp(-beta * t)
+            local pos, vel
+            if math.abs(d - 1) < 1e-5 then
+                pos = 1 - env * (1 + w0 * t)
+                vel = env * (w0 * w0 * t)
+            elseif d < 1 then
+                local wd = w0 * math.sqrt(1 - d * d)
+                local c2 = -beta / wd
+                local x = wd * t
+                pos = 1 + env * (-math.cos(x) + c2 * math.sin(x))
+                vel = env * (w0 * w0 / wd) * math.sin(x)
             else
-                local n = tonumber(((out or ""):match("%-?[%d.]+")) or "")
-                if n then umb_show(i, whole(n, ENDS[i])) end
+                local wd = w0 * math.sqrt(d * d - 1)
+                local c2 = -beta / wd
+                local ep, em = math.exp(wd * t), math.exp(-wd * t)
+                local ch, sh = (ep + em) / 2, (ep - em) / 2
+                pos = 1 + env * (-ch + c2 * sh)
+                vel = env * (-wd + beta * beta / wd) * sh
             end
-        end)
+            return math.sqrt((1 - pos) ^ 2 + (vel / w0) ^ 2)
+        end
+        local lo, hi = 0, 10
+        for _ = 1, 40 do
+            local mid = (lo + hi) / 2
+            if remain(mid) > 1e-4 then lo = mid else hi = mid end
+        end
+        return math.max(1, math.min(10000, math.ceil(hi * 1000)))
     end
 
-    -- One `umbriel config set` at a time for a key: a drag along a slider asks for a dozen values, and only the last of them is written.
-    -- One Umbriel refuses (no compositor, or a value it will not take) is not shown as applied: the row goes back to what it has.
-    local function umb_set(key, v)
+    -- The curve an event really runs: its own if set, else the shared one, else Umbriel's default for that event.
+    function umb_speed.effective(ev)
+        local own = umb_speed.parse(umb_speed.evc[ev])
+        if own then return own end
+        local g = umb_speed.parse(umb_speed.gcurve)
+        if g then return g end
+        local d = umb_speed.def[ev]
+        return { spring = true, damping = d[1], stiffness = d[2] }
+    end
+
+    function umb_speed.ms_for(ev)
+        local eff = umb_speed.effective(ev)
+        if eff.spring then return umb_speed.spring_ms(eff.damping, eff.stiffness) end
+        local n = umb_speed.parse_num(umb_speed.evd[ev])
+        if not n then n = umb_speed.parse_num(umb_speed.gdur) end
+        return math.floor((n or 250) + 0.5)
+    end
+
+    function umb_speed.parse_num(raw)
+        if raw == nil or raw == false or raw == "" or raw == "null" then return nil end
+        return tonumber(raw)
+    end
+
+    function umb_speed.sync_row(id)
+        local ev = umb_speed.ev[id]
+        if not ev then return end
+        local ms = umb_speed.ms_for(ev)
+        local lo, hi = C[id][3], C[id][4]
+        R[id].n = ms
+        R[id].v = math.max(0, math.min(1, (ms - lo) / (hi - lo)))
+        R[id].t = text_for(id, ms)
+    end
+
+    function umb_speed.fmt(d)
+        if math.abs(d - math.floor(d + 0.5)) < 1e-6 then return tostring(math.floor(d + 0.5)) end
+        return tostring(d)
+    end
+
+    -- A value as the compositor's TOML says it: numbers bare, words in quotes.
+    local function toml_num(id, n)
+        if C[id][2] == "int" then return tostring(math.floor(n + 0.5)) end
+        return string.format("%.3f", n)
+    end
+
+    -- One key as the compositor has it, its row filled. `null` and a blank line are what it prints for a key it does not set: the
+    -- row keeps its own default and the picker shows no word chosen.
+    local function apply(id, raw)
+        local kind = C[id][2]
+        if kind == "speed" then return end
+        raw = (raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        if kind == "word" then
+            local w = raw:gsub('"', "")
+            local found = -1
+            for k, name in ipairs(C[id][6]) do if name == w then found = k - 1 end end
+            if id == 21 and w:match("^spring:") then found = #C[id][6] - 1 end
+            R[id].s = found
+        elseif kind == "bool" then
+            R[id].on = (raw == "true") and 1 or 0
+        elseif kind == "fx" then
+            local list = LISTS[FXKIND[id]]
+            local at = 0
+            if raw ~= "" and raw ~= "null" then
+                for k, name in ipairs(list) do if name == raw then at = k end end
+                R[id].t = (at > 0) and short(raw) or tr("None")
+            else
+                R[id].t = tr("None")
+            end
+            R[id].s = at
+        elseif kind == "corner" then
+            if raw == "true" then R[id].s = math.max(1, R[id].s) elseif raw == "false" then R[id].s = 0 end
+        else
+            local n = tonumber(raw)
+            if not n then return end
+            -- What the compositor has, even past the slider's own ends: the knob stops at its end, the number does not
+            -- lie. Only what is *written* is held to the page's range (a value there must be reachable).
+            R[id].v = math.max(0, math.min(1, (n - C[id][3]) / math.max(1e-9, C[id][4] - C[id][3])))
+            R[id].n = n
+            R[id].t = text_for(id, n)
+        end
+    end
+
+    -- One `umbriel config set` at a time for a key: a drag along a slider asks for a dozen values, and only the last is written. One
+    -- the compositor refuses is not shown as applied: the row goes back to what it really has.
+    local function push(key, v)
         want[key] = v
         if busy[key] then return end
         busy[key] = true
@@ -8090,50 +8410,432 @@ do
             local n = want[key]
             if n == sent[key] then busy[key] = nil; return end
             sent[key] = n
-            run("umbriel", { "config", "set", key, tostring(n) }, function(_, code)
+            run("umbriel", { "config", "set", key, n }, function(_, code)
                 if want[key] ~= n then step() return end
                 busy[key] = nil
-                if code ~= 0 then sent[key] = nil; umb_get(IDX[key]) end
+                if code ~= 0 then sent[key] = nil; ask_row(key) end
             end)
         end
         step()
     end
 
-    on("umb_rad_set", function(t)
-        local n = whole(math.max(0, math.min(1, t)) * ENDS[1])
-        umb_show(1, n)
-        pwm_round = n                                    -- the shell's own corners follow the windows' (the frame stays concentric)
-        if fact.hy_round ~= n then fact.hy_round = n end
-        if umb_round_note then umb_round_note(n) end
-        umb_set(KEYS[1], n)
-    end)
-    on("umb_bw_set", function(t)
-        local n = whole(math.max(0, math.min(1, t)) * ENDS[2])
-        umb_show(2, n)
-        umb_set(KEYS[2], n)
-    end)
+    -- Kept past the session, when the row rests: the helper writes it in its file, which the compositor watches.
+    local keep_seq = {}
+    local function keep(key, v)
+        keep_seq[key] = (keep_seq[key] or 0) + 1
+        local mine = keep_seq[key]
+        after(250, function()
+            if keep_seq[key] ~= mine then return end
+            run("vitreus-umbriel", { "set", key, v }, function(_, code)
+                if code ~= 0 then note(tr("A change could not be kept; it holds until you log out")) end
+            end)
+        end)
+    end
+
+    -- One speed slider moved: the ms the row asks for becomes the event's own duration or spring stiffness.
+    function umb_speed.write(id, f)
+        local ev = umb_speed.ev[id]
+        if not ev then return end
+        local eff = umb_speed.effective(ev)
+        local lo, hi = C[id][3], C[id][4]
+        local n = math.floor(lo + math.max(0, math.min(1, f)) * (hi - lo) + 0.5)
+        if eff.spring then
+            -- Settle time scales as 1 / sqrt(stiffness): keep the damping (the shape) and move the stiffness.
+            local cur = umb_speed.spring_ms(eff.damping, eff.stiffness)
+            local k = math.max(1, math.min(10000, math.floor(eff.stiffness * (cur / math.max(1, n)) ^ 2 + 0.5)))
+            local cs = "spring:" .. umb_speed.fmt(eff.damping) .. "," .. tostring(k)
+            local key = "animation." .. ev .. ".curve"
+            umb_speed.evc[ev] = '"' .. cs .. '"'
+            push(key, '"' .. cs .. '"')
+            keep(key, '"' .. cs .. '"')
+            local actual = umb_speed.spring_ms(eff.damping, k)
+            R[id].n = actual
+            R[id].v = math.max(0, math.min(1, (actual - lo) / (hi - lo)))
+            R[id].t = text_for(id, actual)
+        else
+            local key = "animation." .. ev .. ".duration_ms"
+            umb_speed.evd[ev] = tostring(n)
+            R[id].n = n
+            R[id].v = f
+            R[id].t = text_for(id, n)
+            push(key, tostring(n))
+            keep(key, tostring(n))
+        end
+    end
+
+    -- The rows that also move something of the shell: the corners are the frame's (concentric with the windows'), and the gap is the
+    -- room the bar keeps (the struts are the room less the gap, worked out once the slider rests: `wm_frame_sync`).
     local gap_asks = 0
-    on("umb_gap_set", function(t)
-        local n = whole(math.max(0, math.min(1, t)) * ENDS[3])
-        umb_show(3, n)
-        umb_set(KEYS[3], n)
-        -- The bar's room is the struts less the gap (`umb_room_sync`): it is worked out when the slider rests, not at every step of it.
-        gap_asks = gap_asks + 1
-        local mine = gap_asks
-        after(250, function() if mine == gap_asks and wm_frame_sync then wm_frame_sync() end end)
+    local gap_writes = 0
+    local function settled(id)
+        if id == 1 then
+            local n = math.floor(C[1][3] + R[1].v * (C[1][4] - C[1][3]) + 0.5)
+            pwm_round = n
+            if fact.hy_round ~= n then fact.hy_round = n end
+            if umb_round_note then umb_round_note(n) end
+        elseif id == 4 then
+            local n = math.floor(C[4][3] + R[4].v * (C[4][4] - C[4][3]) + 0.5)
+            umb_gap = n
+            gap_asks = gap_asks + 1
+            local mine = gap_asks
+            after(250, function() if mine == gap_asks and wm_frame_sync then wm_frame_sync() end end)
+        end
+    end
+
+    on("umb_set", function(t)
+        if type(t) ~= "table" then return end
+        local id = math.floor((t.id or 0) + 0.5)
+        local c = C[id]
+        if not c then return end
+        local kind = c[2]
+        local f = math.max(0, math.min(1, t.v or 0))
+        if kind == "int" or kind == "float" then
+            local n = c[3] + f * (c[4] - c[3])
+            if kind == "int" then n = math.floor(n + 0.5) end
+            R[id].v = f
+            R[id].n = n
+            R[id].t = text_for(id, n)
+            if id == 20 then
+                -- The shared length moved: the speeds that fall back to it follow.
+                umb_speed.gdur = tostring(n)
+                for sid = 74, 77 do umb_speed.sync_row(sid) end
+            end
+            if id == 4 then
+                -- El hueco se escribe cuando el deslizador reposa: cada paso recompone las ventanas (y en los valores
+                -- altos las deja diminutas), así que en pleno arrastre no se ve el ajuste, solo el traqueteo. El
+                -- número de la fila sigue la mano igual; el escritorio recoge el valor al parar.
+                gap_writes = gap_writes + 1
+                local mine = gap_writes
+                local v = toml_num(id, n)
+                after(200, function()
+                    if mine ~= gap_writes then return end
+                    push(C[4][1], v); keep(C[4][1], v)
+                end)
+            else
+                push(c[1], toml_num(id, n)); keep(c[1], toml_num(id, n))
+            end
+        elseif kind == "bool" then
+            local on = (t.v or 0) > 0.5
+            R[id].on = on and 1 or 0
+            push(c[1], tostring(on)); keep(c[1], tostring(on))
+        elseif kind == "speed" then
+            umb_speed.write(id, f)
+        elseif kind == "word" then
+            local i = math.max(0, math.min(#c[6] - 1, math.floor((t.v or 0) + 0.5)))
+            R[id].s = i
+            local v = '"' .. c[6][i + 1] .. '"'
+            if id == 21 then
+                local spring = i == #c[6] - 1
+                -- The per-event overrides go first, and under a spring the durations too (or the compositor refuses a
+                -- duration beside a spring); then the shared curve goes in. The rows are read again so Speed and the
+                -- per-event speeds show what there is now.
+                local args = { "reset", "animation.windows_in.curve", "animation.windows_out.curve",
+                               "animation.windows_move.curve", "animation.workspaces.curve" }
+                if spring then
+                    args[#args + 1] = "animation.duration_ms"
+                    args[#args + 1] = "animation.windows_in.duration_ms"
+                    args[#args + 1] = "animation.windows_out.duration_ms"
+                    args[#args + 1] = "animation.windows_move.duration_ms"
+                    args[#args + 1] = "animation.workspaces.duration_ms"
+                end
+                umb_speed.gcurve = v
+                for ev in pairs(umb_speed.def) do
+                    umb_speed.evc[ev] = false
+                    if spring then umb_speed.evd[ev] = false end
+                end
+                for sid = 74, 77 do umb_speed.sync_row(sid) end
+                run("vitreus-umbriel", args, function()
+                    push(c[1], v); keep(c[1], v)
+                    after(600, function() if on_umb then umb_read() end end)
+                end)
+                flush()
+                return
+            end
+            push(c[1], v); keep(c[1], v)
+        elseif kind == "frame" then
+            local i = math.max(0, math.min(#FRAMES - 1, math.floor((t.v or 0) + 0.5)))
+            R[id].s = i
+            local f = FRAMES[i + 1]
+            push("appearance.prefer_no_csd", tostring(f[1])); keep("appearance.prefer_no_csd", tostring(f[1]))
+            push("appearance.title_bar.mode", '"' .. f[2] .. '"'); keep("appearance.title_bar.mode", '"' .. f[2] .. '"')
+        elseif kind == "corner" then
+            local i = math.max(0, math.min(2, math.floor((t.v or 0) + 0.5)))
+            R[id].s = i
+            push(c[1] .. ".enabled", tostring(i > 0)); keep(c[1] .. ".enabled", tostring(i > 0))
+            if i > 0 then
+                push(c[1] .. ".action", '"' .. c[6][i + 1] .. '"'); keep(c[1] .. ".action", '"' .. c[6][i + 1] .. '"')
+            end
+        end
+        flush()
+        settled(id)
     end)
-    on("umb_mode_set", function(i)
-        local k = math.max(0, math.min(#MODES - 1, math.floor(i + 0.5)))
-        fact.umb_mode = k
-        umb_set(KEYS[4], MODES[k + 1])
+
+    -- A shader row stepped along its list (None first: `""`, the compositor draws nothing).
+    local function set_fx(id, at)
+        local list = LISTS[FXKIND[id]]
+        if #list == 0 then return end                    -- the catalogue has not answered: nothing to step to
+        at = math.max(0, math.min(#list, at))
+        R[id].s = at
+        R[id].t = at == 0 and tr("None") or short(list[at])
+        local v = '"' .. (at == 0 and "" or list[at]) .. '"'
+        push(C[id][1], v); keep(C[id][1], v)
+        flush()
+    end
+    -- One taken from the whole list (the page's own, `pages/umbriel.plm`), not stepped to: it is the same write.
+    on("umb_fx_at", function(t)
+        if type(t) ~= "table" then return end
+        local id = math.floor((t.id or 0) + 0.5)
+        if not FXKIND[id] then return end
+        set_fx(id, math.floor((t.at or 0) + 0.5))
     end)
-    -- What the compositor has, as the page opens: four questions, each its own `umbriel config get` (the scene's permissions give no `sh`,
-    -- as logic/nightmode.luau fell foul of). Each answer fills its row as it lands.
+    -- The Speed row's number, typed: the slider stops at 1 500 ms (a track 250 long cannot ask for 10 000), so the value
+    -- itself opens the row's line as a field (`umb_ms_open`), the digits are taken as they come and written once the typing
+    -- rests, and Enter keeps them and closes it. What is typed past the compositor's own end (10 000) is held to it.
+    local MS_MAX = 10000
+    local ms_seq = 0
+    local function set_ms(n)
+        n = math.max(1, math.min(MS_MAX, math.floor(n + 0.5)))
+        R[20].n = n
+        R[20].v = math.max(0, math.min(1, (n - C[20][3]) / (C[20][4] - C[20][3])))
+        R[20].t = text_for(20, n)
+        push(C[20][1], tostring(n)); keep(C[20][1], tostring(n))
+        flush()
+    end
+    on("umb_ms_open", function()
+        if not on_umb or not loaded then return end
+        if R[21].s == 3 then return end                 -- a spring owns the time: the row is dimmed and does nothing
+        local n = math.floor((R[20].n or 0) + 0.5)
+        if n < 1 then n = 1 end
+        text.umb_ms_ph = n .. " ms"                     -- what it has now, said while the field is empty
+        text.umb_ms_in = ""
+        fact.umb_ms_edit = 1
+        focus("umb_ms_in")
+    end)
+    on("umb_ms_close", function()
+        if fact.umb_ms_edit > 0.5 then focus(); fact.umb_ms_edit = 0 end
+    end)
+    on("text:umb_ms_in", function(v)
+        v = (v or ""):gsub("%D", "")
+        if #v > 5 then v = v:sub(1, 5) end
+        v = v:gsub("^0+", "")
+        if v ~= text.umb_ms_in then text.umb_ms_in = v end
+        local n = tonumber(v)
+        if not n or fact.umb_ms_edit < 0.5 then return end
+        ms_seq = ms_seq + 1
+        local mine = ms_seq
+        after(450, function()
+            if mine == ms_seq and fact.umb_ms_edit > 0.5 then set_ms(n) end
+        end)
+    end)
+    on("submit:umb_ms_in", function(v)
+        ms_seq = ms_seq + 1
+        local digits = (v or ""):gsub("%D", "")      -- `gsub` gives two values: the text, and how many it changed
+        local n = tonumber(digits)
+        if n then set_ms(n) end                      -- empty keeps what the row has
+        focus()
+        fact.umb_ms_edit = 0
+    end)
+
+    -- One row, asked again (a write the compositor refused), and every row, as the page opens: one helper call, one line a row.
+    ask_row = function(key)
+        local sid = umb_speed.keys[key]
+        if sid then
+            local ev = umb_speed.ev[sid]
+            local ck = "animation." .. ev .. ".curve"
+            local dk = "animation." .. ev .. ".duration_ms"
+            run("vitreus-umbriel", { "get", ck, dk }, function(out)
+                for line in (out or ""):gmatch("[^\n]+") do
+                    local k, v = line:match("^(.-)=(.*)$")
+                    if k == ck then umb_speed.evc[ev] = v
+                    elseif k == dk then umb_speed.evd[ev] = v end
+                end
+                umb_speed.sync_row(sid)
+                flush()
+            end)
+            return
+        end
+        local cid = BYKEY[key]
+        if cid == 9 then
+            run("vitreus-umbriel", { "get", "appearance.prefer_no_csd", "appearance.title_bar.mode" }, function(out)
+                for line in (out or ""):gmatch("[^\n]+") do
+                    local k, v = line:match("^(.-)=(.*)$")
+                    if k == "appearance.prefer_no_csd" then FRAME.prefer = v end
+                    if k == "appearance.title_bar.mode" then FRAME.mode = v end
+                end
+                frame_row()
+                flush()
+            end)
+            return
+        end
+        if cid and C[cid][2] == "corner" then
+            local base = C[cid][1]
+            run("vitreus-umbriel", { "get", base .. ".enabled", base .. ".action" }, function(out)
+                local en, ac
+                for line in (out or ""):gmatch("[^\n]+") do
+                    local k, v = line:match("^(.-)=(.*)$")
+                    if k == base .. ".enabled" then en = v end
+                    if k == base .. ".action" then ac = v end
+                end
+                R[cid].s = en ~= "true" and 0 or (ac == "overview-open spread" and 2 or 1)
+                flush()
+            end)
+            return
+        end
+        run("vitreus-umbriel", { "get", key }, function(out)
+            local k, v = (out or ""):match("^(.-)=(.*)")
+            local id = k and BYKEY[k]
+            if id then apply(id, v); flush() end
+        end)
+    end
     local function umb_read()
         if not on_umb then return end
-        for i = 1, #KEYS do umb_get(i) end
+        local args = { "get" }
+        for id = 1, LAST do
+            if C[id][2] == "corner" then
+                args[#args + 1] = C[id][1] .. ".enabled"
+                args[#args + 1] = C[id][1] .. ".action"
+            elseif C[id][2] == "frame" then
+                args[#args + 1] = "appearance.prefer_no_csd"
+                args[#args + 1] = "appearance.title_bar.mode"
+            elseif C[id][2] == "speed" then
+                args[#args + 1] = "animation." .. umb_speed.ev[id] .. ".duration_ms"
+                args[#args + 1] = "animation." .. umb_speed.ev[id] .. ".curve"
+            else
+                args[#args + 1] = C[id][1]
+            end
+        end
+        run("vitreus-umbriel", args, function(out, code)
+            if code ~= 0 then
+                reads_failed = reads_failed + 1
+                note(tr("The compositor could not be read; the page asks again"))
+                -- Read once already: the rows keep what the compositor gave them. Never read (a logic that has just
+                -- reloaded): the scene's model is left as it was, and the gate stays closed until a read lands.
+                if have_read then flush() end
+                if reads_failed < 4 then after(3000, function() if on_umb then umb_read() end end) end
+                return
+            end
+            reads_failed = 0
+            have_read = true
+            local corners = {}
+            for line in (out or ""):gmatch("[^\n]+") do
+                local k, v = line:match("^(.-)=(.*)$")
+                if k then
+                    if k == "appearance.prefer_no_csd" then FRAME.prefer = v
+                    elseif k == "appearance.title_bar.mode" then FRAME.mode = v
+                    end
+                    if k == "animation.curve" then
+                        umb_speed.gcurve = v
+                    elseif k == "animation.duration_ms" then
+                        umb_speed.gdur = v
+                    else
+                        local sid = umb_speed.keys[k]
+                        if sid then
+                            local ev = umb_speed.ev[sid]
+                            if k:match("%.curve$") then umb_speed.evc[ev] = v else umb_speed.evd[ev] = v end
+                        end
+                    end
+                    local base, what = k:match("^(hot_corners%.[%a_]+)%.(%a+)$")
+                    if base then
+                        corners[base] = corners[base] or {}
+                        corners[base][what] = v
+                    elseif BYKEY[k] and BYKEY[k] ~= 9 then
+                        apply(BYKEY[k], v)
+                    end
+                end
+            end
+            frame_row()
+            for base, t in pairs(corners) do
+                local id = BYKEY[base .. ".enabled"]
+                if id then
+                    local on = t.enabled == "true"
+                    R[id].s = not on and 0 or (t.action == "overview-open spread" and 2 or 1)
+                end
+            end
+            for sid = 74, 77 do umb_speed.sync_row(sid) end
+            loaded = true                          -- every row is the compositor's now: from here the page may be written
+            flush()
+            text.umb_note = tr("Changes apply at once, and are kept for the next sessions")
+        end)
+        -- The catalogue, once: what the compositor can draw in each slot (`vitreus-umbriel presets`). A border's inner
+        -- fill (`overlay`, a window preset the border draws while it applies) is part of its border, not a window effect
+        -- of its own: it is left out of the window list, so the Border row is one choice and the fill comes with it.
+        if have_presets then return end
+        run("vitreus-umbriel", { "presets" }, function(out)
+            local all, fills = {}, {}
+            for line in (out or ""):gmatch("[^\n]+") do
+                local kind, name, fill = line:match("^(%a+)\t([^\t]+)\t?(.*)$")
+                if kind and name ~= "" then
+                    all[#all + 1] = { kind = kind, name = name }
+                    if kind == "border" and fill ~= "" then fills[fill] = true end
+                end
+            end
+            local got = false
+            for _, e in ipairs(all) do
+                if LISTS[e.kind] and not (e.kind == "window" and fills[e.name]) then
+                    LISTS[e.kind][#LISTS[e.kind] + 1] = e.name
+                    got = true
+                end
+            end
+            if got then
+                have_presets = true
+                --  The catalogues as the page's lists show them: record 0 is "None" (the compositor's ""), then a record
+                --  per preset in the rows' own order, with `ix` the number `set_fx` takes. `ix` is also the key the row
+                --  copies are walked by, so a copy always answers with its own record however far the list is scrolled.
+                local function catalogue(kind)
+                    local rows = { { label = "None", ix = 0 } }
+                    for i, n in ipairs(LISTS[kind] or {}) do rows[i + 1] = { label = n, ix = i } end
+                    return rows
+                end
+                --  How wide each list must be: the longest preset name of its kind, in characters, so a list is never wider
+                --  than the words in it nor narrower. (6.2 units a letter at 14, measured on the page.)
+                local function longest(kind)
+                    local n = 0
+                    for _, name in ipairs(LISTS[kind] or {}) do n = math.max(n, #name) end
+                    return n
+                end
+                fact.fxw_an = longest("animation")
+                fact.fxw_bo = longest("border")
+                fact.fxw_wi = longest("window")
+                fact.fxw_sc = longest("screen")
+                fact.fxw_cu = longest("cursor")
+                model.fxnames = catalogue("animation")
+                model.fxbord = catalogue("border")
+                model.fxwin = catalogue("window")
+                model.fxscr = catalogue("screen")
+                model.fxcur = catalogue("cursor")
+                umb_read()   -- the names are known now: read again, so the shader rows show theirs
+            end
+        end)
     end
+    -- Reset: the compositor drops the overrides this page made and the helper forgets them, so the person's own
+    -- configuration is what the rows show again. One helper call for every key; the page reads itself back after.
+    on("umb_reset", function()
+        if not on_umb then return end
+        if fact.umb_ms_edit > 0.5 then focus(); fact.umb_ms_edit = 0 end
+        local args = { "reset" }
+        for id = 1, LAST do
+            if C[id][2] == "corner" then
+                args[#args + 1] = C[id][1] .. ".enabled"
+                args[#args + 1] = C[id][1] .. ".action"
+            elseif C[id][2] == "frame" then
+                args[#args + 1] = "appearance.prefer_no_csd"
+                args[#args + 1] = "appearance.title_bar.mode"
+            elseif C[id][2] == "speed" then
+                args[#args + 1] = "animation." .. umb_speed.ev[id] .. ".duration_ms"
+                args[#args + 1] = "animation." .. umb_speed.ev[id] .. ".curve"
+            else
+                args[#args + 1] = C[id][1]
+            end
+        end
+        run("vitreus-umbriel", args, function(_, code)
+            if code ~= 0 then note(tr("The settings could not be forgotten; they still apply until you log out")) return end
+            after(600, function() if on_umb then umb_read() end end)
+        end)
+    end)
     on("umb_refresh", umb_read)
+    -- A logic that has just loaded has read nothing: ask once, so a page already open is filled before it is touched
+    -- (`flush` writes nothing until then). The page's own open asks again, which costs one helper call.
+    after(1500, function() if on_umb then umb_read() end end)
 end
 
 -- ── The launcher (SUPER + Space) ──────────────────────────────────────────────────────────────────────────────

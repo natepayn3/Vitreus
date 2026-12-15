@@ -17,6 +17,7 @@ scene Vitreus {
     spring quick = 581, 47
     spring slow = 39, 13
     spring gentle = 263, 28
+    spring jelly = 240, 20         // the shader list of Settings > Umbriel (pages/umbriel.plm): lands ~6% past and settles
     //  The palette (palette-live.plm). The logic sets these from the wallpaper (Iris); what is here is the stock look it starts from.
     fact pal_ink_r = 0.9608   // #f5f7f5
     fact pal_ink_g = 0.9686
@@ -84,9 +85,9 @@ scene Vitreus {
     //  `rate:` is the rate chosen in Settings > Display (`bar_fps`), or 60 while the music moves the frame (its ripple and waves) or the Island (its swell on the bass, with no panel open: at the
     //  screen's 165 a second that swell alone took half a processor core for as long as anything played). There is no idle cap: a scene with nothing
     //  moving paints nothing, so a cap only ever slowed what was moving (the notches, the drawers, the bar's hovers each needed an exemption from the old 12 a second).
-    surface { size: full, full; anchor: bar_anchor; margin: 0; level: top, overlay while panel == launch or panel == settings or panel == volume or panel == notif; reserve: 62 while bar_anchor == top and not bar_frame and bar_size > 0.995 and bar_size < 1.005 and not bar_ah; rate: 480, 120 while bar_fps == 120 and not (media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) and not sky.calm, 60 while ((media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) or bar_fps == 60) and not sky.calm, 30 while sky.calm; screens: each max 1; open: sb > 0.5 or bar_others; keyboard: on_demand while (panel != none and panel != volume and panel != notif) or wp_picker_open or ov_open or pk_open or desk_kb or (desk_open and ws_empty) or (((cdk_hot > 0.5 and cdk_ga > 0.5) or cdk_down > 0.5) and ws_empty) or dash_open or (axf_on and ax_open) or ph_any > 0 }
+    surface { size: full, full; anchor: bar_anchor; margin: 0; level: top, overlay while panel == launch or panel == settings or panel == volume or panel == notif; reserve: 62 while bar_anchor == top and not bar_frame and bar_size > 0.995 and bar_size < 1.005 and not bar_ah; rate: 480, 120 while bar_fps == 120 and not (media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) and not sky.calm, 60 while ((media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) or bar_fps == 60) and not sky.calm, 30 while sky.calm; screens: each max 2; open: sb > 0.5 or bar_others; keyboard: on_demand while (panel != none and panel != volume and panel != notif) or wp_picker_open or ov_open or pk_open or desk_kb or (desk_open and ws_empty) or (((cdk_hot > 0.5 and cdk_ga > 0.5) or cdk_down > 0.5) and ws_empty) or dash_open or (axf_on and ax_open) or ph_any > 0 }
     permissions { services: "say:*", "files", "files.write", "files.remove", "auth", "clock", "clock.seconds", "thumbnails", "thumbnails.*", "audio", "audio.*", "window", "window.activate", "media", "media.*", "workspaces", "workspaces.focus", "brightness", "brightness.*", "battery", "network", "network.*", "bluetooth", "bluetooth.*", "apps", "tray", "tray.*", "notifications", "notifications.*"
-                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "locale", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "cmp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-palettes", "vitreus-zen", "vitreus-wallhaven", "vitreus-wallscan", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-xfer", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail" }
+                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "locale", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "cmp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-palettes", "vitreus-zen", "vitreus-wallhaven", "vitreus-wallscan", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-xfer", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail", "vitreus-umbriel" }
 
     model wifi_nets max 16 { ssid: text; strength: number; secure: bool; known: bool; active: bool; band: number; bands: text; bandw: number; chan: number; rate: number; sec: text; busy: number }
     model bat_devs max 6 { name: text; level: number }
@@ -95,6 +96,16 @@ scene Vitreus {
     model xfer max 4 { a: text; b: text; c: text; src: text; p: number; st: number; k: number }
     event xfer_go ->                    // a row of it pressed: a finished download is shown in Files, one under way shows its folder, an update brings its terminal forward
     model bt_devices max 28 { name: text; address: text; paired: bool; connected: bool; battery: number; busy: number; hd: number; kind: number }
+    model fxnames max 240 { label: text; ix: number }     // the shader catalogue, record 0 "None" then one per preset (Settings > Umbriel: a row's list, pages/umbriel.plm)
+    fact fxw_an = 0                           // the longest preset name of each kind, in characters: its list is as wide as that
+    fact fxw_bo = 0
+    fact fxw_wi = 0
+    fact fxw_sc = 0
+    fact fxw_cu = 0
+    model fxbord max 240 { label: text; ix: number }      // the same for the four effect rows of Settings > Umbriel: border, window, screen, cursor
+    model fxwin max 240 { label: text; ix: number }
+    model fxscr max 240 { label: text; ix: number }
+    model fxcur max 240 { label: text; ix: number }
 
     service clock as now { time: text = "--:--"; date: text; hour: number; minute: number }
     service clock.seconds as tick { second: number }       // the dashboard clock's ticks: it only runs while the scene reads it
@@ -546,12 +557,12 @@ scene Vitreus {
     follow dd_k = if(doodle_on, 1, 0)
     let pk = max(max(max(max(max(cas_k, uwu_k), milk_k), px_k), pp_k), dd_k)
     //  Doodle's tile fills, sticky-note washes: butter, peach, lilac, sky, leaf, and the paper of the big cards. Each tile takes the next one.
-    let dd_p0 = #fdeca0
-    let dd_p1 = #fcd3b8
-    let dd_p2 = #ddd3f6
-    let dd_p3 = #cfe4f6
-    let dd_p4 = #d3edc2
-    let dd_cream = #fffdf6
+    let dd_p0 = mix(card, tint, 10%)
+    let dd_p1 = mix(card, tint, 25%)
+    let dd_p2 = mix(card, tint, 40%)
+    let dd_p3 = mix(card, tint, 55%)
+    let dd_p4 = mix(card, tint, 70%)
+    let dd_cream = card
     //  Doodle's card, drawn by hand: a slightly crooked quad with sharp corners and gently bowed edges, a thin ink outline, and a solid ink shadow: the same shape, moved down and to the right.
     //  `sd` is the card's own seed (fixed where it is used, so the card does not shimmer as it moves), `k` its opacity, `s` the panel's unit.
     //  The Cyber's HUD furniture for a drawer whose glass is l..r by t..b (see bar_glass.plm; `tag` names it, `cw` is the tag's length in letters, `n` and `on` the drawer's number and
@@ -689,11 +700,15 @@ scene Vitreus {
     event wm_input_set ->
     event wm_style_set ->
     event wm_refresh ->
-    event umb_rad_set ->            // Settings > Umbriel: the corners' slider, 0..1 along its track
-    event umb_bw_set ->             // the border's
-    event umb_gap_set ->            // the gap's
-    event umb_mode_set ->           // one of the four layout words
+    //  Settings > Umbriel: a row, by its number, with what it now says. A slider gives its place along the track (0..1), a switch
+    //  0 or 1, a picker the word it chose (0..n-1). The logic turns each into the compositor's own key and value (`umb_set` in
+    //  vitreus.luau) and keeps it.
+    event umb_set(id, v) ->
+    event umb_fx_at(id, at) ->             // one preset taken from a list (Settings > Umbriel: Drop)
     event umb_refresh ->            // the page opened: ask the compositor what it has
+    event umb_reset ->              // every row back to the person's own config: what the page kept is dropped
+    event umb_ms_open ->            // the Speed row's number, pressed: open its line as a field
+    event umb_ms_close ->           // …and close it when the page or the panel goes, or the slider is touched
     //  The launcher (SUPER + Space): what is typed, the results, and which one is chosen.
     event launch_toggle ->          // from a key bind (hypr_vitreus.lua)
     event hints_toggle ->           // from a key bind (Super+F): the letters of whatever is open, while Settings > Bar > "Key hints" is on (logic/key_hints.luau)
@@ -2324,21 +2339,13 @@ scene Vitreus {
     follow wm_scroll = wm_scroll_to
     text wm_share_text = "56%"
     text wm_gap_text = "12 px"
-    //  Settings > Umbriel (the same window-manager row there): the compositor's own corners, border, gap and layout, read with
-    //  `umbriel config get` and set with `umbriel config set` (see the Umbriel section of vitreus.luau). It has no scene, so there
-    //  is nothing kept here: what the compositor says is what the page shows.
-    fact umb_rad = 10
-    fact umb_bw = 2
-    fact umb_gap = 8
-    fact umb_mode = 0                 // the layout word on the picker: 0 scrolling, 1 dwindle, 2 master, 3 stacking (Umbriel's default is scrolling)
-    //  What each slider's end is: 0 to 30 px of corner, 0 to 10 of border, 0 to 30 of gap. Stated here once, for the page and for the logic that
-    //  writes the values (`ENDS` in the Umbriel section of vitreus.luau reads them).
-    fact umb_rad_max = 30
-    fact umb_bw_max = 10
-    fact umb_gap_max = 30
-    text umb_rad_text = "10 px"
-    text umb_bw_text = "2 px"
-    text umb_gap_text = "8 px"
+    //  Settings > Umbriel (the same window-manager row there): the compositor whole, row by row, read with one `vitreus-umbriel get`
+    //  as the page opens and set with `umbriel config set` as each is touched (see the Umbriel section of vitreus.luau). What is
+    //  touched is kept by `vitreus-umbriel set` in a file of its own (`bin/vitreus-umbriel`). One record a row, by its number: `v` its
+    //  place on a slider (0..1), `s` the word a picker has (0..n-1) or the place a shader has in its list, `on` a switch, `t` what the
+    //  row reads at the right end.
+    model umbv max 78 { v: number; s: number; on: number; t: text }
+    text umb_note = "Changes apply at once, and are kept for the next sessions"
     text wm_ms_text = "0.00"
     text wm_ts_text = "0.00"
     text wm_idle_text = "7 min"
@@ -2664,6 +2671,12 @@ scene Vitreus {
     prop side_scroll = 0 ~quick
     follow side_scroll = side_scroll_to
     follow th_scroll = th_scroll_to
+    fact umb_scroll_to = 0             // the Umbriel page: it is taller than the panel (Settings > Umbriel)
+    text umb_ms_in = ""                // the Speed row's field (Settings > Umbriel): the milliseconds, typed
+    text umb_ms_ph = ""                // …what it says while empty: the milliseconds the row has now
+    fact umb_ms_edit = 0               // …and whether that field is open
+    prop umb_scroll = 0 ~quick
+    follow umb_scroll = umb_scroll_to
     fact th_pg = 0                     // the page of theme cards in view (Settings > Theme), and where the cards have slid to
     prop th_pgs = 0 ~quick
     follow th_pgs = th_pgc
@@ -4461,6 +4474,140 @@ scene Vitreus {
     //  The switch of the Settings, drawn exactly like the Control Center's (the Notifications tile's, say) without the little icon on the knob: a track that is
     //  a dark hollow off and raised and lit from inside on, a solid knob that swells while it moves and under the finger, and the light that travels with it.
     //  `rx` is the track's right edge, `cy` its middle, `k` how on it is (0 to 1, a spring), `press` how pressed (the row's zone `.pressed`), `hot` its hover (`.hover`), `acc` the colour on.
+
+    //  A choice made from a list, and the pill *is* the list: shut, it is the row's control —the one in use, a
+    //  chevron—; pressed, the same shape widens to the left and stretches downwards with the panel's springs, and the
+    //  options are discovered inside it, one by one, as the window that holds them grows. Nothing appears beside it or
+    //  over it: it is one surface, like a drawer, opening. What it holds is the caller's —`for r in rows { DropRow(…) }`—
+    //  so one component serves every list; `sel` marks the one in use and `toggle` is what the pill asks the page for.
+    //  `maxh` is how much room there is under the row: past it, the wheel walks the rest.
+    //  A choice made from a list, and the pill *is* the list: shut, it is the row's control —the one in use, a chevron—;
+    //  pressed, the same shape widens to the left and stretches downwards with the panel's springs, and the options are
+    //  discovered inside it, one by one, as the window that holds them grows. Nothing appears beside it or over it.
+    //
+    //  It is drawn in two parts, and the caller places them in two passes: `part` 0 is the pill, `part` 1 is the list. The
+    //  language paints in the order things are written and there is no other way to say "on top", so the pills all go
+    //  first and the lists after them, and only the open one is seen. What it holds is the caller's —`for r in rows {
+    //  DropRow(…) }`— so one component serves every list; `sel` marks the one in use, `toggle` is what the pill asks the
+    //  page for and `maxh` the room there is under the row (past it, the wheel and the bar walk the rest).
+    component Drop(value: text, x0: number, y0: number, w: number, wl: number, row: number, n: number, sel: number, open: bool, maxh: number, up: bool, part: number, toggle: event, hot: event, u: number = du) {
+        let room = max(row, min(n * row, maxh))           // never less than one line, whatever the room says
+        let head = 28 * u                                  // the pill's own height, which stays the header when it opens
+        //  0 shut, 1 open: the whole shape is this, both axes riding the same jelly (the bounce is the jelly, not a
+        //  lag between them: on two springs the width closed before the height and the plate passed through a narrow
+        //  column). A prop keeps the spring it was born with through a hot reload (k/kt were born with the old 330/9
+        //  and went on closing with it however the jelly was retuned), so retuning the jelly means renaming them:
+        //  k/kt -> kw/kh -> fw/fh.
+        prop fw = 0 ~jelly
+        follow fw = if(open, 1, 0)
+        prop fh = 0 ~jelly
+        follow fh = if(open, 1, 0)
+        //  Past zero the spring is not clamped away: closing, it dips a little below the pill (the jelly settling)
+        //  and comes back, the shape kept centred on the pill's line so the words stay in the middle. The dip is
+        //  held to 70%: the room is many pills tall, so its full 6% would flatten the pill by more than a third.
+        let fwx = if(fw < 0, 0.7 * fw, fw)
+        let fhx = if(fh < 0, 0.7 * fh, fh)
+        let wide = w + (wl - w) * fwx
+        let tall = head + (10 * u + room) * fhx
+        let sw = if(part == 0, w, wide)                    // the pill never grows: only the list does
+        let sh = if(part == 0, head, tall)
+        let rt = x0 + w / 2                                 // the right edge does not move: it grows to the left
+        let lf = rt - sw
+        let tp = if(part == 0, y0 - head / 2, if(fh < 0, y0 - tall / 2, if(up, y0 + head / 2 - tall, y0 - head / 2)))
+        let rad = min(sh / 2, 15 * u)                       // a stadium while it is shut, a card's corners once it is a list
+        let hot0 = max(head.hover, clamp(fw, 0, 1))
+        //  The list's own surface, solid in every mode: a card's `body` is the shell's own glass and follows `obs` and
+        //  `card_fill`, which in some themes leave it see-through — fine for a card, wrong for a list over the page.
+        box { at: lf + sw / 2, tp + sh / 2; size: sw, sh; corner: rad; color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: if(fw > 0.01, 1, 0); show: part == 1 }
+        //  The shape is filled the way the shell fills the chosen row of its own sidebar: a bed of the accent at 22% and
+        //  the pencil's hatching over it at 0.2 —or the marker, the gradient, plain or dots— inset at the ends so it stays
+        //  inside the stadium. Both shaders take the shape's *whole* height in `h` and draw a stroke of 0.76 of it.
+        prop ul = 0 ~quick
+        follow ul = if(head.hover, 1, 0)
+        //  Opened, it starts on the one in use, clear of the edges: the list is as tall as the room it has, and the
+        //  chosen line is brought into it (centred where there is room to).
+        on change open while open { dcol.scroll: clamp(sel * row - (room - row) / 2, 0, max(0, n * row - room)) }
+        let ulk = max(ul, clamp(fw, 0, 1))                 // the pointer lights it; opening keeps it lit
+        let hk = max(ul, 0.4 * clamp(fw, 0, 1))            // and the hatching comes down while it is open, or the words cannot be read on it
+        let fr2 = if(ulk > 0.02, floor(time * 5 * pn_rate), 0)
+        let jt2 = 0.2 * pn_wob * u
+        let hh = head
+        let hsp = max(2.6 * u, sw / 84)
+        let hhm = 9.5 * u
+        //  One shape, drawn by one pass: the pill's while it is shut (part 0), the list's once it opens (part 1). Both
+        //  drawing it would put a second pill under the first when it closes.
+        let mine = if(part == 1, abs(fw) > 0.005 or abs(fh) > 0.005, abs(fw) <= 0.005 and abs(fh) <= 0.005)   // both ways of every spring: the dip below the pill is the last wobble, drawn by the list's pass
+        box { at: lf + sw / 2, y0; size: sw, head; corner: rad; color: mint; opacity: 22% * ulk; show: mine }
+        shader pencilhatch { at: lf + hhm, y0 - hh; size: sw - 2 * hhm, 2 * hh; values: hsp * 0.5, 9000, hsp, hh * 0.92, jt2, fr2, 0.8 * u, 0; colors: mint; opacity: pn_hatch * 0.2 * hk; show: mine and pn_fill_i == 0 and ulk > 0.02 }
+        shader fillstyle { at: lf, y0 - hh; size: sw, 2 * hh; values: 0.1 * hh, sw - 0.1 * hh, 0.8 * hh, min(hh / 2, 11 * u) - 0.1 * hh, pn_fill_i, fr2, jt2, u; colors: mint; opacity: pn_hatch * 0.32 * hk; show: mine and pn_fill_i > 0 and ulk > 0.02 }
+        PPillOutline(rt - sw / 2, tp + sh / 2, sw, sh, rad, hot0, 0.62 + 0.3 * max(head.hover, clamp(fw, 0, 1)), u) { show: mine }
+        //  The header: the one in use, always in the same line, sliding with the edge that moves.
+        group {
+            show: mine
+            scale: rs
+            pivot: floor(lf + 12 * u + 0.5), floor(y0 + 0.5)
+            //  Under the pointer it boils a hair, five times a second, as the chosen icon of the sidebar does: drawn by
+            //  hand rather than printed.
+            move: head.hover * 0.5 * u * sin(floor(time * 5 * pn_rate) * 53), head.hover * 0.5 * u * sin(floor(time * 5 * pn_rate) * 61)
+            text value { at: floor(lf + 12 * u + 0.5), floor(y0 + 0.5); anchor: left center; size: 14.5; weight: 600; width: (sw - 46 * u) / rs; lines: 1; color: mix(ink, mint, max(head.hover, clamp(fw, 0, 1))); opacity: 72% + 28% * max(head.hover, clamp(fw, 0, 1)); family: "Space Grotesk" }
+        }
+        path { at: floor(rt - 21 * u + 0.5), y0 - 2.5 * u; show: mine; stroke: 1.9 * u; color: mix(ink, mint, max(head.hover, clamp(fw, 0, 1))); opacity: 85% * (1 - clamp(fw, 0, 1)); move 0, 0; line 5.5 * u, 5.5 * u; line 11 * u, 0 }
+        //  The pill is the control when it is shut; open, its header is (a press there closes it).
+        zone box head { at: x0, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 0 and abs(fw) <= 0.005 and abs(fh) <= 0.005 }
+        zone box headl { at: rt - w / 2, y0; size: w, head + 2 * u; corner: 14 * u; cursor: pointer; label: value; show: part == 1 and fw > 0.005 }
+        on press head { emit toggle }
+        on press headl { emit toggle }
+        //  The page draws the dotted line to the pill, and it boils while the pointer is over it: it hears it from here.
+        on enter head { emit hot(1) }
+        on leave head { emit hot(0) }
+        on enter headl { emit hot(1) }
+        on leave headl { emit hot(0) }
+        //  The options, discovered: the window they are seen through is `tall` less the header, so as the shape grows
+        //  each one comes into sight instead of appearing at once. The wheel walks what does not fit.
+        group {
+            show: part == 1 and fw > 0.02
+            //  What it holds boils with its outline while it is open, the same five times a second as everything of
+            //  this shell that is drawn by hand: the whole list breathes with the line that closes it.
+            move: fw * 0.4 * u * sin(floor(time * 5 * pn_rate) * 53), fw * 0.4 * u * sin(floor(time * 5 * pn_rate) * 61)
+            column dcol {
+                at: floor(lf + 5 * u + 0.5), floor(if(up, tp + 8 * u, tp + head + 4 * u) + 0.5)
+                view: max(1, sw - 8 * u), max(1, room * fh)         // whole rows: the plate is 9 u more than this, never less
+                content: n * row
+                gap: 0
+                children
+            }
+            box { at: lf + sw / 2, if(up, tp + tall - head - 1 * u, tp + head + 1 * u); size: sw - 16 * u, 1 * u; color: ink; opacity: 10% * fw }
+            //  Its bar, when there is more than is seen: a track and a thumb to be pressed and dragged, as the panel's
+            //  own (a zone, so the hints walk it and a hand can take it).
+            let vh = max(1, dcol.height)
+            let over = max(0, dcol.content - vh)
+            let th = max(14 * u, vh * vh / max(1, dcol.content))
+            let by = if(up, tp + 8 * u, tp + head + 4 * u)
+            group {
+                show: over > 1
+                box { at: rt - 6 * u, by + vh / 2; size: 2.5 * u, vh; corner: 1.25 * u; color: ink; opacity: 6% * fw }
+                box { at: rt - 6 * u, by + th / 2 + clamp(dcol.scroll / over, 0, 1) * (vh - th); size: 2.5 * u, th; corner: 1.25 * u; color: mix(ink, mint, clamp(bar.pressed, 0, 1)); opacity: (22% + 36% * bar.hover) * fw }
+                zone box bar { at: rt - 6 * u, by + vh / 2; size: 14 * u, vh; cursor: pointer; label: "Scroll the list" }
+                on press bar { dcol.scroll: clamp((pointer.y - by - th / 2) / max(1, vh - th) * over, 0, over) }
+                on drag bar { dcol.scroll: clamp((pointer.y - by - th / 2) / max(1, vh - th) * over, 0, over) }
+            }
+        }
+    }
+
+    component DropRow(label: text, at: number, sel: number, w: number, rh: number, pick: event, u: number = du) {
+        size: w, rh
+        let hot = max(rw.hover, if(at == sel, 1, 0))
+        box { at: w / 2, rh / 2; size: w - 4 * u, rh - 2; corner: 7 * u; color: mint; opacity: if(at == sel, 12%, 0) + 8% * rw.hover }
+        group {
+            scale: rs
+            pivot: floor(8 * u + 0.5), floor(rh / 2 + 0.5)
+            move: hot * 0.5 * u * sin(floor(time * 5 * pn_rate) * 53), hot * 0.5 * u * sin(floor(time * 5 * pn_rate) * 61)
+            text label { at: floor(8 * u + 0.5), floor(rh / 2 + 0.5); anchor: left center; size: 14 + 0.6 * hot; weight: 500; width: (w - 30 * u) / rs; lines: 1; color: if(at == sel, mint, ink); family: "Space Grotesk" }
+        }
+        ellipse { at: w - 12 * u, rh / 2; radius: 2.6 * u + 0.5 * u * hot; color: mint; show: at == sel }
+        zone box rw { at: w / 2, rh / 2; size: w, rh; cursor: pointer; label: label }
+        on press rw { emit pick(at) }
+    }
 
     component SettingsSwitch(rx: number, cy: number, k: number, press: number, hot: number, acc: color, u: number = du) {
         let sm = clamp(4 * k * (1 - k), 0, 1)             // how much it is moving (0 at rest, 1 half way)
@@ -10254,7 +10401,7 @@ scene Vitreus {
     //  While a page is really scrolling, the pills step aside. Each page has its own scroll
     //  spring (`wp_scroll`) chasing its target (`wp_scroll_to`): while any of them is behind,
     //  something is moving, and this follows it with no clocks or timers.
-    let ph_move = abs(ad_scroll - ad_scroll_to) + abs(disp_scroll - disp_scroll_to) + abs(wm_scroll - wm_scroll_to) + abs(ck_scroll - ck_scroll_to) + abs(gl_scroll - gl_scroll_to) + abs(hy_scroll - hy_scroll_to) + abs(br_scroll - br_scroll_to) + abs(wp_scroll - wp_scroll_to) + abs(lk_scroll - lk_scroll_to) + abs(th_scroll - th_scroll_to) + abs(side_scroll - side_scroll_to) + abs(wsg_scroll - wsg_scroll_to) + abs(sty_scroll - sty_scroll_to) + abs(sm_scroll - sm_scroll_to) + abs(vpn_scroll - vpn_scroll_to) + abs(nt_scroll - nt_scroll_to)
+    let ph_move = abs(ad_scroll - ad_scroll_to) + abs(disp_scroll - disp_scroll_to) + abs(wm_scroll - wm_scroll_to) + abs(ck_scroll - ck_scroll_to) + abs(gl_scroll - gl_scroll_to) + abs(hy_scroll - hy_scroll_to) + abs(br_scroll - br_scroll_to) + abs(wp_scroll - wp_scroll_to) + abs(lk_scroll - lk_scroll_to) + abs(th_scroll - th_scroll_to) + abs(side_scroll - side_scroll_to) + abs(wsg_scroll - wsg_scroll_to) + abs(sty_scroll - sty_scroll_to) + abs(sm_scroll - sm_scroll_to) + abs(vpn_scroll - vpn_scroll_to) + abs(nt_scroll - nt_scroll_to) + abs(umb_scroll - umb_scroll_to)
     //  The threshold is low on purpose: the tail of a scroll spring takes a couple of tenths to
     //  settle, and with it the pills stay aside just long enough to be noticed (about 400 ms)
     //  and come back once the page is still. All with the scene's own springs: the same on
