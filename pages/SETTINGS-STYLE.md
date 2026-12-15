@@ -44,6 +44,17 @@ Choices made in a `repeat` cannot have their zones read from outside it: put a p
 - **A section's name sits above its card, never inside it**: small caps (16 / 700, faint) at `spx + 14`, its middle 13 above the card's top, with 17 from the
   card above's bottom to that middle (so 30 between the two cards). Every section on a page is named the same way, or none is.
 
+## A page taller than the panel
+
+A page that scrolls (its `xx.h` is more than `set.h`) gets both of these, at the end of the page's group so they draw over it. Copy them from `pages/display.plm`
+or `pages/pleamar_wm.plm`, with the page's own prefix; there is no component for them.
+
+- **The thumb**: a 3-wide track at `spx + 442` as tall as the view, and a thumb on it as tall as the view is of the page. Pressing or dragging it (`xx_bar_hit`, 14 wide) takes the page there.
+- **The "More" cue**: while there is more below, the page's foot fades into the panel (16 strips of `deep` over the last 56) and a pill bobs there:
+  76 × 26, corner 13, "More" (16.5 / 700, Space Grotesk) after a double chevron, in mint. Its strength is
+  `clamp((xx.h - set.h - xx.sc) / 24, 0, 1)`, so it fades out over the last 24 of the scroll. Pressing it (`xx_cue_hit`, `label: "More"`) scrolls 342 down.
+  Anything that opens over the page's foot (a list, a menu) hides the cue while it is open.
+
 ## Leaders and what can be pressed
 
 - **A setting's name is joined to its control by a dotted leader** (`PLeader`): pencil dots from the end of the name to the control's edge, on the name's line,

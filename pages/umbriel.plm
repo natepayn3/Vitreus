@@ -1002,6 +1002,21 @@ part Umbriel {
             let umb.thy = umb.thh / 2 + umb.sc / max(1, umb.h - set.h) * (set.h - umb.thh)
             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(umb.h > set.h, 6%, 0%) }
             box { at: spx + 442 * pw, sby + umb.thy * pu; size: 3 * pu, umb.thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0); opacity: if(umb.h > set.h, mix(18%, 55%, scroll_pick != 0), 0%) }
+            //  The "More" cue, as on the other long pages: the page fades into the panel and a pill bobs at the foot of the
+            //  view while there is more below (pressing it scrolls a screenful down). It steps aside while a shader list is open.
+            let umb.cue = clamp((umb.h - set.h - umb.sc) / 24, 0, 1) * if(fx_row == 0, 1, 0)
+            let umb.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
+            repeat i in 0..16 {
+                let fk = (i + 1) / 16
+                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * umb.cue }
+            }
+            box { at: spx + 224 * pw, umb.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * umb.cue }
+            box { at: spx + 224 * pw, umb.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * umb_cue_hit.hover) * umb.cue }
+            path { at: spx + 204 * pw, umb.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: umb.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+            path { at: spx + 204 * pw, umb.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: umb.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+            group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(umb.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(umb.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: umb.cue; family: "Space Grotesk" } }
+            zone box umb_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: umb.cue > 0.5; label: "More" }
+            on press umb_cue_hit { umb_scroll_to = clamp(umb_scroll_to + 342, 0, max(0, umb.h - set.h)) }
             zone box umb_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: umb.h > set.h }
             on press umb_bar_hit { umb_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - umb.thh / 2) / max(1, set.h - umb.thh) * (umb.h - set.h), 0, max(0, umb.h - set.h)) }
             on drag umb_bar_hit { umb_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - umb.thh / 2) / max(1, set.h - umb.thh) * (umb.h - set.h), 0, max(0, umb.h - set.h)) }
