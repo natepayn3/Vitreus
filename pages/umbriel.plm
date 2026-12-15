@@ -137,9 +137,13 @@ part Umbriel {
             on fx_t42 { fx_row = if(fx_row == 42, 0, 42) }
             on change panel while panel != settings { fx_row = 0 }
             on change set_page while set_page != pg_wm { fx_row = 0 }
+            //  A list's bar was picked for Page Up and Down (`scroll_pick == 2`): another list open or this one
+            //  closed gives the keys back to the page.
+            on change fx_row while scroll_pick == 2 { scroll_pick = -1 }
             on fx_pick(at) { emit umb_fx_at(fx_row, at); fx_row = 0 }
-            on scroll_down while panel == settings and set_page == pg_wm and scroll_pick != 0 { umb_scroll_to = clamp(umb_scroll_to + 320, 0, max(0, umb.h - set.h)) }
-            on scroll_up while panel == settings and set_page == pg_wm and scroll_pick != 0 { umb_scroll_to = clamp(umb_scroll_to - 320, 0, max(0, umb.h - set.h)) }
+            //  With a list's own bar chosen (`scroll_pick == 2`) the keys belong to the list, not the page.
+            on scroll_down while panel == settings and set_page == pg_wm and scroll_pick != 0 and scroll_pick != 2 { umb_scroll_to = clamp(umb_scroll_to + 320, 0, max(0, umb.h - set.h)) }
+            on scroll_up while panel == settings and set_page == pg_wm and scroll_pick != 0 and scroll_pick != 2 { umb_scroll_to = clamp(umb_scroll_to - 320, 0, max(0, umb.h - set.h)) }
 
             group {
             move: 0, -umb.off
@@ -970,38 +974,38 @@ part Umbriel {
             Drop(umbv.42.t, spx + 355 * pw, fx.y42, 120 * pw, fx.wc, fx.rh, fxcur.total, umbv.42.s, fx_row == 42, fx.m42, fx.u42, 0, fx_t42, fx_h42, pu)
             //  The lists, after every pill: the open one is painted over them, and only one is open at a time.
             Drop(umbv.31.t, spx + 355 * pw, fx.y31, 120 * pw, fx.wa, fx.rh, fxnames.total, umbv.31.s, fx_row == 31, fx.m31, fx.u31, 1, fx_t31, fx_h31, pu) {
-                for r in fxnames key r.ix { DropRow(r.label, r.ix, umbv.31.s, fx.wa - 10 * pu, fx.rh, fx_pick, pu) }
+                for r in fxnames key r.ix { DropRow(r.label, r.ix, umbv.31.s, fx.wa - 13 * pu, fx.rh, fx_pick, pu) }
             }
             Drop(umbv.32.t, spx + 355 * pw, fx.y32, 120 * pw, fx.wa, fx.rh, fxnames.total, umbv.32.s, fx_row == 32, fx.m32, fx.u32, 1, fx_t32, fx_h32, pu) {
-                for r in fxnames key r.ix { DropRow(r.label, r.ix, umbv.32.s, fx.wa - 10 * pu, fx.rh, fx_pick, pu) }
+                for r in fxnames key r.ix { DropRow(r.label, r.ix, umbv.32.s, fx.wa - 13 * pu, fx.rh, fx_pick, pu) }
             }
             Drop(umbv.33.t, spx + 355 * pw, fx.y33, 120 * pw, fx.wa, fx.rh, fxnames.total, umbv.33.s, fx_row == 33, fx.m33, fx.u33, 1, fx_t33, fx_h33, pu) {
-                for r in fxnames key r.ix { DropRow(r.label, r.ix, umbv.33.s, fx.wa - 10 * pu, fx.rh, fx_pick, pu) }
+                for r in fxnames key r.ix { DropRow(r.label, r.ix, umbv.33.s, fx.wa - 13 * pu, fx.rh, fx_pick, pu) }
             }
             Drop(umbv.34.t, spx + 355 * pw, fx.y34, 120 * pw, fx.wa, fx.rh, fxnames.total, umbv.34.s, fx_row == 34, fx.m34, fx.u34, 1, fx_t34, fx_h34, pu) {
-                for r in fxnames key r.ix { DropRow(r.label, r.ix, umbv.34.s, fx.wa - 10 * pu, fx.rh, fx_pick, pu) }
+                for r in fxnames key r.ix { DropRow(r.label, r.ix, umbv.34.s, fx.wa - 13 * pu, fx.rh, fx_pick, pu) }
             }
             Drop(umbv.35.t, spx + 355 * pw, fx.y35, 120 * pw, fx.wa, fx.rh, fxnames.total, umbv.35.s, fx_row == 35, fx.m35, fx.u35, 1, fx_t35, fx_h35, pu) {
-                for r in fxnames key r.ix { DropRow(r.label, r.ix, umbv.35.s, fx.wa - 10 * pu, fx.rh, fx_pick, pu) }
+                for r in fxnames key r.ix { DropRow(r.label, r.ix, umbv.35.s, fx.wa - 13 * pu, fx.rh, fx_pick, pu) }
             }
             Drop(umbv.39.t, spx + 355 * pw, fx.y39, 120 * pw, fx.wb, fx.rh, fxbord.total, umbv.39.s, fx_row == 39, fx.m39, fx.u39, 1, fx_t39, fx_h39, pu) {
-                for r in fxbord key r.ix { DropRow(r.label, r.ix, umbv.39.s, fx.wa - 10 * pu, fx.rh, fx_pick, pu) }
+                for r in fxbord key r.ix { DropRow(r.label, r.ix, umbv.39.s, fx.wb - 13 * pu, fx.rh, fx_pick, pu) }
             }
             Drop(umbv.40.t, spx + 355 * pw, fx.y40, 120 * pw, fx.ww, fx.rh, fxwin.total, umbv.40.s, fx_row == 40, fx.m40, fx.u40, 1, fx_t40, fx_h40, pu) {
-                for r in fxwin key r.ix { DropRow(r.label, r.ix, umbv.40.s, fx.wa - 10 * pu, fx.rh, fx_pick, pu) }
+                for r in fxwin key r.ix { DropRow(r.label, r.ix, umbv.40.s, fx.ww - 13 * pu, fx.rh, fx_pick, pu) }
             }
             Drop(umbv.41.t, spx + 355 * pw, fx.y41, 120 * pw, fx.ws, fx.rh, fxscr.total, umbv.41.s, fx_row == 41, fx.m41, fx.u41, 1, fx_t41, fx_h41, pu) {
-                for r in fxscr key r.ix { DropRow(r.label, r.ix, umbv.41.s, fx.wa - 10 * pu, fx.rh, fx_pick, pu) }
+                for r in fxscr key r.ix { DropRow(r.label, r.ix, umbv.41.s, fx.ws - 13 * pu, fx.rh, fx_pick, pu) }
             }
             Drop(umbv.42.t, spx + 355 * pw, fx.y42, 120 * pw, fx.wc, fx.rh, fxcur.total, umbv.42.s, fx_row == 42, fx.m42, fx.u42, 1, fx_t42, fx_h42, pu) {
-                for r in fxcur key r.ix { DropRow(r.label, r.ix, umbv.42.s, fx.wa - 10 * pu, fx.rh, fx_pick, pu) }
+                for r in fxcur key r.ix { DropRow(r.label, r.ix, umbv.42.s, fx.wc - 13 * pu, fx.rh, fx_pick, pu) }
             }
 
             //  The page's thumb, at its side (the panel keeps one height): dragged or pressed, the page goes there.
             let umb.thh = set.h * set.h / max(set.h, umb.h)
             let umb.thy = umb.thh / 2 + umb.sc / max(1, umb.h - set.h) * (set.h - umb.thh)
             box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(umb.h > set.h, 6%, 0%) }
-            box { at: spx + 442 * pw, sby + umb.thy * pu; size: 3 * pu, umb.thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0); opacity: if(umb.h > set.h, mix(18%, 55%, scroll_pick != 0), 0%) }
+            box { at: spx + 442 * pw, sby + umb.thy * pu; size: 3 * pu, umb.thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0 and scroll_pick != 2); opacity: if(umb.h > set.h, mix(18%, 55%, scroll_pick != 0 and scroll_pick != 2), 0%) }
             //  The "More" cue, as on the other long pages: the page fades into the panel and a pill bobs at the foot of the
             //  view while there is more below (pressing it scrolls a screenful down). It steps aside while a shader list is open.
             let umb.cue = clamp((umb.h - set.h - umb.sc) / 24, 0, 1) * if(fx_row == 0, 1, 0)

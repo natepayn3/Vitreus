@@ -851,7 +851,7 @@ scene Vitreus {
     //  The pages of the settings panel, and how far the second is in (for the sidebar's highlight and the
     //  panel's height, which follows the page).
     fact set_page: pg_wall | pg_glass | pg_disp | pg_bar | pg_ws | pg_night | pg_hypr | pg_about | pg_sys | pg_nt | pg_lock | pg_wm | pg_vpn | pg_clock | pg_theme | pg_keys | pg_addons | pg_idle | pg_greeter | pg_style = pg_wall
-    fact scroll_pick = -1           // which area PageUp/PageDown scroll in Settings: -1 none yet (the page), 0 the menu, 1 the page
+    fact scroll_pick = -1           // which area PageUp/PageDown scroll in Settings: -1 none yet (the page), 0 the menu, 1 the page, 2 an open list's bar
     //  The Bar page: which monitors the bar is on, one or two (logic/bar_monitors.luau). `bar_sel.i` is whether monitor tile i is chosen, and `bar_rest`
     //  whether some plugged-in monitor is not (the ones that can keep the frame alone).
     fact bar_rest = false
@@ -4505,6 +4505,10 @@ scene Vitreus {
         //  Past zero the spring is not clamped away: closing, it dips a little below the pill (the jelly settling)
         //  and comes back, the shape kept centred on the pill's line so the words stay in the middle. The dip is
         //  held to 70%: the room is many pills tall, so its full 6% would flatten the pill by more than a third.
+        //  With its own bar chosen (as the sidebar's and the page's are, `scroll_pick == 2`), Page Up and Down
+        //  walk the rest of the list; the page under it stays where it is.
+        on scroll_down while open and scroll_pick == 2 { dcol.scroll: clamp(dcol.scroll + max(row, room - row), 0, max(0, dcol.content - dcol.height)) }
+        on scroll_up while open and scroll_pick == 2 { dcol.scroll: clamp(dcol.scroll - max(row, room - row), 0, max(0, dcol.content - dcol.height)) }
         let fwx = if(fw < 0, 0.7 * fw, fw)
         let fhx = if(fh < 0, 0.7 * fh, fh)
         let wide = w + (wl - w) * fwx
@@ -4578,7 +4582,8 @@ scene Vitreus {
             }
             box { at: lf + sw / 2, if(up, tp + tall - head - 1 * u, tp + head + 1 * u); size: sw - 16 * u, 1 * u; color: ink; opacity: 10% * fw }
             //  Its bar, when there is more than is seen: a track and a thumb to be pressed and dragged, as the panel's
-            //  own (a zone, so the hints walk it and a hand can take it).
+            //  own, with the target at its head that the walk picks (`list_scroll`). The zone reaches slightly into the
+            //  rows' right edge, so a press beside them jumps the list rather than falling to `fx_off`.
             let vh = max(1, dcol.height)
             let over = max(0, dcol.content - vh)
             let th = max(14 * u, vh * vh / max(1, dcol.content))
@@ -4586,10 +4591,15 @@ scene Vitreus {
             group {
                 show: over > 1
                 box { at: rt - 6 * u, by + vh / 2; size: 2.5 * u, vh; corner: 1.25 * u; color: ink; opacity: 6% * fw }
-                box { at: rt - 6 * u, by + th / 2 + clamp(dcol.scroll / over, 0, 1) * (vh - th); size: 2.5 * u, th; corner: 1.25 * u; color: mix(ink, mint, clamp(bar.pressed, 0, 1)); opacity: (22% + 36% * bar.hover) * fw }
+                box { at: rt - 6 * u, by + th / 2 + clamp(dcol.scroll / over, 0, 1) * (vh - th); size: 2.5 * u, th; corner: 1.25 * u; color: mix(ink, mint, max(clamp(bar.pressed, 0, 1), scroll_pick == 2)); opacity: (22% + 36% * max(bar.hover, scroll_pick == 2)) * fw }
                 zone box bar { at: rt - 6 * u, by + vh / 2; size: 14 * u, vh; cursor: pointer; label: "Scroll the list" }
-                on press bar { dcol.scroll: clamp((pointer.y - by - th / 2) / max(1, vh - th) * over, 0, over) }
+                on press bar { scroll_pick = 2; dcol.scroll: clamp((pointer.y - by - th / 2) / max(1, vh - th) * over, 0, over) }
                 on drag bar { dcol.scroll: clamp((pointer.y - by - th / 2) / max(1, vh - th) * over, 0, over) }
+                //  The head of the bar picks this scroll for Page Up and Down, as the panel's two targets do
+                //  (`set_scroll_menu`, `set_scroll_page`): the walk gives it a square pill, and it only exists while
+                //  the list has more rows than it shows.
+                zone box list_scroll { at: rt - 6 * u, by + 9 * u; size: 18 * u, 18 * u; corner: 3 * u; cursor: pointer; label: "Scroll the list" }
+                on press list_scroll { scroll_pick = 2 }
             }
         }
     }
@@ -10442,7 +10452,9 @@ scene Vitreus {
             //  The two scroll targets, by where their zones sit (the scene has no text comparison): if
             //  either moves, this stops matching and the pill is drawn round — it does not break, it
             //  just loses the square.
-            let is_scroll = if(abs(h.zx + h.w * 0.5 - (sl + 147 * pu)) < 2 and abs(h.zy + h.h * 0.5 - (sby + 12 * pu)) < 2, 1, if(abs(h.zx + h.w * 0.5 - (spx + 442 * pw)) < 2 and abs(h.zy + h.h * 0.5 - (sby + 12 * pu)) < 2, 1, 0))
+            //  The three scroll targets: the panel's two (menu, page) and the bar of an open list, whose zone
+            //  sits at the head of its bar (the same x for every list, `rt - 6 u`) and is 18 u square.
+            let is_scroll = if(abs(h.zx + h.w * 0.5 - (sl + 147 * pu)) < 2 and abs(h.zy + h.h * 0.5 - (sby + 12 * pu)) < 2, 1, if(abs(h.zx + h.w * 0.5 - (spx + 442 * pw)) < 2 and abs(h.zy + h.h * 0.5 - (sby + 12 * pu)) < 2, 1, if(abs(h.zx + h.w * 0.5 - (spx + 415 * pw - 6 * pu)) < 2 and abs(h.w - 18 * pu) < 2 and abs(h.h - 18 * pu) < 2, 1, 0)))
             //  The pill does not cover what it names. In a genuinely wide zone (a sidebar row,
             //  a settings row) it goes in its top-right corner, half outside, where it only
             //  touches the tip; everywhere else (a switch, a swatch, a dock icon) it goes right
