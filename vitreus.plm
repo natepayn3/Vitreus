@@ -2825,23 +2825,32 @@ scene Vitreus {
     fact wp_card_sel = 0
     fact wp_card_base = 0
     text wp_card_name = ""
-    prop wp_cpos = 0 ~lively                  // where the row has got to, in cards: it glides to the one in focus
+    spring wp_crow = 235, 12                  // the row's glide: underdamped, so the accordion swings about 25 % past the card it was sent to and springs back
+    prop wp_cpos = 0 ~wp_crow                 // where the row has got to, in cards: it glides to the one in focus
     follow wp_cpos = wp_card_sel
     prop wp_clag = 0 ~136ms                   // the same position, a little behind: `wp_cpos - wp_clag` is how fast the row is moving (the cards bend by it)
     follow wp_clag = wp_cpos
     //  The overshoot: the same glide on a livelier spring, and only the part of it past the card it was sent to (`wp_card_dir`: the way it went) pushes the
     //  card coming to the middle on a little, by a share of its width, before it settles back (see `wc.osh`); the slices do not.
-    spring wp_cslide = 260, 22                // about 5 % past, settled in about 0.7 s
+    spring wp_cslide = 260, 11                // about 30 % past, settled in about 0.8 s
     prop wp_cov = 0 ~wp_cslide
     follow wp_cov = wp_card_sel
     fact wp_card_dir = 1                      // the way the last step went: 1 on to the right, -1 back to the left (the logic sets it)
     fact wp_card_rip = 0                      // counts the cards kept: each one sets off the ripple
     prop wp_crip = 1 ~510ms                   // the card's ripple, as the island bar's when a panel closes: 0 just born, 1 gone
     on change wp_card_rip while wp_card_rip > 0 { wp_crip: 0 ~16ms; wp_crip: 1 ~510ms after 30ms }
+    //  Everything besides the cards (their names and tags, the field, the dots, the icons) comes once they have grown, and goes before they squash.
+    prop wp_cdone = 0 ~140ms
+    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_cdone: 0 ~16ms; wp_cdone: 1 after 250ms }
+    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_cdone: 0 ~16ms; wp_cdone: 1 after 250ms }
+    on change wp_picker_open while not wp_picker_open { wp_cdone: 0 ~70ms }
+    on change wp_pg while wp_pg < 0.5 { wp_cdone: 0 ~120ms }
     on change wp_card_wrap { wp_cpos: wp_card_sel ~16ms; wp_clag: wp_card_sel ~16ms; wp_cov: wp_card_sel ~16ms }
-    //  The cards' entrance: the same spring as Search and Settings drop on (`drip`, underdamped, so each card overshoots where it lands and settles back, as a drop does). One for
-    //  each step away from the focused card, started a little after the one before it; they run from 0 to 1 when the picker opens on the cards or the swipe from the hexagons arrives.
-    prop wp_ce0 = 0 ~drip
+    //  The cards' entrance: every card, all at once and in its own place, grows from a flat line to its full height (the picture squashed with it), on the loose `wp_grow`, so
+    //  it shoots past its height and wobbles back, keeping its volume as it does (wide as a line, slim at the overshoot: `sq`). Closing, each stretches up a little, then snaps
+    //  shut into a wide line. (The cards read `wp_ce0`; the others are kept for the field and the dots.)
+    spring wp_grow = 480, 23                  // the growth: one bounce, about 14 % past full height and back (the swing after it, 2 %, cannot be seen)
+    prop wp_ce0 = 0 ~wp_grow
     prop wp_ce1 = 0 ~drip
     prop wp_ce2 = 0 ~drip
     prop wp_ce3 = 0 ~drip
@@ -2849,37 +2858,37 @@ scene Vitreus {
     prop wp_ce5 = 0 ~drip
     prop wp_ce6 = 0 ~drip
     prop wp_ce7 = 0 ~drip
-    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce0: 0 ~16ms; wp_ce0: 1 after 40ms }
-    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce0: 0 ~16ms; wp_ce0: 1 after 40ms }
-    on change wp_picker_open while not wp_picker_open { wp_ce0: 0 ~170ms }
+    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce0: 0 ~16ms; wp_ce0: 1 after 20ms }
+    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce0: 0 ~16ms; wp_ce0: 1 after 20ms }
+    on change wp_picker_open while not wp_picker_open { wp_ce0: 1.12 ~90ms after 60ms; wp_ce0: 0 ~170ms after 150ms }
     on change wp_pg while wp_pg < 0.5 { wp_ce0: 0 ~212ms }
-    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce1: 0 ~16ms; wp_ce1: 1 after 85ms }
-    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce1: 0 ~16ms; wp_ce1: 1 after 85ms }
-    on change wp_picker_open while not wp_picker_open { wp_ce1: 0 ~170ms }
+    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce1: 0 ~16ms; wp_ce1: 1 after 40ms }
+    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce1: 0 ~16ms; wp_ce1: 1 after 40ms }
+    on change wp_picker_open while not wp_picker_open { wp_ce1: 0 ~220ms }
     on change wp_pg while wp_pg < 0.5 { wp_ce1: 0 ~212ms }
-    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce2: 0 ~16ms; wp_ce2: 1 after 130ms }
-    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce2: 0 ~16ms; wp_ce2: 1 after 130ms }
-    on change wp_picker_open while not wp_picker_open { wp_ce2: 0 ~170ms }
+    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce2: 0 ~16ms; wp_ce2: 1 after 40ms }
+    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce2: 0 ~16ms; wp_ce2: 1 after 40ms }
+    on change wp_picker_open while not wp_picker_open { wp_ce2: 0 ~220ms }
     on change wp_pg while wp_pg < 0.5 { wp_ce2: 0 ~212ms }
-    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce3: 0 ~16ms; wp_ce3: 1 after 175ms }
-    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce3: 0 ~16ms; wp_ce3: 1 after 175ms }
-    on change wp_picker_open while not wp_picker_open { wp_ce3: 0 ~170ms }
+    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce3: 0 ~16ms; wp_ce3: 1 after 40ms }
+    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce3: 0 ~16ms; wp_ce3: 1 after 40ms }
+    on change wp_picker_open while not wp_picker_open { wp_ce3: 0 ~220ms }
     on change wp_pg while wp_pg < 0.5 { wp_ce3: 0 ~212ms }
-    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce4: 0 ~16ms; wp_ce4: 1 after 220ms }
-    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce4: 0 ~16ms; wp_ce4: 1 after 220ms }
-    on change wp_picker_open while not wp_picker_open { wp_ce4: 0 ~170ms }
+    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce4: 0 ~16ms; wp_ce4: 1 after 40ms }
+    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce4: 0 ~16ms; wp_ce4: 1 after 40ms }
+    on change wp_picker_open while not wp_picker_open { wp_ce4: 0 ~220ms }
     on change wp_pg while wp_pg < 0.5 { wp_ce4: 0 ~212ms }
-    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce5: 0 ~16ms; wp_ce5: 1 after 265ms }
-    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce5: 0 ~16ms; wp_ce5: 1 after 265ms }
-    on change wp_picker_open while not wp_picker_open { wp_ce5: 0 ~170ms }
+    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce5: 0 ~16ms; wp_ce5: 1 after 40ms }
+    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce5: 0 ~16ms; wp_ce5: 1 after 40ms }
+    on change wp_picker_open while not wp_picker_open { wp_ce5: 0 ~220ms }
     on change wp_pg while wp_pg < 0.5 { wp_ce5: 0 ~212ms }
-    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce6: 0 ~16ms; wp_ce6: 1 after 310ms }
-    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce6: 0 ~16ms; wp_ce6: 1 after 310ms }
-    on change wp_picker_open while not wp_picker_open { wp_ce6: 0 ~170ms }
+    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce6: 0 ~16ms; wp_ce6: 1 after 40ms }
+    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce6: 0 ~16ms; wp_ce6: 1 after 40ms }
+    on change wp_picker_open while not wp_picker_open { wp_ce6: 0 ~220ms }
     on change wp_pg while wp_pg < 0.5 { wp_ce6: 0 ~212ms }
-    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce7: 0 ~16ms; wp_ce7: 1 after 355ms }
-    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce7: 0 ~16ms; wp_ce7: 1 after 355ms }
-    on change wp_picker_open while not wp_picker_open { wp_ce7: 0 ~170ms }
+    on change wp_picker_open while wp_picker_open and wp_pg > 0.5 { wp_ce7: 0 ~16ms; wp_ce7: 1 after 40ms }
+    on change wp_pg while wp_pg > 0.5 and wp_picker_open { wp_ce7: 0 ~16ms; wp_ce7: 1 after 40ms }
+    on change wp_picker_open while not wp_picker_open { wp_ce7: 0 ~220ms }
     on change wp_pg while wp_pg < 0.5 { wp_ce7: 0 ~212ms }
     event wp_card_step ->                     // -1 or 1
     event wp_card_go ->                       // a card pressed, by its place in the list
@@ -9605,7 +9614,7 @@ scene Vitreus {
     let g.n = max(1, wp_picker.count)
     let g.aw = min(screen.width - 168, 2400)              // the room for the hexagons
     let g.top = 74                             // what the bar takes at the head
-    let g.ah = vh - 264 - 22 * if(wpl_pages > 1, 1, 0) - g.top                // and the height: the bar above, the foot below (the search bar, its line or the hovered one's name, the dots), some air
+    let g.ah = vh - 290 - 22 * if(wpl_pages > 1, 1, 0) - g.top                // and the height: the bar above, the foot below (the search bar, its line or the hovered one's name, the dots), some air
     let g.c0 = floor(g.aw / (1.7321 * sqrt(g.aw * g.ah / (2.6 * g.n))))
     let g.c1 = max(1, min(g.n, g.c0 - 2))
     let g.c2 = max(1, min(g.n, g.c0 - 1))
@@ -9631,12 +9640,13 @@ scene Vitreus {
     let g.K = 0.55 * clamp(wp_picker_hs, 0, 1.1)
     let g.sg = 1.5 * g.w
     let g.foot = 0.8 * g.R + 82 + 22 * if(wpl_pages > 1, 1, 0)      // what goes under the hexagons: the hovered one in the last row swells down over 0.7 of a radius, then the search bar, its line, (the pager,) the dots: the dots 64 under the bar, as under the cards
-    let g.y0 = yo + max(74, (vh - (g.gh + g.foot)) / 2)          // the hexagons and their foot are one stack, centred on the screen (never under the shell's bar)
+    let g.y0 = yo + max(74, min((vh - (g.gh + g.foot)) / 2, vh - 106 - g.gh - g.foot))          // the hexagons and their foot are one stack, centred on the screen (never under the shell's bar), and lifted if need be so the dots under it never reach their floor (`yo + vh - 90`): held there, they sat on the line under the search bar
     let g.sy = g.y0 + g.gh + 0.8 * g.R + 34                      // the middle of the search bar under them (the same bar as under the cards)
 
+    let wpc.live = max(max(max(wp_ce0, wp_ce1), max(wp_ce2, wp_ce3)), max(max(wp_ce4, wp_ce5), max(wp_ce6, wp_ce7)))       // some card is still on its way out of the screen
     group {
-        show: wp_picker_show > 0.01 and panel_scr == screen.index       // only on the monitor it was opened on (the logic sets `panel_scr` to the focused one)
-        opacity: wp_picker_show * wp_picker_veil
+        show: (wp_picker_show > 0.01 or wpc.live > 0.002) and panel_scr == screen.index       // only on the monitor it was opened on (the logic sets `panel_scr` to the focused one)
+        opacity: mix(wp_picker_show, 1, wp_pgp) * wp_picker_veil       // (the hexagons fade; the cards slice out of the screen instead)
         //  No sheet or shade over the screen, on either page (the cards change the wallpaper live under them, and it has to be seen).
         //  Where the pointer is on the hovered tile, for its tilt: a grid of invisible zones laid over it, 7 across and 8 down, each of which
         //  notes the pointer as it comes in. The tile's shader cannot be told (a group's shader is not given the pointer), and reading `cursor`
@@ -9664,7 +9674,7 @@ scene Vitreus {
             let gi = gt.$i
             let rr = g.R * 0.93 * (0.6 + 0.4 * ent) * ring * (1 + 0.8 * gi)
             group {
-                show: i < g.n and i < wp_picker.count and wp_picker_hot != i
+                show: i < g.n and i < wp_picker.count and wp_picker_hot != i and wp_pgp < 0.99         // (and not while the cards fill the screen: two hundred tiles growing off it were rebuilt each frame of the cards' entrance)
                 //  The fade goes on each shape, not on the group: a group with an opacity (or a clip) is drawn in a layer of its own, and the renderer gives only
                 //  sixty-four of those a frame, so the lower tiles lost their opacity and the hovered one its tilt. The pictures are already cut to the hexagon.
                 let to = ent * if(wp_picker.$i.dim, 25%, 1) 
@@ -9677,7 +9687,7 @@ scene Vitreus {
             //  The hovered one: the same tile as liquid glass. Its group's shader adds the light (a soft spot under the pointer, and a band
             //  that sweeps across on arrival), and it stands off the grid on a deeper shadow.
             group {
-                show: i < g.n and i < wp_picker.count and wp_picker_hot == i
+                show: i < g.n and i < wp_picker.count and wp_picker_hot == i and wp_pgp < 0.99
                 shader: liquid, clamp(gi, 0, 1), 22, wp_picker_sw, wp_picker_tx, wp_picker_ty, 0, 0, 0
                 //  The hovered tile grows to the large hexagon on its own spring (`gi`), which overshoots a little: that is the bounce.
                 opacity: 0.75 + 0.25 * clamp(gi * 4, 0, 1)
@@ -9713,7 +9723,8 @@ scene Vitreus {
         //  place comes from its distance `d` to `wp_cpos`, which glides, so a slice keeps moving when the slots are refilled one place along. The focused
         //  picture is `wp_big`, drawn over its slice in the same shape; there are two of them, so the one that has just lost the focus can shrink back.
         let wc.px = -(1 - wp_pgp) * screen.width        // the cards are the first page: they wait off to the left
-        let wc.osh = -max(0, (wp_cov - wp_card_sel) * wp_card_dir) * wp_card_dir * clamp(screen.width * 0.34, 400, 660)      // the overshoot: the card coming to the middle carries on past it, and back (px; only that card)
+        let wc.ov = max(0, (wp_cov - wp_card_sel) * wp_card_dir)          // how far the slide has overshot, in cards (0 at rest)
+    let wc.osh = -max(0, (wp_cov - wp_card_sel) * wp_card_dir) * wp_card_dir * clamp(screen.width * 0.34, 400, 660)      // the overshoot: the card coming to the middle carries on past it, and back (px; only that card)
         let wc.cxm = cx + wc.px
         let wc.W = clamp(screen.width * 0.34, 400, 660)              // the focused card
         let wc.H = wc.W * 9 / 16
@@ -9735,32 +9746,35 @@ scene Vitreus {
         let wc.ab = wp_ab
         let wc.acc = rgb(wc.ar, wc.ag, wc.ab)
         //  The wobble: a card bows against the way the row is going (the middle of its sides leads, top and foot trail), and as the spring overshoots and the speed turns, it bows back and settles. `wc.bnd` px.
-        let wc.bnd = clamp((wp_cpos - wp_clag) * wc.sw * 0.9, -wc.sw * 0.4, wc.sw * 0.4)
+        let wc.bnd = clamp((wp_cpos - wp_clag) * wc.sw * 1.6, -wc.sw * 0.8, wc.sw * 0.8)
         repeat s in 0..15 {
             let wc.d = wp_cards.$s.ix - wp_cpos
             let wc.e = 1 - min(1, abs(wc.d))
             //  The cards come in one after another, from the focused one outwards (as the hexagons do in order): each drops into place from well below, growing from half size, on the same spring as the panels: it overshoots as it lands. It follows the picker
             //  opening and the swipe from the hexagons alike (the lesser of the two).
-            let wc.rk = min(7, floor(abs(wc.d) + 0.5))
-            let wc.ep = pick(wc.rk, wp_ce0, wp_ce1, wp_ce2, wp_ce3, wp_ce4, wp_ce5, wp_ce6, wp_ce7)      // the drop's own spring: it goes past 1 and comes back
-            let wc.en = clamp(wc.ep * 1.6, 0, 1)
+            let wc.ep = wp_ce0                                          // the growth: 0 a flat line, 1 full height (it goes a little past 1 and comes back)
+            let wc.g = max(0.012, wc.ep)
+            let wc.en = clamp(wc.ep * 12, 0, 1)                  // (only the very start of the line fades)
             //  An accordion: the further from the focus, the smaller the slice (full size beside it, then a step smaller, then a smaller one still), and the row bunches up with it.
             let wc.f = 1 - 0.15 * clamp(abs(wc.d) - 1, 0, 1) - 0.15 * clamp(abs(wc.d) - 2, 0, 1)
             let wc.x1 = clamp(abs(wc.d) - 1, 0, 1)
             let wc.x2 = clamp(abs(wc.d) - 2, 0, 1)
             let wc.fx = wc.x1 * (1 - 0.075 * wc.x1) + wc.x2 * (0.85 - 0.075 * wc.x2) + 0.7 * max(abs(wc.d) - 3, 0)
-            let wc.k = wc.sk * wc.f
-            let wc.w = mix(wc.sw * wc.f, wc.W, wc.e) * (0.5 + 0.5 * wc.ep)
-            let wc.h = mix(wc.sh * wc.f, wc.H, wc.e) * (0.5 + 0.5 * wc.ep)
-            let wc.l = if(wc.d < -1, wc.cxm - wc.W / 2 - wc.gap - wc.fx * 0.72 * wc.sw - wc.w, if(wc.d < 0, wc.cxm - wc.W / 2 + wc.d * wc.step, mix(wc.cxm - wc.W / 2, wc.cxm + wc.W / 2 + wc.gap, min(wc.d, 1)) + wc.fx * 0.72 * wc.sw))
+            let wc.k = wc.sk * wc.f * wc.g
+            let wc.wu = mix(wc.sw * wc.f, wc.W, wc.e) * (1 + 0.55 * wc.ov * wc.e)        // the morph swells past its size as the slide overshoots
+            let wc.sq = max(0.75, 1 + 0.35 * (1 - wc.ep))                 // the growth keeps its volume: wider while short, slimmer while past its height
+            let wc.w = wc.wu * wc.sq
+            let wc.h = mix(wc.sh * wc.f, wc.H, wc.e) * (1 - 0.25 * wc.ov * wc.e) * wc.g
+            let wc.hh = wc.h / wc.g                                     // its height grown
+            let wc.l = if(wc.d < -1, wc.cxm - wc.W / 2 - wc.gap - wc.fx * 0.72 * wc.sw - wc.wu, if(wc.d < 0, wc.cxm - wc.W / 2 + wc.d * wc.step, mix(wc.cxm - wc.W / 2, wc.cxm + wc.W / 2 + wc.gap, min(wc.d, 1)) + wc.fx * 0.72 * wc.sw)) + wc.osh * wc.e + (wc.wu - wc.w) / 2        // (pushed on with its picture, or its dark slice shows behind it)
             //  Every card has the same rounded corners, focused or not.
-            let wc.r = 18
+            let wc.r = min(18, wc.h / 2)
             let wc.ln = length(wc.k, wc.h)
             let wc.nx = -wc.k / wc.ln
             let wc.ny = wc.h / wc.ln
             let wc.brx = wc.w - wc.k
-            let wc.m = -wc.bnd
-            let wc.t = wc.yc + wc.ext / 2 * (1 - wc.e) - wc.h / 2 + (1 - wc.ep) * 170
+            let wc.m = -wc.bnd * (1 - 0.6 * wc.e)          // (bowed as its picture is)
+            let wc.t = wc.yc + wc.ext / 2 * (1 - wc.e) - wc.h / 2
             let wc.a = clamp(8 - abs(wc.d), 0, 1) * clamp(wp_pgp * 3, 0, 1) * wc.en
             group {
                 show: wp_cards.$s.ok and wc.a > 0.01 and wp_pgp > 0.01
@@ -9768,7 +9782,7 @@ scene Vitreus {
                 group {
                     clip path { at: wc.l, wc.t; move wc.k + wc.r, 0; line wc.w - wc.r, 0; curve wc.w + wc.r * wc.nx, wc.r * wc.ny via wc.w, 0; curve wc.brx - wc.r * wc.nx, wc.h - wc.r * wc.ny via (wc.w + wc.brx) / 2 + 2 * wc.m, wc.h / 2; curve wc.brx - wc.r, wc.h via wc.brx, wc.h; line wc.r, wc.h; curve -wc.r * wc.nx, wc.h - wc.r * wc.ny via 0, wc.h; curve wc.k + wc.r * wc.nx, wc.r * wc.ny via wc.k / 2 + 2 * wc.m, wc.h / 2; curve wc.k + wc.r, 0 via wc.k, 0; close }
                     box { at: wc.l + wc.w / 2, wc.t + wc.h / 2; size: wc.w, wc.h; color: #10131c; opacity: wc.a }
-                    image wp_cards.$s.img { at: wc.l + wc.w / 2 - max(wc.w, wc.h * 0.444) / 2, wc.t + wc.h / 2 - max(wc.h, wc.w * 2.25) / 2; size: max(wc.w, wc.h * 0.444), max(wc.h, wc.w * 2.25); opacity: wc.a * (1 - wc.e) }       // gone as it opens out: the big picture takes over, and until it is there a dark card is better than the strip blown up
+                    image wp_cards.$s.img { at: wc.l + wc.w / 2 - max(wc.w, wc.hh * 0.444) / 2, wc.t + wc.h / 2 - max(wc.hh, wc.w * 2.25) * wc.g / 2; size: max(wc.w, wc.hh * 0.444), max(wc.hh, wc.w * 2.25) * wc.g; opacity: wc.a * (1 - wc.e) }       // gone as it opens out: the big picture takes over, and until it is there a dark card is better than the strip blown up
                     box { at: wc.l + wc.w / 2, wc.t + wc.h / 2; size: wc.w, wc.h; color: #05070d; opacity: 42% * wc.a }
                 }
                 path { at: wc.l, wc.t; stroke: 1; color: #ffffff; opacity: 22% * wc.a; move wc.k + wc.r, 0; line wc.w - wc.r, 0; curve wc.w + wc.r * wc.nx, wc.r * wc.ny via wc.w, 0; curve wc.brx - wc.r * wc.nx, wc.h - wc.r * wc.ny via (wc.w + wc.brx) / 2 + 2 * wc.m, wc.h / 2; curve wc.brx - wc.r, wc.h via wc.brx, wc.h; line wc.r, wc.h; curve -wc.r * wc.nx, wc.h - wc.r * wc.ny via 0, wc.h; curve wc.k + wc.r * wc.nx, wc.r * wc.ny via wc.k / 2 + 2 * wc.m, wc.h / 2; curve wc.k + wc.r, 0 via wc.k, 0; close }
@@ -9781,19 +9795,22 @@ scene Vitreus {
             let wb.e = 1 - min(1, abs(wb.d))
             //  The cards come in one after another, from the focused one outwards (as the hexagons do in order): each drops into place from well below, growing from half size, on the same spring as the panels: it overshoots as it lands. It follows the picker
             //  opening and the swipe from the hexagons alike (the lesser of the two).
-            let wb.rk = min(7, floor(abs(wb.d) + 0.5))
-            let wb.ep = pick(wb.rk, wp_ce0, wp_ce1, wp_ce2, wp_ce3, wp_ce4, wp_ce5, wp_ce6, wp_ce7)      // the drop's own spring: it goes past 1 and comes back
-            let wb.en = clamp(wb.ep * 1.6, 0, 1)
+            let wb.ep = wp_ce0                                          // the growth: 0 a flat line, 1 full height (it goes a little past 1 and comes back)
+            let wb.g = max(0.012, wb.ep)
+            let wb.en = clamp(wb.ep * 12, 0, 1)                  // (only the very start of the line fades)
             //  An accordion: the further from the focus, the smaller the slice (full size beside it, then a step smaller, then a smaller one still), and the row bunches up with it.
             let wb.f = 1 - 0.15 * clamp(abs(wb.d) - 1, 0, 1) - 0.15 * clamp(abs(wb.d) - 2, 0, 1)
             let wb.x1 = clamp(abs(wb.d) - 1, 0, 1)
             let wb.x2 = clamp(abs(wb.d) - 2, 0, 1)
             let wb.fx = wb.x1 * (1 - 0.075 * wb.x1) + wb.x2 * (0.85 - 0.075 * wb.x2) + 0.7 * max(abs(wb.d) - 3, 0)
-            let wb.k = wc.sk * wb.f
-            let wb.w = mix(wc.sw * wb.f, wc.W, wb.e) * (0.5 + 0.5 * wb.ep)
-            let wb.h = mix(wc.sh * wb.f, wc.H, wb.e) * (0.5 + 0.5 * wb.ep)
-            let wb.l = if(wb.d < -1, wc.cxm - wc.W / 2 - wc.gap - wb.fx * 0.72 * wc.sw - wb.w, if(wb.d < 0, wc.cxm - wc.W / 2 + wb.d * wc.step, mix(wc.cxm - wc.W / 2, wc.cxm + wc.W / 2 + wc.gap, min(wb.d, 1)) + wb.fx * 0.72 * wc.sw)) + wc.osh * wb.e
-            let wb.t = wc.yc + wc.ext / 2 * (1 - wb.e) - wb.h / 2 + (1 - wb.ep) * 170
+            let wb.k = wc.sk * wb.f * wb.g
+            let wb.wu = mix(wc.sw * wb.f, wc.W, wb.e) * (1 + 0.55 * wc.ov * wb.e)        // the morph swells past its size as the slide overshoots
+            let wb.sq = max(0.75, 1 + 0.35 * (1 - wb.ep))                 // the growth keeps its volume: wider while short, slimmer while past its height
+            let wb.w = wb.wu * wb.sq
+            let wb.h = mix(wc.sh * wb.f, wc.H, wb.e) * (1 - 0.25 * wc.ov * wb.e) * wb.g
+            let wb.hh = wb.h / wb.g                                     // its height grown
+            let wb.l = if(wb.d < -1, wc.cxm - wc.W / 2 - wc.gap - wb.fx * 0.72 * wc.sw - wb.wu, if(wb.d < 0, wc.cxm - wc.W / 2 + wb.d * wc.step, mix(wc.cxm - wc.W / 2, wc.cxm + wc.W / 2 + wc.gap, min(wb.d, 1)) + wb.fx * 0.72 * wc.sw)) + wc.osh * wb.e + (wb.wu - wb.w) / 2
+            let wb.t = wc.yc + wc.ext / 2 * (1 - wb.e) - wb.h / 2
             let wb.a = clamp(8 - abs(wb.d), 0, 1) * clamp(wp_pgp * 3, 0, 1) * wb.en
             //  The focused card has a dark panel hanging under its picture (its name and what it is), and rounded corners. Its sides go on slanting at the same angle.
             let wb.ext = wc.ext * wb.e
@@ -9802,8 +9819,9 @@ scene Vitreus {
             let wb.ln = length(wb.k + wb.ske, wb.H)
             let wb.nx = -(wb.k + wb.ske) / wb.ln
             let wb.ny = wb.H / wb.ln
-            let wb.r = 18
+            let wb.r = min(18, wb.H / 2)
             let wb.brx = wb.w - wb.k - wb.ske
+            let wb.ta = wb.a * wp_cdone                                 // (the words and tags: once it has grown)
             let wb.m = -wc.bnd * (1 - 0.6 * wb.e)
             //  The card's own ripple when it is kept, as the island bar's when a panel closes (`cardrip.wgsl`): two crests run out along its top and foot edges from the middle,
             //  and the picture and panel bulge where they pass. All in pixels from the middle of the group's box (`wb.bx`, `wb.by`); the box is larger than the card, to give the
@@ -9818,7 +9836,7 @@ scene Vitreus {
                 box { at: wb.bx, wb.by; size: wb.w + wb.ske + 240, wb.H + 160; color: #ffffff; opacity: 0.4% }
                 group {
                     clip path { at: wb.l, wb.t; move wb.k + wb.r, 0; line wb.w - wb.r, 0; curve wb.w + wb.r * wb.nx, wb.r * wb.ny via wb.w, 0; curve wb.brx - wb.r * wb.nx, wb.H - wb.r * wb.ny via (wb.w + wb.brx) / 2 + 2 * wb.m, wb.H / 2; curve wb.brx - wb.r, wb.H via wb.brx, wb.H; line -wb.ske + wb.r, wb.H; curve -wb.ske - wb.r * wb.nx, wb.H - wb.r * wb.ny via -wb.ske, wb.H; curve wb.k + wb.r * wb.nx, wb.r * wb.ny via (wb.k - wb.ske) / 2 + 2 * wb.m, wb.H / 2; curve wb.k + wb.r, 0 via wb.k, 0; close }
-                    image wp_big.$b.img { at: wb.l + wb.w / 2 - max(wb.w, wb.h * 1.7778) / 2, wb.t + wb.h / 2 - max(wb.h, wb.w * 0.5625) / 2; size: max(wb.w, wb.h * 1.7778), max(wb.h, wb.w * 0.5625); opacity: wb.a * clamp(wb.e * 4, 0, 1) }
+                    image wp_big.$b.img { at: wb.l + wb.w / 2 - max(wb.w, wb.hh * 1.7778) / 2, wb.t + wb.h / 2 - max(wb.hh, wb.w * 0.5625) * wb.g / 2; size: max(wb.w, wb.hh * 1.7778), max(wb.hh, wb.w * 0.5625) * wb.g; opacity: wb.a * clamp(wb.e * 4, 0, 1) }
                     box { at: wb.l + wb.w / 2, wb.t + wb.h / 2; size: wb.w, wb.h; color: #05070d; opacity: 42% * (1 - wb.e) * wb.a }
                     //  The words' ground on the focused card: the foot of the picture, darkened more towards the bottom (the clip gives it the card's shape). Each box runs to the
                     //  bottom and lies over the one before, so the dark builds up smoothly; bands side by side left a hairline between them.
@@ -9831,29 +9849,29 @@ scene Vitreus {
                 //  A tag on the one in use.
                 group {
                     show: wp_big.$b.cur and wb.e > 0.6
-                    box { at: wb.l + wb.k + 52, wb.t + 26; size: 84, 24; corner: 12; color: #05070d; opacity: 62% * wb.e * wb.a }
-                    box { at: wb.l + wb.k + 52, wb.t + 26; size: 84, 24; corner: 12; stroke: 1.5; color: wc.acc; opacity: 90% * wb.e * wb.a }
-                    text "IN USE" { at: floor(wb.l + wb.k + 52 + 0.5), floor(wb.t + 26 + 0.5); anchor: center; align: center; size: 12; weight: 700; color: wc.acc; outline: 1, #0a0a0a; opacity: wb.e * wb.a; family: "Space Grotesk" }
+                    box { at: wb.l + wb.k + 52, wb.t + 26; size: 84, 24; corner: 12; color: #05070d; opacity: 62% * wb.e * wb.ta }
+                    box { at: wb.l + wb.k + 52, wb.t + 26; size: 84, 24; corner: 12; stroke: 1.5; color: wc.acc; opacity: 90% * wb.e * wb.ta }
+                    text "IN USE" { at: floor(wb.l + wb.k + 52 + 0.5), floor(wb.t + 26 + 0.5); anchor: center; align: center; size: 12; weight: 700; color: wc.acc; outline: 1, #0a0a0a; opacity: wb.e * wb.ta; family: "Space Grotesk" }
                 }
                 //  A heart on a favourite, in the other corner.
                 group {
                     show: wpl_fav and not st_found and wb.e > 0.6 and wa_hov.hover < 0.5          // (with the pointer on the card, the row of icons has it)
-                    ellipse { at: wb.l + wb.w - 34, wb.t + 26; radius: 14; color: #05070d; opacity: 62% * wb.e * wb.a }
-                    path { at: wb.l + wb.w - 34, wb.t + 27; color: wc.acc; opacity: wb.e * wb.a; move 0, 7; curve -8, -2 via -7, 2; curve -4, -7 via -8, -7; curve 0, -3 via -1, -7; curve 4, -7 via 1, -7; curve 8, -2 via 8, -7; curve 0, 7 via 7, 2; close }
+                    ellipse { at: wb.l + wb.w - 34, wb.t + 26; radius: 14; color: #05070d; opacity: 62% * wb.e * wb.ta }
+                    path { at: wb.l + wb.w - 34, wb.t + 27; color: wc.acc; opacity: wb.e * wb.ta; move 0, 7; curve -8, -2 via -7, 2; curve -4, -7 via -8, -7; curve 0, -3 via -1, -7; curve 4, -7 via 1, -7; curve 8, -2 via 8, -7; curve 0, 7 via 7, 2; close }
                 }
                 //  Its name in its own accent, and what it is. (Both are the focus's: while the old one shrinks back they fade out with its panel.)
                 group {
                     show: wb.e > 0.5
                     let wb.px = wb.l + (wb.w + wb.k) / 2 - wb.k * (wb.h - 38) / wb.h
-                    text wp_card_name { at: floor(wb.px + 0.5), floor(wb.t + wb.h - 50 + 0.5); anchor: center; align: center; size: 24; weight: 700; width: wb.w - 2 * wb.k - 40; lines: 1; color: wc.acc; outline: 1.2, #0a0a0a; opacity: clamp(wb.e * 2 - 1, 0, 1) * wb.a; family: "Space Grotesk" }
-                    text wp_card_info { at: floor(wb.px + 0.5), floor(wb.t + wb.h - 22 + 0.5); anchor: center; align: center; size: 14; weight: 500; width: wb.w - 2 * wb.k - 40; lines: 1; color: #ffffff; outline: 1, #0a0a0a; opacity: 90% * clamp(wb.e * 2 - 1, 0, 1) * wb.a; family: "Space Grotesk" }
+                    text wp_card_name { at: floor(wb.px + 0.5), floor(wb.t + wb.h - 50 + 0.5); anchor: center; align: center; size: 24; weight: 700; width: wb.w - 2 * wb.k - 40; lines: 1; color: wc.acc; outline: 1.2, #0a0a0a; opacity: clamp(wb.e * 2 - 1, 0, 1) * wb.ta; family: "Space Grotesk" }
+                    text wp_card_info { at: floor(wb.px + 0.5), floor(wb.t + wb.h - 22 + 0.5); anchor: center; align: center; size: 14; weight: 500; width: wb.w - 2 * wb.k - 40; lines: 1; color: #ffffff; outline: 1, #0a0a0a; opacity: 90% * clamp(wb.e * 2 - 1, 0, 1) * wb.ta; family: "Space Grotesk" }
                 }
             }
         }
         //  A link or a search: one field for both pages, under the hexagons or under the cards (it stays in the middle while they swipe past). A press puts the cursor in it (and the picker's keys leave it alone); Enter on a link finds the feed
         //  and plays it, and the picker goes as it does for a card kept; Enter on words searches Wallhaven and the results become the cards; Esc leaves the field.
         let st.y = mix(g.sy, wc.yb + 40, wp_pgp)
-        let st.a = mix(1, clamp(wp_ce4 * 1.6, 0, 1), wp_pgp)
+        let st.a = mix(1, wp_cdone, wp_pgp)
         let st.ac = mix(mint, wc.acc, wp_pgp)                       // the shell's accent over the hexagons, the card's over the cards
         let st.on = if(st_edit, 1, 0)
         let st.hl = not (wp_pg == 0 and wp_picker_hot >= 0)          // (the line under the bar gives way to the name of the hexagon under the pointer)
@@ -9909,8 +9927,8 @@ scene Vitreus {
         on submit st_url while wp_pg == 0 and not st_islink and st_mu.width > 0.5 { wp_pg = 1 }      // (a search's results are cards)
         //  Which page it is on: two dots under the field and its status line (clear of the app dock), the cards' on the left, the hexagons' on the right.
         let pd.y = min(yo + vh - 90, mix(g.y0 + g.gh + g.foot + 16, wc.yb + 104, wp_pgp))       // under the hexagons' foot, or under the cards' field
-        ellipse { at: cx + 9, pd.y; radius: 3.5 + 1.5 * (1 - wp_pgp); color: mint; opacity: 35% + 65% * (1 - wp_pgp) }
-        ellipse { at: cx - 9, pd.y; radius: 3.5 + 1.5 * wp_pgp; color: mint; opacity: 35% + 65% * wp_pgp }
+        ellipse { at: cx + 9, pd.y; radius: 3.5 + 1.5 * (1 - wp_pgp); color: mint; opacity: (35% + 65% * (1 - wp_pgp)) * mix(1, wp_cdone, wp_pgp) }
+        ellipse { at: cx - 9, pd.y; radius: 3.5 + 1.5 * wp_pgp; color: mint; opacity: (35% + 65% * wp_pgp) * mix(1, wp_cdone, wp_pgp) }
         zone box wp_pg_dot0 { at: cx + 9, pd.y; size: 18, 18; corner: 9; cursor: pointer; active: wp_picker_show > 0.5 }
         zone box wp_pg_dot1 { at: cx - 9, pd.y; size: 18, 18; corner: 9; cursor: pointer; active: wp_picker_show > 0.5 }
         on press wp_pg_dot0 { wp_pg = 0 }
@@ -9924,7 +9942,7 @@ scene Vitreus {
         let wa.on = wp_pg == 1 and wp_pgp > 0.6 and wp_picker_show > 0.5 and not st_found and not wpl_open
         zone box wa_hov { at: wc.cxm + wc.osh, wc.yc; size: wc.W - 36, wc.H; cursor: pointer; active: wa.on }
         on press wa_hov { emit wp_card_go(wp_card_sel) }
-        let wa.a = wa_hov.hover * clamp(wp_ce0 * 1.6, 0, 1) * clamp(wp_pgp * 3, 0, 1) * if(st_found, 0, 1)
+        let wa.a = wa_hov.hover * wp_cdone * clamp(wp_pgp * 3, 0, 1) * if(st_found, 0, 1)
         let wa.z = 18 / 24
         let wa.bf = floor(time * 8 * pn_rate)
         repeat i in 0..5 {
