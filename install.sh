@@ -128,6 +128,10 @@ pacman_pkgs="$pacman_pkgs openssl libsecret"
 pacman_pkgs="$pacman_pkgs alsa-lib"
 apt_pkgs="$apt_pkgs libasound2-dev libudev-dev"
 apt_pkgs="$apt_pkgs libssl-dev libsecret-tools"
+# Files: USB drives are mounted and ejected with udisksctl, PDF previews are pdftoppm's (poppler), "Connect…" mounts network places through gvfs
+# (gvfs-smb for Windows shares). Debian also needs bsdtar for archives, and mpv for View's video links (on Arch both come with other packages).
+pacman_pkgs="$pacman_pkgs udisks2 poppler gvfs gvfs-smb"
+apt_pkgs="$apt_pkgs udisks2 poppler-utils gvfs-backends libarchive-tools mpv"
 # Settings > Display under pleamar-wm changes the monitors at once through wlr-randr (without it, only at the next login).
 pacman_pkgs="$pacman_pkgs wlr-randr"
 apt_pkgs="$apt_pkgs wlr-randr"
