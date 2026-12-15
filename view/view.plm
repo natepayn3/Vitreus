@@ -31,12 +31,12 @@ scene View {
     lens = image "~/.cache/pleamar/vitreus/lens.png"
 
     permissions {
-        run: "locale", "sh", "pleamar", "printenv", "magick", "gio", "wl-copy", "hyprctl", "vitreus-files", "notify-send", "awww", "ffmpeg", "ffprobe"
+        run: "locale", "sh", "pleamar", "printenv", "magick", "gio", "wl-copy", "hyprctl", "vitreus-files", "notify-send", "awww", "ffmpeg", "ffprobe", "nice"
         services: "video", "video.*"
     }
     //  A video plays here, in the picture's place (pleamar's `video`); `inplay` while one is open. Where pleamar has no `video`, the logic
     //  hands it to View's player (mpv) instead, as before.
-    service video as vid { picture: text; playing: bool; position: number; duration: number; ended: bool; volume: number; muted: bool; looping: bool; speed: number; subtitles: number; subtitle: number; audio_tracks: number }
+    service video as vid { picture: text; loaded: bool; playing: bool; position: number; duration: number; ended: bool; volume: number; muted: bool; looping: bool; speed: number; subtitles: number; subtitle: number; audio_tracks: number }
     fact inplay = false
     //  The window fills the screen (Hyprland says so to the logic): a video playing here then fills it too, on black, and its controls go
     //  after a moment without the mouse moving (`calm`), and come back with it.
@@ -65,6 +65,7 @@ scene View {
     event vseek ->                   // a click on the timeline, or the drag let go: the second it goes to
     event vscrub ->                  // the timeline dragged: where it is now (the logic seeks there a few times a second)
     event vtoggle ->
+    event vloaded ->                 // the video opened has started playing (the logic then makes the film along the timeline)
     event vmute ->
     event vvol ->                    // how loud, 0 to 1
     event vloop ->
@@ -947,6 +948,8 @@ scene View {
         Tip(28, vx, tly - 32, if(vid.muted, "Sound on  M", "Mute  M"))
     }
     zone box timeline { from: tlx - 4, tly - fh_ / 2 - 8; size: tlw + 8, fh_ + 16; cursor: pointer; active: inplay; label: "Timeline"; role: slider }
+    //  the video has started: the logic makes the film along the timeline now, not while it is being opened
+    on change vid.loaded while vid.loaded and inplay { emit vloaded }
     on press timeline { scrubbing = true; sk = clamp((pointer.x - tlx) / tlw, 0, 1); emit vscrub(sk * vid.duration) }
     on drag timeline { sk = clamp((pointer.x - tlx) / tlw, 0, 1); emit vscrub(sk * vid.duration) }
     on release timeline { scrubbing = false; emit vseek(sk * vid.duration) }

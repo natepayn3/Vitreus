@@ -108,6 +108,7 @@ local function clock(t)
     return string.format("%d:%02d", m, sec)
 end
 
+local preload    -- (below: the neighbours got ready in advance)
 local function prepare(path, done)
     local m = st.meta[path]
     if m then done(m) return end
@@ -119,29 +120,39 @@ local function prepare(path, done)
         st.waiting[path] = nil
         for _, f in ipairs(list) do f(res) end
     end
-    -- a video: its first picture (from 5 s in, or its very first for a shorter one), how long it is, its size and how big the file is
+    -- a video: how long it is, its size and how big the file is (ffprobe reads only the header, so it is known at once and can start playing);
+    -- then, after, its first picture (from 5 s in, or its very first for a shorter one), shown where it is not playing
     if IS_VIDEO[ext_of(path)] then
         if not st.tmp then finish({ bad = true, why = "There is no room to open this video" }) return end
         st.n = st.n + 1
         local out_path = st.tmp .. "/" .. st.n .. ".png"
-        local script = 'ffmpeg -nostdin -v error -ss 5 -i "$1" -frames:v 1 -vf "scale=min(1920\\,iw):-2" -y "$2" 2> /dev/null; '
-            .. '[ -s "$2" ] || ffmpeg -nostdin -v error -i "$1" -frames:v 1 -vf "scale=min(1920\\,iw):-2" -y "$2" 2> /dev/null; '
-            .. '[ -s "$2" ] || exit 5; magick identify -ping -format "%w %h\n" "$2"; '
-            .. 'ffprobe -v error -select_streams v:0 -show_entries stream=width,height:format=duration -of default=nw=1 "$1" 2> /dev/null; '
+        local script = 'ffprobe -v error -select_streams v:0 -show_entries stream=width,height:stream_side_data=rotation:format=duration -of default=nw=1 "$1" 2> /dev/null; '
             .. 'stat -c "size=%s" "$1" 2> /dev/null'
-        run("sh", { "-c", script, "sh", path, out_path }, function(out, code)
+        run("sh", { "-c", script, "sh", path }, function(out, code)
             out = out or ""
-            local tw, th = out:match("^(%d+) (%d+)")
-            tw, th = tonumber(tw), tonumber(th)
-            if code ~= 0 or not tw then finish({ bad = true, why = "This video could not be opened", video = true }) return end
-            local vw, vh = out:match("width=(%d+)"), out:match("height=(%d+)")
+            local vw, vh = tonumber(out:match("width=(%d+)")), tonumber(out:match("height=(%d+)"))
+            if not vw or vw == 0 or not vh or vh == 0 then finish({ bad = true, why = "This video could not be opened", video = true }) return end
             local dur, size = tonumber(out:match("duration=([%d.]+)")), out:match("size=(%d+)")
-            local parts = {}
-            if vw and vh then parts[#parts + 1] = string.format("%s × %s", vw, vh) end
+            local rot = tonumber(out:match("rotation=(%-?%d+)")) or 0
+            local parts = { string.format("%d × %d", vw, vh) }
             if dur then parts[#parts + 1] = clock(dur) end
             if size then parts[#parts + 1] = human(size) end
             parts[#parts + 1] = "Video"
-            finish({ src = out_path .. "?1", file = out_path, copy = true, video = true, w = tw, h = th, rest = table.concat(parts, "  ·  ") })
+            -- the size it is drawn at: the first picture's (turned as the phone held it, no wider than 1920), worked out ahead of it
+            local w, h = vw, vh
+            if rot % 180 ~= 0 then w, h = vh, vw end
+            if w > 1920 then h = math.floor(h * 1920 / w / 2 + 0.5) * 2; w = 1920 end
+            local m = { src = nil, file = out_path, copy = true, video = true, w = w, h = h, rest = table.concat(parts, "  ·  ") }
+            finish(m)
+            local poster = 'ffmpeg -nostdin -v error -ss 5 -i "$1" -frames:v 1 -vf "scale=min(1920\\,iw):-2" -y "$2" 2> /dev/null; '
+                .. '[ -s "$2" ] || ffmpeg -nostdin -v error -i "$1" -frames:v 1 -vf "scale=min(1920\\,iw):-2" -y "$2" 2> /dev/null; '
+                .. '[ -s "$2" ]'
+            run("sh", { "-c", poster, "sh", path, out_path }, function(_, c2)
+                if c2 ~= 0 or st.meta[path] ~= m then return end
+                m.src = out_path .. "?1"
+                if current() == path then text.src = m.src end
+                preload()
+            end)
         end)
         return
     end
@@ -177,7 +188,7 @@ end
 
 -- The pictures either side are got ready while this one is looked at, and drawn out of sight (`pre_a`, `pre_b` in the scene), so going to one of them
 -- shows it at once instead of after it has been measured, copied and decoded.
-local function preload()
+preload = function()
     local count = #st.names
     if count < 2 then text.pre_a = ""; text.pre_b = "" return end
     local i = st.i
@@ -206,12 +217,13 @@ local function stop_video()
         pcall(sys.call, "video.close")
         fact.inplay = false
         reel.gen = reel.gen + 1
+        reel.waiting = nil
         model.reel = {}
         fact.reel_n = 0
     end
 end
 -- The film along the timeline: pictures of the video from its start to its end (`reel`), one from the middle of each tenth, made by ffmpeg into the
--- runtime folder three at a time, each shown as it comes. Another video, or none, and what is still being made for this one is not shown.
+-- runtime folder five at a time once the video plays, each shown as it comes. Another video, or none, and what is still being made for this one is not shown.
 local function make_reel(path)
     reel.gen = reel.gen + 1
     local gen = reel.gen
@@ -229,12 +241,15 @@ local function make_reel(path)
         run("sh", { "-c", 'rm -rf "$1"/reel*; mkdir -p "$2"', "sh", st.tmp, dir }, function()
             local nexti, busy = 1, 0
             local function pump()
-                while busy < 3 and nexti <= REEL_N and gen == reel.gen do
+                while busy < 5 and nexti <= REEL_N and gen == reel.gen do
                     local i = nexti
                     nexti = nexti + 1
                     busy = busy + 1
                     local file = string.format("%s/%02d.png", dir, i)
-                    run("ffmpeg", { "-nostdin", "-v", "error", "-ss", string.format("%.3f", (i - 0.5) / REEL_N * dur), "-i", path, "-frames:v", "1", "-an", "-vf", "scale=256:-2", "-y", file }, function(_, c)
+                    -- the key picture at or before that moment, the only one decoded (a picture between two key ones needs all those before it),
+                    -- on one thread and at low priority each, so the video playing keeps the processor it needs
+                    run("nice", { "-n", "15", "ffmpeg", "-nostdin", "-v", "error", "-threads", "1", "-skip_frame", "nokey", "-noaccurate_seek",
+                        "-ss", string.format("%.3f", (i - 0.5) / REEL_N * dur), "-i", path, "-frames:v", "1", "-an", "-vf", "scale=256:-2", "-y", file }, function(_, c)
                         busy = busy - 1
                         if gen ~= reel.gen then return end
                         if c == 0 then rows[i].pic = file; model.reel = rows end
@@ -253,9 +268,18 @@ local function play_here(path)
     if not ok then return false end
     fact.inplay = true
     fact.playing = false
-    make_reel(path)
+    -- the film is made once the video is playing (the scene says `vloaded`), so it never holds up the start
+    reel.gen = reel.gen + 1
+    reel.waiting = path
+    model.reel = {}
+    fact.reel_n = 0
     return true
 end
+on("vloaded", function()
+    local path = reel.waiting
+    reel.waiting = nil
+    if fact.inplay and path then make_reel(path) end
+end)
 
 show = function(i)
     -- going on from a video playing here to another video: that one plays too, as a playlist would
@@ -300,6 +324,8 @@ show = function(i)
     end
     local known = st.meta[path] ~= nil
     if not known then fact.ready = false; fact.has_msg = false end
+    -- a video asked for (opened from Files, or started with one) plays at once: pleamar finds out what it is on its own, alongside what is found out here
+    if IS_VIDEO[ext_of(path)] and st.autoplay and base_of(st.autoplay) == base_of(path) then st.autoplay = nil; play_here(path) end
     prepare(path, function(m)
         if st.i ~= i or current() ~= path then return end            -- gone on to another meanwhile
         if m.bad then
@@ -313,11 +339,9 @@ show = function(i)
         st.rest = m.rest
         fact.is_video = m.video and true or false
         st.shown = st.shown + 1
-        -- a video asked for (opened from Files, or started with one) plays at once
-        if m.video and st.autoplay and base_of(st.autoplay) == base_of(path) then st.autoplay = nil; play_here(path) end
         fact.iw = m.w
         fact.ih = m.h
-        text.src = m.src
+        text.src = m.src or ""
         text.sub = sub_line()
         fact.has_msg = false
         text.msg = ""
