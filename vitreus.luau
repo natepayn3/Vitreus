@@ -8588,16 +8588,6 @@ do
         if not FXKIND[id] then return end
         set_fx(id, math.floor((t.at or 0) + 0.5))
     end)
-    on("umb_fx", function(t)
-        if type(t) ~= "table" then return end
-        local id = math.floor((t.id or 0) + 0.5)
-        if not FXKIND[id] then return end
-        if #LISTS[FXKIND[id]] == 0 then return end       -- an empty list would write "" and wipe the slot
-        local dir = (t.dir or 1) >= 0 and 1 or -1
-        local n = #LISTS[FXKIND[id]] + 1
-        set_fx(id, ((R[id].s or 0) + dir) % n)
-    end)
-
     -- The Speed row's number, typed: the slider stops at 1 500 ms (a track 250 long cannot ask for 10 000), so the value
     -- itself opens the row's line as a field (`umb_ms_open`), the digits are taken as they come and written once the typing
     -- rests, and Enter keeps them and closes it. What is typed past the compositor's own end (10 000) is held to it.
