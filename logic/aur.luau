@@ -145,6 +145,16 @@ return function()
         if i < 0 then i = tonumber(fact.panel_scr) or 0 end
         return "aurt." .. tostring(math.floor(i))
     end
+    -- Types a line into the panel's terminal once its shell is there. A fresh one is asked for by the press (`aup_run`) and takes a moment, more
+    -- under load: a fixed wait sometimes wrote before it existed, the write failed out of sight, and the panel sat at an empty prompt with
+    -- `aup_busy` stuck. So it is tried every fifth of a second until it lands (bash keeps what is typed before its prompt), and given up after
+    -- ten seconds, with the panel freed instead of stuck.
+    local function type_into(name, typed, tries)
+        tries = tries or 0
+        if fact[name .. ".alive"] == 1 and pcall(sys.call, "terminal.write", name, typed .. "\r") then return end
+        if tries >= 50 then fact.aup_busy = false; return end
+        after(200, function() type_into(name, typed, tries + 1) end)
+    end
     -- (`aup_busy` until the typed line has run to its end, however it ended: the scene's Update again is only there for a shell at its prompt)
     on("aup_done", function() fact.aup_busy = false; if helper then check(true) else detect(true) end end)
     -- It succeeded: a moment to see it end, then the shell is ended and the panel put away, back to the System tab. A failure (a wrong password,
@@ -156,20 +166,18 @@ return function()
     end)
     on("aup_go", function()
         local name = term_name()
-        local fresh = fact[name .. ".alive"] ~= 1
         local typed = desk_aur_cmd() .. " && pleamar --say vitreus \"emit aup_ok\" >/dev/null || pleamar --say vitreus \"emit aup_done\" >/dev/null"
         fact.aup_busy = true
-        after(fresh and 900 or 0, function() sys.call("terminal.write", name, typed .. "\r") end)
+        type_into(name, typed)
     end)
     -- No helper: paru's own way in, from the AUR (its prebuilt package, `paru-bin`), in a folder of its own that goes when it is done. pacman asks
     -- for the password for git and base-devel, makepkg to install it; then the AUR is asked again, which finds paru.
     on("aup_install", function()
         local name = term_name()
-        local fresh = fact[name .. ".alive"] ~= 1
         -- (run by sh: the login shell it is typed into may be fish, which reads `d=$(…)` and `( … )` as mistakes)
         local typed = [[sh -c 'sudo pacman -S --needed git base-devel && d=$(mktemp -d) && git clone https://aur.archlinux.org/paru-bin.git "$d/paru-bin" && (cd "$d/paru-bin" && makepkg -si); rm -rf "$d"'; pleamar --say vitreus "emit aup_done" >/dev/null]]
         fact.aup_busy = true
-        after(fresh and 900 or 0, function() sys.call("terminal.write", name, typed .. "\r") end)
+        type_into(name, typed)
     end)
     --  What this module writes itself is translated with tr(), and written again when the language changes (logic/language.luau runs these).
     table.insert(lang_hooks, labels)
