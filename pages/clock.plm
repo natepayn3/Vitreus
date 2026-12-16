@@ -24,6 +24,10 @@ part Clock {
             //  The same keys, for while the walk holds the keyboard: a page down and a page up.
             on scroll_down while panel == settings and set_page == pg_clock and scroll_pick != 0 { ck_scroll_to = clamp(ck_scroll_to + 320, 0, max(0, ck.h - set.h)) }
             on scroll_up while panel == settings and set_page == pg_clock and scroll_pick != 0 { ck_scroll_to = clamp(ck_scroll_to - 320, 0, max(0, ck.h - set.h)) }
+            //  The four visualiser numbers are also fields: leaving Settings, changing page or Escape closes them (logic/visualizer.luau).
+            on change panel while panel != settings { fw_num_edit = 0; emit fw_num_close }
+            on change set_page while set_page != pg_clock { fw_num_edit = 0; emit fw_num_close }
+            on key Escape while fw_num_edit > 0.5 { fw_num_edit = 0; emit fw_num_close }
             group {
             move: 0, -ck.off
             let cks0 = if(ck_px < 85, 1, 0)
@@ -295,48 +299,78 @@ part Clock {
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 897 * pu + 0.5); text "OPTIONS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 897 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             measure ldr_clod1
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 934 * pu + 0.5); text "Columns" { at: floor(spx + 14 * pw + 0.5), floor(sby + 934 * pu + 0.5); measure: ldr_clod1; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 934 * pu + 0.5); text fw_cols_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 934 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 934 * pu + 0.5); text fw_cols_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 934 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: fw_num_edit < 0.5 or fw_num_row != 0 } }
             group {
                 PSlider(fws.x0, sby + 934 * pu, fws.w, clamp(clamp((fw_cols - 6) / 41, 0, 1), 0, 1), fw_c_hit.hover, cu, fws.h, 0)
-                PLeader(spx + 14 * pw + ldr_clod1.width * rs + 8 * pu, fws.x0 - 6 * pu, sby + 934 * pu, fw_c_hit.hover, pu)
+                PLeader(spx + 14 * pw + ldr_clod1.width * rs + 8 * pu, fws.x0 - 6 * pu, sby + 934 * pu, max(fw_c_hit.hover, fw_c_val.hover), pu)
             }
             zone box fw_c_hit { at: fws.x0 + fws.w / 2, sby + 934 * pu; size: fws.w + 28 * pu, 26 * pu; cursor: pointer; active: (sby + 934 * pu) - ck.off > sby and (sby + 934 * pu) - ck.off < sby + set.h * pu; label: "Columns" }
-            on press fw_c_hit { emit fw_cols_set(clamp(((pointer.x - tx.pnl) - fws.x0) / fws.w, 0, 1)) }
+            on press fw_c_hit { fw_num_edit = 0; emit fw_num_close; emit fw_cols_set(clamp(((pointer.x - tx.pnl) - fws.x0) / fws.w, 0, 1)) }
             on drag fw_c_hit { emit fw_cols_set(clamp(((pointer.x - tx.pnl) - fws.x0) / fws.w, 0, 1)) }
             on scroll fw_c_hit { ck_scroll_to = clamp(ck_scroll_to - wheel * 44, 0, max(0, ck.h - set.h)) }
+            //  The number is also a field: pressing it turns the value into one, so it can be typed as it is.
+            box { at: spx + 403.5 * pw, sby + 934 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * fw_c_val.hover * if(fw_num_edit > 0.5, 0, 1) }
+            zone box fw_c_val { at: spx + 403.5 * pw, sby + 934 * pu; size: 51 * pw, 28 * pu; cursor: text; active: fw_num_edit < 0.5 and (sby + 934 * pu) - ck.off > sby and (sby + 934 * pu) - ck.off < sby + set.h * pu; label: "Columns: type the amount" }
+            on scroll fw_c_val { ck_scroll_to = clamp(ck_scroll_to - wheel * 44, 0, max(0, ck.h - set.h)) }
+            on press fw_c_val { fw_num_row = 0; fw_num_y = sby + 934 * pu; emit fw_num_open }
             measure ldr_clod2
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 969 * pu + 0.5); text "Sensitivity" { at: floor(spx + 14 * pw + 0.5), floor(sby + 969 * pu + 0.5); measure: ldr_clod2; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 969 * pu + 0.5); text fw_sens_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 969 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 969 * pu + 0.5); text fw_sens_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 969 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: fw_num_edit < 0.5 or fw_num_row != 1 } }
             group {
                 PSlider(fws.x0, sby + 969 * pu, fws.w, clamp(clamp(clamp(log(fw_sens / 0.3) / 2.302585, 0, 1), 0, 1), 0, 1), fw_s_hit.hover, cu, fws.h, 0)
-                PLeader(spx + 14 * pw + ldr_clod2.width * rs + 8 * pu, fws.x0 - 6 * pu, sby + 969 * pu, fw_s_hit.hover, pu)
+                PLeader(spx + 14 * pw + ldr_clod2.width * rs + 8 * pu, fws.x0 - 6 * pu, sby + 969 * pu, max(fw_s_hit.hover, fw_s_val.hover), pu)
             }
             zone box fw_s_hit { at: fws.x0 + fws.w / 2, sby + 969 * pu; size: fws.w + 28 * pu, 26 * pu; cursor: pointer; active: (sby + 969 * pu) - ck.off > sby and (sby + 969 * pu) - ck.off < sby + set.h * pu; label: "Sensitivity" }
-            on press fw_s_hit { emit fw_sens_set(clamp(((pointer.x - tx.pnl) - fws.x0) / fws.w, 0, 1)) }
+            on press fw_s_hit { fw_num_edit = 0; emit fw_num_close; emit fw_sens_set(clamp(((pointer.x - tx.pnl) - fws.x0) / fws.w, 0, 1)) }
             on drag fw_s_hit { emit fw_sens_set(clamp(((pointer.x - tx.pnl) - fws.x0) / fws.w, 0, 1)) }
             on scroll fw_s_hit { ck_scroll_to = clamp(ck_scroll_to - wheel * 44, 0, max(0, ck.h - set.h)) }
+            box { at: spx + 403.5 * pw, sby + 969 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * fw_s_val.hover * if(fw_num_edit > 0.5, 0, 1) }
+            zone box fw_s_val { at: spx + 403.5 * pw, sby + 969 * pu; size: 51 * pw, 28 * pu; cursor: text; active: fw_num_edit < 0.5 and (sby + 969 * pu) - ck.off > sby and (sby + 969 * pu) - ck.off < sby + set.h * pu; label: "Sensitivity: type the value" }
+            on scroll fw_s_val { ck_scroll_to = clamp(ck_scroll_to - wheel * 44, 0, max(0, ck.h - set.h)) }
+            on press fw_s_val { fw_num_row = 1; fw_num_y = sby + 969 * pu; emit fw_num_open }
             measure ldr_clod3
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1004 * pu + 0.5); text "Height" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1004 * pu + 0.5); measure: ldr_clod3; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1004 * pu + 0.5); text fw_hgt_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 1004 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1004 * pu + 0.5); text fw_hgt_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 1004 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: fw_num_edit < 0.5 or fw_num_row != 2 } }
             group {
                 PSlider(fws.x0, sby + 1004 * pu, fws.w, clamp(clamp((fw_hgt - 40) / 260, 0, 1), 0, 1), fw_h_hit.hover, cu, fws.h, 0)
-                PLeader(spx + 14 * pw + ldr_clod3.width * rs + 8 * pu, fws.x0 - 6 * pu, sby + 1004 * pu, fw_h_hit.hover, pu)
+                PLeader(spx + 14 * pw + ldr_clod3.width * rs + 8 * pu, fws.x0 - 6 * pu, sby + 1004 * pu, max(fw_h_hit.hover, fw_h_val.hover), pu)
             }
             zone box fw_h_hit { at: fws.x0 + fws.w / 2, sby + 1004 * pu; size: fws.w + 28 * pu, 26 * pu; cursor: pointer; active: (sby + 1004 * pu) - ck.off > sby and (sby + 1004 * pu) - ck.off < sby + set.h * pu; label: "Height" }
-            on press fw_h_hit { emit fw_hgt_set(clamp(((pointer.x - tx.pnl) - fws.x0) / fws.w, 0, 1)) }
+            on press fw_h_hit { fw_num_edit = 0; emit fw_num_close; emit fw_hgt_set(clamp(((pointer.x - tx.pnl) - fws.x0) / fws.w, 0, 1)) }
             on drag fw_h_hit { emit fw_hgt_set(clamp(((pointer.x - tx.pnl) - fws.x0) / fws.w, 0, 1)) }
             on scroll fw_h_hit { ck_scroll_to = clamp(ck_scroll_to - wheel * 44, 0, max(0, ck.h - set.h)) }
+            box { at: spx + 403.5 * pw, sby + 1004 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * fw_h_val.hover * if(fw_num_edit > 0.5, 0, 1) }
+            zone box fw_h_val { at: spx + 403.5 * pw, sby + 1004 * pu; size: 51 * pw, 28 * pu; cursor: text; active: fw_num_edit < 0.5 and (sby + 1004 * pu) - ck.off > sby and (sby + 1004 * pu) - ck.off < sby + set.h * pu; label: "Height: type the amount" }
+            on scroll fw_h_val { ck_scroll_to = clamp(ck_scroll_to - wheel * 44, 0, max(0, ck.h - set.h)) }
+            on press fw_h_val { fw_num_row = 2; fw_num_y = sby + 1004 * pu; emit fw_num_open }
             measure ldr_clod4
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1039 * pu + 0.5); text "Blend" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1039 * pu + 0.5); measure: ldr_clod4; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1039 * pu + 0.5); text fw_bl_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 1039 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1039 * pu + 0.5); text fw_bl_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 1039 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: fw_num_edit < 0.5 or fw_num_row != 3 } }
             group {
                 PSlider(fws.x0, sby + 1039 * pu, fws.w, clamp(clamp(fw_bl, 0, 1), 0, 1), fw_b_hit.hover, cu, fws.h, 0)
-                PLeader(spx + 14 * pw + ldr_clod4.width * rs + 8 * pu, fws.x0 - 6 * pu, sby + 1039 * pu, fw_b_hit.hover, pu)
+                PLeader(spx + 14 * pw + ldr_clod4.width * rs + 8 * pu, fws.x0 - 6 * pu, sby + 1039 * pu, max(fw_b_hit.hover, fw_b_val.hover), pu)
             }
             zone box fw_b_hit { at: fws.x0 + fws.w / 2, sby + 1039 * pu; size: fws.w + 28 * pu, 26 * pu; cursor: pointer; active: (sby + 1039 * pu) - ck.off > sby and (sby + 1039 * pu) - ck.off < sby + set.h * pu; label: "Blend" }
-            on press fw_b_hit { emit fw_bl_set(clamp(((pointer.x - tx.pnl) - fws.x0) / fws.w, 0, 1)) }
+            on press fw_b_hit { fw_num_edit = 0; emit fw_num_close; emit fw_bl_set(clamp(((pointer.x - tx.pnl) - fws.x0) / fws.w, 0, 1)) }
             on drag fw_b_hit { emit fw_bl_set(clamp(((pointer.x - tx.pnl) - fws.x0) / fws.w, 0, 1)) }
             on scroll fw_b_hit { ck_scroll_to = clamp(ck_scroll_to - wheel * 44, 0, max(0, ck.h - set.h)) }
+            box { at: spx + 403.5 * pw, sby + 1039 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * fw_b_val.hover * if(fw_num_edit > 0.5, 0, 1) }
+            zone box fw_b_val { at: spx + 403.5 * pw, sby + 1039 * pu; size: 51 * pw, 28 * pu; cursor: text; active: fw_num_edit < 0.5 and (sby + 1039 * pu) - ck.off > sby and (sby + 1039 * pu) - ck.off < sby + set.h * pu; label: "Blend: type the percent" }
+            on scroll fw_b_val { ck_scroll_to = clamp(ck_scroll_to - wheel * 44, 0, max(0, ck.h - set.h)) }
+            on press fw_b_val { fw_num_row = 3; fw_num_y = sby + 1039 * pu; emit fw_num_open }
+            //  One field for the four rows, placed at the active one's y (`fw_num_y`): a hidden copy of the same words is measured
+            //  and the field is placed so its text ends at the column's right edge (logic/visualizer.luau keeps it).
+            measure fw_num_mw
+            group {
+                scale: rs
+                show: fw_num_edit > 0.5
+                text fw_num_seen { at: floor(spx + 424 * pw + 0.5), floor(fw_num_y + 0.5); anchor: right center; size: 19.5; color: mint; family: "Space Grotesk"; measure: fw_num_mw; opacity: 0 }
+            }
+            group {
+                scale: rs
+                pivot: floor(spx + 424 * pw - fw_num_mw.width * rs + 0.5), floor(fw_num_y - 7 * pu + 0.5)
+                input fw_num_in { at: floor(spx + 424 * pw - fw_num_mw.width * rs + 0.5), floor(fw_num_y - 7 * pu + 0.5); width: (max(46 * pw, fw_num_mw.width * rs + 4 * pu)) / rs; size: 19.5; color: mint; family: "Space Grotesk"; placeholder: fw_num_ph; show: fw_num_edit > 0.5; label: "Visualiser value" }
+            }
             //  Which monitor shows it: all of them, or one (the chips are the system monitor's, `cv_m.*`). logic/visualizer.luau keeps it (framewave.json `mon`).
             measure ldr_clo6
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1074.5 * pu + 0.5); text "Show on" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1074.5 * pu + 0.5); measure: ldr_clo6; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }

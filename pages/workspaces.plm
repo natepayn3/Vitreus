@@ -12,6 +12,10 @@ part Workspaces {
             //  The same keys, for while the walk holds the keyboard: a page down and a page up.
             on scroll_down while panel == settings and set_page == pg_ws and scroll_pick != 0 { wsg_scroll_to = clamp(wsg_scroll_to + 320, 0, max(0, wsg.h - set.h)) }
             on scroll_up while panel == settings and set_page == pg_ws and scroll_pick != 0 { wsg_scroll_to = clamp(wsg_scroll_to - 320, 0, max(0, wsg.h - set.h)) }
+            //  The two numbers are also fields: leaving Settings, changing page or Escape closes them (kept by logic/ws_marks.luau).
+            on change panel while panel != settings { ws_num_edit = 0; emit ws_num_close }
+            on change set_page while set_page != pg_ws { ws_num_edit = 0; emit ws_num_close }
+            on key Escape while ws_num_edit > 0.5 { ws_num_edit = 0; emit ws_num_close }
             group {
             move: 0, -wsg.off
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 13 * pu + 0.5); text "LOOK" { at: floor(spx + 14 * pw + 0.5), floor(sby + 13 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
@@ -234,22 +238,44 @@ part Workspaces {
             box { at: spx + 219 * pw, sby + 699.5 * pu; size: 438 * pw, 85 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
             measure ldr_word1
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 681 * pu + 0.5); text "Size" { at: floor(spx + 14 * pw + 0.5), floor(sby + 681 * pu + 0.5); measure: ldr_word1; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 681 * pu + 0.5); text ws_size_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 681 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 681 * pu + 0.5); text ws_size_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 681 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: ws_num_edit < 0.5 or ws_num_row != 0 } }
             PSlider(spx + 122 * pw, sby + 681 * pu, 250 * pw, clamp((ws_size - 0.75) / 0.75, 0, 1), ws_size_hit.hover, cu, 12 * pu, 0)
-            PLeader(spx + 14 * pw + ldr_word1.width * rs + 8 * pu, spx + 122 * pw - 6 * pu, sby + 681 * pu, ws_size_hit.hover, pu)
+            PLeader(spx + 14 * pw + ldr_word1.width * rs + 8 * pu, spx + 122 * pw - 6 * pu, sby + 681 * pu, max(ws_size_hit.hover, ws_size_val.hover), pu)
             zone box ws_size_hit { at: spx + 247 * pw, sby + 681 * pu; size: 250 * pw + 28 * pu, 26 * pu; cursor: pointer; active: (sby + 681 * pu) - wsg.off > sby and (sby + 681 * pu) - wsg.off < sby + set.h * pu; label: "Size" }
-            on press ws_size_hit { emit ws_set_size(clamp(((pointer.x - tx.pnl) - (spx + 122 * pw)) / (250 * pw), 0, 1)) }
+            on press ws_size_hit { ws_num_edit = 0; emit ws_num_close; emit ws_set_size(clamp(((pointer.x - tx.pnl) - (spx + 122 * pw)) / (250 * pw), 0, 1)) }
             on scroll ws_size_hit { wsg_scroll_to = clamp(wsg_scroll_to - wheel * 44, 0, max(0, wsg.h - set.h)) }
             on drag ws_size_hit { emit ws_set_size(clamp(((pointer.x - tx.pnl) - (spx + 122 * pw)) / (250 * pw), 0, 1)) }
+            //  The number is also a field: pressing it turns the value into one, so the percent can be typed as it is.
+            box { at: spx + 403.5 * pw, sby + 681 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * ws_size_val.hover * if(ws_num_edit > 0.5, 0, 1) }
+            zone box ws_size_val { at: spx + 403.5 * pw, sby + 681 * pu; size: 51 * pw, 28 * pu; cursor: text; active: ws_num_edit < 0.5 and (sby + 681 * pu) - wsg.off > sby and (sby + 681 * pu) - wsg.off < sby + set.h * pu; label: "Size: type the percent" }
+            on scroll ws_size_val { wsg_scroll_to = clamp(wsg_scroll_to - wheel * 44, 0, max(0, wsg.h - set.h)) }
+            on press ws_size_val { ws_num_row = 0; ws_num_y = sby + 681 * pu; emit ws_num_open }
             measure ldr_word2
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 716 * pu + 0.5); text "Spacing" { at: floor(spx + 14 * pw + 0.5), floor(sby + 716 * pu + 0.5); measure: ldr_word2; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 716 * pu + 0.5); text ws_gap_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 716 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 716 * pu + 0.5); text ws_gap_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 716 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: ws_num_edit < 0.5 or ws_num_row != 1 } }
             PSlider(spx + 122 * pw, sby + 716 * pu, 250 * pw, clamp((ws_gap - 4) / 12, 0, 1), ws_gap_hit.hover, cu, 12 * pu, 0)
-            PLeader(spx + 14 * pw + ldr_word2.width * rs + 8 * pu, spx + 122 * pw - 6 * pu, sby + 716 * pu, ws_gap_hit.hover, pu)
+            PLeader(spx + 14 * pw + ldr_word2.width * rs + 8 * pu, spx + 122 * pw - 6 * pu, sby + 716 * pu, max(ws_gap_hit.hover, ws_gap_val.hover), pu)
             zone box ws_gap_hit { at: spx + 247 * pw, sby + 716 * pu; size: 250 * pw + 28 * pu, 26 * pu; cursor: pointer; active: (sby + 716 * pu) - wsg.off > sby and (sby + 716 * pu) - wsg.off < sby + set.h * pu; label: "Spacing" }
-            on press ws_gap_hit { emit ws_set_gap(clamp(((pointer.x - tx.pnl) - (spx + 122 * pw)) / (250 * pw), 0, 1)) }
+            on press ws_gap_hit { ws_num_edit = 0; emit ws_num_close; emit ws_set_gap(clamp(((pointer.x - tx.pnl) - (spx + 122 * pw)) / (250 * pw), 0, 1)) }
             on scroll ws_gap_hit { wsg_scroll_to = clamp(wsg_scroll_to - wheel * 44, 0, max(0, wsg.h - set.h)) }
             on drag ws_gap_hit { emit ws_set_gap(clamp(((pointer.x - tx.pnl) - (spx + 122 * pw)) / (250 * pw), 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 716 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * ws_gap_val.hover * if(ws_num_edit > 0.5, 0, 1) }
+            zone box ws_gap_val { at: spx + 403.5 * pw, sby + 716 * pu; size: 51 * pw, 28 * pu; cursor: text; active: ws_num_edit < 0.5 and (sby + 716 * pu) - wsg.off > sby and (sby + 716 * pu) - wsg.off < sby + set.h * pu; label: "Spacing: type the amount" }
+            on scroll ws_gap_val { wsg_scroll_to = clamp(wsg_scroll_to - wheel * 44, 0, max(0, wsg.h - set.h)) }
+            on press ws_gap_val { ws_num_row = 1; ws_num_y = sby + 716 * pu; emit ws_num_open }
+            //  One field for both rows, placed at the active one's y (`ws_num_y`): a hidden copy of the same words is measured
+            //  and the field is placed so its text ends at the column's right edge (logic/ws_marks.luau keeps it).
+            measure ws_num_mw
+            group {
+                scale: rs
+                show: ws_num_edit > 0.5
+                text ws_num_seen { at: floor(spx + 424 * pw + 0.5), floor(ws_num_y + 0.5); anchor: right center; size: 19.5; color: mint; family: "Space Grotesk"; measure: ws_num_mw; opacity: 0 }
+            }
+            group {
+                scale: rs
+                pivot: floor(spx + 424 * pw - ws_num_mw.width * rs + 0.5), floor(ws_num_y - 7 * pu + 0.5)
+                input ws_num_in { at: floor(spx + 424 * pw - ws_num_mw.width * rs + 0.5), floor(ws_num_y - 7 * pu + 0.5); width: (max(46 * pw, ws_num_mw.width * rs + 4 * pu)) / rs; size: 19.5; color: mint; family: "Space Grotesk"; placeholder: ws_num_ph; show: ws_num_edit > 0.5; label: "Workspaces value" }
+            }
             }
             let wsg.thh = set.h * set.h / max(set.h, wsg.h)
             let wsg.thy = wsg.thh / 2 + wsg.sc / max(1, wsg.h - set.h) * (set.h - wsg.thh)

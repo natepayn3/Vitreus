@@ -11,6 +11,10 @@ part PleamarWm {
             //  The same keys, for while the walk holds the keyboard: a page down and a page up.
             on scroll_down while panel == settings and set_page == pg_wm and scroll_pick != 0 and scroll_pick != 2 { wm_scroll_to = clamp(wm_scroll_to + 320, 0, max(0, wm.h - set.h)) }
             on scroll_up while panel == settings and set_page == pg_wm and scroll_pick != 0 and scroll_pick != 2 { wm_scroll_to = clamp(wm_scroll_to - 320, 0, max(0, wm.h - set.h)) }
+            //  The slider numbers are also fields: leaving Settings, changing page or Escape closes them (vitreus.luau).
+            on change panel while panel != settings { wm_num_edit = 0; emit wm_num_close }
+            on change set_page while set_page != pg_wm { wm_num_edit = 0; emit wm_num_close }
+            on key Escape while wm_num_edit > 0.5 { wm_num_edit = 0; emit wm_num_close }
             group {
             move: 0, -wm.off
             let wsl.x0 = spx + 122 * pw
@@ -78,21 +82,30 @@ part PleamarWm {
             measure ldr_wm3
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 174.5 * pu + 0.5); text "Leader width" { at: floor(spx + 14 * pw + 0.5), floor(sby + 174.5 * pu + 0.5); measure: ldr_wm3; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(wsl.x0, sby + 174.5 * pu, wsl.w, clamp((wm_share - 0.3) / 0.5, 0, 1), wm_share_hit.hover, cu, wh, 0)
-            PLeader(spx + 14 * pw + ldr_wm3.width * rs + 8 * pu, wsl.x0 - 6 * pu, sby + 174.5 * pu, wm_share_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 174.5 * pu + 0.5); text wm_share_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 174.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + ldr_wm3.width * rs + 8 * pu, wsl.x0 - 6 * pu, sby + 174.5 * pu, max(wm_share_hit.hover, wm_share_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 174.5 * pu + 0.5); text wm_share_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 174.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: wm_num_edit < 0.5 or wm_num_row != 0 } }
             zone box wm_share_hit { at: wsl.x0 + wsl.w / 2, sby + 174.5 * pu; size: wsl.w + 24 * pu, 30 * pu; cursor: pointer; active: (sby + 174.5 * pu) - sby - wm.off > 0 and (sby + 174.5 * pu) - sby - wm.off < set.h * pu }
-            on press wm_share_hit { emit wm_share_set(clamp(((pointer.x - tx.pnl) - wsl.x0) / wsl.w, 0, 1)) }
+            on press wm_share_hit { wm_num_edit = 0; emit wm_num_close; emit wm_share_set(clamp(((pointer.x - tx.pnl) - wsl.x0) / wsl.w, 0, 1)) }
             on drag wm_share_hit { emit wm_share_set(clamp(((pointer.x - tx.pnl) - wsl.x0) / wsl.w, 0, 1)) }
+            //  The number is also a field: pressing it turns the value into one, so the percent can be typed as it is.
+            box { at: spx + 403.5 * pw, sby + 174.5 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * wm_share_val.hover * if(wm_num_edit > 0.5, 0, 1) }
+            zone box wm_share_val { at: spx + 403.5 * pw, sby + 174.5 * pu; size: 51 * pw, 28 * pu; cursor: text; active: wm_num_edit < 0.5 and (sby + 174.5 * pu) - sby - wm.off > 0 and (sby + 174.5 * pu) - sby - wm.off < set.h * pu; label: "Leader width: type the percent" }
+            on scroll wm_share_val { wm_scroll_to = clamp(wm_scroll_to - wheel * 44, 0, max(0, wm.h - set.h)) }
+            on press wm_share_val { wm_num_row = 0; wm_num_y = sby + 174.5 * pu; emit wm_num_open }
 
             //  Gaps between windows, 0 to 32 px.
             measure ldr_wm4
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 209.5 * pu + 0.5); text "Gaps" { at: floor(spx + 14 * pw + 0.5), floor(sby + 209.5 * pu + 0.5); measure: ldr_wm4; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(wsl.x0, sby + 209.5 * pu, wsl.w, clamp(wm_gap / 32, 0, 1), wm_gap_hit.hover, cu, wh, 0)
-            PLeader(spx + 14 * pw + ldr_wm4.width * rs + 8 * pu, wsl.x0 - 6 * pu, sby + 209.5 * pu, wm_gap_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 209.5 * pu + 0.5); text wm_gap_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 209.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + ldr_wm4.width * rs + 8 * pu, wsl.x0 - 6 * pu, sby + 209.5 * pu, max(wm_gap_hit.hover, wm_gap_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 209.5 * pu + 0.5); text wm_gap_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 209.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: wm_num_edit < 0.5 or wm_num_row != 1 } }
             zone box wm_gap_hit { at: wsl.x0 + wsl.w / 2, sby + 209.5 * pu; size: wsl.w + 24 * pu, 30 * pu; cursor: pointer; active: (sby + 209.5 * pu) - sby - wm.off > 0 and (sby + 209.5 * pu) - sby - wm.off < set.h * pu }
-            on press wm_gap_hit { emit wm_gap_set(clamp(((pointer.x - tx.pnl) - wsl.x0) / wsl.w, 0, 1)) }
+            on press wm_gap_hit { wm_num_edit = 0; emit wm_num_close; emit wm_gap_set(clamp(((pointer.x - tx.pnl) - wsl.x0) / wsl.w, 0, 1)) }
             on drag wm_gap_hit { emit wm_gap_set(clamp(((pointer.x - tx.pnl) - wsl.x0) / wsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 209.5 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * wm_gap_val.hover * if(wm_num_edit > 0.5, 0, 1) }
+            zone box wm_gap_val { at: spx + 403.5 * pw, sby + 209.5 * pu; size: 51 * pw, 28 * pu; cursor: text; active: wm_num_edit < 0.5 and (sby + 209.5 * pu) - sby - wm.off > 0 and (sby + 209.5 * pu) - sby - wm.off < set.h * pu; label: "Gaps: type the pixels" }
+            on scroll wm_gap_val { wm_scroll_to = clamp(wm_scroll_to - wheel * 44, 0, max(0, wm.h - set.h)) }
+            on press wm_gap_val { wm_num_row = 1; wm_num_y = sby + 209.5 * pu; emit wm_num_open }
 
             //  Free-floating windows, as on Windows or KDE.
             measure ldr_wm5
@@ -121,11 +134,16 @@ part PleamarWm {
                 measure ldr_wm7.$i
                 group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sy + 0.5); text pick(i, "Mouse speed", "Touchpad speed", "Screen off after") { at: floor(spx + 14 * pw + 0.5), floor(sy + 0.5); measure: ldr_wm7.$i; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
                 PSlider(wsl.x0, sy, wsl.w, clamp(sv, 0, 1), wm_in_hit.$i.hover, cu, wh, 0)
-                PLeader(spx + 14 * pw + ldr_wm7.$i.width * rs + 8 * pu, wsl.x0 - 6 * pu, sy, wm_in_hit.$i.hover, pu)
-                group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sy + 0.5); text pick(i, wm_ms_text, wm_ts_text, wm_idle_text) { at: floor(spx + 424 * pw + 0.5), floor(sy + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+                PLeader(spx + 14 * pw + ldr_wm7.$i.width * rs + 8 * pu, wsl.x0 - 6 * pu, sy, max(wm_in_hit.$i.hover, wm_in_val.$i.hover), pu)
+                group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sy + 0.5); text pick(i, wm_ms_text, wm_ts_text, wm_idle_text) { at: floor(spx + 424 * pw + 0.5), floor(sy + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: wm_num_edit < 0.5 or wm_num_row != 2 + i } }
                 zone box wm_in_hit.$i { at: wsl.x0 + wsl.w / 2, sy; size: wsl.w + 24 * pu, 30 * pu; cursor: pointer; active: (sy) - sby - wm.off > 0 and (sy) - sby - wm.off < set.h * pu }
-                on press wm_in_hit.$i { emit wm_input_set(i * 10 + clamp(((pointer.x - tx.pnl) - wsl.x0) / wsl.w, 0, 1)) }
+                on press wm_in_hit.$i { wm_num_edit = 0; emit wm_num_close; emit wm_input_set(i * 10 + clamp(((pointer.x - tx.pnl) - wsl.x0) / wsl.w, 0, 1)) }
                 on drag wm_in_hit.$i { emit wm_input_set(i * 10 + clamp(((pointer.x - tx.pnl) - wsl.x0) / wsl.w, 0, 1)) }
+                //  The number is also a field: pressing it turns the value into one, so the speed or the minutes can be typed as they are.
+                box { at: spx + 403.5 * pw, sy; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * wm_in_val.$i.hover * if(wm_num_edit > 0.5, 0, 1) }
+                zone box wm_in_val.$i { at: spx + 403.5 * pw, sy; size: 51 * pw, 28 * pu; cursor: text; active: wm_num_edit < 0.5 and sy - sby - wm.off > 0 and sy - sby - wm.off < set.h * pu; label: pick(i, "Mouse speed: type the value", "Touchpad speed: type the value", "Screen off after: type the minutes") }
+                on scroll wm_in_val.$i { wm_scroll_to = clamp(wm_scroll_to - wheel * 44, 0, max(0, wm.h - set.h)) }
+                on press wm_in_val.$i { wm_num_row = 2 + i; wm_num_y = sy; emit wm_num_open }
             }
             box { at: wsl.x0 + wsl.w / 2, sby + 436 * pu; size: 1.5 * pu, wh + 6 * pu; corner: 0.75 * pu; color: ink; opacity: 40% }
             box { at: wsl.x0 + wsl.w / 2, sby + 471 * pu; size: 1.5 * pu, wh + 6 * pu; corner: 0.75 * pu; color: ink; opacity: 40% }
@@ -178,11 +196,29 @@ part PleamarWm {
                 measure ldr_wm11.$i
                 group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sy + 0.5); text pick(i, "Border width", "Border strength", "Corner radius", "Shadow", "Title bar height", "Title bar glass", "Window opacity", "Unfocused opacity", "Frosted backing") { at: floor(spx + 14 * pw + 0.5), floor(sy + 0.5); measure: ldr_wm11.$i; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
                 PSlider(wsl.x0, sy, wsl.w, clamp(sv, 0, 1), wm_st_hit.$i.hover, cu, wh, 0)
-                PLeader(spx + 14 * pw + ldr_wm11.$i.width * rs + 8 * pu, wsl.x0 - 6 * pu, sy, wm_st_hit.$i.hover, pu)
-                group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sy + 0.5); text pick(i, wm_bw_text, wm_ba_text, wm_rad_text, wm_shd_text, wm_tb_text, wm_tbo_text, wm_wa_text, wm_wi_text, wm_fr_text) { at: floor(spx + 424 * pw + 0.5), floor(sy + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+                PLeader(spx + 14 * pw + ldr_wm11.$i.width * rs + 8 * pu, wsl.x0 - 6 * pu, sy, max(wm_st_hit.$i.hover, wm_st_val.$i.hover), pu)
+                group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sy + 0.5); text pick(i, wm_bw_text, wm_ba_text, wm_rad_text, wm_shd_text, wm_tb_text, wm_tbo_text, wm_wa_text, wm_wi_text, wm_fr_text) { at: floor(spx + 424 * pw + 0.5), floor(sy + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: wm_num_edit < 0.5 or wm_num_row != 5 + i } }
                 zone box wm_st_hit.$i { at: wsl.x0 + wsl.w / 2, sy; size: wsl.w + 24 * pu, 30 * pu; cursor: pointer; active: sy - sby - wm.off > 0 and sy - sby - wm.off < set.h * pu }
-                on press wm_st_hit.$i { emit wm_style_set(i * 10 + clamp(((pointer.x - tx.pnl) - wsl.x0) / wsl.w, 0, 1)) }
+                on press wm_st_hit.$i { wm_num_edit = 0; emit wm_num_close; emit wm_style_set(i * 10 + clamp(((pointer.x - tx.pnl) - wsl.x0) / wsl.w, 0, 1)) }
                 on drag wm_st_hit.$i { emit wm_style_set(i * 10 + clamp(((pointer.x - tx.pnl) - wsl.x0) / wsl.w, 0, 1)) }
+                //  The number is also a field: pressing it turns the value into one, so the pixels or the percent can be typed as they are.
+                box { at: spx + 403.5 * pw, sy; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * wm_st_val.$i.hover * if(wm_num_edit > 0.5, 0, 1) }
+                zone box wm_st_val.$i { at: spx + 403.5 * pw, sy; size: 51 * pw, 28 * pu; cursor: text; active: wm_num_edit < 0.5 and sy - sby - wm.off > 0 and sy - sby - wm.off < set.h * pu; label: pick(i, "Border width: type the pixels", "Border strength: type the percent", "Corner radius: type the pixels", "Shadow: type the percent", "Title bar height: type the pixels", "Title bar glass: type the percent", "Window opacity: type the percent", "Unfocused opacity: type the percent", "Frosted backing: type the percent") }
+                on scroll wm_st_val.$i { wm_scroll_to = clamp(wm_scroll_to - wheel * 44, 0, max(0, wm.h - set.h)) }
+                on press wm_st_val.$i { wm_num_row = 5 + i; wm_num_y = sy; emit wm_num_open }
+            }
+            //  One field for the rows, placed at the active one's y (`wm_num_y`): a hidden copy of the same words is measured
+            //  and the field is placed so its text ends at the column's right edge (vitreus.luau keeps it).
+            measure wm_num_mw
+            group {
+                scale: rs
+                show: wm_num_edit > 0.5
+                text wm_num_seen { at: floor(spx + 424 * pw + 0.5), floor(wm_num_y + 0.5); anchor: right center; size: 19.5; color: mint; family: "Space Grotesk"; measure: wm_num_mw; opacity: 0 }
+            }
+            group {
+                scale: rs
+                pivot: floor(spx + 424 * pw - wm_num_mw.width * rs + 0.5), floor(wm_num_y - 7 * pu + 0.5)
+                input wm_num_in { at: floor(spx + 424 * pw - wm_num_mw.width * rs + 0.5), floor(wm_num_y - 7 * pu + 0.5); width: (max(46 * pw, wm_num_mw.width * rs + 4 * pu)) / rs; size: 19.5; color: mint; family: "Space Grotesk"; placeholder: wm_num_ph; show: wm_num_edit > 0.5; label: "Pleamar-WM value" }
             }
             }
 

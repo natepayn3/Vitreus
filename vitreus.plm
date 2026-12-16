@@ -680,6 +680,15 @@ scene Vitreus {
     event glass_live_toggle ->
     event glass_blur_set ->
     event glass_op_set ->           // the Opacity slider: 0..1 along its track
+    //  The ten Glass slider numbers are also fields (pages/glass.plm): one shared field, at the active row's y.
+    fact gl_num_edit = 0              // 0 the field is shut, 1 a value is being typed
+    fact gl_num_row = 0               // 0 the Blur row, 1 the Opacity row, 2 the Edge light row, 3 the Edge thickness row, 4 the Rainbow fringe row, 5 the Frost row, 6 the Dome row, 7 the Milk row, 8 the Smoke row, 9 the Live bend refresh row
+    fact gl_num_y = 0                 // the active row's y, in page coordinates
+    text gl_num_in = ""
+    text gl_num_ph = ""
+    text gl_num_seen = ""
+    event gl_num_open ->
+    event gl_num_close ->
     event hy_layout_set ->
     event hy_gaps_set ->
     event hy_round_set ->
@@ -709,6 +718,8 @@ scene Vitreus {
     event umb_reset ->              // every row back to the person's own config: what the page kept is dropped
     event umb_ms_open ->            // the Speed row's number, pressed: open its line as a field
     event umb_ms_close ->           // …and close it when the page or the panel goes, or the slider is touched
+    event umb_num_open(id) ->       // a numeric row's number, pressed: open its line as a field (`id`: the row)
+    event umb_num_close ->          // …and close it wherever the Speed one closes
     //  The launcher (SUPER + Space): what is typed, the results, and which one is chosen.
     event launch_toggle ->          // from a key bind (hypr_vitreus.lua)
     event hints_toggle ->           // from a key bind (Super+F): the letters of whatever is open, while Settings > Bar > "Key hints" is on (logic/key_hints.luau)
@@ -863,6 +874,12 @@ scene Vitreus {
     fact bar_size = 1                        // Settings > Bar > Size: how big the bar is, 0.7 to 1.25, on every layout; the logic sets it (logic/bar_size.luau)
     event bar_pick_size ->                   // the slider: 0 to 1 along it, 70 to 100 %
     text bar_size_text = "100%"
+    fact bar_num_edit = 0                    // whether the bar size value is being typed as a field (pages/bar.plm, logic/bar_size.luau)
+    text bar_num_in = ""
+    text bar_num_ph = ""
+    text bar_num_seen = ""
+    event bar_num_open ->
+    event bar_num_close ->
     fact bar_seg = false                     // along the top with a frame: a thin frame, and the bar in three pieces of glass (workspaces, clock, controls) out of it
     //  Down the left a panel never turns into another: asking for one while another is open closes the open one first, and the new one
     //  opens when it has gone (see the rule after `lp.top`). `pcur` is the panel as the rule last saw it, `pending` the one that is waiting.
@@ -909,6 +926,14 @@ scene Vitreus {
     fact ws_numerals = 0
     text ws_size_text = "100%"
     text ws_gap_text = "9"
+    fact ws_num_edit = 0               // 0 the field is shut, 1 a value is being typed (pages/workspaces.plm, logic/ws_marks.luau)
+    fact ws_num_row = 0                // 0 the Size row, 1 the Spacing row
+    fact ws_num_y = 0                  // the active row's y, in page coordinates
+    text ws_num_in = ""
+    text ws_num_ph = ""
+    text ws_num_seen = ""
+    event ws_num_open ->
+    event ws_num_close ->
     event bar_others_toggle ->       // Settings > Bar: the frame on the monitors without the bar, or nothing there (logic/bar_monitors.luau)
     event dock_mid_toggle ->         // Settings > Bar: on the Island, the two corner docks are one centred dock at the bottom (logic/dock.luau)
     fact dock_mid = false
@@ -1031,6 +1056,14 @@ scene Vitreus {
     text disp_trial_text = ""
     text disp_sdrb_text = "1"
     text disp_sdrs_text = "1"
+    fact disp_num_edit = 0               // whether the SDR brightness or saturation value is being typed as a field (pages/display.plm)
+    fact disp_num_row = 0                // whose field it is: 0 the brightness row, 1 the saturation row
+    fact disp_num_y = 0                  // where it sits: the active row's y, in page coordinates, set by the page's press rule
+    text disp_num_in = ""
+    text disp_num_ph = ""
+    text disp_num_seen = ""
+    event disp_num_open ->
+    event disp_num_close ->
     text disp_profile_name = ""
     event disp_pick_mon ->
     event disp_pick_res ->
@@ -1070,6 +1103,12 @@ scene Vitreus {
     text wp_para_text = "40 px"
     fact wp_para_mode = 1           // Motion: 0 tight, 1 smooth, 2 floaty
     event wp_para_lv_set ->
+    fact wp_num_edit = 0              // 0 the field is shut, 1 a value is being typed (the Parallax strength row)
+    text wp_num_in = ""
+    text wp_num_ph = ""
+    text wp_num_seen = ""
+    event wp_num_open ->
+    event wp_num_close ->
     event wp_para_mode_set ->
     fact wp_trans = 1               // the pickers' transition (Settings > Wallpaper > Transition): 0 fade, 1 honeycomb, 2 ripple, 3 pixel, 4 wipe, 5 ink
     event wp_trans_set ->
@@ -2339,6 +2378,14 @@ scene Vitreus {
     follow wm_scroll = wm_scroll_to
     text wm_share_text = "56%"
     text wm_gap_text = "12 px"
+    fact wm_num_edit = 0              // 0 the field is shut, 1 a value is being typed
+    fact wm_num_row = 0               // 0 the Leader width row, 1 the Gaps row, 2..4 the three input rows, 5..13 the nine style rows
+    fact wm_num_y = 0                 // the active row's y, in page coordinates
+    text wm_num_in = ""
+    text wm_num_ph = ""
+    text wm_num_seen = ""
+    event wm_num_open ->
+    event wm_num_close ->
     //  Settings > Umbriel (the same window-manager row there): the compositor whole, row by row, read with one `vitreus-umbriel get`
     //  as the page opens and set with `umbriel config set` as each is touched (see the Umbriel section of vitreus.luau). What is
     //  touched is kept by `vitreus-umbriel set` in a file of its own (`bin/vitreus-umbriel`). One record a row, by its number: `v` its
@@ -2384,6 +2431,14 @@ scene Vitreus {
     text idle_lock_t = ""
     text idle_off_t = ""
     text idle_sleep_t = ""
+    fact idle_num_edit = 0             // 0 the field is shut, 1 a value is being typed (pages/idle.plm, logic/idle.luau)
+    fact idle_num_row = 0              // 0 the Lock row, 1 the Off row, 2 the Sleep row
+    fact idle_num_y = 0                // the active row's y, in page coordinates
+    text idle_num_in = ""
+    text idle_num_ph = ""
+    text idle_num_seen = ""
+    event idle_num_open ->
+    event idle_num_close ->
     event idle_toggle ->
     event idle_set ->                   // the row times 100, plus the step along the list (0 to 13)
     //  Settings > Greeter: the login screen's picture or video and its clock, kept where the greeter reads them (bin/vitreus-greeter, logic/greeter.luau)
@@ -2456,6 +2511,12 @@ scene Vitreus {
     fact night_auto = false             // it switches itself on and off on the schedule
     fact night_t = 0.65                 // how warm, 0 (6500 K) to 1 (2500 K), along the slider
     text night_temp_text = "3900 K"
+    fact night_num_edit = 0             // whether the warmth value is being typed as a field (pages/nightmode.plm, logic/nightmode.luau)
+    text night_num_in = ""
+    text night_num_ph = ""
+    text night_num_seen = ""
+    event night_num_open ->
+    event night_num_close ->
     text night_start_text = "9:00 PM"
     text night_end_text = "6:00 AM"
     text night_status = "Off"
@@ -2586,6 +2647,14 @@ scene Vitreus {
     text fw_sens_text = "1.0x"
     text fw_hgt_text = "50"
     text fw_bl_text = "100%"
+    fact fw_num_edit = 0               // 0 the field is shut, 1 a value is being typed (pages/clock.plm, logic/visualizer.luau)
+    fact fw_num_row = 0                // 0 the Columns row, 1 the Sensitivity row, 2 the Height row, 3 the Blend row
+    fact fw_num_y = 0                  // the active row's y, in page coordinates
+    text fw_num_in = ""
+    text fw_num_ph = ""
+    text fw_num_seen = ""
+    event fw_num_open ->
+    event fw_num_close ->
     prop fw_pill = 0 ~pop
     prop fw_lsel = 0 ~calm              // the layout tiles' glow moving from one to the other
     follow fw_lsel = fw_lay
@@ -2675,6 +2744,12 @@ scene Vitreus {
     text umb_ms_in = ""                // the Speed row's field (Settings > Umbriel): the milliseconds, typed
     text umb_ms_ph = ""                // …what it says while empty: the milliseconds the row has now
     fact umb_ms_edit = 0               // …and whether that field is open
+    text umb_num_in = ""               // a numeric row's field (Settings > Umbriel): the number, typed
+    text umb_num_ph = ""               // …what it says while empty: the number the row has now
+    text umb_num_seen = ""             // …what the field shows now (placeholder or typed): measured to keep it at the right edge
+    fact umb_num_edit = 0              // …and whether that field is open
+    fact umb_num_id = 0                // …whose field it is: the row the number came from
+    fact umb_num_y = 128               // …where it sits: the active row's y offset, in `pu` (row 1 = 128, row 2 = 168, and so on)
     prop umb_scroll = 0 ~quick
     follow umb_scroll = umb_scroll_to
     fact th_pg = 0                     // the page of theme cards in view (Settings > Theme), and where the cards have slid to
@@ -3329,6 +3404,22 @@ scene Vitreus {
     text hy_round_text = "10 px"
     text hy_border_text = "3 px"
     text hy_sens_text = "0.00"
+    fact hy_num_edit = 0                // 0 the field is shut, 1 a value is being typed (pages/hyprland.plm)
+    fact hy_num_row = 0                 // 0 Gaps, 1 Corner rounding, 2 Border thickness, 3 Sensitivity
+    fact hy_num_y = 0                   // where it sits: the active row's y, in page coordinates, set by the page's press rule
+    text hy_num_in = ""
+    text hy_num_ph = ""
+    text hy_num_seen = ""
+    event hy_num_open ->
+    event hy_num_close ->
+    fact ni_num_edit = 0               // the Niri page's own field state: same four rows, its own input zone (pages/niri.plm)
+    fact ni_num_row = 0                // 0 Gaps, 1 Corner rounding, 2 Border thickness, 3 Sensitivity
+    fact ni_num_y = 0                  // where it sits: the active row's y, in page coordinates, set by the page's press rule
+    text ni_num_in = ""
+    text ni_num_ph = ""
+    text ni_num_seen = ""
+    event ni_num_open ->
+    event ni_num_close ->
     prop hy_k0 = 0 ~pop
     prop hy_k1 = 0 ~pop
     prop hy_k2 = 1 ~pop

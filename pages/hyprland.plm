@@ -17,6 +17,10 @@ part Hyprland {
             //  The same keys, for while the walk holds the keyboard: a page down and a page up.
             on scroll_down while panel == settings and set_page == pg_hypr and scroll_pick != 0 { hy_scroll_to = clamp(hy_scroll_to + 320, 0, max(0, hy.h - set.h)) }
             on scroll_up while panel == settings and set_page == pg_hypr and scroll_pick != 0 { hy_scroll_to = clamp(hy_scroll_to - 320, 0, max(0, hy.h - set.h)) }
+            //  The slider numbers are also fields: leaving Settings, changing page or Escape closes them (vitreus.luau).
+            on change panel while panel != settings { hy_num_edit = 0; emit hy_num_close }
+            on change set_page while set_page != pg_hypr { hy_num_edit = 0; emit hy_num_close }
+            on key Escape while hy_num_edit > 0.5 { hy_num_edit = 0; emit hy_num_close }
             group {
             move: 0, -hy.off
 
@@ -62,46 +66,64 @@ part Hyprland {
             measure ldr_hyp2
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 82.5 * pu + 0.5); text "Gaps" { at: floor(spx + 14 * pw + 0.5), floor(sby + 82.5 * pu + 0.5); measure: ldr_hyp2; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(hsl.x0, sby + 82.5 * pu, hsl.w, clamp(hy_gaps / 30, 0, 1), hy_gaps_hit.hover, cu, hyp_hh, 0)
-            PLeader(spx + 14 * pw + ldr_hyp2.width * rs + 8 * pu, hsl.x0 - 6 * pu, sby + 82.5 * pu, hy_gaps_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 82.5 * pu + 0.5); text hy_gaps_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 82.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + ldr_hyp2.width * rs + 8 * pu, hsl.x0 - 6 * pu, sby + 82.5 * pu, max(hy_gaps_hit.hover, hy_gaps_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 82.5 * pu + 0.5); text hy_gaps_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 82.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: hy_num_edit < 0.5 or hy_num_row != 0 } }
             zone box hy_gaps_hit { at: hsl.x0 + hsl.w / 2, sby + 82.5 * pu; size: hsl.w + 24 * pu, 30 * pu; cursor: pointer }
             on scroll hy_gaps_hit { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
-            on press hy_gaps_hit { emit hy_gaps_set(clamp(((pointer.x - tx.pnl) - hsl.x0) / hsl.w, 0, 1)) }
+            on press hy_gaps_hit { hy_num_edit = 0; emit hy_num_close; emit hy_gaps_set(clamp(((pointer.x - tx.pnl) - hsl.x0) / hsl.w, 0, 1)) }
             on drag hy_gaps_hit { emit hy_gaps_set(clamp(((pointer.x - tx.pnl) - hsl.x0) / hsl.w, 0, 1)) }
+            //  The number is also a field: pressing it turns the value into one, so it can be typed as it is. It opens empty,
+            //  with what the row reads now as its placeholder, and Enter keeps what was typed (the Hyprland section of vitreus.luau).
+            box { at: spx + 403.5 * pw, sby + 82.5 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * hy_gaps_val.hover * if(hy_num_edit > 0.5, 0, 1) }
+            zone box hy_gaps_val { at: spx + 403.5 * pw, sby + 82.5 * pu; size: 51 * pw, 28 * pu; cursor: text; active: hy_num_edit < 0.5 and (sby + 82.5 * pu) - hy.off > sby and (sby + 82.5 * pu) - hy.off < sby + set.h * pu; label: "Gaps: type the pixels" }
+            on scroll hy_gaps_val { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
+            on press hy_gaps_val { hy_num_row = 0; hy_num_y = sby + 82.5 * pu; emit hy_num_open }
 
             //  Corner rounding, 0 to 30 px.
             measure ldr_hyp3
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 117.5 * pu + 0.5); text "Corner rounding" { at: floor(spx + 14 * pw + 0.5), floor(sby + 117.5 * pu + 0.5); measure: ldr_hyp3; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(hsl.x0, sby + 117.5 * pu, hsl.w, clamp(hy_round / 30, 0, 1), hy_round_hit.hover, cu, hyp_hh, 0)
-            PLeader(spx + 14 * pw + ldr_hyp3.width * rs + 8 * pu, hsl.x0 - 6 * pu, sby + 117.5 * pu, hy_round_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 117.5 * pu + 0.5); text hy_round_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 117.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + ldr_hyp3.width * rs + 8 * pu, hsl.x0 - 6 * pu, sby + 117.5 * pu, max(hy_round_hit.hover, hy_round_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 117.5 * pu + 0.5); text hy_round_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 117.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: hy_num_edit < 0.5 or hy_num_row != 1 } }
             zone box hy_round_hit { at: hsl.x0 + hsl.w / 2, sby + 117.5 * pu; size: hsl.w + 24 * pu, 30 * pu; cursor: pointer }
             on scroll hy_round_hit { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
-            on press hy_round_hit { emit hy_round_set(clamp(((pointer.x - tx.pnl) - hsl.x0) / hsl.w, 0, 1)) }
+            on press hy_round_hit { hy_num_edit = 0; emit hy_num_close; emit hy_round_set(clamp(((pointer.x - tx.pnl) - hsl.x0) / hsl.w, 0, 1)) }
             on drag hy_round_hit { emit hy_round_set(clamp(((pointer.x - tx.pnl) - hsl.x0) / hsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 117.5 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * hy_round_val.hover * if(hy_num_edit > 0.5, 0, 1) }
+            zone box hy_round_val { at: spx + 403.5 * pw, sby + 117.5 * pu; size: 51 * pw, 28 * pu; cursor: text; active: hy_num_edit < 0.5 and (sby + 117.5 * pu) - hy.off > sby and (sby + 117.5 * pu) - hy.off < sby + set.h * pu; label: "Corner rounding: type the pixels" }
+            on scroll hy_round_val { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
+            on press hy_round_val { hy_num_row = 1; hy_num_y = sby + 117.5 * pu; emit hy_num_open }
 
             //  Border thickness, 0 to 10 px.
             measure ldr_hyp4
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 152.5 * pu + 0.5); text "Border thickness" { at: floor(spx + 14 * pw + 0.5), floor(sby + 152.5 * pu + 0.5); measure: ldr_hyp4; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(hsl.x0, sby + 152.5 * pu, hsl.w, clamp(hy_border / 10, 0, 1), hy_border_hit.hover, cu, hyp_hh, 0)
-            PLeader(spx + 14 * pw + ldr_hyp4.width * rs + 8 * pu, hsl.x0 - 6 * pu, sby + 152.5 * pu, hy_border_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 152.5 * pu + 0.5); text hy_border_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 152.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + ldr_hyp4.width * rs + 8 * pu, hsl.x0 - 6 * pu, sby + 152.5 * pu, max(hy_border_hit.hover, hy_border_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 152.5 * pu + 0.5); text hy_border_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 152.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: hy_num_edit < 0.5 or hy_num_row != 2 } }
             zone box hy_border_hit { at: hsl.x0 + hsl.w / 2, sby + 152.5 * pu; size: hsl.w + 24 * pu, 30 * pu; cursor: pointer }
             on scroll hy_border_hit { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
-            on press hy_border_hit { emit hy_border_set(clamp(((pointer.x - tx.pnl) - hsl.x0) / hsl.w, 0, 1)) }
+            on press hy_border_hit { hy_num_edit = 0; emit hy_num_close; emit hy_border_set(clamp(((pointer.x - tx.pnl) - hsl.x0) / hsl.w, 0, 1)) }
             on drag hy_border_hit { emit hy_border_set(clamp(((pointer.x - tx.pnl) - hsl.x0) / hsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 152.5 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * hy_border_val.hover * if(hy_num_edit > 0.5, 0, 1) }
+            zone box hy_border_val { at: spx + 403.5 * pw, sby + 152.5 * pu; size: 51 * pw, 28 * pu; cursor: text; active: hy_num_edit < 0.5 and (sby + 152.5 * pu) - hy.off > sby and (sby + 152.5 * pu) - hy.off < sby + set.h * pu; label: "Border thickness: type the pixels" }
+            on scroll hy_border_val { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
+            on press hy_border_val { hy_num_row = 2; hy_num_y = sby + 152.5 * pu; emit hy_num_open }
 
             //  Sensitivity, -1 to 1.
             measure ldr_hyp5
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 399 * pu + 0.5); text "Sensitivity" { at: floor(spx + 14 * pw + 0.5), floor(sby + 399 * pu + 0.5); measure: ldr_hyp5; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(hsl.x0, sby + 399 * pu, hsl.w, clamp((hy_sens + 1) / 2, 0, 1), hy_sens_hit.hover, cu, hyp_hh, 0)
-            PLeader(spx + 14 * pw + ldr_hyp5.width * rs + 8 * pu, hsl.x0 - 6 * pu, sby + 399 * pu, hy_sens_hit.hover, pu)
+            PLeader(spx + 14 * pw + ldr_hyp5.width * rs + 8 * pu, hsl.x0 - 6 * pu, sby + 399 * pu, max(hy_sens_hit.hover, hy_sens_val.hover), pu)
             box { at: hsl.x0 + hsl.w / 2, sby + 399 * pu; size: 1.5 * pu, hyp_hh + 6 * pu; corner: 0.75 * pu; color: ink; opacity: 40% }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 399 * pu + 0.5); text hy_sens_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 399 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 399 * pu + 0.5); text hy_sens_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 399 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: hy_num_edit < 0.5 or hy_num_row != 3 } }
             zone box hy_sens_hit { at: hsl.x0 + hsl.w / 2, sby + 399 * pu; size: hsl.w + 24 * pu, 30 * pu; cursor: pointer }
             on scroll hy_sens_hit { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
-            on press hy_sens_hit { emit hy_sens_set(clamp(((pointer.x - tx.pnl) - hsl.x0) / hsl.w, 0, 1)) }
+            on press hy_sens_hit { hy_num_edit = 0; emit hy_num_close; emit hy_sens_set(clamp(((pointer.x - tx.pnl) - hsl.x0) / hsl.w, 0, 1)) }
             on drag hy_sens_hit { emit hy_sens_set(clamp(((pointer.x - tx.pnl) - hsl.x0) / hsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 399 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * hy_sens_val.hover * if(hy_num_edit > 0.5, 0, 1) }
+            zone box hy_sens_val { at: spx + 403.5 * pw, sby + 399 * pu; size: 51 * pw, 28 * pu; cursor: text; active: hy_num_edit < 0.5 and (sby + 399 * pu) - hy.off > sby and (sby + 399 * pu) - hy.off < sby + set.h * pu; label: "Sensitivity: type the value" }
+            on scroll hy_sens_val { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
+            on press hy_sens_val { hy_num_row = 3; hy_num_y = sby + 399 * pu; emit hy_num_open }
 
             //  Focus follows the mouse: off, on, loose, full.
             measure ldr_hyp6
@@ -132,6 +154,21 @@ part Hyprland {
                 zone box hy_tg_hit.$i { at: spx + 424 * pw - 19 * du, ty; size: 44 * du, 28 * du; corner: 14 * cu; cursor: pointer; label: pick(i, "Resize from border", "Allow screen tearing", "Window manager animations", "Natural scroll (touchpad)") }
                 on scroll hy_tg_hit.$i { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
                 on press hy_tg_hit.$i { emit hy_toggle(i) }
+            }
+
+            //  The one field the four rows share: it opens at the row that was pressed (`hy_num_y`), so it moves with
+            //  the page. A hidden copy of the typed words (or the placeholder) is measured and the field is placed so
+            //  its text ends at the column's right edge.
+            measure hy_num_mw
+            group {
+                scale: rs
+                show: hy_num_edit > 0.5
+                text hy_num_seen { at: floor(spx + 424 * pw + 0.5), floor(hy_num_y + 0.5); anchor: right center; size: 19.5; color: mint; family: "Space Grotesk"; measure: hy_num_mw; opacity: 0 }
+            }
+            group {
+                scale: rs
+                pivot: floor(spx + 424 * pw - hy_num_mw.width * rs + 0.5), floor(hy_num_y - 7 * pu + 0.5)
+                input hy_num_in { at: floor(spx + 424 * pw - hy_num_mw.width * rs + 0.5), floor(hy_num_y - 7 * pu + 0.5); width: (max(46 * pw, hy_num_mw.width * rs + 4 * pu)) / rs; size: 19.5; color: mint; family: "Space Grotesk"; placeholder: hy_num_ph; show: hy_num_edit > 0.5; label: "Hyprland value" }
             }
             }
             let hy.thh = set.h * set.h / max(set.h, hy.h)

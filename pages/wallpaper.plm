@@ -11,6 +11,10 @@ part Wallpaper {
             //  The same keys, for while the walk holds the keyboard: a page down and a page up.
             on scroll_down while panel == settings and set_page == pg_wall and scroll_pick != 0 { wp_scroll_to = clamp(wp_scroll_to + 320, 0, max(0, wp.h - set.h)) }
             on scroll_up while panel == settings and set_page == pg_wall and scroll_pick != 0 { wp_scroll_to = clamp(wp_scroll_to - 320, 0, max(0, wp.h - set.h)) }
+            //  The strength number is also a field: leaving Settings, changing page or Escape closes it (vitreus.luau).
+            on change panel while panel != settings { wp_num_edit = 0; emit wp_num_close }
+            on change set_page while set_page != pg_wall { wp_num_edit = 0; emit wp_num_close }
+            on key Escape while wp_num_edit > 0.5 { wp_num_edit = 0; emit wp_num_close }
             group {
                 move: 0, -wp.off
             //  The wallpaper page. Card one: the wallpaper in use, and Random.
@@ -181,8 +185,8 @@ part Wallpaper {
                 measure ldr_wal1
                 group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 413.25 * pu + 0.5); text "Strength" { at: floor(spx + 14 * pw + 0.5), floor(sby + 413.25 * pu + 0.5); measure: ldr_wal1; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
                 PSlider(wpp.x0, sby + 413.25 * pu, wpp.w, clamp(wp_para_lv, 0, 1), wp_para_sl.hover, du, 10 * pu, 0)
-                PLeader(spx + 14 * pw + ldr_wal1.width * rs + 8 * pu, wpp.x0 - 6 * pu, sby + 413.25 * pu, wp_para_sl.hover, pu)
-                group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 413.25 * pu + 0.5); text wp_para_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 413.25 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+                PLeader(spx + 14 * pw + ldr_wal1.width * rs + 8 * pu, wpp.x0 - 6 * pu, sby + 413.25 * pu, max(wp_para_sl.hover, wp_para_val.hover), pu)
+                group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 413.25 * pu + 0.5); text wp_para_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 413.25 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: wp_num_edit < 0.5 } }
                 measure ldr_wal2
                 group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 446.75 * pu + 0.5); text "Motion" { at: floor(spx + 14 * pw + 0.5), floor(sby + 446.75 * pu + 0.5); measure: ldr_wal2; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
                 SetPick(spx + 239 * pw, sby + 446.75 * pu, 74 * pw, 3, 22 * pu, wp_para_mode, wp_para_msl.hover, pu)
@@ -193,9 +197,14 @@ part Wallpaper {
                 }
             }
             zone box wp_para_sl { at: wpp.x0 + wpp.w / 2, sby + 413.25 * pu; size: wpp.w + 28 * pu, 26 * pu; cursor: pointer; label: "Parallax strength"; active: set_page == pg_wall and (sby + 413.25 * pu) - wp.off > sby + 12 * pu and (sby + 413.25 * pu) - wp.off < sby + (set.h - 12) * pu }
-            on press wp_para_sl { emit wp_para_lv_set(clamp(((pointer.x - tx.pnl) - wpp.x0) / wpp.w, 0, 1)) }
+            on press wp_para_sl { wp_num_edit = 0; emit wp_num_close; emit wp_para_lv_set(clamp(((pointer.x - tx.pnl) - wpp.x0) / wpp.w, 0, 1)) }
             on drag wp_para_sl { emit wp_para_lv_set(clamp(((pointer.x - tx.pnl) - wpp.x0) / wpp.w, 0, 1)) }
             on scroll wp_para_sl { wp_scroll_to = clamp(wp_scroll_to - wheel * 44, 0, max(0, wp.h - set.h)) }
+            //  The number is also a field: pressing it turns the value into one, so it can be typed as it is.
+            box { at: spx + 403.5 * pw, sby + 413.25 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * wp_para_val.hover * if(wp_num_edit > 0.5, 0, 1) }
+            zone box wp_para_val { at: spx + 403.5 * pw, sby + 413.25 * pu; size: 51 * pw, 28 * pu; cursor: text; active: wp_num_edit < 0.5 and set_page == pg_wall and (sby + 413.25 * pu) - wp.off > sby + 12 * pu and (sby + 413.25 * pu) - wp.off < sby + (set.h - 12) * pu; label: "Parallax strength: type the pixels" }
+            on scroll wp_para_val { wp_scroll_to = clamp(wp_scroll_to - wheel * 44, 0, max(0, wp.h - set.h)) }
+            on press wp_para_val { emit wp_num_open }
             zone box wp_para_msl { at: spx + 313 * pw, sby + 446.75 * pu; size: 222 * pw, 22 * pu }
             repeat i in 0..3 {
                 zone box wp_para_mz.$i { at: spx + 239 * pw + i * 74 * pw, sby + 446.75 * pu; size: 74 * pu, 26 * pu; cursor: pointer; label: pick(i, "Motion: tight", "Motion: smooth", "Motion: floaty"); active: set_page == pg_wall and (sby + 446.75 * pu) - wp.off > sby + 12 * pu and (sby + 446.75 * pu) - wp.off < sby + (set.h - 12) * pu }
@@ -397,6 +406,20 @@ part Wallpaper {
                 group { scale: rs; pivot: floor(spx + 372 * pw + 0.5), floor(sby + 793.75 * pu + 0.5); text "Best match" { at: floor(spx + 372 * pw + 0.5), floor(sby + 793.75 * pu + 0.5); anchor: center; align: center; size: 13; weight: 600; color: if(wh_sort_i == 5, mint, ink); family: "Space Grotesk" } }
                 zone box wh_dd_r5 { at: spx + 372 * pw, sby + 793.75 * pu; size: 100 * pu, 24 * pu; corner: 11 * pu; cursor: pointer; label: "Sort by Best match"; active: wh_dd }
                 on press wh_dd_r5 { emit wh_sort_set(5); wh_dd = false }
+            }
+            //  One field for the strength row: a hidden copy of the same words is measured and the field is placed so its text ends
+            //  at the column's right edge (vitreus.luau keeps it). It sits outside the dimmed group above, so the field is never
+            //  dimmed, whatever the parallax switch reads.
+            measure wp_num_mw
+            group {
+                scale: rs
+                show: wp_num_edit > 0.5
+                text wp_num_seen { at: floor(spx + 424 * pw + 0.5), floor(sby + 413.25 * pu + 0.5); anchor: right center; size: 19.5; color: mint; family: "Space Grotesk"; measure: wp_num_mw; opacity: 0 }
+            }
+            group {
+                scale: rs
+                pivot: floor(spx + 424 * pw - wp_num_mw.width * rs + 0.5), floor(sby + 413.25 * pu - 7 * pu + 0.5)
+                input wp_num_in { at: floor(spx + 424 * pw - wp_num_mw.width * rs + 0.5), floor(sby + 413.25 * pu - 7 * pu + 0.5); width: (max(46 * pw, wp_num_mw.width * rs + 4 * pu)) / rs; size: 19.5; color: mint; family: "Space Grotesk"; placeholder: wp_num_ph; show: wp_num_edit > 0.5; label: "Wallpaper value" }
             }
             }
             //  The cue that there is more below: the page fades into the panel and a small "More" pill bobs at the
