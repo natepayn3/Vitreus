@@ -7595,16 +7595,21 @@ scene Vitreus {
     //  The zones are declared here, before the bar and the panels, so theirs still win.
     let nt_w = 52 * cu                                     // the tab's width
     let nt_d = 15 * cu                                     // how far it hangs out of the frame
-    zone box ntz_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + 6 * cu) / 2; size: nt_w + 24 * cu, lf.t + 6 * cu; active: sb > 0.5 and lm > 0.5 }
-    zone box ntz_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + 6 * cu) / 2, yo + (th.b + 6 * cu) / 2, bt); size: nt_w + 24 * cu, th.b + 6 * cu; active: sb > 0.5 and fm > 0.5 }
-    zone box ntn_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + nt_d) / 2; size: nt_w, lf.t + nt_d; cursor: pointer; active: lm > 0.5 and (nt_vis_t.$screen > 0.5 or ph_arm > 0) }
-    zone box ntn_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + nt_d) / 2, yo + (th.b + nt_d) / 2, bt); size: nt_w, th.b + nt_d; cursor: pointer; active: (fm > 0.5 or ph_ok > 0) and (nt_vis_b.$screen > 0.5 or ph_arm > 0) }
-    zone box ntz_l { at: (th.l + 6 * cu) / 2, mix(ncy, yo + vb - ncy, bt); size: th.l + 6 * cu, nt_w + 24 * cu; active: sb > 0.5 and tm > 0.5 }
+    //  While a tab is out, its zones reach from the screen's edge to well past its tip (`nt_far` out of the frame) and past its ends (`nt_len`):
+    //  the hover keeps it out and a press anywhere there opens its panel, so a pointer that overshoots the dots, either way, still lands on it.
+    let nt_far = nt_d + 12 * cu
+    let nt_len = nt_w + 24 * cu
+    //  (Each hover zone is a sliver of the edge until its tab starts coming out, and then the whole tab and that much more.)
+    zone box ntz_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + if(nt_vis_t.$screen > 0.02, nt_far, 6 * cu)) / 2; size: nt_len, (lf.t + if(nt_vis_t.$screen > 0.02, nt_far, 6 * cu)); active: sb > 0.5 and lm > 0.5 }
+    zone box ntz_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + if(nt_vis_b.$screen > 0.02, nt_far, 6 * cu)) / 2, yo + (th.b + if(nt_vis_b.$screen > 0.02, nt_far, 6 * cu)) / 2, bt); size: nt_len, (th.b + if(nt_vis_b.$screen > 0.02, nt_far, 6 * cu)); active: sb > 0.5 and fm > 0.5 }
+    zone box ntn_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + nt_far) / 2; size: nt_len, lf.t + nt_far; cursor: pointer; active: lm > 0.5 and (nt_vis_t.$screen > 0.1 or ph_arm > 0) }
+    zone box ntn_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + nt_far) / 2, yo + (th.b + nt_far) / 2, bt); size: nt_len, th.b + nt_far; cursor: pointer; active: (fm > 0.5 or ph_ok > 0) and (nt_vis_b.$screen > 0.1 or ph_arm > 0) }
+    zone box ntz_l { at: (th.l + if(nt_vis_l.$screen > 0.02, nt_far, 6 * cu)) / 2, mix(ncy, yo + vb - ncy, bt); size: (th.l + if(nt_vis_l.$screen > 0.02, nt_far, 6 * cu)), nt_len; active: sb > 0.5 and tm > 0.5 }
     //  The notification handles (left: the launcher, right: the desk, bottom: settings; top: the launcher
     //  in the side-bar layout) are out only while their strip is hovered (`nt_hold_*`, `nt_vis_*`). A
     //  letter cannot hover: the walk arms them with `ph_arm` before it reads the zones, and keeps them
     //  out while it has rows (`ph_ok`).
-    zone box ntn_l { at: (th.l + nt_d) / 2, mix(ncy, yo + vb - ncy, bt); size: th.l + nt_d, nt_w; cursor: pointer; active: (tm > 0.5 or ph_ok > 0) and (nt_vis_l.$screen > 0.5 or ph_arm > 0) }
+    zone box ntn_l { at: (th.l + nt_far) / 2, mix(ncy, yo + vb - ncy, bt); size: th.l + nt_far, nt_len; cursor: pointer; active: (tm > 0.5 or ph_ok > 0) and (nt_vis_l.$screen > 0.1 or ph_arm > 0) }
     zone box ax_body { at: mix(dax.ex, screen.width - dax.ex, rt), mix(dax.ey, yo + vb - dax.ey, bt); size: dax.ew, dax.eh; active: ax_open and axo > 0.5 }
     zone box ntp_t { at: mix(dl.ex, screen.width - dl.ex, rt), mix(dl.ey, yo + vb - dl.ey, bt); size: dl.ew + 8, dl.eh + 8; active: fm > 0.5 and panel == launch }
     zone box ntp_b { at: mix(ds.ex, screen.width - ds.ex, rt), mix(ds.ey, yo + vb - ds.ey, bt); size: ds.ew + 8, ds.eh + 8; active: fm > 0.5 and panel == settings }
@@ -7910,8 +7915,8 @@ scene Vitreus {
     on change dz.det < 0.05 while dz.det < 0.05 and desk_open { desk_ry = ncy + doy; impulse dbounce -200; impulse wobble -120; dprip: 0 ~16ms; dprip: 1 ~510ms after 30ms }
     on change dz0 < 0.06 while dz0 < 0.06 and not desk_open and fm > 0.5 { dprip: 0 ~16ms; dprip: 1 ~510ms after 30ms }
     follow desk_sel = desk_tab
-    zone box ntz_r { at: mix(screen.width - (th.r + 6 * cu) / 2, (th.r + 6 * cu) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: th.r + 6 * cu, nt_w + 24 * cu; active: sb > 0.5 and fm > 0.5 and not desk_open }
-    zone box ntn_r { at: mix(screen.width - (th.r + nt_d) / 2, (th.r + nt_d) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: th.r + nt_d, nt_w; cursor: pointer; active: (fm > 0.5 or ph_ok > 0) and (nt_vis_r.$screen > 0.5 or ph_arm > 0) and not desk_open }
+    zone box ntz_r { at: mix(screen.width - (th.r + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)) / 2, (th.r + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: (th.r + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)), nt_len; active: sb > 0.5 and fm > 0.5 and not desk_open }
+    zone box ntn_r { at: mix(screen.width - (th.r + nt_far) / 2, (th.r + nt_far) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: th.r + nt_far, nt_len; cursor: pointer; active: (fm > 0.5 or ph_ok > 0) and (nt_vis_r.$screen > 0.1 or ph_arm > 0) and not desk_open }
     prop nt_vis_r.0 = 0 ~calm
     prop nt_vis_r.1 = 0 ~calm
     prop nt_vis_r.2 = 0 ~calm
