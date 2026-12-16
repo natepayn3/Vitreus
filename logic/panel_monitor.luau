@@ -213,6 +213,15 @@ return function()
         end)
     end)
     on("desk_toggle", function()
+        -- With the myPad strip (Settings > Bar) the key brings out the strip alone, on the focused monitor (`ms_pin`), and puts it away with whatever
+        -- of its panels is open: the tablet is not opened.
+        if fact.desk_strip == true then
+            toggle_here(function() return fact.ms_pin == true or fact.desk_open == true end, function(v)
+                fact.ms_pin = v
+                if not v then fact.desk_open = false end
+            end)
+            return
+        end
         toggle_here(function() return fact.desk_open == true end, function(v)
             if v then fact.desk_tab = tonumber(fact.desk_start) or 6 end   -- it opens on Home, or the tool chosen in Customize
             fact.desk_open = v

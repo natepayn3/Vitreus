@@ -525,6 +525,9 @@ scene Vitreus {
     fact pn_echo_i = 2
     fact pn_shade_i = 2
     fact pn_fill_i = 0                 // what fills the shapes: 0 Pencil (the hatching), 1 Marker, 2 Gradient, 3 Plain, 4 Dots
+    //  Settings > Bar > myPad: the myPad's tools as a strip of pencil icons down the edge it comes out of (pages/desk_strip.plm), kept in style.json with the rest.
+    fact desk_strip = false
+    event desk_strip_toggle ->
     event pn_pick_fill ->
     event pn_pick_preset ->            // 0 Sketch, 1 Steady, 2 Lively, 3 Ink, 4 Clean
     event pn_pick_boil ->
@@ -1546,6 +1549,8 @@ scene Vitreus {
     prop f5    = 0 ~527ms          // the controls drawer, third in: brightness
     prop f6    = 0 ~595ms          // fourth: wifi
     prop f7    = 0 ~663ms          // fifth: bluetooth
+    prop desk_strip_pill = 0 ~pop     // Settings > Style: the myPad strip's switch (`desk_strip`)
+    follow desk_strip_pill = if(desk_strip, 1, 0)
     prop glass_bend_pill = 0 ~pop    // the Glass page's lens switch, popping past where it lands
     follow glass_bend_pill = if(glass_x, 1, 0)
     prop glass_live_pill = 0 ~pop
@@ -6757,7 +6762,21 @@ scene Vitreus {
     let ku = if(lp_k == 1 or lp_k == 2, pu, if(lp_k == 9 or (lp_k >= 3 and lp_k <= 6), cu, u))                      // the unit of the panel that is open: the Settings and the launcher are larger
     let pc.cw = if(lp_k == 1, ss.cw, if(lp_k == 2, dl.cw, if(lp_k == 3, dk.cw, if(lp_k == 4, dc.cw, if(lp_k == 5 or lp_k == 6, dm.cw, pw_x * ku)))))     // and how wide it is
     let dsk_w = 356 * du                                   // the desk's width and height, once out: a tablet, its screen 10 in from each side
-    let dsk_h = 524 * du
+    //  On the myPad strip each tool is a panel of its own, as tall as what it holds (`ms_ph`, a spring, so it grows or shrinks as the tool changes or a list does): the tablet's
+    //  height is room for its screen's bezels and its home button, which the strip's panels do not have. The gap under a tool's last row is the gap at its sides, so
+    //  the panel reads evenly: each tool has its own (its widest row's inset in the 356 box, `ms.sm`), and the glass is 6.5 wider than the box at the sides but not
+    //  below, so that is added. `ms.bt` is where the tool's last row ends (its bottom edge, not its middle). Clip and Memos follow their lists, worked out from their
+    //  rows (Clip's are 34 tall, 52 with a picture, 4 px apart; Memos' 44) up to the room their view has. (Home keeps the tablet's.)
+    let ms.clh = 0
+    repeat i in 0..12 {
+        ms.clh += if(i < clip_rows.count, if(clip_rows[i].image, 52 * du, 34 * du) + 4, 0)
+    }
+    let ms.bt = pick(desk_tab, 451, 435, max(98 + min(330, ms.clh / du), 208), 438, 439, 438, 498, 438, 482, max(226 + min(256, memos.count * 44), 290))
+    let ms.sm = pick(desk_tab, 22, 16, 28, 24, 22, 22, 26, 24, 22, 24)      // 0 Pad, 1 Shelf, 2 Clip, 3 Focus, 4 Term, 5 Ask, 6 Home, 7 Notes, 8 Camera, 9 Memos
+    let ms.ph = (ms.bt + ms.sm + 6.5) * du
+    prop ms_ph = 524 ~calm
+    follow ms_ph = ms.ph
+    let dsk_h = if(desk_strip, ms_ph, 524 * du)
     let lp.gx0 = lf.x
     let lp.gxf = ccx - pc.cw / 2 - mg
     let lp.xl = mix(lp.gx0 + (lp.gxf - lp.gx0) * dsl, lf.x, att)
@@ -7267,7 +7286,7 @@ scene Vitreus {
     let wm.h = 1040                      // the Pleamar-WM page: to the bottom of its last card
     let ad.h = 36 + max(1, addons.count) * 80 + 51 + if(ad_hidn > 0.5, 22, 0)                 // the Add-ons page: a card each (80 apart), and the line under them
     let ck.h = 1296.5                    // the Widgets page: the clock's cards, the system monitor's, the visualiser's, then the Sun Clock's, to the bottom of the last
-    let br.h = 1078                     // the Bar page: the bottom of its last card, and 8 below it (its edge shows at the end of the scroll)
+    let br.h = 1166                     // the Bar page: the bottom of its last card, and 8 below it (its edge shows at the end of the scroll)
     let wsg.h = 742                    // the Workspaces page, the same
     let hy.h = 500.5                     // the Hyprland page: to the bottom of its last card
     let gl.h = 1133                    // the Glass page: to the bottom of its last card (its first 40, where a header was, are taken off in `gl.off`)
@@ -7590,9 +7609,35 @@ scene Vitreus {
     //  The desk: out of the right frame, in the middle of it (the Frame layout); or, in the Island layout, hanging from the top right corner of the
     //  screen, its first row level with the bar's, from the icon that opens it. `dsk_*` is where its contents are laid out, once out.
     let dsk_ri = mix(14 * du, th.r, fm)                        // the gap between the panel and the screen's right edge
+    //  The myPad strip (Settings > Style, `desk_strip`; drawn in pages/desk_strip.plm, its glass in bar_shapes.plm): a pill of the frame's glass down the edge the desk
+    //  comes out of, centred on it, one pencil icon per tool (Home, the dock's shown tools in their order, Customize). Laid out in the glass's own (unmirrored) drawing,
+    //  against the right edge, like the desk; its icons are drawn where the mirror image falls. Sized as the docks are (`ms.u` is `dbu`, which comes later).
+    //  `ms.o` is how far the desk stands aside for it, so the strip stays beside the desk's screen (attached, the desk's glass reaches over it, and the two are one piece).
+    //  It is hidden until it is called: the pointer on the right tab (`ntz_r`, the Frame layouts), or the Island's myPad button (`ms_pin`). It stays out while the pointer is
+    //  on it (`ms_hold`, which lets go a moment after the pointer does) or one of its panels is open on this monitor.
+    fact ms_pin = false                                       // brought out by SUPER + D (logic/panel_monitor.luau) or the Island's myPad button, on the monitor `panel_scr`
+    prop ms_hold.0 = 0 ~238ms
+    prop ms_hold.1 = 0 ~238ms
+    prop ms_hold.2 = 0 ~238ms
+    prop ms_hold.3 = 0 ~238ms
+    prop ms_ga.0 = 0 ~calm
+    prop ms_ga.1 = 0 ~calm
+    prop ms_ga.2 = 0 ~calm
+    prop ms_ga.3 = 0 ~calm
+    follow ms_ga.$screen = if(desk_strip and (ms_hold.$screen > 0.3 or ((ms_pin or desk_open) and panel_scr == screen.index)), 1, 0)
+    let ms.g = pick(screen.index, ms_ga.0, ms_ga.1, ms_ga.2, ms_ga.3) * sb
+    let ms.u = 1.2 * (40 * bu - lf.t * fm) / 34              // the docks' unit (`dbu`), a fifth bigger: the strip is the way into its tools, so it is a little larger than a dock
+    let ms.p = 30 * ms.u                                       // from one icon to the next
+    let ms.t = 34 * ms.u                                       // how thick the pill is
+    let ms.r = 12 * ms.u                                       // how far it reaches into the frame (or off the screen, with no frame), so the two are one piece
+    let ms.L = dk_n * ms.p + 8 * ms.u
+    let ms.xe = screen.width - th.r * fm                       // the frame's inner edge
+    let ms.cx = ms.xe - ms.t / 2                               // the icons' line
+    let ms.cy = ncy
+    let ms.o = (ms.t + 4 * du) * ms.g
     //  It can be pulled off its place by the grip along its top (`desk_ox`, `desk_oy`: how far it is from where it sits attached) and put back
     //  by dragging it near that place again. `dsk_h*` is that place, `dsk_x0`, `dsk_y0` where it is: everything in it is laid out from them.
-    let dsk_hx0 = screen.width - dsk_ri - dsk_w                // its inner left edge, attached
+    let dsk_hx0 = screen.width - dsk_ri - dsk_w - ms.o         // its inner left edge, attached (beside the myPad strip, when it is on)
     let dsk_hy0 = ncy - dsk_h / 2                              // vertically centred on the right edge, in both layouts
     //  `dox`, `doy`: the carry in the drawing's own directions. On the right and the bottom the glass is a mirror image, so a carry to the right is a
     //  carry to the left there; `desk_ox`, `desk_oy` (and `desk_gx`, `desk_gy`) stay as the pointer moves.
@@ -7615,13 +7660,13 @@ scene Vitreus {
     let desk_xlo = th.l * fm + 8 * du * (1 - fm)
     let desk_ylo = yo + th.t * fm + 8 * du * (1 - fm)
     let desk_yhi = vb - th.b * fm - 8 * du * (1 - fm)
-    let desk_xhi = screen.width - dsk_ri
+    let desk_xhi = screen.width - dsk_ri - ms.o
     let desk_xmin = -(dsk_hx0 - desk_xlo)
     let desk_ymin = -(dsk_hy0 - desk_ylo)
     let desk_ymax = desk_yhi - dsk_hy0 - dsk_h * desk_s
     let desk_smax = max(0.5, min(1, min((desk_yhi - dsk_y0) / dsk_h, (desk_xhi - dsk_x0) / dsk_w)))     // how big it can be made where it is
     let dz.lf = min(1, dz0 * 1.6) + max(0, dz0 - 1) * 0.6
-    let dz.rt = dsk_ri + dsk_w + 32.5 * du
+    let dz.rt = dsk_ri + dsk_w + 32.5 * du + ms.o
     //  Pulled off the frame, the glass stays joined to it by a neck that stretches (the blend of its shape in the frame's glass) while its far side
     //  lets go of the frame: `dz.det` is 0 until it has been pulled a little way and 1 once it is a panel of its own, 6.5 wider than its contents all round.
     let dz.det = clamp((abs(dox + (desk_s - 1) * dsk_w) - 14 * du) / (50 * du), 0, 1) * fm
@@ -7672,7 +7717,7 @@ scene Vitreus {
     //  Along the top it is wholly on screen and centred, as in the left layout: its right edge 7.5 in from the screen's, all four corners show.
     let dz.iw = (dsk_w + 13 * du) * dz.lf
     let dz.ih = dsk_h * dz.lf
-    let dz.ix = screen.width - 7.5 * du - dz.iw / 2 + dox
+    let dz.ix = screen.width - 7.5 * du - ms.o - dz.iw / 2 + dox
     let dz.iy = ncy + doy
     let dz.six = dsk_x0 + (dz.ix - dsk_x0) * desk_s
     let dz.siw = dz.iw * desk_s
@@ -8007,7 +8052,7 @@ scene Vitreus {
     on change dz0 < 0.06 while dz0 < 0.06 and not desk_open and fm > 0.5 { dprip: 0 ~16ms; dprip: 1 ~510ms after 30ms }
     follow desk_sel = desk_tab
     zone box ntz_r { at: mix(screen.width - (th.r + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)) / 2, (th.r + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: (th.r + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)), nt_len; active: sb > 0.5 and fm > 0.5 and not desk_open }
-    zone box ntn_r { at: mix(screen.width - (th.r + nt_far) / 2, (th.r + nt_far) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: th.r + nt_far, nt_len; cursor: pointer; active: (fm > 0.5 or ph_ok > 0) and (nt_vis_r.$screen > 0.1 or ph_arm > 0) and not desk_open }
+    zone box ntn_r { at: mix(screen.width - (th.r + nt_far) / 2, (th.r + nt_far) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: th.r + nt_far, nt_len; cursor: pointer; active: (fm > 0.5 or ph_ok > 0) and (nt_vis_r.$screen > 0.1 or ph_arm > 0) and not desk_open and not desk_strip }
     prop nt_vis_r.0 = 0 ~calm
     prop nt_vis_r.1 = 0 ~calm
     prop nt_vis_r.2 = 0 ~calm
@@ -8021,7 +8066,7 @@ scene Vitreus {
     prop nt_hold_r.2 = 0 ~238ms
     prop nt_hold_r.3 = 0 ~238ms
     follow nt_hold_r.$screen = if(max(ntz_r.hover, ntn_r.hover) > 0.5, 1, 0)
-    follow nt_vis_r.$screen = if((nt_hold_r.$screen > 0.3 or ph_ok > 0 or ph_arm > 0) and not desk_open, 1, 0)
+    follow nt_vis_r.$screen = if((nt_hold_r.$screen > 0.3 or ph_ok > 0 or ph_arm > 0) and not desk_open and not desk_strip, 1, 0)
     on press ntn_r { panel_scr = screen.index; desk_tab = desk_start; desk_open = true }
     //  The focus timer (see the Focus section of vitreus.luau).
     event ft_toggle ->                                      // start, pause or resume; carries the minutes
@@ -9429,9 +9474,9 @@ scene Vitreus {
                 ellipse { at: th.l / 2 + (th.l + nt_d) / 2 * nt_vis_l.$screen, mix(ncy, yo + vb - ncy, bt) + (i - 1) * 6.5 * cu; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * ntn_l.hover) * (1 - clamp(dl, 0, 1)) }
             }
         }
-        //  The right tab's three dots (stacked, since the tab is on the side).
+        //  The right tab's three dots (stacked, since the tab is on the side). Not with the myPad strip, which is where the tab was.
         group {
-            show: fm > 0.35 and sb > 0.5
+            show: fm > 0.35 and sb > 0.5 and ms.g < 0.5
             repeat i in 0..3 {
                 ellipse { at: mix(screen.width - th.r / 2 - (th.r + nt_d) / 2 * nt_vis_r.$screen, th.r / 2 + (th.r + nt_d) / 2 * nt_vis_r.$screen, rt), mix(ncy, yo + vb - ncy, bt) + (i - 1) * 6.5 * cu; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * ntn_r.hover) * (1 - clamp(dz0, 0, 1)) }
             }
@@ -9508,7 +9553,8 @@ scene Vitreus {
             GArc(dsk.x, bar.y, 0, 7.3, 1, 0, 360, 19, bu, dsk.c, dsk.o, dsk.f)       // and its home button
         }
         zone box desk_open_z { at: dsk.x, bar.y; size: 26 * bu, 36 * bu; corner: 10 * bu; cursor: pointer; active: fm < 0.5 and bs.dsk > 0.6; label: "myPad" }
-        on press desk_open_z { panel_scr = screen.index; desk_tab = if(desk_open, desk_tab, desk_start); desk_open = not desk_open }
+        on press desk_open_z while not desk_strip { panel_scr = screen.index; desk_tab = if(desk_open, desk_tab, desk_start); desk_open = not desk_open }
+        on press desk_open_z while desk_strip { panel_scr = screen.index; ms_pin = not (ms_pin or desk_open); desk_open = false }      // with the myPad strip it brings the strip out (and puts it and its panel away)
     }
     //  The battery: a pencilled cell filled as far as the charge goes, with the percentage beside it, next to the Desk's button. It boils under the pointer
     //  (the bar's other icons rest otherwise, so the scene can sleep), goes red under 20 % while it drains and shows the bolt while it charges.
@@ -9596,6 +9642,7 @@ scene Vitreus {
     }
     include "pages/busy_card.plm"
     include "pages/corner_dock.plm"
+    include "pages/desk_strip.plm"
     include "pages/addon_dock.plm"
     include "pages/panel_frame.plm"
     include "pages/controls_drawer.plm"

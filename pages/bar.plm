@@ -400,6 +400,27 @@ part Bar {
                 on scroll bar_hints_hit { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
                 on press bar_hints_hit { emit bar_hints_toggle }
             }
+            //  ── myPad: the tablet, or its tools as a strip of icons on the edge tab, each in a panel of its own (`desk_strip`, pages/desk_strip.plm) ──
+            //  Kept by logic/pencil_style.luau (style.json).
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1087 * pu + 0.5); text "MYPAD" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1087 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            let bmpz = sby + 1129 * pu
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, bmpz; size: 438 * pw, 58 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, bmpz, 438 * pw, 58 * pu, 981.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, bmpz; size: 438 * pw, 58 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, bmpz; size: 438 * pw, 58 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, bmpz; size: 438 * pw, 58 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            group {
+                opacity: 1
+                measure ldr_barb11
+                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(bmpz - 6 * pu + 0.5); text "Sidebar strip" { at: floor(spx + 14 * pw + 0.5), floor(bmpz - 6 * pu + 0.5); measure: ldr_barb11; anchor: left center; size: 16.5; color: ink; family: "Space Grotesk" } }
+                measure ldh_barb11
+                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(bmpz + 8 * pu + 0.5); text "Its tools on the edge tab, each in its own panel" { at: floor(spx + 14 * pw + 0.5), floor(bmpz + 8 * pu + 0.5); measure: ldh_barb11; anchor: left center; size: 13.5; color: faint; family: "Space Grotesk" } }
+                SettingsSwitch(spx + 424 * pw, bmpz, desk_strip_pill, desk_strip_hit.pressed, desk_strip_hit.hover, mint)
+                PLeader(spx + 14 * pw + max(ldr_barb11.width, ldh_barb11.width) * rs + 8 * pu, spx + 424 * pw - 40 * du, bmpz, desk_strip_hit.hover, pu)
+                zone box desk_strip_hit { at: spx + 424 * pw - 19 * du, bmpz; size: 44 * du, 28 * du; cursor: pointer; active: true; label: "Sidebar strip" }
+                on scroll desk_strip_hit { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
+                on press desk_strip_hit { emit desk_strip_toggle }
+            }
             }
             let br.thh = set.h * set.h / max(set.h, br.h)
             let br.thy = br.thh / 2 + br.sc / max(1, br.h - set.h) * (set.h - br.thh)

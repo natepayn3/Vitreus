@@ -1,0 +1,35 @@
+part DeskStrip {
+    //  The myPad strip (Settings > Style, `desk_strip`; the glass is in bar_shapes.plm, `ms.*` in vitreus.plm): the myPad's tools as icons down the edge it comes out of, in the
+    //  shell's boiled pencil (DIcon, pages/desk_icons.plm), so they can be used without the tablet. The dock's shown tools, in the order Customize keeps (`dk.$s`). Hidden until the
+    //  pointer is on the right tab (or the Island's myPad button is pressed). An icon opens its tool in a panel of its own beside the strip (the drawer's glass, without the tablet's
+    //  screen, buttons or home button), or puts it away when that panel is the one open; the tool whose panel is open is drawn in the accent. Laid out in the glass's own drawing
+    //  and drawn where its mirror image falls (`rt`, `bt`), as the corner dock is.
+    //  First the grace zone round the whole strip (before the icons, so they still win the presses): it keeps the strip out while the pointer is anywhere on it.
+    zone box ms_bg { at: mix(ms.cx, screen.width - ms.cx, rt), mix(ms.cy, yo + vb - ms.cy, bt); size: ms.t + 2 * ms.r, ms.L + 12 * ms.u; active: ms.g > 0.05; agent: hidden }
+    follow ms_hold.$screen = if(ms_bg.hover > 0.5 or ntz_r.hover > 0.5, 1, 0)
+    group {
+        show: ms.g > 0.02
+        opacity: clamp(ms.g * 2 - 1, 0, 1)
+        glow: 2.4 * ms.u, 110%, deep                       // the soft dark halo the bar's and the docks' icons have
+        move: (1 - ms.g) * ms.t * (1 - 2 * rt), 0          // it slides out of the edge with its glass
+        repeat t in 0..9 {
+            let ms.id = pick(t, dk.0.id, dk.1.id, dk.2.id, dk.3.id, dk.4.id, dk.5.id, dk.6.id, dk.7.id, dk.8.id)
+            let ms.on = pick(t, dk.0.on, dk.1.on, dk.2.on, dk.3.on, dk.4.on, dk.5.on, dk.6.on, dk.7.on, dk.8.on)
+            let ms.sl = pick(t, dk.0.x, dk.1.x, dk.2.x, dk.3.x, dk.4.x, dk.5.x, dk.6.x, dk.7.x, dk.8.x)
+            let ms.gy = ms.cy - ms.L / 2 + 4 * ms.u + (ms.sl + 0.5) * ms.p
+            let ms.ix = mix(ms.cx, screen.width - ms.cx, rt)
+            let ms.iy = mix(ms.gy, yo + vb - ms.gy, bt)
+            let ms.here = desk_open and panel_scr == screen.index and desk_tab == ms.id
+            let ms.lit = if(ms.here, 1, 0)
+            group {
+                show: ms.on
+                box { at: ms.ix, ms.iy; size: 33 * ms.u, 33 * ms.u; corner: 10 * ms.u * (1 - 0.5 * sq); color: mix(ink, mint, ms.lit); opacity: 16% * ms_ic.$t.hover + 12% * ms.lit * (1 - ms_ic.$t.hover) }
+                DIcon(ms.id, ms.ix, ms.iy, 0.85 * ms.u, if(ms.id == 9 and memo_rec, #ff5a6a, mix(ink, mint, ms.lit)), 0.85 + 0.15 * max(ms_ic.$t.hover, ms.lit), ms_ic.$t.hover)
+                zone box ms_ic.$t { at: ms.ix, ms.iy; size: 31 * ms.u, ms.p; cursor: pointer; role: button; active: ms.on and ms.g > 0.6; label: pick(ms.id, "Pad", "Shelf", "Clip", "Focus", "Term", "Ask", "Home", "Notes", "Camera", "Memos") }
+                //  Both rules read the frame as it began, so exactly one of them runs.
+                on press ms_ic.$t while ms.here { desk_open = false }
+                on press ms_ic.$t while not ms.here { panel_scr = screen.index; desk_edit = false; desk_tab = ms.id; desk_open = true }
+            }
+        }
+    }
+}
