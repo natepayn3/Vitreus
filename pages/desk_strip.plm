@@ -5,6 +5,8 @@ part DeskStrip {
     //  screen, buttons or home button), or puts it away when that panel is the one open; the tool whose panel is open is drawn in the accent. Laid out in the glass's own drawing
     //  and drawn where its mirror image falls (`rt`, `bt`), as the corner dock is.
     //  First the grace zone round the whole strip (before the icons, so they still win the presses): it keeps the strip out while the pointer is anywhere on it.
+    //  Switching between the tablet and the strip (Settings > Bar) puts away whatever is out: the tablet is not left open beside the strip, nor a strip panel or a pinned strip on the tablet.
+    on change desk_strip { desk_open = false; ms_pin = false }
     zone box ms_bg { at: mix(ms.cx, screen.width - ms.cx, rt), mix(ms.cy, yo + vb - ms.cy, bt); size: ms.t + 2 * ms.r, ms.L + 12 * ms.u; active: ms.g > 0.05; agent: hidden }
     follow ms_hold.$screen = if(ms_bg.hover > 0.5 or ntz_r.hover > 0.5, 1, 0)
     group {

@@ -400,9 +400,9 @@ part Bar {
                 on scroll bar_hints_hit { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
                 on press bar_hints_hit { emit bar_hints_toggle }
             }
-            //  ── myPad: the tablet, or its tools as a strip of icons on the edge tab, each in a panel of its own (`desk_strip`, pages/desk_strip.plm) ──
+            //  ── myPad: shown as the tablet, or as its tools in a strip of icons on the edge tab, each in a panel of its own (`desk_strip`, pages/desk_strip.plm) ──
             //  Kept by logic/pencil_style.luau (style.json).
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1087 * pu + 0.5); text "MYPAD" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1087 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1087 * pu + 0.5); text "DESK APPS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1087 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             let bmpz = sby + 1129 * pu
             body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, bmpz; size: 438 * pw, 58 * pu; corner: 14 * pu } }
             DdCard(spx + 219 * pw, bmpz, 438 * pw, 58 * pu, 981.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
@@ -411,15 +411,22 @@ part Bar {
             box { at: spx + 219 * pw, bmpz; size: 438 * pw, 58 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
             group {
                 opacity: 1
+                //  A picker of two (pages/SETTINGS-STYLE.md): the tablet, or the strip. It ends at the card's right edge, as every picker does.
                 measure ldr_barb11
-                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(bmpz - 6 * pu + 0.5); text "Sidebar strip" { at: floor(spx + 14 * pw + 0.5), floor(bmpz - 6 * pu + 0.5); measure: ldr_barb11; anchor: left center; size: 16.5; color: ink; family: "Space Grotesk" } }
+                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(bmpz - 6 * pu + 0.5); text "Show as" { at: floor(spx + 14 * pw + 0.5), floor(bmpz - 6 * pu + 0.5); measure: ldr_barb11; anchor: left center; size: 16.5; color: ink; family: "Space Grotesk" } }
                 measure ldh_barb11
-                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(bmpz + 8 * pu + 0.5); text "Its tools on the edge tab, each in its own panel" { at: floor(spx + 14 * pw + 0.5), floor(bmpz + 8 * pu + 0.5); measure: ldh_barb11; anchor: left center; size: 13.5; color: faint; family: "Space Grotesk" } }
-                SettingsSwitch(spx + 424 * pw, bmpz, desk_strip_pill, desk_strip_hit.pressed, desk_strip_hit.hover, mint)
-                PLeader(spx + 14 * pw + max(ldr_barb11.width, ldh_barb11.width) * rs + 8 * pu, spx + 424 * pw - 40 * du, bmpz, desk_strip_hit.hover, pu)
-                zone box desk_strip_hit { at: spx + 424 * pw - 19 * du, bmpz; size: 44 * du, 28 * du; cursor: pointer; active: true; label: "Sidebar strip" }
-                on scroll desk_strip_hit { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
-                on press desk_strip_hit { emit desk_strip_toggle }
+                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(bmpz + 8 * pu + 0.5); text "The tablet, or its tools on the edge tab" { at: floor(spx + 14 * pw + 0.5), floor(bmpz + 8 * pu + 0.5); measure: ldh_barb11; anchor: left center; size: 13.5; color: faint; family: "Space Grotesk" } }
+                zone box desk_strip_sl { at: spx + 348 * pw, bmpz; size: 152 * pw, 24 * pu }
+                SetPick(spx + 310 * pw, bmpz, 76 * pw, 2, 24 * pu, if(desk_strip, 1, 0), desk_strip_sl.hover, pu)
+                PLeader(spx + 14 * pw + max(ldr_barb11.width, ldh_barb11.width) * rs + 8 * pu, spx + 310 * pw - 76 * pw / 2 - 6 * pu, bmpz, desk_strip_sl.hover, pu)
+                repeat i in 0..2 {
+                    let lx = spx + 310 * pw + i * 76 * pw
+                    box { at: lx, bmpz; size: 70 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: 7% * desk_strip_hit.$i.hover }
+                    group { scale: rs; pivot: floor(lx + 0.5), floor(bmpz + 0.5); text pick(i, "myPad", "Sidebar") { at: floor(lx + 0.5), floor(bmpz + 0.5); anchor: center; align: center; size: 15; weight: 600; width: (66 * pw) / rs; lines: 1; color: if(if(desk_strip, 1, 0) == i, mint, ink); family: "Space Grotesk" } }
+                    zone box desk_strip_hit.$i { at: lx, bmpz; size: 72 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: true; label: pick(i, "myPad", "Sidebar") }
+                    on scroll desk_strip_hit.$i { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
+                    on press desk_strip_hit.$i { emit desk_strip_set(i) }
+                }
             }
             }
             let br.thh = set.h * set.h / max(set.h, br.h)

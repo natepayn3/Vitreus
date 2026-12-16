@@ -45,8 +45,10 @@ return function()
     on("pn_pick_echo", function(n) pick("echo", n) end)
     on("pn_pick_shade", function(n) pick("shade", n) end)
     on("pn_pick_fill", function(n) pick("fill", n, 4) end)
-    on("desk_strip_toggle", function()
-        O.strip = 1 - O.strip
+    on("desk_strip_set", function(n)
+        n = math.floor(tonumber(n) or -1)
+        if n ~= 0 and n ~= 1 then return end
+        O.strip = n
         fact.desk_strip = O.strip == 1
         if O.strip == 0 then fact.ms_pin = false end
         save()
