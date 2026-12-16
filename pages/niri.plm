@@ -13,6 +13,10 @@ part Niri {
             //  A scroll goes to the zone declared last under the pointer, and the rows' zones cover most of the page: each one scrolls it too.
             zone box ni_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
             on scroll ni_wheel { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
+            //  The slider numbers are also fields: leaving Settings, changing page or Escape closes them (vitreus.luau).
+            on change panel while panel != settings { ni_num_edit = 0; emit ni_num_close }
+            on change set_page while set_page != pg_hypr { ni_num_edit = 0; emit ni_num_close }
+            on key Escape while ni_num_edit > 0.5 { ni_num_edit = 0; emit ni_num_close }
             group {
             move: 0, -ni.off
 
@@ -42,30 +46,43 @@ part Niri {
             measure ldr_nir1
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 47 * pu + 0.5); text "Gaps" { at: floor(spx + 14 * pw + 0.5), floor(sby + 47 * pu + 0.5); measure: ldr_nir1; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(nsl.x0, sby + 47 * pu, nsl.w, clamp(hy_gaps / 30, 0, 1), ni_gaps_hit.hover, cu, nh, 0)
-            PLeader(spx + 14 * pw + ldr_nir1.width * rs + 8 * pu, nsl.x0 - 6 * pu, sby + 47 * pu, ni_gaps_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 47 * pu + 0.5); text hy_gaps_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 47 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + ldr_nir1.width * rs + 8 * pu, nsl.x0 - 6 * pu, sby + 47 * pu, max(ni_gaps_hit.hover, ni_gaps_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 47 * pu + 0.5); text hy_gaps_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 47 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: ni_num_edit < 0.5 or ni_num_row != 0 } }
             zone box ni_gaps_hit { at: nsl.x0 + nsl.w / 2, sby + 47 * pu; size: nsl.w + 24 * pu, 30 * pu; cursor: pointer }
-            on press ni_gaps_hit { emit hy_gaps_set(clamp(((pointer.x - tx.pnl) - nsl.x0) / nsl.w, 0, 1)) }
+            on press ni_gaps_hit { ni_num_edit = 0; emit ni_num_close; emit hy_gaps_set(clamp(((pointer.x - tx.pnl) - nsl.x0) / nsl.w, 0, 1)) }
             on scroll ni_gaps_hit { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
             on drag ni_gaps_hit { emit hy_gaps_set(clamp(((pointer.x - tx.pnl) - nsl.x0) / nsl.w, 0, 1)) }
+            //  The number is also a field: pressing it turns the value into one, so it can be typed as it is.
+            box { at: spx + 403.5 * pw, sby + 47 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * ni_gaps_val.hover * if(ni_num_edit > 0.5, 0, 1) }
+            zone box ni_gaps_val { at: spx + 403.5 * pw, sby + 47 * pu; size: 51 * pw, 28 * pu; cursor: text; active: ni_num_edit < 0.5 and (sby + 47 * pu) - ni.off > sby and (sby + 47 * pu) - ni.off < sby + set.h * pu; label: "Gaps: type the pixels" }
+            on scroll ni_gaps_val { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
+            on press ni_gaps_val { ni_num_row = 0; ni_num_y = sby + 47 * pu; emit ni_num_open }
             measure ldr_nir2
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 82 * pu + 0.5); text "Corner rounding" { at: floor(spx + 14 * pw + 0.5), floor(sby + 82 * pu + 0.5); measure: ldr_nir2; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(nsl.x0, sby + 82 * pu, nsl.w, clamp(hy_round / 30, 0, 1), ni_round_hit.hover, cu, nh, 0)
-            PLeader(spx + 14 * pw + ldr_nir2.width * rs + 8 * pu, nsl.x0 - 6 * pu, sby + 82 * pu, ni_round_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 82 * pu + 0.5); text hy_round_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 82 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + ldr_nir2.width * rs + 8 * pu, nsl.x0 - 6 * pu, sby + 82 * pu, max(ni_round_hit.hover, ni_round_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 82 * pu + 0.5); text hy_round_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 82 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: ni_num_edit < 0.5 or ni_num_row != 1 } }
             zone box ni_round_hit { at: nsl.x0 + nsl.w / 2, sby + 82 * pu; size: nsl.w + 24 * pu, 30 * pu; cursor: pointer }
-            on press ni_round_hit { emit hy_round_set(clamp(((pointer.x - tx.pnl) - nsl.x0) / nsl.w, 0, 1)) }
+            on press ni_round_hit { ni_num_edit = 0; emit ni_num_close; emit hy_round_set(clamp(((pointer.x - tx.pnl) - nsl.x0) / nsl.w, 0, 1)) }
             on scroll ni_round_hit { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
             on drag ni_round_hit { emit hy_round_set(clamp(((pointer.x - tx.pnl) - nsl.x0) / nsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 82 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * ni_round_val.hover * if(ni_num_edit > 0.5, 0, 1) }
+            zone box ni_round_val { at: spx + 403.5 * pw, sby + 82 * pu; size: 51 * pw, 28 * pu; cursor: text; active: ni_num_edit < 0.5 and (sby + 82 * pu) - ni.off > sby and (sby + 82 * pu) - ni.off < sby + set.h * pu; label: "Corner rounding: type the pixels" }
+            on scroll ni_round_val { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
+            on press ni_round_val { ni_num_row = 1; ni_num_y = sby + 82 * pu; emit ni_num_open }
             measure ldr_nir3
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 117 * pu + 0.5); text "Border thickness" { at: floor(spx + 14 * pw + 0.5), floor(sby + 117 * pu + 0.5); measure: ldr_nir3; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(nsl.x0, sby + 117 * pu, nsl.w, clamp(hy_border / 10, 0, 1), ni_border_hit.hover, cu, nh, 0)
-            PLeader(spx + 14 * pw + ldr_nir3.width * rs + 8 * pu, nsl.x0 - 6 * pu, sby + 117 * pu, ni_border_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 117 * pu + 0.5); text hy_border_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 117 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + ldr_nir3.width * rs + 8 * pu, nsl.x0 - 6 * pu, sby + 117 * pu, max(ni_border_hit.hover, ni_border_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 117 * pu + 0.5); text hy_border_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 117 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: ni_num_edit < 0.5 or ni_num_row != 2 } }
             zone box ni_border_hit { at: nsl.x0 + nsl.w / 2, sby + 117 * pu; size: nsl.w + 24 * pu, 30 * pu; cursor: pointer }
-            on press ni_border_hit { emit hy_border_set(clamp(((pointer.x - tx.pnl) - nsl.x0) / nsl.w, 0, 1)) }
+            on press ni_border_hit { ni_num_edit = 0; emit ni_num_close; emit hy_border_set(clamp(((pointer.x - tx.pnl) - nsl.x0) / nsl.w, 0, 1)) }
             on scroll ni_border_hit { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
             on drag ni_border_hit { emit hy_border_set(clamp(((pointer.x - tx.pnl) - nsl.x0) / nsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 117 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * ni_border_val.hover * if(ni_num_edit > 0.5, 0, 1) }
+            zone box ni_border_val { at: spx + 403.5 * pw, sby + 117 * pu; size: 51 * pw, 28 * pu; cursor: text; active: ni_num_edit < 0.5 and (sby + 117 * pu) - ni.off > sby and (sby + 117 * pu) - ni.off < sby + set.h * pu; label: "Border thickness: type the pixels" }
+            on scroll ni_border_val { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
+            on press ni_border_val { ni_num_row = 2; ni_num_y = sby + 117 * pu; emit ni_num_open }
             measure ldr_nir4
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 152.5 * pu + 0.5); text "Center column" { at: floor(spx + 14 * pw + 0.5), floor(sby + 152.5 * pu + 0.5); measure: ldr_nir4; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             zone box ni_ce_hit_sl { at: spx + 199 * pw + (3 - 1) * 90 * pw / 2, sby + 152.5 * pu + (1 - 1) * 0 / 2; size: 3 * 90 * pw, 24 * pu + (1 - 1) * 0 }
@@ -95,13 +112,17 @@ part Niri {
             measure ldr_nir6
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 398.5 * pu + 0.5); text "Sensitivity" { at: floor(spx + 14 * pw + 0.5), floor(sby + 398.5 * pu + 0.5); measure: ldr_nir6; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(nsl.x0, sby + 398.5 * pu, nsl.w, clamp((hy_sens + 1) / 2, 0, 1), ni_sens_hit.hover, cu, nh, 0)
-            PLeader(spx + 14 * pw + ldr_nir6.width * rs + 8 * pu, nsl.x0 - 6 * pu, sby + 398.5 * pu, ni_sens_hit.hover, pu)
+            PLeader(spx + 14 * pw + ldr_nir6.width * rs + 8 * pu, nsl.x0 - 6 * pu, sby + 398.5 * pu, max(ni_sens_hit.hover, ni_sens_val.hover), pu)
             box { at: nsl.x0 + nsl.w / 2, sby + 398.5 * pu; size: 1.5 * pu, nh + 6 * pu; corner: 0.75 * pu; color: ink; opacity: 40% }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 398.5 * pu + 0.5); text hy_sens_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 398.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 398.5 * pu + 0.5); text hy_sens_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 398.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: ni_num_edit < 0.5 or ni_num_row != 3 } }
             zone box ni_sens_hit { at: nsl.x0 + nsl.w / 2, sby + 398.5 * pu; size: nsl.w + 24 * pu, 30 * pu; cursor: pointer }
-            on press ni_sens_hit { emit hy_sens_set(clamp(((pointer.x - tx.pnl) - nsl.x0) / nsl.w, 0, 1)) }
+            on press ni_sens_hit { ni_num_edit = 0; emit ni_num_close; emit hy_sens_set(clamp(((pointer.x - tx.pnl) - nsl.x0) / nsl.w, 0, 1)) }
             on scroll ni_sens_hit { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
             on drag ni_sens_hit { emit hy_sens_set(clamp(((pointer.x - tx.pnl) - nsl.x0) / nsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 398.5 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * ni_sens_val.hover * if(ni_num_edit > 0.5, 0, 1) }
+            zone box ni_sens_val { at: spx + 403.5 * pw, sby + 398.5 * pu; size: 51 * pw, 28 * pu; cursor: text; active: ni_num_edit < 0.5 and (sby + 398.5 * pu) - ni.off > sby and (sby + 398.5 * pu) - ni.off < sby + set.h * pu; label: "Sensitivity: type the value" }
+            on scroll ni_sens_val { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
+            on press ni_sens_val { ni_num_row = 3; ni_num_y = sby + 398.5 * pu; emit ni_num_open }
             measure ldr_nir7
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 434 * pu + 0.5); text "Follow mouse" { at: floor(spx + 14 * pw + 0.5), floor(sby + 434 * pu + 0.5); measure: ldr_nir7; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             zone box ni_fol_hit_sl { at: spx + 325 * pw + (2 - 1) * 66 * pw / 2, sby + 434 * pu + (1 - 1) * 0 / 2; size: 2 * 66 * pw, 24 * pu + (1 - 1) * 0 }
@@ -129,6 +150,21 @@ part Niri {
                 zone box ni_tg_hit.$i { at: spx + 424 * pw - 19 * du, ty; size: 44 * du, 28 * du; corner: 14 * cu; cursor: pointer; label: pick(i, "Center a lone column", "Window manager animations", "Natural scroll (touchpad)") }
                 on press ni_tg_hit.$i { emit ni_toggle(i) }
                 on scroll ni_tg_hit.$i { hy_scroll_to = clamp(hy_scroll_to - wheel * 44, 0, max(0, hy.h - set.h)) }
+            }
+
+            //  The one field the four rows share: it opens at the row that was pressed (`ni_num_y`), so it moves with
+            //  the page. A hidden copy of the typed words (or the placeholder) is measured and the field is placed so
+            //  its text ends at the column's right edge.
+            measure ni_num_mw
+            group {
+                scale: rs
+                show: ni_num_edit > 0.5
+                text ni_num_seen { at: floor(spx + 424 * pw + 0.5), floor(ni_num_y + 0.5); anchor: right center; size: 19.5; color: mint; family: "Space Grotesk"; measure: ni_num_mw; opacity: 0 }
+            }
+            group {
+                scale: rs
+                pivot: floor(spx + 424 * pw - ni_num_mw.width * rs + 0.5), floor(ni_num_y - 7 * pu + 0.5)
+                input ni_num_in { at: floor(spx + 424 * pw - ni_num_mw.width * rs + 0.5), floor(ni_num_y - 7 * pu + 0.5); width: (max(46 * pw, ni_num_mw.width * rs + 4 * pu)) / rs; size: 19.5; color: mint; family: "Space Grotesk"; placeholder: ni_num_ph; show: ni_num_edit > 0.5; label: "Niri value" }
             }
             }
         }

@@ -15,6 +15,10 @@ part Bar {
             //  The same keys, for while the walk holds the keyboard: a page down and a page up.
             on scroll_down while panel == settings and set_page == pg_bar and scroll_pick != 0 { br_scroll_to = clamp(br_scroll_to + 320, 0, max(0, br.h - set.h)) }
             on scroll_up while panel == settings and set_page == pg_bar and scroll_pick != 0 { br_scroll_to = clamp(br_scroll_to - 320, 0, max(0, br.h - set.h)) }
+            //  The bar size number is also a field: leaving Settings, changing page or Escape closes it (kept by logic/bar_size.luau).
+            on change panel while panel != settings { bar_num_edit = 0; emit bar_num_close }
+            on change set_page while set_page != pg_bar { bar_num_edit = 0; emit bar_num_close }
+            on key Escape while bar_num_edit > 0.5 { bar_num_edit = 0; emit bar_num_close }
             group {
             move: 0, -br.off
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
@@ -264,12 +268,30 @@ part Bar {
             measure ldr_bar1
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(bzy + 0.5); text "Bar size" { at: floor(spx + 14 * pw + 0.5), floor(bzy + 0.5); measure: ldr_bar1; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(bzx0, bzy, bzw, clamp((bar_size - 0.7) / 0.55, 0, 1), bar_size_hit.hover, du, bzh, 0)
-            PLeader(spx + 14 * pw + ldr_bar1.width * rs + 8 * pu, bzx0 - 6 * pu, bzy, bar_size_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(bzy + 0.5); text bar_size_text { at: floor(spx + 424 * pw + 0.5), floor(bzy + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + ldr_bar1.width * rs + 8 * pu, bzx0 - 6 * pu, bzy, max(bar_size_hit.hover, bar_size_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(bzy + 0.5); text bar_size_text { at: floor(spx + 424 * pw + 0.5), floor(bzy + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: bar_num_edit < 0.5 } }
+            //  The number is also a field: pressing it turns the value into one, so the percent can be typed as it is.
+            //  It opens empty, with what the row reads now as its placeholder, and Enter keeps what was typed (logic/bar_size.luau).
+            //  A hidden copy of the same words is measured and the field is placed so its text ends at the column's right edge.
+            measure bar_num_mw
+            group {
+                scale: rs
+                show: bar_num_edit > 0.5
+                text bar_num_seen { at: floor(spx + 424 * pw + 0.5), floor(bzy + 0.5); anchor: right center; size: 19.5; color: mint; family: "Space Grotesk"; measure: bar_num_mw; opacity: 0 }
+            }
+            group {
+                scale: rs
+                pivot: floor(spx + 424 * pw - bar_num_mw.width * rs + 0.5), floor(bzy - 7 * pu + 0.5)
+                input bar_num_in { at: floor(spx + 424 * pw - bar_num_mw.width * rs + 0.5), floor(bzy - 7 * pu + 0.5); width: (max(46 * pw, bar_num_mw.width * rs + 4 * pu)) / rs; size: 19.5; color: mint; family: "Space Grotesk"; placeholder: bar_num_ph; show: bar_num_edit > 0.5; label: "Bar size value" }
+            }
             zone box bar_size_hit { at: bzx0 + bzw / 2, bzy; size: bzw + 24 * pu, 30 * pu; cursor: pointer; label: "Bar size" }
             on scroll bar_size_hit { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
-            on press bar_size_hit { emit bar_pick_size(clamp(((pointer.x - tx.pnl) - bzx0) / bzw, 0, 1)) }
+            on press bar_size_hit { bar_num_edit = 0; emit bar_num_close; emit bar_pick_size(clamp(((pointer.x - tx.pnl) - bzx0) / bzw, 0, 1)) }
             on drag bar_size_hit { emit bar_pick_size(clamp(((pointer.x - tx.pnl) - bzx0) / bzw, 0, 1)) }
+            box { at: spx + 403.5 * pw, bzy; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * bar_size_val.hover * if(bar_num_edit > 0.5, 0, 1) }
+            zone box bar_size_val { at: spx + 403.5 * pw, bzy; size: 51 * pw, 28 * pu; cursor: text; active: bar_num_edit < 0.5 and bzy - br.off > sby and bzy - br.off < sby + set.h * pu; label: "Bar size: type the percent" }
+            on scroll bar_size_val { br_scroll_to = clamp(br_scroll_to - wheel * 44, 0, max(0, br.h - set.h)) }
+            on press bar_size_val { emit bar_num_open }
 
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 673 * pu + 0.5); text "DOCKS AND ICONS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 673 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             //  One card for the section's switches (rows 36 apart, 14 inside: 5 rows, 200 tall).

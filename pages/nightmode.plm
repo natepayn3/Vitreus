@@ -6,6 +6,11 @@ part Nightmode {
             let ntx0 = spx + 122 * pw
             let ntw = 250 * pw
 
+            //  The warmth number is also a field: leaving Settings, changing page or Escape closes it (kept by logic/nightmode.luau).
+            on change panel while panel != settings { night_num_edit = 0; emit night_num_close }
+            on change set_page while set_page != pg_night { night_num_edit = 0; emit night_num_close }
+            on key Escape while night_num_edit > 0.5 { night_num_edit = 0; emit night_num_close }
+
             //  Card one: the switch.
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
             body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 31 * pu; size: 438 * pw, 62 * pu; corner: 14 * pu } }
@@ -33,7 +38,7 @@ part Nightmode {
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 79 * pu + 0.5); text "COLOR" { at: floor(spx + 14 * pw + 0.5), floor(sby + 79 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             measure ldr_nige1
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 112 * pu + 0.5); text "Warmth" { at: floor(spx + 14 * pw + 0.5), floor(sby + 112 * pu + 0.5); measure: ldr_nige1; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 112 * pu + 0.5); text night_temp_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 112 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 112 * pu + 0.5); text night_temp_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 112 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: night_num_edit < 0.5 } }
             //  The control center's pencil slider (PSlider). Under it the track keeps the warmth it picks, faintly (white to orange), so the pencil's level is read against it.
             body {
                 gradient: ntx0, 0 to ntx0 + ntw, 0, #f4f7ff, #ffd9ad 45%, #ff9a45
@@ -41,12 +46,29 @@ part Nightmode {
                 box { at: ntx0 + ntw / 2, sby + 112 * pu; size: ntw, 12 * pu; corner: 6 * pu }
             }
             PSlider(ntx0, sby + 112 * pu, ntw, clamp(night_t, 0, 1), night_t_hit.hover, du, 12 * pu, 0)
-            PLeader(spx + 14 * pw + ldr_nige1.width * rs + 8 * pu, ntx0 - 6 * pu, sby + 112 * pu, night_t_hit.hover, pu)
+            PLeader(spx + 14 * pw + ldr_nige1.width * rs + 8 * pu, ntx0 - 6 * pu, sby + 112 * pu, max(night_t_hit.hover, night_t_val.hover), pu)
             group { scale: rs; pivot: floor(ntx0 + 0.5), floor(sby + 134 * pu + 0.5); text "6500 K" { at: floor(ntx0 + 0.5), floor(sby + 134 * pu + 0.5); anchor: left center; size: 13.5; color: faint; family: "Space Grotesk" } }
             group { scale: rs; pivot: floor(ntx0 + ntw + 0.5), floor(sby + 134 * pu + 0.5); text "2500 K" { at: floor(ntx0 + ntw + 0.5), floor(sby + 134 * pu + 0.5); anchor: right center; size: 13.5; color: faint; family: "Space Grotesk" } }
+            //  The number is also a field: pressing it turns the value into one, so the kelvin can be typed as it is.
+            //  It opens empty, with what the row reads now as its placeholder, and Enter keeps what was typed (logic/nightmode.luau).
+            //  A hidden copy of the same words is measured and the field is placed so its text ends at the column's right edge.
+            measure night_num_mw
+            group {
+                scale: rs
+                show: night_num_edit > 0.5
+                text night_num_seen { at: floor(spx + 424 * pw + 0.5), floor(sby + 112 * pu + 0.5); anchor: right center; size: 19.5; color: mint; family: "Space Grotesk"; measure: night_num_mw; opacity: 0 }
+            }
+            group {
+                scale: rs
+                pivot: floor(spx + 424 * pw - night_num_mw.width * rs + 0.5), floor(sby + 112 * pu - 7 * pu + 0.5)
+                input night_num_in { at: floor(spx + 424 * pw - night_num_mw.width * rs + 0.5), floor(sby + 112 * pu - 7 * pu + 0.5); width: (max(46 * pw, night_num_mw.width * rs + 4 * pu)) / rs; size: 19.5; color: mint; family: "Space Grotesk"; placeholder: night_num_ph; show: night_num_edit > 0.5; label: "Warmth value" }
+            }
             zone box night_t_hit { at: ntx0 + ntw / 2, sby + 112 * pu; size: ntw + 24 * pu, 30 * pu; cursor: pointer }
-            on press night_t_hit { emit night_temp_set(clamp(((pointer.x - tx.pnl) - ntx0) / ntw, 0, 1)) }
+            on press night_t_hit { night_num_edit = 0; emit night_num_close; emit night_temp_set(clamp(((pointer.x - tx.pnl) - ntx0) / ntw, 0, 1)) }
             on drag night_t_hit { emit night_temp_set(clamp(((pointer.x - tx.pnl) - ntx0) / ntw, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 112 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * night_t_val.hover * if(night_num_edit > 0.5, 0, 1) }
+            zone box night_t_val { at: spx + 403.5 * pw, sby + 112 * pu; size: 51 * pw, 28 * pu; cursor: text; active: night_num_edit < 0.5; label: "Warmth: type the kelvin" }
+            on press night_t_val { emit night_num_open }
 
             //  Card three: the schedule. Automatic, and the two times, in half hours.
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.

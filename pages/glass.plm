@@ -16,6 +16,10 @@ part Glass {
             //  The same keys, for while the walk holds the keyboard: a page down and a page up.
             on scroll_down while panel == settings and set_page == pg_glass and scroll_pick != 0 { gl_scroll_to = clamp(gl_scroll_to + 320, 0, max(0, gl.h - set.h)) }
             on scroll_up while panel == settings and set_page == pg_glass and scroll_pick != 0 { gl_scroll_to = clamp(gl_scroll_to - 320, 0, max(0, gl.h - set.h)) }
+            //  The ten slider numbers are also fields: leaving Settings, changing page or Escape closes them (vitreus.luau).
+            on change panel while panel != settings { gl_num_edit = 0; emit gl_num_close }
+            on change set_page while set_page != pg_glass { gl_num_edit = 0; emit gl_num_close }
+            on key Escape while gl_num_edit > 0.5 { gl_num_edit = 0; emit gl_num_close }
             group {
             move: 0, -gl.off
 
@@ -51,13 +55,18 @@ part Glass {
             group {
                 opacity: 100%
                 PSlider(gsl.x0, sby + 264 * pu, gsl.w, clamp(clamp(hy_blur / 20, 0, 1), 0, 1), glass_hit2.hover, du, gls_gh, 0)
-                PLeader(spx + 14 * pw + ldr_glad1.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 264 * pu, glass_hit2.hover, pu)
+                PLeader(spx + 14 * pw + ldr_glad1.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 264 * pu, max(glass_hit2.hover, glass_hit2_val.hover), pu)
             }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 264 * pu + 0.5); text hy_blur_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 264 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100%; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 264 * pu + 0.5); text hy_blur_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 264 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100%; family: "Space Grotesk"; show: gl_num_edit < 0.5 or gl_num_row != 0 } }
             zone box glass_hit2 { at: gsl.x0 + gsl.w / 2, sby + 264 * pu; size: gsl.w + 28 * pu, 26 * pu; cursor: pointer; active: (sby + 264 * pu) - gl.off > sby and (sby + 264 * pu) - gl.off < sby + set.h * pu }
-            on press glass_hit2 { emit glass_blur_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            on press glass_hit2 { gl_num_edit = 0; emit gl_num_close; emit glass_blur_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
             on scroll glass_hit2 { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
             on drag glass_hit2 { emit glass_blur_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            //  The number is also a field: pressing it turns the value into one, so it can be typed as it is.
+            box { at: spx + 403.5 * pw, sby + 264 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * glass_hit2_val.hover * if(gl_num_edit > 0.5, 0, 1) }
+            zone box glass_hit2_val { at: spx + 403.5 * pw, sby + 264 * pu; size: 51 * pw, 28 * pu; cursor: text; active: gl_num_edit < 0.5 and (sby + 264 * pu) - gl.off > sby and (sby + 264 * pu) - gl.off < sby + set.h * pu; label: "Blur: type the amount" }
+            on scroll glass_hit2_val { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
+            on press glass_hit2_val { gl_num_row = 0; gl_num_y = sby + 264 * pu; emit gl_num_open }
 
             //  Everything the glass is made of: greyed out while the glass is off.
             group {
@@ -77,16 +86,20 @@ part Glass {
             group {
                 opacity: 100%
                 PSlider(gsl.x0, sby + 331.5 * pu, gsl.w, clamp(clamp(glass_op, 0, 1), 0, 1), glass_hit1.hover, du, gls_gh, 0)
-                PLeader(spx + 14 * pw + ldr_glad2.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 331.5 * pu, glass_hit1.hover, pu)
+                PLeader(spx + 14 * pw + ldr_glad2.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 331.5 * pu, max(glass_hit1.hover, glass_hit1_val.hover), pu)
             }
             //  The first 30 % of this track cannot be picked: it is shaded, with a tick where the range starts.
             box { from: gsl.x0, sby + 331.5 * pu - gls_gh / 2; size: gsl.w * 0.3, gls_gh; corner: gls_gh / 2; color: #000000; opacity: 38% }
             box { at: gsl.x0 + gsl.w * 0.3, sby + 331.5 * pu; size: 1.5 * pu, gls_gh + 6 * pu; corner: 0.75 * pu; color: ink; opacity: 45% }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 331.5 * pu + 0.5); text glass_op_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 331.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100%; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 331.5 * pu + 0.5); text glass_op_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 331.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100%; family: "Space Grotesk"; show: gl_num_edit < 0.5 or gl_num_row != 1 } }
             zone box glass_hit1 { at: gsl.x0 + gsl.w / 2, sby + 331.5 * pu; size: gsl.w + 28 * pu, 26 * pu; cursor: pointer; active: (obs < 0.5) and (sby + 331.5 * pu) - gl.off > sby and (sby + 331.5 * pu) - gl.off < sby + set.h * pu }
-            on press glass_hit1 { emit glass_op_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            on press glass_hit1 { gl_num_edit = 0; emit gl_num_close; emit glass_op_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
             on scroll glass_hit1 { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
             on drag glass_hit1 { emit glass_op_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 331.5 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * glass_hit1_val.hover * if(gl_num_edit > 0.5, 0, 1) }
+            zone box glass_hit1_val { at: spx + 403.5 * pw, sby + 331.5 * pu; size: 51 * pw, 28 * pu; cursor: text; active: gl_num_edit < 0.5 and (obs < 0.5) and (sby + 331.5 * pu) - gl.off > sby and (sby + 331.5 * pu) - gl.off < sby + set.h * pu; label: "Opacity: type the percent" }
+            on scroll glass_hit1_val { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
+            on press glass_hit1_val { gl_num_row = 1; gl_num_y = sby + 331.5 * pu; emit gl_num_open }
 
             //  Edge light.
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
@@ -101,13 +114,17 @@ part Glass {
             group {
                 opacity: 100%
                 PSlider(gsl.x0, sby + 399 * pu, gsl.w, clamp(clamp(glass_rim / 2, 0, 1), 0, 1), glass_hit3.hover, du, gls_gh, 0)
-                PLeader(spx + 14 * pw + ldr_glad3.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 399 * pu, glass_hit3.hover, pu)
+                PLeader(spx + 14 * pw + ldr_glad3.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 399 * pu, max(glass_hit3.hover, glass_hit3_val.hover), pu)
             }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 399 * pu + 0.5); text glass_rim_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 399 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100%; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 399 * pu + 0.5); text glass_rim_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 399 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100%; family: "Space Grotesk"; show: gl_num_edit < 0.5 or gl_num_row != 2 } }
             zone box glass_hit3 { at: gsl.x0 + gsl.w / 2, sby + 399 * pu; size: gsl.w + 28 * pu, 26 * pu; cursor: pointer; active: (obs < 0.5) and (sby + 399 * pu) - gl.off > sby and (sby + 399 * pu) - gl.off < sby + set.h * pu }
-            on press glass_hit3 { emit glass_rim_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            on press glass_hit3 { gl_num_edit = 0; emit gl_num_close; emit glass_rim_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
             on scroll glass_hit3 { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
             on drag glass_hit3 { emit glass_rim_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 399 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * glass_hit3_val.hover * if(gl_num_edit > 0.5, 0, 1) }
+            zone box glass_hit3_val { at: spx + 403.5 * pw, sby + 399 * pu; size: 51 * pw, 28 * pu; cursor: text; active: gl_num_edit < 0.5 and (obs < 0.5) and (sby + 399 * pu) - gl.off > sby and (sby + 399 * pu) - gl.off < sby + set.h * pu; label: "Edge light: type the percent" }
+            on scroll glass_hit3_val { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
+            on press glass_hit3_val { gl_num_row = 2; gl_num_y = sby + 399 * pu; emit gl_num_open }
 
             //  Edge thickness.
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
@@ -122,13 +139,17 @@ part Glass {
             group {
                 opacity: 100% * (0.35 + 0.65 * glass_bend_k)
                 PSlider(gsl.x0, sby + 466.5 * pu, gsl.w, clamp(clamp(glass_refr / 3, 0, 1), 0, 1), glass_hit4.hover, du, gls_gh, 0)
-                PLeader(spx + 14 * pw + ldr_glad4.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 466.5 * pu, glass_hit4.hover, pu)
+                PLeader(spx + 14 * pw + ldr_glad4.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 466.5 * pu, max(glass_hit4.hover, glass_hit4_val.hover), pu)
             }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 466.5 * pu + 0.5); text glass_refr_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 466.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100% * (0.35 + 0.65 * glass_bend_k); family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 466.5 * pu + 0.5); text glass_refr_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 466.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100% * (0.35 + 0.65 * glass_bend_k); family: "Space Grotesk"; show: gl_num_edit < 0.5 or gl_num_row != 3 } }
             zone box glass_hit4 { at: gsl.x0 + gsl.w / 2, sby + 466.5 * pu; size: gsl.w + 28 * pu, 26 * pu; cursor: pointer; active: (obs < 0.5) and (sby + 466.5 * pu) - gl.off > sby and (sby + 466.5 * pu) - gl.off < sby + set.h * pu }
-            on press glass_hit4 { emit glass_refr_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            on press glass_hit4 { gl_num_edit = 0; emit gl_num_close; emit glass_refr_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
             on scroll glass_hit4 { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
             on drag glass_hit4 { emit glass_refr_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 466.5 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * glass_hit4_val.hover * if(gl_num_edit > 0.5, 0, 1) }
+            zone box glass_hit4_val { at: spx + 403.5 * pw, sby + 466.5 * pu; size: 51 * pw, 28 * pu; cursor: text; active: gl_num_edit < 0.5 and (obs < 0.5) and (sby + 466.5 * pu) - gl.off > sby and (sby + 466.5 * pu) - gl.off < sby + set.h * pu; label: "Edge thickness: type the percent" }
+            on scroll glass_hit4_val { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
+            on press glass_hit4_val { gl_num_row = 3; gl_num_y = sby + 466.5 * pu; emit gl_num_open }
 
             //  Rainbow fringe.
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
@@ -143,13 +164,17 @@ part Glass {
             group {
                 opacity: 100% * (0.35 + 0.65 * glass_bend_k)
                 PSlider(gsl.x0, sby + 534 * pu, gsl.w, clamp(clamp(glass_disp / 2.5, 0, 1), 0, 1), glass_hit5.hover, du, gls_gh, 0)
-                PLeader(spx + 14 * pw + ldr_glad5.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 534 * pu, glass_hit5.hover, pu)
+                PLeader(spx + 14 * pw + ldr_glad5.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 534 * pu, max(glass_hit5.hover, glass_hit5_val.hover), pu)
             }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 534 * pu + 0.5); text glass_disp_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 534 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100% * (0.35 + 0.65 * glass_bend_k); family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 534 * pu + 0.5); text glass_disp_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 534 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100% * (0.35 + 0.65 * glass_bend_k); family: "Space Grotesk"; show: gl_num_edit < 0.5 or gl_num_row != 4 } }
             zone box glass_hit5 { at: gsl.x0 + gsl.w / 2, sby + 534 * pu; size: gsl.w + 28 * pu, 26 * pu; cursor: pointer; active: (obs < 0.5) and (sby + 534 * pu) - gl.off > sby and (sby + 534 * pu) - gl.off < sby + set.h * pu }
-            on press glass_hit5 { emit glass_disp_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            on press glass_hit5 { gl_num_edit = 0; emit gl_num_close; emit glass_disp_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
             on scroll glass_hit5 { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
             on drag glass_hit5 { emit glass_disp_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 534 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * glass_hit5_val.hover * if(gl_num_edit > 0.5, 0, 1) }
+            zone box glass_hit5_val { at: spx + 403.5 * pw, sby + 534 * pu; size: 51 * pw, 28 * pu; cursor: text; active: gl_num_edit < 0.5 and (obs < 0.5) and (sby + 534 * pu) - gl.off > sby and (sby + 534 * pu) - gl.off < sby + set.h * pu; label: "Rainbow fringe: type the percent" }
+            on scroll glass_hit5_val { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
+            on press glass_hit5_val { gl_num_row = 4; gl_num_y = sby + 534 * pu; emit gl_num_open }
 
             //  Bend what is behind the glass: swaps the compositor's blur for real bending (it takes a screenshot of what is
             //  behind the bar while anything moves, so it costs more power).
@@ -210,13 +235,17 @@ part Glass {
             group {
                 opacity: 100% * (0.35 + 0.65 * glass_bend_k) * (1 - 0.55 * glass_auto_pill)
                 PSlider(gsl.x0, sby + 601.5 * pu, gsl.w, clamp(clamp(glass_clear, 0, 1), 0, 1), glass_hit6.hover, du, gls_gh, 0)
-                PLeader(spx + 14 * pw + ldr_glad6.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 601.5 * pu, glass_hit6.hover, pu)
+                PLeader(spx + 14 * pw + ldr_glad6.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 601.5 * pu, max(glass_hit6.hover, glass_hit6_val.hover), pu)
             }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 601.5 * pu + 0.5); text glass_clear_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 601.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100% * (0.35 + 0.65 * glass_bend_k) * (1 - 0.55 * glass_auto_pill); family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 601.5 * pu + 0.5); text glass_clear_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 601.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100% * (0.35 + 0.65 * glass_bend_k) * (1 - 0.55 * glass_auto_pill); family: "Space Grotesk"; show: gl_num_edit < 0.5 or gl_num_row != 5 } }
             zone box glass_hit6 { at: gsl.x0 + gsl.w / 2, sby + 601.5 * pu; size: gsl.w + 28 * pu, 26 * pu; cursor: pointer; active: (obs < 0.5 and glass_bend and not glass_auto) and (sby + 601.5 * pu) - gl.off > sby and (sby + 601.5 * pu) - gl.off < sby + set.h * pu }
-            on press glass_hit6 { emit glass_clear_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            on press glass_hit6 { gl_num_edit = 0; emit gl_num_close; emit glass_clear_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
             on scroll glass_hit6 { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
             on drag glass_hit6 { emit glass_clear_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 601.5 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * glass_hit6_val.hover * if(gl_num_edit > 0.5, 0, 1) }
+            zone box glass_hit6_val { at: spx + 403.5 * pw, sby + 601.5 * pu; size: 51 * pw, 28 * pu; cursor: text; active: gl_num_edit < 0.5 and (obs < 0.5 and glass_bend and not glass_auto) and (sby + 601.5 * pu) - gl.off > sby and (sby + 601.5 * pu) - gl.off < sby + set.h * pu; label: "Frost: type the percent" }
+            on scroll glass_hit6_val { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
+            on press glass_hit6_val { gl_num_row = 5; gl_num_y = sby + 601.5 * pu; emit gl_num_open }
 
 
             //  Auto frost: frosted only where what is behind is busy (words, a window), clear over a wallpaper. `frost: auto` cannot come from an expression, so
@@ -252,13 +281,17 @@ part Glass {
             group {
                 opacity: 100%
                 PSlider(gsl.x0, sby + 737 * pu, gsl.w, clamp(glass_dome, 0, 1), glass_hit7.hover, du, gls_gh, 0)
-                PLeader(spx + 14 * pw + ldr_glad7.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 737 * pu, glass_hit7.hover, pu)
+                PLeader(spx + 14 * pw + ldr_glad7.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 737 * pu, max(glass_hit7.hover, glass_hit7_val.hover), pu)
             }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 737 * pu + 0.5); text glass_dome_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 737 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100%; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 737 * pu + 0.5); text glass_dome_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 737 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100%; family: "Space Grotesk"; show: gl_num_edit < 0.5 or gl_num_row != 6 } }
             zone box glass_hit7 { at: gsl.x0 + gsl.w / 2, sby + 737 * pu; size: gsl.w + 28 * pu, 26 * pu; cursor: pointer; active: (obs < 0.5) and (sby + 737 * pu) - gl.off > sby and (sby + 737 * pu) - gl.off < sby + set.h * pu }
-            on press glass_hit7 { emit glass_dome_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            on press glass_hit7 { gl_num_edit = 0; emit gl_num_close; emit glass_dome_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
             on scroll glass_hit7 { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
             on drag glass_hit7 { emit glass_dome_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 737 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * glass_hit7_val.hover * if(gl_num_edit > 0.5, 0, 1) }
+            zone box glass_hit7_val { at: spx + 403.5 * pw, sby + 737 * pu; size: 51 * pw, 28 * pu; cursor: text; active: gl_num_edit < 0.5 and (obs < 0.5) and (sby + 737 * pu) - gl.off > sby and (sby + 737 * pu) - gl.off < sby + set.h * pu; label: "Dome: type the percent" }
+            on scroll glass_hit7_val { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
+            on press glass_hit7_val { gl_num_row = 6; gl_num_y = sby + 737 * pu; emit gl_num_open }
 
 
             //  Milk.
@@ -274,13 +307,17 @@ part Glass {
             group {
                 opacity: 100%
                 PSlider(gsl.x0, sby + 804.5 * pu, gsl.w, clamp(clamp(glass_milk / 1, 0, 1), 0, 1), glass_hit8.hover, du, gls_gh, 0)
-                PLeader(spx + 14 * pw + ldr_glad8.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 804.5 * pu, glass_hit8.hover, pu)
+                PLeader(spx + 14 * pw + ldr_glad8.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 804.5 * pu, max(glass_hit8.hover, glass_hit8_val.hover), pu)
             }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 804.5 * pu + 0.5); text glass_milk_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 804.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100%; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 804.5 * pu + 0.5); text glass_milk_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 804.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100%; family: "Space Grotesk"; show: gl_num_edit < 0.5 or gl_num_row != 7 } }
             zone box glass_hit8 { at: gsl.x0 + gsl.w / 2, sby + 804.5 * pu; size: gsl.w + 28 * pu, 26 * pu; cursor: pointer; active: (obs < 0.5) and (sby + 804.5 * pu) - gl.off > sby and (sby + 804.5 * pu) - gl.off < sby + set.h * pu }
-            on press glass_hit8 { emit glass_milk_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            on press glass_hit8 { gl_num_edit = 0; emit gl_num_close; emit glass_milk_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
             on scroll glass_hit8 { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
             on drag glass_hit8 { emit glass_milk_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 804.5 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * glass_hit8_val.hover * if(gl_num_edit > 0.5, 0, 1) }
+            zone box glass_hit8_val { at: spx + 403.5 * pw, sby + 804.5 * pu; size: 51 * pw, 28 * pu; cursor: text; active: gl_num_edit < 0.5 and (obs < 0.5) and (sby + 804.5 * pu) - gl.off > sby and (sby + 804.5 * pu) - gl.off < sby + set.h * pu; label: "Milk: type the percent" }
+            on scroll glass_hit8_val { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
+            on press glass_hit8_val { gl_num_row = 7; gl_num_y = sby + 804.5 * pu; emit gl_num_open }
 
             //  Smoke: milk's dark twin, it takes down what is bright behind the glass (pleamar's `smoke:`).
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
@@ -295,13 +332,17 @@ part Glass {
             group {
                 opacity: 100%
                 PSlider(gsl.x0, sby + 872 * pu, gsl.w, clamp(clamp(glass_smoke / 1, 0, 1), 0, 1), glass_hit10.hover, du, gls_gh, 0)
-                PLeader(spx + 14 * pw + ldr_glad9.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 872 * pu, glass_hit10.hover, pu)
+                PLeader(spx + 14 * pw + ldr_glad9.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 872 * pu, max(glass_hit10.hover, glass_hit10_val.hover), pu)
             }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 872 * pu + 0.5); text glass_smoke_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 872 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100%; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 872 * pu + 0.5); text glass_smoke_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 872 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100%; family: "Space Grotesk"; show: gl_num_edit < 0.5 or gl_num_row != 8 } }
             zone box glass_hit10 { at: gsl.x0 + gsl.w / 2, sby + 872 * pu; size: gsl.w + 28 * pu, 26 * pu; cursor: pointer; active: (obs < 0.5) and (sby + 872 * pu) - gl.off > sby and (sby + 872 * pu) - gl.off < sby + set.h * pu }
-            on press glass_hit10 { emit glass_smoke_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            on press glass_hit10 { gl_num_edit = 0; emit gl_num_close; emit glass_smoke_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
             on scroll glass_hit10 { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
             on drag glass_hit10 { emit glass_smoke_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / gsl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 872 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * glass_hit10_val.hover * if(gl_num_edit > 0.5, 0, 1) }
+            zone box glass_hit10_val { at: spx + 403.5 * pw, sby + 872 * pu; size: 51 * pw, 28 * pu; cursor: text; active: gl_num_edit < 0.5 and (obs < 0.5) and (sby + 872 * pu) - gl.off > sby and (sby + 872 * pu) - gl.off < sby + set.h * pu; label: "Smoke: type the percent" }
+            on scroll glass_hit10_val { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
+            on press glass_hit10_val { gl_num_row = 8; gl_num_y = sby + 872 * pu; emit gl_num_open }
 
             //  Live bend refresh (the Milk card, copied): the least time between two captures of the screen. Its track is 30 shorter than the others: "Every frame" is a long value.
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
@@ -316,13 +357,17 @@ part Glass {
             group {
                 opacity: 100%
                 PSlider(gsl.x0, sby + 1065.5 * pu, gsl.w - 30 * pw, clamp(if(lens_interval_ms <= 16, 0, lens_interval_ms / 1000), 0, 1), glass_hit9.hover, du, gls_gh, 0)
-                PLeader(spx + 14 * pw + ldr_glad10.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 1065.5 * pu, glass_hit9.hover, pu)
+                PLeader(spx + 14 * pw + ldr_glad10.width * rs + 8 * pu, gsl.x0 - 6 * pu, sby + 1065.5 * pu, max(glass_hit9.hover, glass_hit9_val.hover), pu)
             }
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1065.5 * pu + 0.5); text glass_cap_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 1065.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100%; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1065.5 * pu + 0.5); text glass_cap_text { at: floor(spx + 424 * pw + 0.5), floor(sby + 1065.5 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; opacity: 100%; family: "Space Grotesk"; show: gl_num_edit < 0.5 or gl_num_row != 9 } }
             zone box glass_hit9 { at: gsl.x0 + (gsl.w - 30 * pw) / 2, sby + 1065.5 * pu; size: gsl.w - 30 * pw + 28 * pu, 26 * pu; cursor: pointer; active: (obs < 0.5) and (sby + 1065.5 * pu) - gl.off > sby and (sby + 1065.5 * pu) - gl.off < sby + set.h * pu }
-            on press glass_hit9 { emit glass_cap_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / (gsl.w - 30 * pw), 0, 1)) }
+            on press glass_hit9 { gl_num_edit = 0; emit gl_num_close; emit glass_cap_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / (gsl.w - 30 * pw), 0, 1)) }
             on scroll glass_hit9 { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
             on drag glass_hit9 { emit glass_cap_set(clamp(((pointer.x - tx.pnl) - gsl.x0) / (gsl.w - 30 * pw), 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 1065.5 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * glass_hit9_val.hover * if(gl_num_edit > 0.5, 0, 1) }
+            zone box glass_hit9_val { at: spx + 403.5 * pw, sby + 1065.5 * pu; size: 51 * pw, 28 * pu; cursor: text; active: gl_num_edit < 0.5 and (obs < 0.5) and (sby + 1065.5 * pu) - gl.off > sby and (sby + 1065.5 * pu) - gl.off < sby + set.h * pu; label: "Live bend refresh: type the milliseconds" }
+            on scroll glass_hit9_val { gl_scroll_to = clamp(gl_scroll_to - wheel * 44, 0, max(0, gl.h - set.h)) }
+            on press glass_hit9_val { gl_num_row = 9; gl_num_y = sby + 1065.5 * pu; emit gl_num_open }
 
             //  Rest while idle: Live bend captures every 2 s while nothing of the shell is open over the windows (see `lens.idle` in vitreus.plm). Dimmed without Live bend.
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
@@ -372,6 +417,20 @@ part Glass {
 
 
 
+            }
+            //  One field for the ten rows, placed at the active one's y (`gl_num_y`): a hidden copy of the same words is measured
+            //  and the field is placed so its text ends at the column's right edge (vitreus.luau keeps it). It sits outside the greyed-out
+            //  group above, so the field is never dimmed, whatever the glass switch reads.
+            measure gl_num_mw
+            group {
+                scale: rs
+                show: gl_num_edit > 0.5
+                text gl_num_seen { at: floor(spx + 424 * pw + 0.5), floor(gl_num_y + 0.5); anchor: right center; size: 19.5; color: mint; family: "Space Grotesk"; measure: gl_num_mw; opacity: 0 }
+            }
+            group {
+                scale: rs
+                pivot: floor(spx + 424 * pw - gl_num_mw.width * rs + 0.5), floor(gl_num_y - 7 * pu + 0.5)
+                input gl_num_in { at: floor(spx + 424 * pw - gl_num_mw.width * rs + 0.5), floor(gl_num_y - 7 * pu + 0.5); width: (max(46 * pw, gl_num_mw.width * rs + 4 * pu)) / rs; size: 19.5; color: mint; family: "Space Grotesk"; placeholder: gl_num_ph; show: gl_num_edit > 0.5; label: "Glass value" }
             }
             }
 

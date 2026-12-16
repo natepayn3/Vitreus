@@ -62,12 +62,16 @@ return function()
         bl = function(t) return t end,
         lay = function(t) return t end,      -- (the layout's tiles send the layout, 0 to 4, not a position on a track)
     }
+    -- the write path every change goes through: normalise, set the fact, show it, keep it (the sliders and the fields)
+    local function apply(k, v)
+        cfg[k] = norm(k, v)
+        fact[FACT[k]] = cfg[k]
+        show(k)
+        save()
+    end
     for k, f in pairs(FACT) do
         on(f .. "_set", function(t)
-            cfg[k] = norm(k, FROM_T[k](k == "lay" and (tonumber(t) or 0) or clamp(tonumber(t) or 0, 0, 1)))
-            fact[f] = cfg[k]
-            show(k)
-            save()
+            apply(k, FROM_T[k](k == "lay" and (tonumber(t) or 0) or clamp(tonumber(t) or 0, 0, 1)))
         end)
         on("fact:" .. f, function(v)
             if type(v) ~= "number" then return end
@@ -75,6 +79,58 @@ return function()
             if n ~= cfg[k] then cfg[k] = n; show(k); save() end
         end)
     end
+    -- The four slider numbers are also fields: pressing the number turns the value into one, so it can be typed as it is
+    -- (pages/clock.plm). It opens empty, with what the row reads now as its placeholder, and Enter keeps what was typed:
+    -- the number is held to the row's own range and written through the same path as a drag (`apply`).
+    on("fw_num_open", function()
+        local row = fact.fw_num_row
+        if row == 0 then text.fw_num_ph = text.fw_cols_text
+        elseif row == 1 then text.fw_num_ph = text.fw_sens_text
+        elseif row == 2 then text.fw_num_ph = text.fw_hgt_text
+        else text.fw_num_ph = text.fw_bl_text end
+        text.fw_num_seen = text.fw_num_ph          -- what the field shows now, measured to keep it at the right edge
+        text.fw_num_in = ""
+        fact.fw_num_edit = 1
+        focus("fw_num_in")
+    end)
+    on("fw_num_close", function()
+        if fact.fw_num_edit > 0.5 then focus(); fact.fw_num_edit = 0 end
+    end)
+    on("text:fw_num_in", function(v)
+        if fact.fw_num_row == 1 then                 -- sensitivity: the decimal is typed as it is
+            v = (v or ""):gsub(",", ".")                    -- a typed comma is the decimal point
+            v = v:gsub("[^%d%.]", "")                       -- digits and the point only
+            local dot = v:find("%.")                        -- at most one point: only the first stays
+            if dot then v = v:sub(1, dot) .. v:sub(dot + 1):gsub("%.", "") end
+            if #v > 5 then v = v:sub(1, 5) end              -- at most 5 characters; leading zeros stay
+        else
+            v = (v or ""):gsub("%D", "")
+            if #v > 5 then v = v:sub(1, 5) end
+            v = v:gsub("^0+(%d)", "%1")                    -- leading zeros go, but a lone 0 stays: zero is a value
+        end
+        if v ~= text.fw_num_in then text.fw_num_in = v end
+        text.fw_num_seen = if v ~= "" then v else text.fw_num_ph
+    end)
+    on("submit:fw_num_in", function(v)
+        local n = tonumber(v or "")
+        if n and fact.fw_num_edit > 0.5 then
+            local row = fact.fw_num_row
+            if row == 0 then                             -- columns: 6 to 47
+                apply("cols", math.max(6, math.min(47, n)))
+            elseif row == 1 then                         -- sensitivity: 0.3 to 3
+                apply("sens", math.max(0.3, math.min(3, n)))
+            elseif row == 2 then                         -- height: 40 to 300
+                apply("hgt", math.max(40, math.min(300, n)))
+            else                                         -- blend: typed as a whole percent, 0 to 100
+                apply("bl", math.max(0, math.min(100, n)) / 100)
+            end
+        end
+        focus()
+        fact.fw_num_edit = 0
+    end)
+    on("fact:ck_scroll_to", function()
+        if fact.fw_num_edit > 0.5 then focus(); fact.fw_num_edit = 0 end   -- any scroll of the page closes the field
+    end)
 
     -- Which monitor shows it ("Show on"): the chips are the monitors in hyprctl's order, as the system monitor's are (`cv_m.*`, logic/clock.luau).
     -- The scene is told the chosen one's size, which each of its copies (one per monitor) compares with its own; one that is not plugged in: all of them.

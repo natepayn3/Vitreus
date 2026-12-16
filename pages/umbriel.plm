@@ -113,10 +113,10 @@ part Umbriel {
             let fx.m42 = floor(clamp(if(fx.u42, fx.a42, fx.b42), fx.rh, 6 * fx.rh) / fx.rh) * fx.rh
             clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
             zone box umb_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu }
-            on scroll umb_wheel while fx_row == 0 { umb_scroll_to = clamp(umb_scroll_to - wheel * 44, 0, max(0, umb.h - set.h)); umb_ms_edit = 0; emit umb_ms_close }
-            on change panel while panel != settings { umb_ms_edit = 0; emit umb_ms_close }
-            on change set_page while set_page != pg_wm { umb_ms_edit = 0; emit umb_ms_close }
-            on key Escape while umb_ms_edit > 0.5 { umb_ms_edit = 0; emit umb_ms_close }
+            on scroll umb_wheel while fx_row == 0 { umb_scroll_to = clamp(umb_scroll_to - wheel * 44, 0, max(0, umb.h - set.h)); umb_ms_edit = 0; emit umb_ms_close; umb_num_edit = 0; emit umb_num_close }
+            on change panel while panel != settings { umb_ms_edit = 0; emit umb_ms_close; umb_num_edit = 0; emit umb_num_close }
+            on change set_page while set_page != pg_wm { umb_ms_edit = 0; emit umb_ms_close; umb_num_edit = 0; emit umb_num_close }
+            on key Escape while umb_ms_edit > 0.5 or umb_num_edit > 0.5 { umb_ms_edit = 0; emit umb_ms_close; umb_num_edit = 0; emit umb_num_close }
             on fx_t31 { fx_row = if(fx_row == 31, 0, 31) }
             on fx_h31(v) { fx_hot = if(v > 0.5, 31, 0) }
             on fx_h32(v) { fx_hot = if(v > 0.5, 32, 0) }
@@ -159,7 +159,7 @@ part Umbriel {
             PPillOutline(spx + 424 * pw - 38 * pu, sby + (u.tit + 31) * pu, 76 * pu, 24 * pu, 12 * pu, umb_rst_hit.hover, clamp(3 * (8% + 10% * umb_rst_hit.hover), 0, 1), pu)
             group { scale: rs; pivot: floor(spx + 424 * pw - 38 * pu + 0.5), floor(sby + (u.tit + 31) * pu + 0.5); text "Reset" { at: floor(spx + 424 * pw - 38 * pu + 0.5), floor(sby + (u.tit + 31) * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (72 * pu) / rs; lines: 1; color: ink; family: "Space Grotesk" } }
             zone box umb_rst_hit { at: spx + 424 * pw - 38 * pu, sby + (u.tit + 31) * pu; size: 78 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: sby + (u.tit + 31) * pu - umb.off > sby and sby + (u.tit + 31) * pu - umb.off < sby + set.h * pu; label: "Reset every setting this page keeps" }
-            on press umb_rst_hit { umb_ms_edit = 0; emit umb_ms_close; emit umb_reset }
+            on press umb_rst_hit { umb_ms_edit = 0; emit umb_ms_close; umb_num_edit = 0; emit umb_num_close; emit umb_reset }
 
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 87 * pu + 0.5); text "WINDOWS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 87 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 295 * pu; size: 438 * pw, 390 * pu; corner: 14 * pu } }
@@ -173,42 +173,70 @@ part Umbriel {
             measure ldh_u1
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 146 * pu + 0.5); text "0 is square; the frame follows it" { at: floor(spx + 14 * pw + 0.5), floor(sby + 146 * pu + 0.5); measure: ldh_u1; anchor: left center; size: 13.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 128 * pu, usl.w, umbv.1.v, u1_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u1.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 128 * pu, u1_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 128 * pu + 0.5); text umbv.1.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 128 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u1.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 128 * pu, max(u1_hit.hover, u1_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 128 * pu + 0.5); text umbv.1.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 128 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 1 } }
+            //  The number is also a field, in its own place: pressing it turns the value into one, so the pixels can be
+            //  typed as they are. It opens empty, with what the row has now as its placeholder (unit included), and
+            //  Enter keeps what was typed; the value comes back. Only digits are taken: the unit is never typed.
+            //  The field's text starts where the shown value would start: a hidden copy of the same words is measured
+            //  (placeholder or typed digits) and the field is placed so its text ends at the column's right edge.
+            measure umb_num_mw
+            group {
+                scale: rs
+                show: umb_num_edit > 0.5
+                text umb_num_seen { at: floor(spx + 424 * pw + 0.5), floor(sby + umb_num_y * pu + 0.5); anchor: right center; size: 19.5; color: mint; family: "Space Grotesk"; measure: umb_num_mw; opacity: 0 }
+            }
+            group {
+                scale: rs
+                pivot: floor(spx + 424 * pw - umb_num_mw.width * rs + 0.5), floor(sby + umb_num_y * pu - 7 * pu + 0.5)
+                input umb_num_in { at: floor(spx + 424 * pw - umb_num_mw.width * rs + 0.5), floor(sby + umb_num_y * pu - 7 * pu + 0.5); width: (max(46 * pw, umb_num_mw.width * rs + 4 * pu)) / rs; size: 19.5; color: mint; family: "Space Grotesk"; placeholder: umb_num_ph; show: umb_num_edit > 0.5; label: "Umbriel setting value" }
+            }
             zone box u1_hit { at: usl.x0 + usl.w / 2, sby + 128 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 128 * pu - umb.off > sby and sby + 128 * pu - umb.off < sby + set.h * pu }
-            on press u1_hit { emit umb_set(1, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u1_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(1, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u1_hit { emit umb_set(1, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 128 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u1_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u1_val { at: spx + 403.5 * pw, sby + 128 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 128 * pu - umb.off > sby and sby + 128 * pu - umb.off < sby + set.h * pu; label: "Corners: type the pixels" }
+            on press u1_val { umb_num_y = 128; emit umb_num_open(1) }
 
             measure ldr_u2
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 168 * pu + 0.5); text "Border" { at: floor(spx + 14 * pw + 0.5), floor(sby + 168 * pu + 0.5); measure: ldr_u2; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 168 * pu, usl.w, umbv.2.v, u2_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u2.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 168 * pu, u2_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 168 * pu + 0.5); text umbv.2.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 168 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u2.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 168 * pu, max(u2_hit.hover, u2_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 168 * pu + 0.5); text umbv.2.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 168 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 2 } }
             zone box u2_hit { at: usl.x0 + usl.w / 2, sby + 168 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 168 * pu - umb.off > sby and sby + 168 * pu - umb.off < sby + set.h * pu }
-            on press u2_hit { emit umb_set(2, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u2_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(2, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u2_hit { emit umb_set(2, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 168 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u2_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u2_val { at: spx + 403.5 * pw, sby + 168 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 168 * pu - umb.off > sby and sby + 168 * pu - umb.off < sby + set.h * pu; label: "Border: type the pixels" }
+            on press u2_val { umb_num_y = 168; emit umb_num_open(2) }
 
             measure ldr_u3
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 208 * pu + 0.5); text "Outer border" { at: floor(spx + 14 * pw + 0.5), floor(sby + 208 * pu + 0.5); measure: ldr_u3; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             measure ldh_u3
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 226 * pu + 0.5); text "A second ring round the border" { at: floor(spx + 14 * pw + 0.5), floor(sby + 226 * pu + 0.5); measure: ldh_u3; anchor: left center; size: 13.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 208 * pu, usl.w, umbv.3.v, u3_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u3.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 208 * pu, u3_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 208 * pu + 0.5); text umbv.3.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 208 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u3.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 208 * pu, max(u3_hit.hover, u3_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 208 * pu + 0.5); text umbv.3.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 208 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 3 } }
             zone box u3_hit { at: usl.x0 + usl.w / 2, sby + 208 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 208 * pu - umb.off > sby and sby + 208 * pu - umb.off < sby + set.h * pu }
-            on press u3_hit { emit umb_set(3, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u3_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(3, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u3_hit { emit umb_set(3, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 208 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u3_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u3_val { at: spx + 403.5 * pw, sby + 208 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 208 * pu - umb.off > sby and sby + 208 * pu - umb.off < sby + set.h * pu; label: "Outer border: type the pixels" }
+            on press u3_val { umb_num_y = 208; emit umb_num_open(3) }
 
             measure ldr_u4
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 248 * pu + 0.5); text "Gap" { at: floor(spx + 14 * pw + 0.5), floor(sby + 248 * pu + 0.5); measure: ldr_u4; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             measure ldh_u4
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 266 * pu + 0.5); text "Room between windows; the bar keeps its own" { at: floor(spx + 14 * pw + 0.5), floor(sby + 266 * pu + 0.5); measure: ldh_u4; anchor: left center; size: 13.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 248 * pu, usl.w, umbv.4.v, u4_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u4.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 248 * pu, u4_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 248 * pu + 0.5); text umbv.4.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 248 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u4.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 248 * pu, max(u4_hit.hover, u4_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 248 * pu + 0.5); text umbv.4.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 248 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 4 } }
             zone box u4_hit { at: usl.x0 + usl.w / 2, sby + 248 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 248 * pu - umb.off > sby and sby + 248 * pu - umb.off < sby + set.h * pu }
-            on press u4_hit { emit umb_set(4, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u4_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(4, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u4_hit { emit umb_set(4, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 248 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u4_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u4_val { at: spx + 403.5 * pw, sby + 248 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 248 * pu - umb.off > sby and sby + 248 * pu - umb.off < sby + set.h * pu; label: "Gap: type the pixels" }
+            on press u4_val { umb_num_y = 248; emit umb_num_open(4) }
 
             measure ldr_u5
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 288 * pu + 0.5); text "Shadow" { at: floor(spx + 14 * pw + 0.5), floor(sby + 288 * pu + 0.5); measure: ldr_u5; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
@@ -224,23 +252,29 @@ part Umbriel {
             group {
                 opacity: umbv.5.on > 0.5
                 PSlider(usl.x0, sby + 328 * pu, usl.w, umbv.6.v, u6_hit.hover, cu, uwh, 0)
-                PLeader(spx + 14 * pw + (ldr_u6.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 328 * pu, u6_hit.hover, pu)
-                group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 328 * pu + 0.5); text umbv.6.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 328 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+                PLeader(spx + 14 * pw + (ldr_u6.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 328 * pu, max(u6_hit.hover, u6_val.hover), pu)
+                group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 328 * pu + 0.5); text umbv.6.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 328 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 6 } }
             }
             zone box u6_hit { at: usl.x0 + usl.w / 2, sby + 328 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: umbv.5.on > 0.5 and sby + 328 * pu - umb.off > sby and sby + 328 * pu - umb.off < sby + set.h * pu }
-            on press u6_hit while umbv.5.on > 0.5 { emit umb_set(6, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u6_hit while umbv.5.on > 0.5 { umb_num_edit = 0; emit umb_num_close; emit umb_set(6, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u6_hit while umbv.5.on > 0.5 { emit umb_set(6, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 328 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u6_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u6_val { at: spx + 403.5 * pw, sby + 328 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umbv.5.on > 0.5 and sby + 328 * pu - umb.off > sby and sby + 328 * pu - umb.off < sby + set.h * pu and umb_num_edit < 0.5; label: "Shadow softness: type the pixels" }
+            on press u6_val { umb_num_y = 328; emit umb_num_open(6) }
 
             measure ldr_u7
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 368 * pu + 0.5); text "While dragged" { at: floor(spx + 14 * pw + 0.5), floor(sby + 368 * pu + 0.5); measure: ldr_u7; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             measure ldh_u7
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 386 * pu + 0.5); text "How solid a window is while you move it" { at: floor(spx + 14 * pw + 0.5), floor(sby + 386 * pu + 0.5); measure: ldh_u7; anchor: left center; size: 13.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 368 * pu, usl.w, umbv.7.v, u7_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u7.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 368 * pu, u7_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 368 * pu + 0.5); text umbv.7.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 368 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u7.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 368 * pu, max(u7_hit.hover, u7_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 368 * pu + 0.5); text umbv.7.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 368 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 7 } }
             zone box u7_hit { at: usl.x0 + usl.w / 2, sby + 368 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 368 * pu - umb.off > sby and sby + 368 * pu - umb.off < sby + set.h * pu }
-            on press u7_hit { emit umb_set(7, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u7_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(7, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u7_hit { emit umb_set(7, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 368 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u7_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u7_val { at: spx + 403.5 * pw, sby + 368 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 368 * pu - umb.off > sby and sby + 368 * pu - umb.off < sby + set.h * pu; label: "While dragged: type the percent" }
+            on press u7_val { umb_num_y = 368; emit umb_num_open(7) }
 
             measure ldr_u8
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 408 * pu + 0.5); text "Opaque when full-screen" { at: floor(spx + 14 * pw + 0.5), floor(sby + 408 * pu + 0.5); measure: ldr_u8; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
@@ -284,60 +318,78 @@ part Umbriel {
             measure ldr_u11
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 588 * pu + 0.5); text "Radius" { at: floor(spx + 14 * pw + 0.5), floor(sby + 588 * pu + 0.5); measure: ldr_u11; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 588 * pu, usl.w, umbv.11.v, u11_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u11.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 588 * pu, u11_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 588 * pu + 0.5); text umbv.11.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 588 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u11.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 588 * pu, max(u11_hit.hover, u11_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 588 * pu + 0.5); text umbv.11.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 588 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 11 } }
             zone box u11_hit { at: usl.x0 + usl.w / 2, sby + 588 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 588 * pu - umb.off > sby and sby + 588 * pu - umb.off < sby + set.h * pu }
-            on press u11_hit { emit umb_set(11, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u11_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(11, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u11_hit { emit umb_set(11, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 588 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u11_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u11_val { at: spx + 403.5 * pw, sby + 588 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 588 * pu - umb.off > sby and sby + 588 * pu - umb.off < sby + set.h * pu; label: "Radius: type the pixels" }
+            on press u11_val { umb_num_y = 588; emit umb_num_open(11) }
 
             measure ldr_u12
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 628 * pu + 0.5); text "Passes" { at: floor(spx + 14 * pw + 0.5), floor(sby + 628 * pu + 0.5); measure: ldr_u12; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             measure ldh_u12
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 646 * pu + 0.5); text "More passes, a smoother blur, and more work" { at: floor(spx + 14 * pw + 0.5), floor(sby + 646 * pu + 0.5); measure: ldh_u12; anchor: left center; size: 13.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 628 * pu, usl.w, umbv.12.v, u12_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u12.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 628 * pu, u12_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 628 * pu + 0.5); text umbv.12.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 628 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u12.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 628 * pu, max(u12_hit.hover, u12_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 628 * pu + 0.5); text umbv.12.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 628 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 12 } }
             zone box u12_hit { at: usl.x0 + usl.w / 2, sby + 628 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 628 * pu - umb.off > sby and sby + 628 * pu - umb.off < sby + set.h * pu }
-            on press u12_hit { emit umb_set(12, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u12_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(12, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u12_hit { emit umb_set(12, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 628 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u12_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u12_val { at: spx + 403.5 * pw, sby + 628 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 628 * pu - umb.off > sby and sby + 628 * pu - umb.off < sby + set.h * pu; label: "Passes: type the amount" }
+            on press u12_val { umb_num_y = 628; emit umb_num_open(12) }
 
             measure ldr_u13
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 668 * pu + 0.5); text "Saturation" { at: floor(spx + 14 * pw + 0.5), floor(sby + 668 * pu + 0.5); measure: ldr_u13; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 668 * pu, usl.w, umbv.13.v, u13_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u13.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 668 * pu, u13_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 668 * pu + 0.5); text umbv.13.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 668 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u13.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 668 * pu, max(u13_hit.hover, u13_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 668 * pu + 0.5); text umbv.13.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 668 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 13 } }
             zone box u13_hit { at: usl.x0 + usl.w / 2, sby + 668 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 668 * pu - umb.off > sby and sby + 668 * pu - umb.off < sby + set.h * pu }
-            on press u13_hit { emit umb_set(13, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u13_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(13, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u13_hit { emit umb_set(13, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 668 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u13_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u13_val { at: spx + 403.5 * pw, sby + 668 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 668 * pu - umb.off > sby and sby + 668 * pu - umb.off < sby + set.h * pu; label: "Saturation: type the percent" }
+            on press u13_val { umb_num_y = 668; emit umb_num_open(13) }
 
             measure ldr_u14
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 708 * pu + 0.5); text "Brightness" { at: floor(spx + 14 * pw + 0.5), floor(sby + 708 * pu + 0.5); measure: ldr_u14; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 708 * pu, usl.w, umbv.14.v, u14_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u14.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 708 * pu, u14_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 708 * pu + 0.5); text umbv.14.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 708 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u14.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 708 * pu, max(u14_hit.hover, u14_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 708 * pu + 0.5); text umbv.14.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 708 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 14 } }
             zone box u14_hit { at: usl.x0 + usl.w / 2, sby + 708 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 708 * pu - umb.off > sby and sby + 708 * pu - umb.off < sby + set.h * pu }
-            on press u14_hit { emit umb_set(14, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u14_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(14, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u14_hit { emit umb_set(14, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 708 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u14_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u14_val { at: spx + 403.5 * pw, sby + 708 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 708 * pu - umb.off > sby and sby + 708 * pu - umb.off < sby + set.h * pu; label: "Brightness: type the percent" }
+            on press u14_val { umb_num_y = 708; emit umb_num_open(14) }
 
             measure ldr_u15
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 748 * pu + 0.5); text "Contrast" { at: floor(spx + 14 * pw + 0.5), floor(sby + 748 * pu + 0.5); measure: ldr_u15; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 748 * pu, usl.w, umbv.15.v, u15_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u15.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 748 * pu, u15_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 748 * pu + 0.5); text umbv.15.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 748 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u15.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 748 * pu, max(u15_hit.hover, u15_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 748 * pu + 0.5); text umbv.15.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 748 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 15 } }
             zone box u15_hit { at: usl.x0 + usl.w / 2, sby + 748 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 748 * pu - umb.off > sby and sby + 748 * pu - umb.off < sby + set.h * pu }
-            on press u15_hit { emit umb_set(15, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u15_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(15, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u15_hit { emit umb_set(15, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 748 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u15_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u15_val { at: spx + 403.5 * pw, sby + 748 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 748 * pu - umb.off > sby and sby + 748 * pu - umb.off < sby + set.h * pu; label: "Contrast: type the percent" }
+            on press u15_val { umb_num_y = 748; emit umb_num_open(15) }
 
             measure ldr_u16
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 788 * pu + 0.5); text "Noise" { at: floor(spx + 14 * pw + 0.5), floor(sby + 788 * pu + 0.5); measure: ldr_u16; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             measure ldh_u16
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 806 * pu + 0.5); text "A little grain, so a wide blur does not band" { at: floor(spx + 14 * pw + 0.5), floor(sby + 806 * pu + 0.5); measure: ldh_u16; anchor: left center; size: 13.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 788 * pu, usl.w, umbv.16.v, u16_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u16.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 788 * pu, u16_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 788 * pu + 0.5); text umbv.16.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 788 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u16.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 788 * pu, max(u16_hit.hover, u16_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 788 * pu + 0.5); text umbv.16.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 788 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 16 } }
             zone box u16_hit { at: usl.x0 + usl.w / 2, sby + 788 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 788 * pu - umb.off > sby and sby + 788 * pu - umb.off < sby + set.h * pu }
-            on press u16_hit { emit umb_set(16, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u16_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(16, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u16_hit { emit umb_set(16, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 788 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u16_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u16_val { at: spx + 403.5 * pw, sby + 788 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 788 * pu - umb.off > sby and sby + 788 * pu - umb.off < sby + set.h * pu; label: "Noise: type the percent" }
+            on press u16_val { umb_num_y = 788; emit umb_num_open(16) }
 
             measure ldr_u17
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 828 * pu + 0.5); text "As the apps ask" { at: floor(spx + 14 * pw + 0.5), floor(sby + 828 * pu + 0.5); measure: ldr_u17; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
@@ -392,10 +444,10 @@ part Umbriel {
                 input umb_ms_in { at: floor(spx + 378 * pw + 0.5), floor(sby + 1008 * pu - 7 * pu + 0.5); width: (46 * pw) / rs; size: 19.5; color: mint; family: "Space Grotesk"; placeholder: umb_ms_ph; show: umb_ms_edit > 0.5 }
             }
             zone box u20_hit { at: usl.x0 + usl.w / 2, sby + 1008 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: umbv.21.s != 3 and sby + 1008 * pu - umb.off > sby and sby + 1008 * pu - umb.off < sby + set.h * pu }
-            on press u20_hit while umbv.21.s != 3 { umb_ms_edit = 0; emit umb_ms_close; emit umb_set(20, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u20_hit while umbv.21.s != 3 { umb_ms_edit = 0; emit umb_ms_close; umb_num_edit = 0; emit umb_num_close; emit umb_set(20, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u20_hit while umbv.21.s != 3 { emit umb_set(20, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
-            box { at: spx + 401 * pw, sby + 1008 * pu; size: 46 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u20_val.hover * if(umbv.21.s == 3 or umb_ms_edit > 0.5, 0, 1) }
-            zone box u20_val { at: spx + 401 * pw, sby + 1008 * pu; size: 46 * pw, 28 * pu; cursor: text; active: umbv.21.s != 3 and umb_ms_edit < 0.5 and sby + 1008 * pu - umb.off > sby and sby + 1008 * pu - umb.off < sby + set.h * pu; label: "Speed: type the milliseconds" }
+            box { at: spx + 403.5 * pw, sby + 1008 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u20_val.hover * if(umbv.21.s == 3 or umb_ms_edit > 0.5, 0, 1) }
+            zone box u20_val { at: spx + 403.5 * pw, sby + 1008 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umbv.21.s != 3 and umb_ms_edit < 0.5 and sby + 1008 * pu - umb.off > sby and sby + 1008 * pu - umb.off < sby + set.h * pu; label: "Speed: type the milliseconds" }
             on press u20_val { emit umb_ms_open }
 
             measure ldr_u21
@@ -415,38 +467,50 @@ part Umbriel {
             measure ldr_u74
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1088 * pu + 0.5); text "Open speed" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1088 * pu + 0.5); measure: ldr_u74; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 1088 * pu, usl.w, umbv.74.v, u74_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u74.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1088 * pu, u74_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1088 * pu + 0.5); text umbv.74.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1088 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u74.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1088 * pu, max(u74_hit.hover, u74_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1088 * pu + 0.5); text umbv.74.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1088 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 74 } }
             zone box u74_hit { at: usl.x0 + usl.w / 2, sby + 1088 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1088 * pu - umb.off > sby and sby + 1088 * pu - umb.off < sby + set.h * pu }
-            on press u74_hit { emit umb_set(74, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u74_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(74, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u74_hit { emit umb_set(74, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 1088 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u74_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u74_val { at: spx + 403.5 * pw, sby + 1088 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 1088 * pu - umb.off > sby and sby + 1088 * pu - umb.off < sby + set.h * pu; label: "Open speed: type the milliseconds" }
+            on press u74_val { umb_num_y = 1088; emit umb_num_open(74) }
 
             measure ldr_u75
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1128 * pu + 0.5); text "Close speed" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1128 * pu + 0.5); measure: ldr_u75; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 1128 * pu, usl.w, umbv.75.v, u75_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u75.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1128 * pu, u75_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1128 * pu + 0.5); text umbv.75.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1128 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u75.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1128 * pu, max(u75_hit.hover, u75_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1128 * pu + 0.5); text umbv.75.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1128 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 75 } }
             zone box u75_hit { at: usl.x0 + usl.w / 2, sby + 1128 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1128 * pu - umb.off > sby and sby + 1128 * pu - umb.off < sby + set.h * pu }
-            on press u75_hit { emit umb_set(75, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u75_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(75, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u75_hit { emit umb_set(75, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 1128 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u75_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u75_val { at: spx + 403.5 * pw, sby + 1128 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 1128 * pu - umb.off > sby and sby + 1128 * pu - umb.off < sby + set.h * pu; label: "Close speed: type the milliseconds" }
+            on press u75_val { umb_num_y = 1128; emit umb_num_open(75) }
 
             measure ldr_u76
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1168 * pu + 0.5); text "Move speed" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1168 * pu + 0.5); measure: ldr_u76; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 1168 * pu, usl.w, umbv.76.v, u76_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u76.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1168 * pu, u76_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1168 * pu + 0.5); text umbv.76.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1168 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u76.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1168 * pu, max(u76_hit.hover, u76_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1168 * pu + 0.5); text umbv.76.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1168 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 76 } }
             zone box u76_hit { at: usl.x0 + usl.w / 2, sby + 1168 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1168 * pu - umb.off > sby and sby + 1168 * pu - umb.off < sby + set.h * pu }
-            on press u76_hit { emit umb_set(76, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u76_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(76, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u76_hit { emit umb_set(76, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 1168 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u76_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u76_val { at: spx + 403.5 * pw, sby + 1168 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 1168 * pu - umb.off > sby and sby + 1168 * pu - umb.off < sby + set.h * pu; label: "Move speed: type the milliseconds" }
+            on press u76_val { umb_num_y = 1168; emit umb_num_open(76) }
 
             measure ldr_u77
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1208 * pu + 0.5); text "Workspace speed" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1208 * pu + 0.5); measure: ldr_u77; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 1208 * pu, usl.w, umbv.77.v, u77_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u77.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1208 * pu, u77_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1208 * pu + 0.5); text umbv.77.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1208 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u77.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1208 * pu, max(u77_hit.hover, u77_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1208 * pu + 0.5); text umbv.77.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1208 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 77 } }
             zone box u77_hit { at: usl.x0 + usl.w / 2, sby + 1208 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1208 * pu - umb.off > sby and sby + 1208 * pu - umb.off < sby + set.h * pu }
-            on press u77_hit { emit umb_set(77, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u77_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(77, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u77_hit { emit umb_set(77, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 1208 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u77_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u77_val { at: spx + 403.5 * pw, sby + 1208 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 1208 * pu - umb.off > sby and sby + 1208 * pu - umb.off < sby + set.h * pu; label: "Workspace speed: type the milliseconds" }
+            on press u77_val { umb_num_y = 1208; emit umb_num_open(77) }
 
             measure ldr_u22
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1248 * pu + 0.5); text "Window open" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1248 * pu + 0.5); measure: ldr_u22; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
@@ -465,11 +529,14 @@ part Umbriel {
             measure ldr_u23
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1288 * pu + 0.5); text "Open scale" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1288 * pu + 0.5); measure: ldr_u23; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 1288 * pu, usl.w, umbv.23.v, u23_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u23.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1288 * pu, u23_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1288 * pu + 0.5); text umbv.23.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1288 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u23.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1288 * pu, max(u23_hit.hover, u23_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1288 * pu + 0.5); text umbv.23.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1288 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 23 } }
             zone box u23_hit { at: usl.x0 + usl.w / 2, sby + 1288 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1288 * pu - umb.off > sby and sby + 1288 * pu - umb.off < sby + set.h * pu }
-            on press u23_hit { emit umb_set(23, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u23_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(23, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u23_hit { emit umb_set(23, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 1288 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u23_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u23_val { at: spx + 403.5 * pw, sby + 1288 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 1288 * pu - umb.off > sby and sby + 1288 * pu - umb.off < sby + set.h * pu; label: "Open scale: type the percent" }
+            on press u23_val { umb_num_y = 1288; emit umb_num_open(23) }
 
             measure ldr_u24
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1328 * pu + 0.5); text "Window close" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1328 * pu + 0.5); measure: ldr_u24; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
@@ -488,11 +555,14 @@ part Umbriel {
             measure ldr_u25
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1368 * pu + 0.5); text "Close scale" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1368 * pu + 0.5); measure: ldr_u25; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 1368 * pu, usl.w, umbv.25.v, u25_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u25.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1368 * pu, u25_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1368 * pu + 0.5); text umbv.25.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1368 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u25.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1368 * pu, max(u25_hit.hover, u25_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1368 * pu + 0.5); text umbv.25.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1368 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 25 } }
             zone box u25_hit { at: usl.x0 + usl.w / 2, sby + 1368 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1368 * pu - umb.off > sby and sby + 1368 * pu - umb.off < sby + set.h * pu }
-            on press u25_hit { emit umb_set(25, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u25_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(25, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u25_hit { emit umb_set(25, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 1368 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u25_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u25_val { at: spx + 403.5 * pw, sby + 1368 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 1368 * pu - umb.off > sby and sby + 1368 * pu - umb.off < sby + set.h * pu; label: "Close scale: type the percent" }
+            on press u25_val { umb_num_y = 1368; emit umb_num_open(25) }
 
             measure ldr_u26
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1408 * pu + 0.5); text "Workspace switch" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1408 * pu + 0.5); measure: ldr_u26; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
@@ -513,22 +583,28 @@ part Umbriel {
             measure ldh_u27
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1466 * pu + 0.5); text "Darken the windows without focus" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1466 * pu + 0.5); measure: ldh_u27; anchor: left center; size: 13.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 1448 * pu, usl.w, umbv.28.v, u28_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u27.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1448 * pu, u28_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1448 * pu + 0.5); text umbv.28.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1448 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u27.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1448 * pu, max(u28_hit.hover, u28_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1448 * pu + 0.5); text umbv.28.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1448 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 28 } }
             zone box u28_hit { at: usl.x0 + usl.w / 2, sby + 1448 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1448 * pu - umb.off > sby and sby + 1448 * pu - umb.off < sby + set.h * pu }
-            on press u28_hit { emit umb_set(28, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u28_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(28, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u28_hit { emit umb_set(28, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 1448 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u28_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u28_val { at: spx + 403.5 * pw, sby + 1448 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 1448 * pu - umb.off > sby and sby + 1448 * pu - umb.off < sby + set.h * pu; label: "Dim unfocused: type the percent" }
+            on press u28_val { umb_num_y = 1448; emit umb_num_open(28) }
 
             measure ldr_u29
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1488 * pu + 0.5); text "Dialogs" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1488 * pu + 0.5); measure: ldr_u29; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             measure ldh_u29
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1506 * pu + 0.5); text "Darken the window the dialog belongs to" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1506 * pu + 0.5); measure: ldh_u29; anchor: left center; size: 13.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 1488 * pu, usl.w, umbv.30.v, u30_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u29.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1488 * pu, u30_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1488 * pu + 0.5); text umbv.30.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1488 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u29.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1488 * pu, max(u30_hit.hover, u30_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1488 * pu + 0.5); text umbv.30.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1488 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 30 } }
             zone box u30_hit { at: usl.x0 + usl.w / 2, sby + 1488 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1488 * pu - umb.off > sby and sby + 1488 * pu - umb.off < sby + set.h * pu }
-            on press u30_hit { emit umb_set(30, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u30_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(30, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u30_hit { emit umb_set(30, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 1488 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u30_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u30_val { at: spx + 403.5 * pw, sby + 1488 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 1488 * pu - umb.off > sby and sby + 1488 * pu - umb.off < sby + set.h * pu; label: "Dialogs: type the percent" }
+            on press u30_val { umb_num_y = 1488; emit umb_num_open(30) }
 
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1547 * pu + 0.5); text "MOTION EFFECTS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1547 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 1775 * pu; size: 438 * pw, 430 * pu; corner: 14 * pu } }
@@ -571,22 +647,28 @@ part Umbriel {
             measure ldh_u37
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1846 * pu + 0.5); text "How hard it pulls back" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1846 * pu + 0.5); measure: ldh_u37; anchor: left center; size: 13.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 1828 * pu, usl.w, umbv.37.v, u37_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u37.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1828 * pu, u37_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1828 * pu + 0.5); text umbv.37.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1828 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u37.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1828 * pu, max(u37_hit.hover, u37_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1828 * pu + 0.5); text umbv.37.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1828 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 37 } }
             zone box u37_hit { at: usl.x0 + usl.w / 2, sby + 1828 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1828 * pu - umb.off > sby and sby + 1828 * pu - umb.off < sby + set.h * pu }
-            on press u37_hit { emit umb_set(37, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u37_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(37, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u37_hit { emit umb_set(37, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 1828 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u37_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u37_val { at: spx + 403.5 * pw, sby + 1828 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 1828 * pu - umb.off > sby and sby + 1828 * pu - umb.off < sby + set.h * pu; label: "Stiffness: type the amount" }
+            on press u37_val { umb_num_y = 1828; emit umb_num_open(37) }
 
             measure ldr_u38
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1868 * pu + 0.5); text "Damping" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1868 * pu + 0.5); measure: ldr_u38; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             measure ldh_u38
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 1886 * pu + 0.5); text "How quickly it stops" { at: floor(spx + 14 * pw + 0.5), floor(sby + 1886 * pu + 0.5); measure: ldh_u38; anchor: left center; size: 13.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 1868 * pu, usl.w, umbv.38.v, u38_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u38.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1868 * pu, u38_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1868 * pu + 0.5); text umbv.38.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1868 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u38.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 1868 * pu, max(u38_hit.hover, u38_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 1868 * pu + 0.5); text umbv.38.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 1868 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 38 } }
             zone box u38_hit { at: usl.x0 + usl.w / 2, sby + 1868 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 1868 * pu - umb.off > sby and sby + 1868 * pu - umb.off < sby + set.h * pu }
-            on press u38_hit { emit umb_set(38, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u38_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(38, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u38_hit { emit umb_set(38, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 1868 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u38_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u38_val { at: spx + 403.5 * pw, sby + 1868 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 1868 * pu - umb.off > sby and sby + 1868 * pu - umb.off < sby + set.h * pu; label: "Damping: type the amount" }
+            on press u38_val { umb_num_y = 1868; emit umb_num_open(38) }
 
             measure ldr_u72
             group { opacity: if(umbv.36.on > 0.5, 100%, 35%)
@@ -664,11 +746,14 @@ part Umbriel {
             measure ldh_u45
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2306 * pu + 0.5); text "Past this rate nothing is drawn; 0 is no cap" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2306 * pu + 0.5); measure: ldh_u45; anchor: left center; size: 13.5; color: faint; width: (300 * pw) / rs; lines: 1; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 2288 * pu, usl.w, umbv.45.v, u45_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u45.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 2288 * pu, u45_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 2288 * pu + 0.5); text umbv.45.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 2288 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u45.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 2288 * pu, max(u45_hit.hover, u45_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 2288 * pu + 0.5); text umbv.45.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 2288 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 45 } }
             zone box u45_hit { at: usl.x0 + usl.w / 2, sby + 2288 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 2288 * pu - umb.off > sby and sby + 2288 * pu - umb.off < sby + set.h * pu }
-            on press u45_hit { emit umb_set(45, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u45_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(45, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u45_hit { emit umb_set(45, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 2288 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u45_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u45_val { at: spx + 403.5 * pw, sby + 2288 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 2288 * pu - umb.off > sby and sby + 2288 * pu - umb.off < sby + set.h * pu; label: "Frame cap: type the frames per second" }
+            on press u45_val { umb_num_y = 2288; emit umb_num_open(45) }
 
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2347 * pu + 0.5); text "LAYOUT" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2347 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 2648 * pu; size: 438 * pw, 576 * pu; corner: 14 * pu } }
@@ -708,11 +793,14 @@ part Umbriel {
             measure ldr_u48
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2468 * pu + 0.5); text "Master width" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2468 * pu + 0.5); measure: ldr_u48; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 2468 * pu, usl.w, umbv.48.v, u48_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u48.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 2468 * pu, u48_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 2468 * pu + 0.5); text umbv.48.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 2468 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u48.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 2468 * pu, max(u48_hit.hover, u48_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 2468 * pu + 0.5); text umbv.48.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 2468 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 48 } }
             zone box u48_hit { at: usl.x0 + usl.w / 2, sby + 2468 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 2468 * pu - umb.off > sby and sby + 2468 * pu - umb.off < sby + set.h * pu }
-            on press u48_hit { emit umb_set(48, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u48_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(48, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u48_hit { emit umb_set(48, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 2468 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u48_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u48_val { at: spx + 403.5 * pw, sby + 2468 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 2468 * pu - umb.off > sby and sby + 2468 * pu - umb.off < sby + set.h * pu; label: "Master width: type the percent" }
+            on press u48_val { umb_num_y = 2468; emit umb_num_open(48) }
 
             measure ldr_u49
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2508 * pu + 0.5); text "New on top" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2508 * pu + 0.5); measure: ldr_u49; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
@@ -761,11 +849,14 @@ part Umbriel {
             measure ldr_u54
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2708 * pu + 0.5); text "Scroll step" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2708 * pu + 0.5); measure: ldr_u54; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 2708 * pu, usl.w, umbv.54.v, u54_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u54.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 2708 * pu, u54_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 2708 * pu + 0.5); text umbv.54.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 2708 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u54.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 2708 * pu, max(u54_hit.hover, u54_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 2708 * pu + 0.5); text umbv.54.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 2708 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 54 } }
             zone box u54_hit { at: usl.x0 + usl.w / 2, sby + 2708 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 2708 * pu - umb.off > sby and sby + 2708 * pu - umb.off < sby + set.h * pu }
-            on press u54_hit { emit umb_set(54, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u54_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(54, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u54_hit { emit umb_set(54, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 2708 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u54_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u54_val { at: spx + 403.5 * pw, sby + 2708 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 2708 * pu - umb.off > sby and sby + 2708 * pu - umb.off < sby + set.h * pu; label: "Scroll step: type the amount" }
+            on press u54_val { umb_num_y = 2708; emit umb_num_open(54) }
 
             measure ldr_u55
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2748 * pu + 0.5); text "Maximise to" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2748 * pu + 0.5); measure: ldr_u55; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
@@ -826,11 +917,14 @@ part Umbriel {
             measure ldr_u60
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 2994 * pu + 0.5); text "Zoom" { at: floor(spx + 14 * pw + 0.5), floor(sby + 2994 * pu + 0.5); measure: ldr_u60; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 2994 * pu, usl.w, umbv.60.v, u60_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u60.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 2994 * pu, u60_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 2994 * pu + 0.5); text umbv.60.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 2994 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u60.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 2994 * pu, max(u60_hit.hover, u60_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 2994 * pu + 0.5); text umbv.60.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 2994 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 60 } }
             zone box u60_hit { at: usl.x0 + usl.w / 2, sby + 2994 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 2994 * pu - umb.off > sby and sby + 2994 * pu - umb.off < sby + set.h * pu }
-            on press u60_hit { emit umb_set(60, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u60_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(60, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u60_hit { emit umb_set(60, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 2994 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u60_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u60_val { at: spx + 403.5 * pw, sby + 2994 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 2994 * pu - umb.off > sby and sby + 2994 * pu - umb.off < sby + set.h * pu; label: "Zoom: type the percent" }
+            on press u60_val { umb_num_y = 2994; emit umb_num_open(60) }
 
             measure ldr_u61
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 3034 * pu + 0.5); text "Titles" { at: floor(spx + 14 * pw + 0.5), floor(sby + 3034 * pu + 0.5); measure: ldr_u61; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
@@ -874,20 +968,26 @@ part Umbriel {
             measure ldr_u66
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 3234 * pu + 0.5); text "Scroll across" { at: floor(spx + 14 * pw + 0.5), floor(sby + 3234 * pu + 0.5); measure: ldr_u66; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 3234 * pu, usl.w, umbv.66.v, u66_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u66.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 3234 * pu, u66_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 3234 * pu + 0.5); text umbv.66.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 3234 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u66.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 3234 * pu, max(u66_hit.hover, u66_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 3234 * pu + 0.5); text umbv.66.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 3234 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 66 } }
             zone box u66_hit { at: usl.x0 + usl.w / 2, sby + 3234 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 3234 * pu - umb.off > sby and sby + 3234 * pu - umb.off < sby + set.h * pu }
-            on press u66_hit { emit umb_set(66, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u66_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(66, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u66_hit { emit umb_set(66, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 3234 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u66_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u66_val { at: spx + 403.5 * pw, sby + 3234 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 3234 * pu - umb.off > sby and sby + 3234 * pu - umb.off < sby + set.h * pu; label: "Scroll across: type the percent" }
+            on press u66_val { umb_num_y = 3234; emit umb_num_open(66) }
 
             measure ldr_u67
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 3274 * pu + 0.5); text "Scroll down" { at: floor(spx + 14 * pw + 0.5), floor(sby + 3274 * pu + 0.5); measure: ldr_u67; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(usl.x0, sby + 3274 * pu, usl.w, umbv.67.v, u67_hit.hover, cu, uwh, 0)
-            PLeader(spx + 14 * pw + (ldr_u67.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 3274 * pu, u67_hit.hover, pu)
-            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 3274 * pu + 0.5); text umbv.67.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 3274 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk" } }
+            PLeader(spx + 14 * pw + (ldr_u67.width) * rs + 8 * pu, usl.x0 - 6 * pu, sby + 3274 * pu, max(u67_hit.hover, u67_val.hover), pu)
+            group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(sby + 3274 * pu + 0.5); text umbv.67.t { at: floor(spx + 424 * pw + 0.5), floor(sby + 3274 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: umb_num_edit < 0.5 or umb_num_id != 67 } }
             zone box u67_hit { at: usl.x0 + usl.w / 2, sby + 3274 * pu; size: usl.w + 24 * pu, 30 * pu; cursor: pointer; active: sby + 3274 * pu - umb.off > sby and sby + 3274 * pu - umb.off < sby + set.h * pu }
-            on press u67_hit { emit umb_set(67, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            on press u67_hit { umb_num_edit = 0; emit umb_num_close; emit umb_set(67, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
             on drag u67_hit { emit umb_set(67, clamp(((pointer.x - tx.pnl) - usl.x0) / usl.w, 0, 1)) }
+            box { at: spx + 403.5 * pw, sby + 3274 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * u67_val.hover * if(umb_num_edit > 0.5, 0, 1) }
+            zone box u67_val { at: spx + 403.5 * pw, sby + 3274 * pu; size: 51 * pw, 28 * pu; cursor: text; active: umb_num_edit < 0.5 and sby + 3274 * pu - umb.off > sby and sby + 3274 * pu - umb.off < sby + set.h * pu; label: "Scroll down: type the percent" }
+            on press u67_val { umb_num_y = 3274; emit umb_num_open(67) }
 
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 3319 * pu + 0.5); text "HOT CORNERS" { at: floor(spx + 14 * pw + 0.5), floor(sby + 3319 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 3420 * pu; size: 438 * pw, 176 * pu; corner: 14 * pu } }

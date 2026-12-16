@@ -73,19 +73,61 @@ return function(shared)
         local mine = pending
         after(400, function() if mine == pending then save() end end)
     end
-    on("ws_set_size", function(v)
+    local function size_pick(v)
         v = math.max(0, math.min(1, tonumber(v) or 0))
         local s = math.floor((0.75 + 0.75 * v) * 20 + 0.5) / 20
         if s == O.size then return end
         O.size = s
         show(); save_soon()
-    end)
-    on("ws_set_gap", function(v)
+    end
+    local function gap_pick(v)
         v = math.max(0, math.min(1, tonumber(v) or 0))
         local g = math.floor(4 + 12 * v + 0.5)
         if g == O.gap then return end
         O.gap = g
         show(); save_soon()
+    end
+    on("ws_set_size", size_pick)
+    on("ws_set_gap", gap_pick)
+    -- The two numbers are also fields: pressing the number turns the value into one, so it can be typed as it is
+    -- (pages/workspaces.plm). It opens empty, with what the row reads now as its placeholder, and Enter keeps what
+    -- was typed: the number is held to the row's own range (75 to 150 %, 4 to 16) and written through the same path
+    -- as a drag (`size_pick`, `gap_pick`).
+    on("ws_num_open", function()
+        local row = fact.ws_num_row
+        text.ws_num_ph = if row == 0 then text.ws_size_text else text.ws_gap_text   -- what it has now, said while the field is empty
+        text.ws_num_seen = text.ws_num_ph          -- what the field shows now, measured to keep it at the right edge
+        text.ws_num_in = ""
+        fact.ws_num_edit = 1
+        focus("ws_num_in")
+    end)
+    on("ws_num_close", function()
+        if fact.ws_num_edit > 0.5 then focus(); fact.ws_num_edit = 0 end
+    end)
+    on("text:ws_num_in", function(v)
+        v = (v or ""):gsub("%D", "")
+        if #v > 5 then v = v:sub(1, 5) end
+        v = v:gsub("^0+(%d)", "%1")                    -- leading zeros go, but a lone 0 stays: zero is a value
+        if v ~= text.ws_num_in then text.ws_num_in = v end
+        text.ws_num_seen = if v ~= "" then v else text.ws_num_ph
+    end)
+    on("submit:ws_num_in", function(v)
+        local digits = (v or ""):gsub("%D", "")      -- `gsub` gives two values: the text, and how many it changed
+        local n = tonumber(digits)
+        if n and fact.ws_num_edit > 0.5 then
+            if fact.ws_num_row == 0 then
+                n = math.max(75, math.min(150, n))   -- the percent, held to the row's range; empty keeps what the row has
+                size_pick(math.max(0, math.min(1, (n / 100 - 0.75) / 0.75)))
+            else
+                n = math.max(4, math.min(16, n))
+                gap_pick(math.max(0, math.min(1, (n - 4) / 12)))
+            end
+        end
+        focus()
+        fact.ws_num_edit = 0
+    end)
+    on("fact:wsg_scroll_to", function()
+        if fact.ws_num_edit > 0.5 then focus(); fact.ws_num_edit = 0 end   -- any scroll of the page closes the field
     end)
 
     -- The Apps look: for each of workspaces 1 to 10, its programs (one icon each, however many windows it has), in a stable order (by when the program was first

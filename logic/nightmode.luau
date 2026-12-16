@@ -171,11 +171,42 @@ void main() {
         save()
         if N.auto then evaluate(minutes_now(), true) end
     end)
-    on("night_temp_set", function(v)
-        N.t = math.max(0, math.min(1, v))
+    local function pick(t)                                   -- the write path every warmth change goes through: show, save, apply
+        N.t = math.max(0, math.min(1, t))
         show()
         save()
         apply_soon()
+    end
+    on("night_temp_set", pick)
+    -- The warmth's number is also a field: pressing it turns the value into one, so the kelvin can be typed as it is
+    -- (pages/nightmode.plm). It opens empty, with what the row reads now as its placeholder, and Enter keeps what was typed:
+    -- the number is held to the row's own range (2500 to 6500 K) and written through the same path as a drag (`pick`).
+    on("night_num_open", function()
+        text.night_num_ph = text.night_temp_text         -- what it has now, said while the field is empty
+        text.night_num_seen = text.night_num_ph          -- what the field shows now, measured to keep it at the right edge
+        text.night_num_in = ""
+        fact.night_num_edit = 1
+        focus("night_num_in")
+    end)
+    on("night_num_close", function()
+        if fact.night_num_edit > 0.5 then focus(); fact.night_num_edit = 0 end
+    end)
+    on("text:night_num_in", function(v)
+        v = (v or ""):gsub("%D", "")
+        if #v > 5 then v = v:sub(1, 5) end
+        v = v:gsub("^0+(%d)", "%1")                    -- leading zeros go, but a lone 0 stays: zero is a value
+        if v ~= text.night_num_in then text.night_num_in = v end
+        text.night_num_seen = if v ~= "" then v else text.night_num_ph
+    end)
+    on("submit:night_num_in", function(v)
+        local digits = (v or ""):gsub("%D", "")      -- `gsub` gives two values: the text, and how many it changed
+        local n = tonumber(digits)
+        if n and fact.night_num_edit > 0.5 then
+            n = math.max(WARM_K, math.min(COOL_K, n))   -- empty keeps what the row has; past the end is held to it
+            pick(math.max(0, math.min(1, (COOL_K - n) / (COOL_K - WARM_K))))
+        end
+        focus()
+        fact.night_num_edit = 0
     end)
     on("night_start_step", function(d)
         N.start = (N.start + (d < 0 and -1 or 1)) % 48

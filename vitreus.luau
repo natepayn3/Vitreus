@@ -5986,11 +5986,13 @@ on("wp_para_toggle", function()
     para_fx.save()
     para_fx.tell()
 end)
-on("wp_para_lv_set", function(t)
+-- The strength's write path, shared by the slider and by the field (pages/wallpaper.plm): a level (0 to 1) to even pixels (10 to 120).
+function para_fx.strength_set(t)
     para_fx.amt = math.floor((10 + 110 * math.max(0, math.min(1, tonumber(t) or 0))) / 2 + 0.5) * 2
     para_fx.refresh()
     para_fx.look()
-end)
+end
+on("wp_para_lv_set", function(t) para_fx.strength_set(t) end)
 on("wp_para_mode_set", function(i)
     i = math.floor((tonumber(i) or 1) + 0.5)
     if i < 0 or i > 2 then return end
@@ -5999,6 +6001,40 @@ on("wp_para_mode_set", function(i)
     para_fx.look()
 end)
 on("para_ask", function() para_fx.tell() end)
+-- The strength's number is also a field: pressing it turns the value into one, so the pixels can be typed as they are
+-- (pages/wallpaper.plm). It opens empty, with what the row reads now as its placeholder, and Enter keeps what was typed:
+-- the number is held to 10 to 120 pixels and written through the same path as a drag (`para_fx.strength_set`).
+do
+    on("wp_num_open", function()
+        text.wp_num_ph = text.wp_para_text         -- what the row reads now, said while the field is empty
+        text.wp_num_seen = text.wp_num_ph          -- what the field shows now, measured to keep it at the right edge
+        text.wp_num_in = ""
+        fact.wp_num_edit = 1
+        focus("wp_num_in")
+    end)
+    on("wp_num_close", function()
+        if fact.wp_num_edit > 0.5 then focus(); fact.wp_num_edit = 0 end
+    end)
+    on("text:wp_num_in", function(v)
+        v = (v or ""):gsub("%D", "")                       -- digits only
+        if #v > 5 then v = v:sub(1, 5) end                 -- at most 5 digits
+        v = v:gsub("^0+(%d)", "%1")                        -- leading zeros go, but a lone 0 stays: zero is a value
+        if v ~= text.wp_num_in then text.wp_num_in = v end
+        text.wp_num_seen = if v ~= "" then v else text.wp_num_ph
+    end)
+    on("submit:wp_num_in", function(v)
+        local digits = (v or ""):gsub("%D", "")      -- `gsub` gives two values: the text, and how many it changed
+        local n = tonumber(digits)
+        if n and fact.wp_num_edit > 0.5 then
+            para_fx.strength_set((math.max(10, math.min(120, n)) - 10) / 110)   -- empty keeps what the row has; past the end is held to it
+        end
+        focus()
+        fact.wp_num_edit = 0
+    end)
+    on("fact:wp_scroll_to", function()
+        if fact.wp_num_edit > 0.5 then focus(); fact.wp_num_edit = 0 end   -- any scroll of the page closes the field
+    end)
+end
 
 -- The picker's transition (Settings > Wallpaper > Transition): how a hexagon picked, Random, and a card being tried come in. Played by wptrans/ (trans.wgsl),
 -- on the parallax's leaning picture when that is on. `kind`: 0 fade, 1 honeycomb, 2 ripple, 3 pixel, 4 wipe, 5 ink. A pick plays it from where it was picked,
@@ -6190,27 +6226,105 @@ do
     glass_refresh()
 end
 
-on("glass_op_set", function(t)
+-- (In a block of its own: the file is at Luau's limit of 200 locals in one scope, and the pick functions below are the block's own.)
+do
+-- The write path every change goes through, a slider's drag and a typed number's alike: normalise, set it, show it, keep it.
+local function op_pick(t)
     -- the track is 0 to 100 %, like the Glass one; a press in the shaded first 30 % gives the least it can be
     local v = math.max(GLASS_OP_MIN, math.min(1, t))
     glass.opacity = math.floor(v * 100 + 0.5) / 100
     glass_refresh()
     glass_save_soon()
-end)
+end
+on("glass_op_set", op_pick)
 -- A slider's track is 0 to 1; these turn it into the value, in steps of 5 %.
 function glass.step(t, top) return math.floor(math.max(0, math.min(1, t)) * top * 20 + 0.5) / 20 end
-on("glass_rim_set", function(t) glass.rim = glass.step(t, 2); glass_refresh(); glass_save_soon() end)
-on("glass_refr_set", function(t) glass.refr = glass.step(t, 3); glass_refresh(); glass_save_soon() end)
-on("glass_disp_set", function(t) glass.disp = glass.step(t, 2.5); glass_refresh(); glass_save_soon() end)
-on("glass_dome_set", function(t) glass.dome = glass.step(t, 1); glass_refresh(); glass_save_soon() end)
+local function rim_pick(t) glass.rim = glass.step(t, 2); glass_refresh(); glass_save_soon() end
+local function refr_pick(t) glass.refr = glass.step(t, 3); glass_refresh(); glass_save_soon() end
+local function disp_pick(t) glass.disp = glass.step(t, 2.5); glass_refresh(); glass_save_soon() end
+on("glass_rim_set", rim_pick)
+on("glass_refr_set", refr_pick)
+on("glass_disp_set", disp_pick)
+local function clear_pick(t) glass.clear = glass.step(t, 1); glass_refresh(); glass_save_soon() end
+local function dome_pick(t) glass.dome = glass.step(t, 1); glass_refresh(); glass_save_soon() end
+local function milk_pick(t) glass.milk = glass.step(t, 1); glass_refresh(); glass_save_soon() end
+local function smoke_pick(t) glass.smoke = glass.step(t, 1); glass_refresh(); glass_save_soon() end
 -- The far left is every frame (16 ms). Cheap only where the engine copies captures on the card (pleamar branch zerocopy-0.7); through shared memory it costs a core.
-on("glass_cap_set", function(t)
+local function cap_pick(t)
     local k = math.floor(math.max(0, math.min(1, t)) * 20 + 0.5)
     glass.cap_ms = (k == 0) and 16 or k * 50
     glass_refresh(); glass_save_soon()
+end
+on("glass_clear_set", clear_pick)
+on("glass_dome_set", dome_pick)
+on("glass_milk_set", milk_pick)
+on("glass_smoke_set", smoke_pick)
+on("glass_cap_set", cap_pick)
+-- The ten slider numbers are also fields: pressing the number shown turns it into one, so it can be typed as it is
+-- (pages/glass.plm). It opens empty, with what the row reads now as its placeholder, and Enter keeps what was typed:
+-- the number is held to the row's own range and written through the same path as a drag.
+on("gl_num_open", function()
+    local row = fact.gl_num_row
+    if row == 0 then text.gl_num_ph = text.hy_blur_text                       -- what the row reads now, said while the field is empty
+    elseif row == 1 then text.gl_num_ph = text.glass_op_text
+    elseif row == 2 then text.gl_num_ph = text.glass_rim_text
+    elseif row == 3 then text.gl_num_ph = text.glass_refr_text
+    elseif row == 4 then text.gl_num_ph = text.glass_disp_text
+    elseif row == 5 then text.gl_num_ph = text.glass_clear_text
+    elseif row == 6 then text.gl_num_ph = text.glass_dome_text
+    elseif row == 7 then text.gl_num_ph = text.glass_milk_text
+    elseif row == 8 then text.gl_num_ph = text.glass_smoke_text
+    else text.gl_num_ph = text.glass_cap_text end     -- live bend refresh: "Every frame" or "N ms", as the row reads now
+    text.gl_num_seen = text.gl_num_ph          -- what the field shows now, measured to keep it at the right edge
+    text.gl_num_in = ""
+    fact.gl_num_edit = 1
+    focus("gl_num_in")
 end)
-on("glass_milk_set", function(t) glass.milk = glass.step(t, 1); glass_refresh(); glass_save_soon() end)
-on("glass_smoke_set", function(t) glass.smoke = glass.step(t, 1); glass_refresh(); glass_save_soon() end)
+on("gl_num_close", function()
+    if fact.gl_num_edit > 0.5 then focus(); fact.gl_num_edit = 0 end
+end)
+on("text:gl_num_in", function(v)
+    v = (v or ""):gsub("%D", "")                       -- digits only
+    if #v > 5 then v = v:sub(1, 5) end                 -- at most 5 digits
+    v = v:gsub("^0+(%d)", "%1")                        -- leading zeros go, but a lone 0 stays: zero is a value
+    if v ~= text.gl_num_in then text.gl_num_in = v end
+    text.gl_num_seen = if v ~= "" then v else text.gl_num_ph
+end)
+on("submit:gl_num_in", function(v)
+    local n = tonumber(v or "")
+    if n and fact.gl_num_edit > 0.5 then
+        local row = fact.gl_num_row
+        if row == 0 then                               -- blur: 0 to 20, 0 being Off
+            glass.set_blur(math.max(0, math.min(20, n)))
+        elseif row == 1 then                           -- opacity: 30 to 100 %
+            op_pick(math.max(30, math.min(100, n)) / 100)
+        elseif row == 2 then                           -- edge light: 0 to 200 %
+            rim_pick((math.max(0, math.min(200, n)) / 100) / 2)
+        elseif row == 3 then                           -- edge thickness: 0 to 300 %
+            refr_pick((math.max(0, math.min(300, n)) / 100) / 3)
+        elseif row == 4 then                           -- rainbow fringe: 0 to 250 %
+            disp_pick((math.max(0, math.min(250, n)) / 100) / 2.5)
+        elseif row == 5 then                           -- frost: 0 to 100 %
+            clear_pick(math.max(0, math.min(100, n)) / 100)
+        elseif row == 6 then                           -- dome: 0 to 100 %
+            dome_pick(math.max(0, math.min(100, n)) / 100)
+        elseif row == 7 then                           -- milk: 0 to 100 %
+            milk_pick(math.max(0, math.min(100, n)) / 100)
+        elseif row == 8 then                           -- smoke: 0 to 100 %
+            smoke_pick(math.max(0, math.min(100, n)) / 100)
+        else                                           -- live bend refresh: 16 to 1000 ms; 33 or less is every frame, else the nearest step of 50 from 50 up
+            local ms = math.max(16, math.min(1000, n))
+            local cap = (ms <= 33) and 16 or math.max(1, math.min(20, math.floor(ms / 50 + 0.5))) * 50
+            cap_pick(cap == 16 and 0 or (cap / 50) / 20)
+        end
+    end
+    focus()
+    fact.gl_num_edit = 0
+end)
+on("fact:gl_scroll_to", function()
+    if fact.gl_num_edit > 0.5 then focus(); fact.gl_num_edit = 0 end   -- any scroll of the page closes the field
+end)
+end
 on("glass_obs_toggle", function() glass.obsidian = not glass.obsidian; glass_refresh(); glass_save_soon() end)
 on("glass_bend_mon", function(i)
     local name = text["bar_m." .. math.floor(i) .. ".name"]
@@ -6223,7 +6337,6 @@ every(2000, glass_mons)
 on("glass_live_toggle", function() glass.live = not glass.live; glass_refresh(); glass_save_soon() end)
 on("glass_rest_toggle", function() glass.rest = not glass.rest; glass_refresh(); glass_save_soon() end)
 on("glass_bend_toggle", function() glass.bend = not glass.bend; glass_refresh(); glass_save_soon() end)
-on("glass_clear_set", function(t) glass.clear = glass.step(t, 1); glass_refresh(); glass_save_soon() end)
 on("glass_auto_toggle", function() glass.auto = not glass.auto; glass_refresh(); glass_save_soon() end)
 
 -- ── Display ───────────────────────────────────────────────────────────────────────────────────────────
@@ -6929,8 +7042,49 @@ on("disp_rot_mon", function(i)
 end)
 on("disp_pick_rot", function(i) disp_edit(function(_, d) d.transform = i end) end)
 -- The sliders: SDR brightness from 1.0 to 2.0, saturation from 0.9 to 1.1, in hundredths.
-on("disp_sdrb_set", function(t) disp_edit(function(_, d) d.sdrb = math.floor((1 + math.max(0, math.min(1, t))) * 100 + 0.5) / 100 end) end)
-on("disp_sdrs_set", function(t) disp_edit(function(_, d) d.sdrs = math.floor((0.9 + 0.2 * math.max(0, math.min(1, t))) * 100 + 0.5) / 100 end) end)
+local function sdrb_pick(t) disp_edit(function(_, d) d.sdrb = math.floor((1 + math.max(0, math.min(1, t))) * 100 + 0.5) / 100 end) end
+local function sdrs_pick(t) disp_edit(function(_, d) d.sdrs = math.floor((0.9 + 0.2 * math.max(0, math.min(1, t))) * 100 + 0.5) / 100 end) end
+on("disp_sdrb_set", sdrb_pick)
+on("disp_sdrs_set", sdrs_pick)
+-- The SDR values are also fields: pressing the number shown turns it into one, so the decimal can be typed as it is
+-- (pages/display.plm). It opens empty, with what the row reads now as its placeholder, and Enter keeps what was typed:
+-- the number is held to the row's own range (1.00 to 2.00, or 0.90 to 1.10) and written through the same path as a drag.
+on("disp_num_open", function()
+    text.disp_num_ph = if fact.disp_num_row > 0.5 then text.disp_sdrs_text else text.disp_sdrb_text   -- what it has now, said while the field is empty
+    text.disp_num_seen = text.disp_num_ph          -- what the field shows now, measured to keep it at the right edge
+    text.disp_num_in = ""
+    fact.disp_num_edit = 1
+    focus("disp_num_in")
+end)
+on("disp_num_close", function()
+    if fact.disp_num_edit > 0.5 then focus(); fact.disp_num_edit = 0 end
+end)
+on("text:disp_num_in", function(v)
+    v = (v or ""):gsub(",", ".")                    -- a typed comma is the decimal point
+    v = v:gsub("[^%d%.]", "")                       -- digits and the point only
+    local dot = v:find("%.")                        -- at most one point: only the first stays
+    if dot then v = v:sub(1, dot) .. v:sub(dot + 1):gsub("%.", "") end
+    if #v > 5 then v = v:sub(1, 5) end              -- at most 5 characters: 1.25, 0.95, 2; leading zeros stay
+    if v ~= text.disp_num_in then text.disp_num_in = v end
+    text.disp_num_seen = if v ~= "" then v else text.disp_num_ph
+end)
+on("submit:disp_num_in", function(v)
+    local n = tonumber(v or "")
+    if n and fact.disp_num_edit > 0.5 then
+        if fact.disp_num_row > 0.5 then             -- saturation: 0.90 to 1.10
+            n = math.max(0.9, math.min(1.1, n))     -- empty keeps what the row has; past the end is held to it
+            sdrs_pick(math.max(0, math.min(1, (n - 0.9) / 0.2)))
+        else                                        -- brightness: 1.00 to 2.00
+            n = math.max(1, math.min(2, n))
+            sdrb_pick(math.max(0, math.min(1, n - 1)))
+        end
+    end
+    focus()
+    fact.disp_num_edit = 0
+end)
+on("fact:disp_scroll_to", function()
+    if fact.disp_num_edit > 0.5 then focus(); fact.disp_num_edit = 0 end   -- any scroll of the page closes the field
+end)
 on("disp_apply", disp_apply)
 on("disp_keep", disp_keep)
 on("disp_revert", disp_revert)
@@ -7583,19 +7737,129 @@ do
     end
 
     on("hy_layout_set", function(i) hy.layout = math.max(1, math.min(3, math.floor(i + 0.5))); hy_changed() end)
-    on("hy_gaps_set", function(t) hy.gaps = math.floor(math.max(0, math.min(1, t)) * 30 + 0.5); hy_changed() end)
-    on("hy_border_set", function(t) hy.border = math.floor(math.max(0, math.min(1, t)) * 10 + 0.5); hy_changed() end)
-    on("hy_round_set", function(t)
+    local function gaps_pick(t) hy.gaps = math.floor(math.max(0, math.min(1, t)) * 30 + 0.5); hy_changed() end
+    local function round_pick(t)
         hy.round = math.floor(math.max(0, math.min(1, t)) * 30 + 0.5)
         if hy_theme then
             hy_round_by[hy_theme] = hy.round
             pcall(sys.call, "files.write", "hy-round.json", hy_round_by)
         end
         hy_changed()
-    end)
-    on("hy_sens_set", function(t)
+    end
+    local function border_pick(t) hy.border = math.floor(math.max(0, math.min(1, t)) * 10 + 0.5); hy_changed() end
+    local function sens_pick(t)
         hy.sens = math.floor((math.max(0, math.min(1, t)) * 2 - 1) * 20 + 0.5) / 20
         hy_changed()
+    end
+    on("hy_gaps_set", gaps_pick)
+    on("hy_border_set", border_pick)
+    on("hy_round_set", round_pick)
+    on("hy_sens_set", sens_pick)
+    -- The slider numbers are also fields (pages/hyprland.plm): the field opens empty, with what the row reads now as its
+    -- placeholder, and Enter holds the number to the row's own range and writes it through the same path as a drag.
+    on("hy_num_open", function()
+        local row = fact.hy_num_row
+        if row == 0 then text.hy_num_ph = text.hy_gaps_text
+        elseif row == 1 then text.hy_num_ph = text.hy_round_text
+        elseif row == 2 then text.hy_num_ph = text.hy_border_text
+        else text.hy_num_ph = text.hy_sens_text end   -- what the row reads now, said while the field is empty
+        text.hy_num_seen = text.hy_num_ph          -- what the field shows now, measured to keep it at the right edge
+        text.hy_num_in = ""
+        fact.hy_num_edit = 1
+        focus("hy_num_in")
+    end)
+    on("hy_num_close", function()
+        if fact.hy_num_edit > 0.5 then focus(); fact.hy_num_edit = 0 end
+    end)
+    on("text:hy_num_in", function(v)
+        v = v or ""
+        if fact.hy_num_row > 2.5 then                       -- sensitivity: an optional leading minus, digits and at most one decimal point
+            local neg = v:sub(1, 1) == "-"
+            if neg then v = v:sub(2) end
+            v = v:gsub(",", "."):gsub("[^%d%.]", "")       -- the body: digits and the point only
+            local dot = v:find("%.")
+            if dot then v = v:sub(1, dot) .. v:sub(dot + 1):gsub("%.", "") end   -- at most one point: only the first stays
+            v = (neg and "-" or "") .. v
+            if #v > 6 then v = v:sub(1, 6) end             -- at most 6 characters: -1.00, 0.05; leading zeros stay
+        else
+            v = (v:gsub("%D", ""))                       -- digits only
+            if #v > 5 then v = v:sub(1, 5) end                 -- at most 5 digits
+            v = v:gsub("^0+(%d)", "%1")                        -- leading zeros go, but a lone 0 stays: zero is a value
+        end
+        if v ~= text.hy_num_in then text.hy_num_in = v end
+        text.hy_num_seen = if v ~= "" then v else text.hy_num_ph
+    end)
+    on("submit:hy_num_in", function(v)
+        local n = tonumber(v or "")
+        if n and fact.hy_num_edit > 0.5 then
+            local row = fact.hy_num_row
+            if row == 0 then                               -- gaps: 0 to 30 px
+                gaps_pick(math.max(0, math.min(30, n)) / 30)
+            elseif row == 1 then                           -- corner rounding: 0 to 30 px
+                round_pick(math.max(0, math.min(30, n)) / 30)
+            elseif row == 2 then                           -- border thickness: 0 to 10 px
+                border_pick(math.max(0, math.min(10, n)) / 10)
+            else                                           -- sensitivity: -1 to 1, in steps of 0.05
+                sens_pick((math.max(-1, math.min(1, n)) + 1) / 2)
+            end
+        end
+        focus()
+        fact.hy_num_edit = 0
+    end)
+    on("fact:hy_scroll_to", function()
+        if fact.hy_num_edit > 0.5 then focus(); fact.hy_num_edit = 0 end   -- any scroll of the page closes the field
+        if fact.ni_num_edit > 0.5 then focus(); fact.ni_num_edit = 0 end   -- (the Niri page's field too: the same scroll fact)
+    end)
+    -- The Niri page (pages/niri.plm) shares the four rows and the write path, but holds its own field state:
+    -- the same open/close/filter/submit shape as `hy_num_*`, on `ni_num_*`.
+    on("ni_num_open", function()
+        local row = fact.ni_num_row
+        if row == 0 then text.ni_num_ph = text.hy_gaps_text
+        elseif row == 1 then text.ni_num_ph = text.hy_round_text
+        elseif row == 2 then text.ni_num_ph = text.hy_border_text
+        else text.ni_num_ph = text.hy_sens_text end   -- what the row reads now, said while the field is empty
+        text.ni_num_seen = text.ni_num_ph          -- what the field shows now, measured to keep it at the right edge
+        text.ni_num_in = ""
+        fact.ni_num_edit = 1
+        focus("ni_num_in")
+    end)
+    on("ni_num_close", function()
+        if fact.ni_num_edit > 0.5 then focus(); fact.ni_num_edit = 0 end
+    end)
+    on("text:ni_num_in", function(v)
+        v = v or ""
+        if fact.ni_num_row > 2.5 then                      -- sensitivity: an optional leading minus, digits and at most one decimal point
+            local neg = v:sub(1, 1) == "-"
+            if neg then v = v:sub(2) end
+            v = v:gsub(",", "."):gsub("[^%d%.]", "")       -- the body: digits and the point only
+            local dot = v:find("%.")
+            if dot then v = v:sub(1, dot) .. v:sub(dot + 1):gsub("%.", "") end   -- at most one point: only the first stays
+            v = (neg and "-" or "") .. v
+            if #v > 6 then v = v:sub(1, 6) end             -- at most 6 characters: -1.00, 0.05; leading zeros stay
+        else
+            v = (v:gsub("%D", ""))                       -- digits only
+            if #v > 5 then v = v:sub(1, 5) end                 -- at most 5 digits
+            v = v:gsub("^0+(%d)", "%1")                        -- leading zeros go, but a lone 0 stays: zero is a value
+        end
+        if v ~= text.ni_num_in then text.ni_num_in = v end
+        text.ni_num_seen = if v ~= "" then v else text.ni_num_ph
+    end)
+    on("submit:ni_num_in", function(v)
+        local n = tonumber(v or "")
+        if n and fact.ni_num_edit > 0.5 then
+            local row = fact.ni_num_row
+            if row == 0 then                               -- gaps: 0 to 30 px
+                gaps_pick(math.max(0, math.min(30, n)) / 30)
+            elseif row == 1 then                           -- corner rounding: 0 to 30 px
+                round_pick(math.max(0, math.min(30, n)) / 30)
+            elseif row == 2 then                           -- border thickness: 0 to 10 px
+                border_pick(math.max(0, math.min(10, n)) / 10)
+            else                                           -- sensitivity: -1 to 1, in steps of 0.05
+                sens_pick((math.max(-1, math.min(1, n)) + 1) / 2)
+            end
+        end
+        focus()
+        fact.ni_num_edit = 0
     end)
     -- The blur behind the shell, from the Glass page: its size, 1 to 20, and more passes as it grows so a big blur stays smooth. 0 is off
     -- (Hyprland's `blur.enabled`; the size is kept at 1 so that turning it back on is a plain step up).
@@ -8041,8 +8305,10 @@ do
         if wm_names[k] then wm_sel = k; wm_show() end
     end)
     on("wm_wst_set", function(i) wm.wst = math.max(0, math.min(3, math.floor(i + 0.5))); wm_changed() end)
-    on("wm_share_set", function(t) wm.share = math.floor((0.3 + math.max(0, math.min(1, t)) * 0.5) * 100 + 0.5) / 100; wm_changed() end)
-    on("wm_gap_set", function(t) wm.gap = math.floor(math.max(0, math.min(1, t)) * 32 + 0.5); wm_changed() end)
+    local function share_pick(t) wm.share = math.floor((0.3 + math.max(0, math.min(1, t)) * 0.5) * 100 + 0.5) / 100; wm_changed() end
+    local function gap_pick(t) wm.gap = math.floor(math.max(0, math.min(1, t)) * 32 + 0.5); wm_changed() end
+    on("wm_share_set", share_pick)
+    on("wm_gap_set", gap_pick)
     on("wm_toggle", function(k)
         k = math.floor(k + 0.5)
         if k == 0 then wm.free = not wm.free; wm_changed()
@@ -8061,9 +8327,8 @@ do
         wm_changed()
     end
 
-    on("wm_style_set", function(v)
-        local i = math.floor(v / 10)
-        local t = math.max(0, math.min(1, v - i * 10))
+    local function style_pick(i, t)
+        t = math.max(0, math.min(1, t))
         if i == 0 then wm.bw = math.floor(t * 12 + 0.5) / 2
         elseif i == 1 then wm.ba = math.floor(20 + t * 80 + 0.5)
         elseif i == 2 then
@@ -8077,15 +8342,110 @@ do
         elseif i == 7 then wm.wi = math.floor(40 + t * 60 + 0.5)
         else wm.fr = math.floor(t * 100 + 0.5) end
         wm_changed()
-    end)
-    on("wm_input_set", function(v)
+    end
+    on("wm_style_set", function(v)
         local i = math.floor(v / 10)
-        local t = math.max(0, math.min(1, v - i * 10))
+        style_pick(i, v - i * 10)
+    end)
+    local function input_pick(i, t)
+        t = math.max(0, math.min(1, t))
         if i == 0 then inp.ms = math.floor((t * 2 - 1) * 20 + 0.5) / 20
         elseif i == 1 then inp.ts = math.floor((t * 2 - 1) * 20 + 0.5) / 20
         else inp.idle = math.floor(1 + t * 29 + 0.5) end
         inp.has[({ [0] = "pointer", "touchpad" })[i] or "idle"] = true
         in_changed()
+    end
+    on("wm_input_set", function(v)
+        local i = math.floor(v / 10)
+        input_pick(i, v - i * 10)
+    end)
+    -- The slider numbers are also fields (pages/pleamar_wm.plm): the field opens empty, with what the row reads now as its
+    -- placeholder, and Enter holds the number to the row's own range and writes it through the same path as a drag.
+    on("wm_num_open", function()
+        local row = fact.wm_num_row
+        if row == 0 then text.wm_num_ph = text.wm_share_text
+        elseif row == 1 then text.wm_num_ph = text.wm_gap_text
+        elseif row == 2 then text.wm_num_ph = text.wm_ms_text
+        elseif row == 3 then text.wm_num_ph = text.wm_ts_text
+        elseif row == 4 then text.wm_num_ph = text.wm_idle_text
+        elseif row == 5 then text.wm_num_ph = text.wm_bw_text
+        elseif row == 6 then text.wm_num_ph = text.wm_ba_text
+        elseif row == 7 then text.wm_num_ph = text.wm_rad_text
+        elseif row == 8 then text.wm_num_ph = text.wm_shd_text
+        elseif row == 9 then text.wm_num_ph = text.wm_tb_text
+        elseif row == 10 then text.wm_num_ph = text.wm_tbo_text
+        elseif row == 11 then text.wm_num_ph = text.wm_wa_text
+        elseif row == 12 then text.wm_num_ph = text.wm_wi_text
+        else text.wm_num_ph = text.wm_fr_text end   -- what the row reads now, said while the field is empty
+        text.wm_num_seen = text.wm_num_ph          -- what the field shows now, measured to keep it at the right edge
+        text.wm_num_in = ""
+        fact.wm_num_edit = 1
+        focus("wm_num_in")
+    end)
+    on("wm_num_close", function()
+        if fact.wm_num_edit > 0.5 then focus(); fact.wm_num_edit = 0 end
+    end)
+    on("text:wm_num_in", function(v)
+        v = v or ""
+        local row = fact.wm_num_row
+        if row == 2 or row == 3 then                       -- the speeds: an optional leading minus, digits and at most one decimal point
+            local neg = v:sub(1, 1) == "-"
+            if neg then v = v:sub(2) end
+            v = v:gsub(",", "."):gsub("[^%d%.]", "")       -- the body: digits and the point only
+            local dot = v:find("%.")
+            if dot then v = v:sub(1, dot) .. v:sub(dot + 1):gsub("%.", "") end   -- at most one point: only the first stays
+            v = (neg and "-" or "") .. v
+            if #v > 6 then v = v:sub(1, 6) end             -- at most 6 characters: -0.25, 0.05; leading zeros stay
+        elseif row == 5 then                               -- the border width: digits and at most one decimal point, no minus, leading zeros stay
+            v = v:gsub(",", "."):gsub("[^%d%.]", "")       -- the body: digits and the point only
+            local dot = v:find("%.")
+            if dot then v = v:sub(1, dot) .. v:sub(dot + 1):gsub("%.", "") end   -- at most one point: only the first stays
+            if #v > 5 then v = v:sub(1, 5) end             -- at most 5 characters: 12.5, 0.5
+        else
+            v = (v:gsub("%D", ""))                       -- digits only
+            if #v > 5 then v = v:sub(1, 5) end                 -- at most 5 digits
+            v = v:gsub("^0+(%d)", "%1")                        -- leading zeros go, but a lone 0 stays: zero is a value
+        end
+        if v ~= text.wm_num_in then text.wm_num_in = v end
+        text.wm_num_seen = if v ~= "" then v else text.wm_num_ph
+    end)
+    on("submit:wm_num_in", function(v)
+        local n = tonumber(v or "")
+        if n and fact.wm_num_edit > 0.5 then
+            local row = fact.wm_num_row
+            if row == 0 then                               -- leader width: 30 to 80 %
+                share_pick(math.max(0, math.min(1, (math.max(30, math.min(80, n)) / 100 - 0.3) / 0.5)))
+            elseif row == 1 then                           -- gaps: 0 to 32 px
+                gap_pick(math.max(0, math.min(32, n)) / 32)
+            elseif row == 2 or row == 3 then               -- the speeds: -1 to 1, in steps of 0.05
+                input_pick(row - 2, (math.max(-1, math.min(1, n)) + 1) / 2)
+            elseif row == 4 then                           -- screen off after: 1 to 30 minutes
+                input_pick(2, (math.max(1, math.min(30, n)) - 1) / 29)
+            elseif row == 5 then                           -- border width: 0 to 6 px, held to 0.5 steps by style_pick
+                style_pick(0, math.max(0, math.min(6, n)) / 6)
+            elseif row == 6 then                           -- border strength: 20 to 100 %
+                style_pick(1, (math.max(20, math.min(100, n)) - 20) / 80)
+            elseif row == 7 then                           -- corner radius: 0 to 24 px
+                style_pick(2, math.max(0, math.min(24, n)) / 24)
+            elseif row == 8 then                           -- shadow: 0 to 200 %
+                style_pick(3, math.max(0, math.min(200, n)) / 200)
+            elseif row == 9 then                           -- title bar height: 16 to 34 px
+                style_pick(4, (math.max(16, math.min(34, n)) - 16) / 18)
+            elseif row == 10 then                          -- title bar glass: 40 to 100 %
+                style_pick(5, (math.max(40, math.min(100, n)) - 40) / 60)
+            elseif row == 11 then                          -- window opacity: 40 to 100 %
+                style_pick(6, (math.max(40, math.min(100, n)) - 40) / 60)
+            elseif row == 12 then                          -- unfocused opacity: 40 to 100 %
+                style_pick(7, (math.max(40, math.min(100, n)) - 40) / 60)
+            else                                           -- frosted backing: 0 to 100 %
+                style_pick(8, math.max(0, math.min(100, n)) / 100)
+            end
+        end
+        focus()
+        fact.wm_num_edit = 0
+    end)
+    on("fact:wm_scroll_to", function()
+        if fact.wm_num_edit > 0.5 then focus(); fact.wm_num_edit = 0 end   -- any scroll of the page closes the field
     end)
     on("wm_refresh", function() wm_read() end)
 end
@@ -8482,13 +8842,14 @@ do
         end
     end
 
-    on("umb_set", function(t)
-        if type(t) ~= "table" then return end
-        local id = math.floor((t.id or 0) + 0.5)
+    -- One row, given its place along the track (0..1): dragging its slider and typing into its field are the same
+    -- write — the same special cases for the rows that move something of the shell (the frame's corners, the bar's
+    -- gap) and for the shared length (Speed). The event parses its table and calls this (see `umb_set`).
+    local function set_row(id, raw)
         local c = C[id]
         if not c then return end
         local kind = c[2]
-        local f = math.max(0, math.min(1, t.v or 0))
+        local f = math.max(0, math.min(1, raw or 0))
         if kind == "int" or kind == "float" then
             local n = c[3] + f * (c[4] - c[3])
             if kind == "int" then n = math.floor(n + 0.5) end
@@ -8515,13 +8876,13 @@ do
                 push(c[1], toml_num(id, n)); keep(c[1], toml_num(id, n))
             end
         elseif kind == "bool" then
-            local on = (t.v or 0) > 0.5
+            local on = (raw or 0) > 0.5
             R[id].on = on and 1 or 0
             push(c[1], tostring(on)); keep(c[1], tostring(on))
         elseif kind == "speed" then
             umb_speed.write(id, f)
         elseif kind == "word" then
-            local i = math.max(0, math.min(#c[6] - 1, math.floor((t.v or 0) + 0.5)))
+            local i = math.max(0, math.min(#c[6] - 1, math.floor((raw or 0) + 0.5)))
             R[id].s = i
             local v = '"' .. c[6][i + 1] .. '"'
             if id == 21 then
@@ -8553,13 +8914,13 @@ do
             end
             push(c[1], v); keep(c[1], v)
         elseif kind == "frame" then
-            local i = math.max(0, math.min(#FRAMES - 1, math.floor((t.v or 0) + 0.5)))
+            local i = math.max(0, math.min(#FRAMES - 1, math.floor((raw or 0) + 0.5)))
             R[id].s = i
             local f = FRAMES[i + 1]
             push("appearance.prefer_no_csd", tostring(f[1])); keep("appearance.prefer_no_csd", tostring(f[1]))
             push("appearance.title_bar.mode", '"' .. f[2] .. '"'); keep("appearance.title_bar.mode", '"' .. f[2] .. '"')
         elseif kind == "corner" then
-            local i = math.max(0, math.min(2, math.floor((t.v or 0) + 0.5)))
+            local i = math.max(0, math.min(2, math.floor((raw or 0) + 0.5)))
             R[id].s = i
             push(c[1] .. ".enabled", tostring(i > 0)); keep(c[1] .. ".enabled", tostring(i > 0))
             if i > 0 then
@@ -8568,6 +8929,10 @@ do
         end
         flush()
         settled(id)
+    end
+    on("umb_set", function(t)
+        if type(t) ~= "table" then return end
+        set_row(math.floor((t.id or 0) + 0.5), t.v)
     end)
 
     -- A shader row stepped along its list (None first: `""`, the compositor draws nothing).
@@ -8604,6 +8969,7 @@ do
     on("umb_ms_open", function()
         if not on_umb or not loaded then return end
         if R[21].s == 3 then return end                 -- a spring owns the time: the row is dimmed and does nothing
+        if fact.umb_num_edit > 0.5 then fact.umb_num_edit = 0 end
         local n = math.floor((R[20].n or 0) + 0.5)
         if n < 1 then n = 1 end
         text.umb_ms_ph = n .. " ms"                     -- what it has now, said while the field is empty
@@ -8634,6 +9000,58 @@ do
         if n then set_ms(n) end                      -- empty keeps what the row has
         focus()
         fact.umb_ms_edit = 0
+    end)
+
+    -- The numeric rows in general: any slider's number is also a field. The row's id says which one opens
+    -- (`umb_num_open`), the digits are taken as they come and nothing is applied while typing, and Enter keeps them:
+    -- the number shown (what the row's end reads) is turned back into the row's own value and written through the
+    -- same path as a drag (`set_row`). What is typed past the row's end is held to it.
+    on("umb_num_open", function(t)
+        if not on_umb or not loaded then return end
+        if fact.umb_ms_edit > 0.5 then fact.umb_ms_edit = 0 end
+        -- An event with a named argument arrives as a table (`event umb_num_open(id)`); a bare number is taken too.
+        local id = type(t) == "table" and (t.id or 0) or (t or 0)
+        id = math.floor(id + 0.5)
+        local c = C[id]
+        if not c then return end
+        local kind = c[2]
+        if kind ~= "int" and kind ~= "float" and kind ~= "speed" then return end
+        text.umb_num_ph = text_for(id, R[id].n or 0)     -- what it has now, said while the field is empty
+        text.umb_num_seen = text.umb_num_ph              -- what the field shows now, measured to keep it at the right edge
+        text.umb_num_in = ""
+        fact.umb_num_id = id
+        fact.umb_num_edit = 1
+        focus("umb_num_in")
+    end)
+    on("umb_num_close", function()
+        if fact.umb_num_edit > 0.5 then focus(); fact.umb_num_edit = 0 end
+    end)
+    on("text:umb_num_in", function(v)
+        v = (v or ""):gsub("%D", "")
+        if #v > 5 then v = v:sub(1, 5) end
+        v = v:gsub("^0+(%d)", "%1")                    -- leading zeros go, but a lone 0 stays: zero is a value
+        if v ~= text.umb_num_in then text.umb_num_in = v end
+        text.umb_num_seen = if v ~= "" then v else text.umb_num_ph
+    end)
+    on("submit:umb_num_in", function(v)
+        local id = math.floor((fact.umb_num_id or 0) + 0.5)
+        local c = C[id]
+        local digits = (v or ""):gsub("%D", "")      -- `gsub` gives two values: the text, and how many it changed
+        local n = tonumber(digits)
+        if c and n and fact.umb_num_edit > 0.5 then
+            -- The number shown is what the row's end reads: a share as %, everything else as it is. Held to the
+            -- row's own end in the spelling shown, rounded when the row is an integer or a speed (whole ms), then
+            -- turned back into the fraction along the track that `set_row` takes.
+            local lo, hi = c[3], c[4]
+            local slo, shi = lo, hi
+            if c[5] == "pct" then slo, shi = lo * 100, hi * 100 end
+            n = math.max(slo, math.min(shi, n))
+            if c[2] == "int" or c[2] == "speed" then n = math.floor(n + 0.5) end
+            if c[5] == "pct" then n = n / 100 end
+            set_row(id, math.max(0, math.min(1, (n - lo) / (hi - lo))))
+        end
+        focus()
+        fact.umb_num_edit = 0
     end)
 
     -- One row, asked again (a write the compositor refused), and every row, as the page opens: one helper call, one line a row.
