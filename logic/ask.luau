@@ -40,12 +40,20 @@ return function()
         fact.ask_follow = true
     end
 
+    -- An agent counts as installed when its command is on the PATH (`which`): the Claude app or a web login is not Claude Code, the `claude`
+    -- command. So what is missing is said as the command-line tool, with its command; Ollama's command is the app itself.
+    local function not_installed(b, dot)
+        if b == 2 then return trf(dot and "{name} is not installed." or "{name} is not installed", { name = LABELS[b] }) end
+        return trf(dot and "{name}'s command-line tool (`{cmd}`) is not installed." or "{name}'s command-line tool (`{cmd}`) is not installed",
+            { name = LABELS[b], cmd = NAMES[b] })
+    end
+
     local function status()
         local b = state.backend
         if not (have[1] or have[2] or have[3] or have[4]) then
-            text.ask_status = tr("No assistant found: install claude or ollama")
+            text.ask_status = tr("No agents found: install one's command-line tool to use this feature")
         elseif not have[b] then
-            text.ask_status = trf("{name} is not installed", { name = LABELS[b] })
+            text.ask_status = not_installed(b)
         elseif b == 2 then
             text.ask_status = ollama_down and tr("Ollama's server is not running: start `ollama serve`")
                 or state.model == "" and tr("no model yet: run `ollama pull llama3.2`")
@@ -310,7 +318,7 @@ return function()
             -- It cannot answer: say why in the conversation (not as part of it) and give the text back, so nothing is lost silently.
             local b = state.backend
             local why
-            if not have[b] then why = trf("{name} is not installed.", { name = LABELS[b] })
+            if not have[b] then why = not_installed(b, true)
             elseif b == 2 and ollama_down then why = tr("Ollama's server is not running. Start it with `ollama serve`, then try again.")
             elseif b == 2 then why = tr("Ollama has no models yet. Run `ollama pull llama3.2` in a terminal, then try again.")
             else why = trf("{name} can't answer right now.", { name = LABELS[b] }) end
