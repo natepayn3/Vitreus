@@ -4344,7 +4344,10 @@ def finish(c):
     if answers["Password"]:
         t = t.replace(answers["Password"], "")
     keep = [l.strip() for l in t.split("\n") if l.strip() and not re.match(r"\s*(User|Domain|Password)( \[[^\]]*\])?:", l)]
-    sys.stdout.write("\n".join(keep) + "\n")
+    # gio's own error first, without its "gio: smb://host/share/: " (its "Authentication Required" banner is not what went wrong)
+    errs = [re.sub(r"^gio: \S+: ", "", l) for l in keep if l.startswith("gio:")]
+    rest = [l for l in keep if not l.startswith("gio:") and l != "Authentication Required" and not l.startswith("Enter ")]
+    sys.stdout.write("\n".join(errs + rest) + "\n")
     sys.exit(c)
 def stop(c):
     try:
@@ -4459,6 +4462,50 @@ function F.remember_login(uri, creds)
     end, { input = creds.pw, errors = true })
 end
 
+-- A login Dolphin saved, read out of KDE Wallet: KIO keeps it in the network wallet (kdewallet), folder Passwords, under
+-- "smb-[user@]host:port[-realm]" (the port is -1 when the address names none), a map of login/password, login-2/password-2… for more
+-- logins to the same server. `kwallet-query` reads it (KWallet asks to be opened, as it does for Dolphin, when it is locked). `done`
+-- gets the credentials, or nil when there is no wallet, no entry for this server, or kwallet-query is not installed.
+function F.from_kwallet(uri, done)
+    local want_user, host = uri:match("^%a[%w+.-]*://([^@/]+)@([^/:]+)")
+    host = (host or uri:match("^%a[%w+.-]*://([^/:]+)") or ""):lower()
+    local proto = (uri:match("^(%a[%w+.-]*)://") or ""):lower()
+    if host == "" then return done(nil) end
+    run("kwallet-query", { "-l", "-f", "Passwords", "kdewallet" }, function(out, code)
+        if code ~= 0 then return done(nil) end
+        local keys = {}
+        for k in (out or ""):gmatch("[^\n]+") do
+            local rest = k:match("^" .. proto:gsub("%p", "%%%0") .. "%-(.+)$")
+            if rest then
+                local h = (rest:match("^[^@:]+@([^:]+):") or rest:match("^([^@:]+):") or ""):lower()
+                if h == host then keys[#keys + 1] = k end
+            end
+        end
+        local function try(i)
+            local k = keys[i]
+            if not k then return done(nil) end
+            run("kwallet-query", { "-r", k, "-f", "Passwords", "kdewallet" }, function(m, c)
+                local ok, map = pcall(json.decode, m or "")
+                if c ~= 0 or not ok or type(map) ~= "table" then return try(i + 1) end
+                local pick
+                local n = 1
+                while map[n == 1 and "login" or ("login-" .. n)] do
+                    local login = map[n == 1 and "login" or ("login-" .. n)]
+                    local pw = map[n == 1 and "password" or ("password-" .. n)]
+                    if type(login) == "string" and type(pw) == "string" and login ~= "" then
+                        if not pick or (want_user and login == want_user) then pick = { login = login, pw = pw } end
+                    end
+                    n = n + 1
+                end
+                if not pick then return try(i + 1) end
+                local user, domain = F.split_login(pick.login)
+                done({ typed = pick.login, user = user, domain = domain, pw = pick.pw, save = false, from_wallet = true })
+            end)
+        end
+        try(1)
+    end)
+end
+
 -- a place on the network: gvfs mounts it, asking for a login when the server wants one, and then it is a folder like any other
 function F.connect(uri, mode, creds)
     if not uri:find("^%a[%w+.-]*://") then uri = "smb://" .. uri end
@@ -4466,16 +4513,45 @@ function F.connect(uri, mode, creds)
     say("Connecting to " .. uri .. "…", 20)
     local input = creds and (creds.user .. "\n" .. creds.domain .. "\n" .. creds.pw .. "\n") or ""
     run("python3", { "-I", "-c", F.NETMOUNT, uri, mode }, function(out, code)
-        if code == 3 then F.login_dialog(uri) return end
+        if code == 3 then
+            -- a login is needed: one Dolphin saved in KDE Wallet first (once), else the dialog
+            if mode == "try" then
+                return F.from_kwallet(uri, function(c)
+                    if c then F.connect(uri, "login", c) else F.login_dialog(uri) end
+                end)
+            end
+            return F.login_dialog(uri)
+        end
+        -- user@domain is sent whole first (Windows reads the domain out of it, and a Microsoft account's address is the user name itself).
+        -- Samba and the NAS boxes built on it do not: to them it is a user called "user@domain", and there is none. So, refused, it is
+        -- tried once more as that user in that domain before the dialog says no.
+        if code == 4 and mode == "login" and creds and not creds.split_tried and creds.domain == "" and creds.user:find("@", 1, true) then
+            local u, d = creds.user:match("^(.-)@([^@]+)$")
+            if u and u ~= "" then
+                return F.connect(uri, "login", { typed = creds.typed, user = u, domain = d, pw = creds.pw, save = creds.save, from_wallet = creds.from_wallet, split_tried = true })
+            end
+        end
         if code == 4 then
-            F.login_dialog(uri, mode == "guest" and "This server does not let guests in: log in with a user name" or "The server did not accept that user name and password", creds)
+            F.login_dialog(uri, mode == "guest" and "This server does not let guests in: log in with a user name"
+                or (creds and creds.from_wallet) and "The password saved in KDE Wallet was not accepted"
+                or "The server did not accept that user name and password", creds)
             return
         end
         if code == 5 then say("Could not connect: the server did not answer", 8) return end
         if code ~= 0 then
             local l = (out or ""):lower()
+            local first = trim((out or ""):match("[^\n]+") or "")
+            log("Files: connecting to " .. uri .. " failed: " .. ((out or ""):gsub("\n", " · ")))     -- (the whole of what gio said, for the log)
+            local share = uri:match("^%a[%w+.-]*://[^/]+/([^/]+)")
             if uri:find("^smb://") and (l:find("not supported", 1, true) or l:find("not mountable", 1, true)) then
                 say("Could not connect: Windows shares need the gvfs-smb package", 10)
+            elseif share and l:find("no such file or directory", 1, true) then
+                say("Could not connect: the server has no share called \"" .. share .. "\"", 10)
+            elseif l:find("connection refused", 1, true) then
+                say("Could not connect: the server refused the connection (is file sharing on?)", 10)
+            elseif first ~= "" then
+                first = first:gsub("^Failed to mount Windows share: ", "")
+                say("Could not connect: " .. (#first > 90 and (first:sub(1, 89) .. "…") or first), 10)
             else
                 say("Could not connect: " .. why(out), 8)
             end
