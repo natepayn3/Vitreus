@@ -113,7 +113,6 @@ scene Files {
     text lg.title = ""               // "Log in to host"
     text lg.err = ""                 // why it is asked again (the server said no)
     text lguser = ""
-    text lgdom = ""
     text lgpw = ""                   // the logic reads it out, empties it, and hands it to gio on its input only
     text sq = ""                      // what is typed in the search field
     fact searching = false           // the search field is open (it takes the place of the path)
@@ -209,7 +208,7 @@ scene Files {
     event crumb ->
     event act ->
     event ask_ok ->
-    event lg_go ->                   // the login dialog: 1 Connect, 2 As guest
+    event lg_go ->                   // the login dialog: 1 Connect, 2 As guest, 3 the Remember switch, 11-12 that field has the cursor (user, password)
     event menu_close ->
     event dropped ->
     event spring ->
@@ -2067,38 +2066,40 @@ scene Files {
         zone box lgcatch { from: 0, 0; size: W, H; active: lg.on }
         on press lgcatch { emit act(10) }
         box { from: 0, 0; size: W, H; corner: wcr; color: deep; opacity: 45% * clamp(lo, 0, 1) }
-        Pane(W / 2 - 220, H / 2 - 150, 440, max(4, 320 * clamp(lo, 0, 1)), 18, 0.96)
-        zone box lgbox { from: W / 2 - 220, H / 2 - 150; size: 440, 320 }
+        Pane(W / 2 - 220, H / 2 - 150, 440, max(4, 272 * clamp(lo, 0, 1)), 18, 0.96)
+        zone box lgbox { from: W / 2 - 220, H / 2 - 150; size: 440, 272 }
         prop lgk = 1 ~quick
         follow lgk = if(lg.save, 1, 0)
         group {
-            clip box { from: W / 2 - 220, H / 2 - 150; size: 440, 320 * clamp(lo, 0, 1); corner: 18 * rr }
+            clip box { from: W / 2 - 220, H / 2 - 150; size: 440, 272 * clamp(lo, 0, 1); corner: 18 * rr }
             opacity: li
             text lg.title { at: W / 2 - 196, H / 2 - 122; anchor: left center; size: 16; weight: 700; color: ink; family: "Space Grotesk" }
             text lg.err { at: W / 2 - 196, H / 2 - 98; anchor: left center; size: 12.5; weight: 600; color: alert; width: 392; family: "Space Grotesk" }
+            //  The user name takes a domain too, as Windows writes it: DOMAIN\user (split for gio), or user@domain (sent whole: the server reads it).
             box { from: W / 2 - 196, H / 2 - 80; size: 392, 40; corner: 12 * rr; color: deep; opacity: 45% }
             box { from: W / 2 - 196, H / 2 - 80; size: 392, 40; corner: 12 * rr; stroke: 1.2; color: mint; opacity: 55% }
-            input lguser { at: W / 2 - 184, H / 2 - 70; width: 368; size: 15; weight: 500; color: ink; placeholder: "User name"; family: "Space Grotesk" }
+            input lguser { at: W / 2 - 184, H / 2 - 70; width: 368; size: 15; weight: 500; color: ink; family: "Space Grotesk"; placeholder: "User name, or user@domain" }
             box { from: W / 2 - 196, H / 2 - 32; size: 392, 40; corner: 12 * rr; color: deep; opacity: 45% }
             box { from: W / 2 - 196, H / 2 - 32; size: 392, 40; corner: 12 * rr; stroke: 1.2; color: mint; opacity: 55% }
-            input lgdom { at: W / 2 - 184, H / 2 - 22; width: 368; size: 15; weight: 500; color: ink; placeholder: "Domain (can stay empty)"; family: "Space Grotesk" }
-            box { from: W / 2 - 196, H / 2 + 16; size: 392, 40; corner: 12 * rr; color: deep; opacity: 45% }
-            box { from: W / 2 - 196, H / 2 + 16; size: 392, 40; corner: 12 * rr; stroke: 1.2; color: mint; opacity: 55% }
-            input lgpw { at: W / 2 - 184, H / 2 + 26; width: 368; size: 15; weight: 500; color: ink; placeholder: "Password"; secret: true; family: "Space Grotesk" }
-            on submit lguser { focus lgdom }
-            on submit lgdom { focus lgpw }
+            input lgpw { at: W / 2 - 184, H / 2 - 22; width: 368; size: 15; weight: 500; color: ink; family: "Space Grotesk"; placeholder: "Password"; secret: true }
+            //  Which field has the cursor is told to the logic (fields do not say it), so Tab and Shift+Tab can go from one to the other: Enter goes on,
+            //  and a click on a field goes through a zone of its own that gives it the cursor.
+            on submit lguser { focus lgpw; emit lg_go(12) }
             on submit lgpw { emit lg_go(1) }
+            zone box lgf_u { from: W / 2 - 196, H / 2 - 80; size: 392, 40; corner: 12 * rr; cursor: text; active: lg.on; label: "User name" }
+            zone box lgf_p { from: W / 2 - 196, H / 2 - 32; size: 392, 40; corner: 12 * rr; cursor: text; active: lg.on; label: "Password" }
+            on press lgf_u { focus lguser; emit lg_go(11) }
+            on press lgf_p { focus lgpw; emit lg_go(12) }
             //  Remember the password: the whole row is the switch's.
-            text "Remember the password" { at: W / 2 - 196, H / 2 + 80; anchor: left center; size: 13.5; weight: 600; color: ink; family: "Space Grotesk" }
-            zone box lgsv { from: W / 2 - 200, H / 2 + 64; size: 400, 32; corner: 10 * rr; cursor: pointer; label: "Remember the password"; role: toggle; checked: lg.save }
+            text "Remember the password" { at: W / 2 - 196, H / 2 + 32; anchor: left center; size: 13.5; weight: 600; color: ink; family: "Space Grotesk" }
+            zone box lgsv { from: W / 2 - 200, H / 2 + 16; size: 400, 32; corner: 10 * rr; cursor: pointer; label: "Remember the password"; role: toggle; checked: lg.save }
             on press lgsv { emit lg_go(3) }
-            Switch(W / 2 + 196, H / 2 + 80, lgk, lgsv.pressed, lgsv.hover, mint)
-            Btn(W / 2 - 196, H / 2 + 116, 110, "As guest", 0, lg_go, 2)
-            Btn(W / 2 + 12, H / 2 + 116, 90, "Cancel", 0, act, 10)
-            Btn(W / 2 + 106, H / 2 + 116, 90, "Connect", 1, lg_go, 1)
+            Switch(W / 2 + 196, H / 2 + 32, lgk, lgsv.pressed, lgsv.hover, mint)
+            Btn(W / 2 - 196, H / 2 + 68, 110, "As guest", 0, lg_go, 2)
+            Btn(W / 2 + 12, H / 2 + 68, 90, "Cancel", 0, act, 10)
+            Btn(W / 2 + 106, H / 2 + 68, 90, "Connect", 1, lg_go, 1)
         }
     }
-    on change lg.gen { focus lguser }
 
     // ── a name that is taken ──
     prop co = 0 ~calm

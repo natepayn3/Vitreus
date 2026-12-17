@@ -4325,7 +4325,7 @@ end
 -- a question means one is needed), "login" (answer them), "guest" (gio's --anonymous). It exits 0 mounted (or it already was), 3 a login is
 -- needed, 4 the login (or a guest) was refused, 5 no answer in 90 s, 1 anything else, with what gio said (the password taken out) printed.
 F.NETMOUNT = [==[
-import os, pty, re, select, signal, sys, time
+import os, pty, re, select, signal, sys, termios, time
 uri, mode = sys.argv[1], sys.argv[2]
 given = (sys.stdin.read().split("\n") if mode == "login" else []) + ["", "", ""]
 answers = {"User": given[0], "Domain": given[1], "Password": given[2]}
@@ -4374,6 +4374,17 @@ while True:
             stop(3)
         if mode == "guest" or asked[k] > 1:
             stop(4)
+        if k == "Password":
+            # gio prints the prompt and only then turns echo off, with TCSAFLUSH: that throws away whatever was written before it,
+            # and gio would wait for ever. So the password goes once echo is off (the flush is over by then), and is never echoed.
+            off = time.time() + 5
+            while time.time() < off:
+                try:
+                    if not termios.tcgetattr(fd)[3] & termios.ECHO:
+                        break
+                except termios.error:
+                    break
+                time.sleep(0.01)
         os.write(fd, answers[k].encode() + b"\n")
         out += b"\n"
 c = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
@@ -4382,31 +4393,49 @@ if c != 0 and b"already mounted" in out.lower():
 finish(0 if c == 0 else 1)
 ]==]
 
+-- the login dialog's fields, top to bottom, the order Tab goes through them
+F.LG_FIELDS = { "lguser", "lgpw" }
+function F.login_tab(back)
+    s.lg_field = ((s.lg_field or 1) - 1 + (back and -1 or 1)) % #F.LG_FIELDS + 1
+    focus(F.LG_FIELDS[s.lg_field])
+end
+-- What is typed as the user name, as Windows writes it: DOMAIN\user is split (gio asks for the domain apart), and user@domain is left whole,
+-- the user name the server is given (Windows and Samba read the domain out of it; and a PC that signs in with a Microsoft account has the
+-- address itself as the user name, which a split would break). Anything else is a user name in the server's own domain.
+function F.split_login(raw)
+    local d, u = raw:match("^([^\\]+)\\(.+)$")
+    if d then return u, d end
+    return raw, ""
+end
 -- the login dialog, for a share that wants one: `err` says why it is asked again, `creds` fills in what was typed last time (not the password)
 function F.login_dialog(uri, err, creds)
     local info, host = uri:match("://([^@/]+)@([^/:]+)")
     host = host or uri:match("://([^/:]+)") or uri
-    local dom, user = (info or ""):match("^([^;]+);(.+)$")
+    local dom, user = (info or ""):match("^([^;]+);(.+)$")      -- smb://DOMAIN;user@host/share
     s.ask = "login"
     s.login_uri = uri
     text["lg.title"] = "Log in to " .. host
     text["lg.err"] = err or ""
-    text.lguser = creds and creds.user or user or info or ""
-    text.lgdom = creds and creds.domain or dom or ""
+    text.lguser = creds and creds.typed or (dom and (dom .. "\\" .. user)) or info or ""
     text.lgpw = ""
     fact["lg.on"] = true
     fact["lg.gen"] = (tonumber(fact["lg.gen"]) or 0) + 1
     say("")
-    after(80, function() focus(text.lguser ~= "" and "lgpw" or "lguser") end)
+    s.lg_field = text.lguser ~= "" and 2 or 1          -- the password once the name is known
+    after(80, function() focus(F.LG_FIELDS[s.lg_field]) end)
 end
 on("lg_go", function(k)
     if s.ask ~= "login" then return end
-    if tonumber(k) == 3 then fact["lg.save"] = not (fact["lg.save"] == true or fact["lg.save"] == 1) return end
+    k = tonumber(k) or 0
+    if k == 3 then fact["lg.save"] = not (fact["lg.save"] == true or fact["lg.save"] == 1) return end
+    if k >= 11 and k <= 12 then s.lg_field = k - 10 return end
     local uri = s.login_uri
-    local creds = { user = trim(text.lguser or ""), domain = trim(text.lgdom or ""), pw = (text.lgpw or ""):gsub("[\r\n]", ""),
+    local typed = trim(text.lguser or "")
+    local user, domain = F.split_login(typed)
+    local creds = { typed = typed, user = user, domain = domain, pw = (text.lgpw or ""):gsub("[\r\n]", ""),
         save = fact["lg.save"] == true or fact["lg.save"] == 1 }
     F.close_ask()
-    if tonumber(k) == 2 then F.connect(uri, "guest") else F.connect(uri, "login", creds) end
+    if k == 2 then F.connect(uri, "guest") else F.connect(uri, "login", creds) end
 end)
 
 -- A login that worked, kept in the keyring (the Secret Service, whichever program gives it: KWallet, GNOME Keyring, KeePassXC) as gvfs
@@ -4455,17 +4484,20 @@ function F.connect(uri, mode, creds)
         if creds and creds.save and mode == "login" then F.remember_login(uri, creds) end
         F.poll_devices()
         local host = ((uri:match("://([^/]+)") or ""):gsub("^.*@", ""):gsub(":%d+$", "")):lower()     -- (not the user@ or the :port)
-        after(900, function()
-            if s.runtime and s.runtime ~= "" then
-                run("find", { s.runtime .. "/gvfs", "-maxdepth", "1", "-mindepth", "1", "-printf", "%f\n" }, function(o)
-                    local pick
-                    for l in (o or ""):gmatch("[^\n]+") do
-                        if host ~= "" and l:lower():find(host, 1, true) then pick = l end
-                    end
-                    if pick then F.go(s.runtime .. "/gvfs/" .. pick) else say("Connected") end
-                end)
-            end
-        end)
+        -- gvfs's folder for it shows up a little after gio says it is mounted (up to a second or so): look for it a few times
+        local function find_it(tries)
+            if not (s.runtime and s.runtime ~= "") then return say("Connected") end
+            run("find", { s.runtime .. "/gvfs", "-maxdepth", "1", "-mindepth", "1", "-printf", "%f\n" }, function(o)
+                local pick
+                for l in (o or ""):gmatch("[^\n]+") do
+                    if host ~= "" and l:lower():find(host, 1, true) then pick = l end
+                end
+                if pick then F.go(s.runtime .. "/gvfs/" .. pick)
+                elseif tries > 1 then after(400, function() find_it(tries - 1) end)
+                else say("Connected") end
+            end)
+        end
+        after(300, function() find_it(10) end)
     end, { errors = true, input = creds and input or nil })
 end
 function F.loc_commit(v)
@@ -4772,6 +4804,7 @@ on("key", function(name, txt)
     if s.cf then return end
     if s.ask then
         if s.ask == "confirm" and lb == "Return" then F.ask_ok() end
+        if s.ask == "login" and (lb == "Tab" or lb == "ISO_Left_Tab") then F.login_tab(lb == "ISO_Left_Tab" or m.shift) end
         return
     end
     if s.picker then return end
