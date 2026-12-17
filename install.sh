@@ -132,6 +132,12 @@ apt_pkgs="$apt_pkgs libssl-dev libsecret-tools"
 # (gvfs-smb for Windows shares). Debian also needs bsdtar for archives, and mpv for View's video links (on Arch both come with other packages).
 pacman_pkgs="$pacman_pkgs udisks2 poppler gvfs gvfs-smb"
 apt_pkgs="$apt_pkgs udisks2 poppler-utils gvfs-backends libarchive-tools mpv"
+# A share's password, with "Remember the password", is kept in the keyring (the Secret Service, where gvfs looks before it asks). Whatever
+# already gives one is kept (KWallet, KeePassXC, GNOME Keyring...): gnome-keyring is only added on a machine where nothing does.
+if ! grep -qsl '^Name=org\.freedesktop\.secrets' /usr/share/dbus-1/services/*.service && ! { command -v pacman > /dev/null 2>&1 && pacman -Qq gnome-keyring kwallet kwallet5 keepassxc oo7-daemon 2> /dev/null | grep -q .; }; then
+    pacman_pkgs="$pacman_pkgs gnome-keyring"
+    apt_pkgs="$apt_pkgs gnome-keyring"
+fi
 # Settings > Display under pleamar-wm changes the monitors at once through wlr-randr (without it, only at the next login).
 pacman_pkgs="$pacman_pkgs wlr-randr"
 apt_pkgs="$apt_pkgs wlr-randr"

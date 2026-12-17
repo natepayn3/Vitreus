@@ -2134,6 +2134,8 @@ function F.close_ask()
     s.ask = nil
     s.confirm_fn = nil
     fact["ask.on"] = false
+    fact["lg.on"] = false
+    text.lgpw = ""
     focus()
 end
 
@@ -4317,26 +4319,154 @@ function F.loc_end()
     fact["loc.edit"] = false
     focus()
 end
--- a place on the network: gvfs mounts it (a password is not asked for here: one that is saved, or none, is what it can use), and then it is a folder like any other
-function F.connect(uri)
+-- `gio mount` asks for a user, a domain and a password on its input when the server wants them (and gives up when its input is empty,
+-- which is what a share that needs a login got here before). This runs it on a pseudo-terminal and answers those questions from its own
+-- input: the user, the domain and the password, a line each (never on a command line). argv: the address, and the mode: "try" (no login:
+-- a question means one is needed), "login" (answer them), "guest" (gio's --anonymous). It exits 0 mounted (or it already was), 3 a login is
+-- needed, 4 the login (or a guest) was refused, 5 no answer in 90 s, 1 anything else, with what gio said (the password taken out) printed.
+F.NETMOUNT = [==[
+import os, pty, re, select, signal, sys, time
+uri, mode = sys.argv[1], sys.argv[2]
+given = (sys.stdin.read().split("\n") if mode == "login" else []) + ["", "", ""]
+answers = {"User": given[0], "Domain": given[1], "Password": given[2]}
+argv = ["gio", "mount"] + (["--anonymous"] if mode == "guest" else []) + ["--", uri]
+env = dict(os.environ, LC_ALL="C.UTF-8", LANG="C.UTF-8", LANGUAGE="")
+pid, fd = pty.fork()
+if pid == 0:
+    try:
+        os.execvpe("gio", argv, env)
+    finally:
+        os._exit(127)
+prompt = re.compile(rb"(User|Domain|Password)(?: \[[^\]\n]*\])?: *$")
+out, asked, end = b"", {}, time.time() + 90
+def finish(c):
+    t = out.decode("utf-8", "replace").replace("\r", "")
+    if answers["Password"]:
+        t = t.replace(answers["Password"], "")
+    keep = [l.strip() for l in t.split("\n") if l.strip() and not re.match(r"\s*(User|Domain|Password)( \[[^\]]*\])?:", l)]
+    sys.stdout.write("\n".join(keep) + "\n")
+    sys.exit(c)
+def stop(c):
+    try:
+        os.kill(pid, signal.SIGTERM)
+        os.waitpid(pid, 0)
+    except OSError:
+        pass
+    finish(c)
+while True:
+    left = end - time.time()
+    if left <= 0:
+        stop(5)
+    if not select.select([fd], [], [], left)[0]:
+        continue
+    try:
+        chunk = os.read(fd, 4096)
+    except OSError:
+        chunk = b""
+    if not chunk:
+        break
+    out += chunk
+    m = prompt.search(out.rsplit(b"\n", 1)[-1])
+    if m:
+        k = m.group(1).decode()
+        asked[k] = asked.get(k, 0) + 1
+        if mode == "try":
+            stop(3)
+        if mode == "guest" or asked[k] > 1:
+            stop(4)
+        os.write(fd, answers[k].encode() + b"\n")
+        out += b"\n"
+c = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+if c != 0 and b"already mounted" in out.lower():
+    c = 0
+finish(0 if c == 0 else 1)
+]==]
+
+-- the login dialog, for a share that wants one: `err` says why it is asked again, `creds` fills in what was typed last time (not the password)
+function F.login_dialog(uri, err, creds)
+    local info, host = uri:match("://([^@/]+)@([^/:]+)")
+    host = host or uri:match("://([^/:]+)") or uri
+    local dom, user = (info or ""):match("^([^;]+);(.+)$")
+    s.ask = "login"
+    s.login_uri = uri
+    text["lg.title"] = "Log in to " .. host
+    text["lg.err"] = err or ""
+    text.lguser = creds and creds.user or user or info or ""
+    text.lgdom = creds and creds.domain or dom or ""
+    text.lgpw = ""
+    fact["lg.on"] = true
+    fact["lg.gen"] = (tonumber(fact["lg.gen"]) or 0) + 1
+    say("")
+    after(80, function() focus(text.lguser ~= "" and "lgpw" or "lguser") end)
+end
+on("lg_go", function(k)
+    if s.ask ~= "login" then return end
+    if tonumber(k) == 3 then fact["lg.save"] = not (fact["lg.save"] == true or fact["lg.save"] == 1) return end
+    local uri = s.login_uri
+    local creds = { user = trim(text.lguser or ""), domain = trim(text.lgdom or ""), pw = (text.lgpw or ""):gsub("[\r\n]", ""),
+        save = fact["lg.save"] == true or fact["lg.save"] == 1 }
+    F.close_ask()
+    if tonumber(k) == 2 then F.connect(uri, "guest") else F.connect(uri, "login", creds) end
+end)
+
+-- A login that worked, kept in the keyring (the Secret Service, whichever program gives it: KWallet, GNOME Keyring, KeePassXC) as gvfs
+-- keeps its own: the network-password schema, by server, share, protocol and user. gvfs looks there before it asks, so the next time the share
+-- connects with no dialog (and so does any other gvfs program). The password goes to secret-tool on its input only.
+function F.remember_login(uri, creds)
+    local auth, host, port = uri:match("^%a[%w+.-]*://([^@/]+)@([^/:]+):?(%d*)")
+    if not host then host, port = uri:match("^%a[%w+.-]*://([^/:]+):?(%d*)") end
+    if not host then return end
+    local proto = uri:match("^(%a[%w+.-]*)://")
+    local share = uri:match("^%a[%w+.-]*://[^/]+/([^/]+)")
+    local user = creds.user ~= "" and creds.user or s.user or ((s.home or ""):match("([^/]+)$")) or ""
+    local args = { "store", "--label=" .. proto .. "://" .. (user ~= "" and (user .. "@") or "") .. host .. (share and ("/" .. share) or ""),
+        "xdg:schema", "org.gnome.keyring.NetworkPassword", "protocol", proto, "server", host }
+    if user ~= "" then args[#args + 1] = "user"; args[#args + 1] = user end
+    if creds.domain ~= "" then args[#args + 1] = "domain"; args[#args + 1] = creds.domain end
+    if share then args[#args + 1] = "object"; args[#args + 1] = share end
+    if port and port ~= "" then args[#args + 1] = "port"; args[#args + 1] = port end
+    run("secret-tool", args, function(out, code)
+        if code ~= 0 then say("Connected, but the password could not be kept: no keyring is running (KWallet, GNOME Keyring or KeePassXC)", 10) end
+    end, { input = creds.pw, errors = true })
+end
+
+-- a place on the network: gvfs mounts it, asking for a login when the server wants one, and then it is a folder like any other
+function F.connect(uri, mode, creds)
     if not uri:find("^%a[%w+.-]*://") then uri = "smb://" .. uri end
+    mode = mode or "try"
     say("Connecting to " .. uri .. "…", 20)
-    run("gio", { "mount", "--", uri }, function(out, code)
-        if code ~= 0 then say("Could not connect: " .. why(out), 8) return end
+    local input = creds and (creds.user .. "\n" .. creds.domain .. "\n" .. creds.pw .. "\n") or ""
+    run("python3", { "-I", "-c", F.NETMOUNT, uri, mode }, function(out, code)
+        if code == 3 then F.login_dialog(uri) return end
+        if code == 4 then
+            F.login_dialog(uri, mode == "guest" and "This server does not let guests in: log in with a user name" or "The server did not accept that user name and password", creds)
+            return
+        end
+        if code == 5 then say("Could not connect: the server did not answer", 8) return end
+        if code ~= 0 then
+            local l = (out or ""):lower()
+            if uri:find("^smb://") and (l:find("not supported", 1, true) or l:find("not mountable", 1, true)) then
+                say("Could not connect: Windows shares need the gvfs-smb package", 10)
+            else
+                say("Could not connect: " .. why(out), 8)
+            end
+            return
+        end
+        if creds and creds.save and mode == "login" then F.remember_login(uri, creds) end
         F.poll_devices()
-        local host = uri:match("://([^/:]+)") or ""
+        local host = ((uri:match("://([^/]+)") or ""):gsub("^.*@", ""):gsub(":%d+$", "")):lower()     -- (not the user@ or the :port)
         after(900, function()
             if s.runtime and s.runtime ~= "" then
                 run("find", { s.runtime .. "/gvfs", "-maxdepth", "1", "-mindepth", "1", "-printf", "%f\n" }, function(o)
                     local pick
                     for l in (o or ""):gmatch("[^\n]+") do
-                        if host ~= "" and l:find(host, 1, true) then pick = l end
+                        if host ~= "" and l:lower():find(host, 1, true) then pick = l end
                     end
                     if pick then F.go(s.runtime .. "/gvfs/" .. pick) else say("Connected") end
                 end)
             end
         end)
-    end, { errors = true })
+    end, { errors = true, input = creds and input or nil })
 end
 function F.loc_commit(v)
     F.loc_end()

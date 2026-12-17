@@ -350,6 +350,19 @@ exec sh -c "$2" sh "$3" "$4"]]
         pleamar_first()
     end
     on("about_update", function() do_update() end)
+    -- The dashboard's SHELL chip (pages/systab.plm): the first press arms it, a second within four seconds is About's Update & restart.
+    fact.about_armed = false
+    on("about_badge", function()
+        if A.busy then return end
+        if fact.about_armed == true or fact.about_armed == 1 then
+            fact.about_armed = false
+            return do_update()
+        end
+        fact.about_armed = true
+        A.arm = (A.arm or 0) + 1
+        local mine = A.arm
+        after(4000, function() if A.arm == mine then fact.about_armed = false end end)
+    end)
 
     -- A quiet check in the background (a minute and a half after the shell starts, then every six hours): when the remote has commits this
     -- checkout does not, ONE critical notification says so and lists what is new (the commits' subjects, newest first). It is sent once
@@ -394,6 +407,10 @@ exec sh -c "$2" sh "$3" "$4"]]
         A.data = d.data
         A.src = (d.data:gsub("/vitreus$", "/src"))
         read_build()
+        -- The count the dashboard's SHELL chip shows comes from a check: one quietly a minute after the start, then every six hours (beside the
+        -- notification's own fetch below). A check that cannot reach the remote leaves the count unknown, and the chip hidden.
+        after(60000, function() if not A.busy then check() end end)
+        every(6 * 3600 * 1000, function() if not A.busy then check() end end)
         -- An update that was cut short by pleamar starting again (see do_update): the Vitreus half is done now, then the restart.
         local ok, saved = pcall(sys.ask, "files.read", "update-pending.json", "json")
         if ok and type(saved) == "table" and saved.pending == true then

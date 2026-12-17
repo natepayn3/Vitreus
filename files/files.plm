@@ -25,7 +25,7 @@ scene Files {
 
     permissions {
         services: "files", "files.write"
-        run: "locale", "find", "magick", "vitreus-thumb", "ffmpeg", "ffprobe", "identify", "pdftoppm", "stat", "du", "file", "rm", "rmdir", "hyprctl", "xdg-open", "gio", "cp", "mv", "mkdir", "df", "xdg-user-dir", "printenv", "pleamar", "wl-copy", "wl-paste", "fc-match", "vitreus-files", "cat", "head", "chmod", "ln", "touch", "bsdtar", "grep", "sha256sum", "lsblk", "findmnt", "udisksctl", "awww", "which", "readlink", "kitty", "alacritty", "foot", "wezterm", "konsole", "gnome-terminal", "xterm", "date", "sync", "sh"
+        run: "locale", "find", "magick", "vitreus-thumb", "ffmpeg", "ffprobe", "identify", "pdftoppm", "stat", "du", "file", "rm", "rmdir", "hyprctl", "xdg-open", "gio", "cp", "mv", "mkdir", "df", "xdg-user-dir", "printenv", "pleamar", "wl-copy", "wl-paste", "fc-match", "vitreus-files", "cat", "head", "chmod", "ln", "touch", "bsdtar", "grep", "sha256sum", "lsblk", "findmnt", "udisksctl", "awww", "which", "readlink", "kitty", "alacritty", "foot", "wezterm", "konsole", "gnome-terminal", "xterm", "date", "sync", "sh", "python3", "secret-tool"
     }
 
     // ── what the logic says ──
@@ -54,6 +54,9 @@ scene Files {
     fact ask.gen = 0
     fact ask.input = true            // the dialog asks for a name (else it is a question with Cancel and a button)
     fact ask.danger = false          // and the button is the alert colour
+    fact lg.on = false               // the login dialog: a place on the network wants a user name and a password
+    fact lg.gen = 0
+    fact lg.save = true              // and keep it in the keyring (the Secret Service: KWallet, GNOME Keyring, KeePassXC), where gvfs finds it next time
     fact in.trash = false            // the folder shown is the trash
     fact in.list = false             // what is shown is a list made of places (a search, recent files, starred ones), not a folder
     fact in.pc = false               // what is shown is This Computer: the drives, with how full each is
@@ -107,6 +110,11 @@ scene Files {
     text ask.ok = "OK"
     text ask.msg = ""
     text askin = ""
+    text lg.title = ""               // "Log in to host"
+    text lg.err = ""                 // why it is asked again (the server said no)
+    text lguser = ""
+    text lgdom = ""
+    text lgpw = ""                   // the logic reads it out, empties it, and hands it to gio on its input only
     text sq = ""                      // what is typed in the search field
     fact searching = false           // the search field is open (it takes the place of the path)
     fact so.where = 0                // the search: 0 this folder, 1 the whole home folder
@@ -201,6 +209,7 @@ scene Files {
     event crumb ->
     event act ->
     event ask_ok ->
+    event lg_go ->                   // the login dialog: 1 Connect, 2 As guest
     event menu_close ->
     event dropped ->
     event spring ->
@@ -1235,6 +1244,59 @@ scene Files {
         zone box kz { from: tx, ty; size: 26, 22; corner: 7 * rr; cursor: pointer; label: tl; role: toggle; checked: sel > 0.5 }
         on press kz { emit perm(k) }
     }
+    //  The shell's switch, as Settings draws it (SettingsSwitch in vitreus.plm; the same copy as vetris/vetris.plm's): `rx` the track's right edge, `cy` its
+    //  middle, `k` how on it is (a spring), `press` and `hot` its zone's, `acc` the colour on, `u` the scale.
+    component Switch(rx: number, cy: number, k: number, press: number, hot: number, acc: color, u: number = 1) {
+        let sm = clamp(4 * k * (1 - k), 0, 1)
+        let sw = (34 + 4 * k) * u
+        let scx = rx - sw / 2
+        let sl = scx - sw / 2
+        let skx = sl + 11 * u + k * (sw - 22 * u)
+        let skw = (17 + 9 * sm + 7 * press) * u
+        let skh = (17 - 3 * sm - 2 * press) * u
+        let dd = if(look == 6, 1, 0)
+        let ps = skw / (17 * u)
+        body {
+            color: mix(off, acc, clamp(k, 0, 1))
+            shadow: 0, 0, 10 * u * k, 48% * k, acc
+            rim: 16% * k
+            box { at: scx, cy; size: sw, 22 * u; corner: (11 - 2 * k) * u }
+        }
+        group {
+            clip inset 0 box { at: scx, cy; size: sw, 22 * u; corner: (11 - 2 * k) * u }
+            box { from: sl - 6 * u, cy - 18 * u; size: sw + 12 * u, 9 * u; color: #000000; opacity: 55% * (1 - k) * 0.5 }
+            box { from: sl - 6 * u, cy - 15 * u; size: sw + 12 * u, 5 * u; color: #000000; opacity: 55% * (1 - k) * 0.45 }
+            box { from: sl, cy + 9.5 * u; size: sw, 1.5 * u; color: ink; opacity: 12% * (1 - k) }
+            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * u) * 1.3; color: ink; opacity: (22% * k + 28% * sm) * 0.28 }
+            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * u) * 0.95; color: ink; opacity: (22% * k + 28% * sm) * 0.34 }
+            ellipse { at: skx, cy; radius: ((6 + 8 * k + 4 * sm) * u) * 0.62; color: ink; opacity: (22% * k + 28% * sm) * 0.4 }
+            repeat i in 0..8 {
+                box { at: sl + (4.5 + 5 * i - (k - 0.5) * 9) * u, cy; size: 1.2 * u, 9 * u; corner: 0.6 * u; color: ink; opacity: 24% * sm }
+            }
+            repeat i in 0..9 {
+                let hx = sl + 6.6 * u + i * (sw - 13.2 * u) / 8
+                line { from: hx + 0.5 * u * sin(i * 132), cy - 7 * u; to: hx - 0.8 * u, cy + 7 * u; width: 0.9 * u; color: ink; opacity: 0.2 * (1 - dd) * k * clamp((skx - hx) / (4 * u) + 0.5, 0, 1) }
+            }
+        }
+        box { at: scx, cy; size: sw, 22 * u; corner: 11 * u; stroke: (1.3 + 0.9 * dd) * u; color: ink; opacity: 0.6 + 0.4 * dd }
+        box { at: scx + 0.35 * u, cy + 0.28 * u; size: sw, 22 * u; corner: 11 * u; stroke: 0.9 * u; color: ink; opacity: 0.2 * (1 - dd) }
+        body {
+            color: ink
+            shadow: 0, 2 * u, 5 * u, 26%
+            show: look != 2
+            box { at: skx, cy; size: skw, skh; corner: (8.5 - 2 * clamp(k, 0, 1) - 1.5 * sm) * u }
+        }
+        body {
+            color: ink
+            shadow: 0, 2 * u, 5 * u, 26%
+            show: look == 2
+            ellipse { at: skx, cy + 3.2 * u * ps; radius: 5.6 * u * ps; scale: 1.25, 0.95 }
+            ellipse { at: skx - 6.4 * u * ps, cy - 1.6 * u * ps; radius: 2.5 * u * ps }
+            ellipse { at: skx - 2.8 * u * ps, cy - 5.8 * u * ps; radius: 2.5 * u * ps }
+            ellipse { at: skx + 2.8 * u * ps, cy - 5.8 * u * ps; radius: 2.5 * u * ps }
+            ellipse { at: skx + 6.4 * u * ps, cy - 1.6 * u * ps; radius: 2.5 * u * ps }
+        }
+    }
 
     // ── the shape of the window ──
     let W = screen.width
@@ -1993,6 +2055,50 @@ scene Files {
         }
     }
     on change ask.gen { focus askin }
+
+    // ── the login dialog: a share that wants a user name and a password (or lets guests in) ──
+    prop lo = 0 ~calm
+    follow lo = if(lg.on, 1, 0)
+    prop li = 0 ~quick
+    follow li = if(lg.on and lo > 0.4, 1, 0)
+    group {
+        show: lo > 0.01
+        opacity: min(1, lo * 3)
+        zone box lgcatch { from: 0, 0; size: W, H; active: lg.on }
+        on press lgcatch { emit act(10) }
+        box { from: 0, 0; size: W, H; corner: wcr; color: deep; opacity: 45% * clamp(lo, 0, 1) }
+        Pane(W / 2 - 220, H / 2 - 150, 440, max(4, 320 * clamp(lo, 0, 1)), 18, 0.96)
+        zone box lgbox { from: W / 2 - 220, H / 2 - 150; size: 440, 320 }
+        prop lgk = 1 ~quick
+        follow lgk = if(lg.save, 1, 0)
+        group {
+            clip box { from: W / 2 - 220, H / 2 - 150; size: 440, 320 * clamp(lo, 0, 1); corner: 18 * rr }
+            opacity: li
+            text lg.title { at: W / 2 - 196, H / 2 - 122; anchor: left center; size: 16; weight: 700; color: ink; family: "Space Grotesk" }
+            text lg.err { at: W / 2 - 196, H / 2 - 98; anchor: left center; size: 12.5; weight: 600; color: alert; width: 392; family: "Space Grotesk" }
+            box { from: W / 2 - 196, H / 2 - 80; size: 392, 40; corner: 12 * rr; color: deep; opacity: 45% }
+            box { from: W / 2 - 196, H / 2 - 80; size: 392, 40; corner: 12 * rr; stroke: 1.2; color: mint; opacity: 55% }
+            input lguser { at: W / 2 - 184, H / 2 - 70; width: 368; size: 15; weight: 500; color: ink; placeholder: "User name"; family: "Space Grotesk" }
+            box { from: W / 2 - 196, H / 2 - 32; size: 392, 40; corner: 12 * rr; color: deep; opacity: 45% }
+            box { from: W / 2 - 196, H / 2 - 32; size: 392, 40; corner: 12 * rr; stroke: 1.2; color: mint; opacity: 55% }
+            input lgdom { at: W / 2 - 184, H / 2 - 22; width: 368; size: 15; weight: 500; color: ink; placeholder: "Domain (can stay empty)"; family: "Space Grotesk" }
+            box { from: W / 2 - 196, H / 2 + 16; size: 392, 40; corner: 12 * rr; color: deep; opacity: 45% }
+            box { from: W / 2 - 196, H / 2 + 16; size: 392, 40; corner: 12 * rr; stroke: 1.2; color: mint; opacity: 55% }
+            input lgpw { at: W / 2 - 184, H / 2 + 26; width: 368; size: 15; weight: 500; color: ink; placeholder: "Password"; secret: true; family: "Space Grotesk" }
+            on submit lguser { focus lgdom }
+            on submit lgdom { focus lgpw }
+            on submit lgpw { emit lg_go(1) }
+            //  Remember the password: the whole row is the switch's.
+            text "Remember the password" { at: W / 2 - 196, H / 2 + 80; anchor: left center; size: 13.5; weight: 600; color: ink; family: "Space Grotesk" }
+            zone box lgsv { from: W / 2 - 200, H / 2 + 64; size: 400, 32; corner: 10 * rr; cursor: pointer; label: "Remember the password"; role: toggle; checked: lg.save }
+            on press lgsv { emit lg_go(3) }
+            Switch(W / 2 + 196, H / 2 + 80, lgk, lgsv.pressed, lgsv.hover, mint)
+            Btn(W / 2 - 196, H / 2 + 116, 110, "As guest", 0, lg_go, 2)
+            Btn(W / 2 + 12, H / 2 + 116, 90, "Cancel", 0, act, 10)
+            Btn(W / 2 + 106, H / 2 + 116, 90, "Connect", 1, lg_go, 1)
+        }
+    }
+    on change lg.gen { focus lguser }
 
     // ── a name that is taken ──
     prop co = 0 ~calm

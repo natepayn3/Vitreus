@@ -34,6 +34,18 @@ part Systab {
             at: floor(sys_x0 + syw * cu + 0.5), syh
             anchor: right center
             gap: floor(6 * cu + 0.5)
+            //  the shell's own updates (Vitreus, pleamar, the bundled add-ons: what Settings > About counts), only while there are some. The first press
+            //  arms it, a second within a few seconds runs About's Update & restart (logic/updates.luau): it resets the checkout to the remote, so not on one stray click.
+            row sy_sh_z { padding: floor(6 * cu + 0.5); gap: floor(6 * cu + 0.5); fill: mint if(about_armed, 38%, 22%); corner: 12 * cu * (1 - 0.7 * dd_k); cursor: pointer
+                show: about_behind > 0
+                space floor(3 * cu + 0.5)
+                text "SHELL" { size: 10; weight: 700; color: faint; family: "Space Grotesk" }
+                text "Updating…" { size: 12; weight: 700; color: mint; family: "Space Grotesk"; show: about_busy }
+                text "Update & restart?" { size: 12; weight: 700; color: mint; family: "Space Grotesk"; show: about_armed and not about_busy }
+                text "1 update" { size: 12; weight: 700; color: mint; family: "Space Grotesk"; show: about_behind == 1 and not about_armed and not about_busy }
+                text number(about_behind, 0, " updates") { size: 12; weight: 700; color: mint; family: "Space Grotesk"; show: about_behind > 1 and not about_armed and not about_busy }
+                space floor(3 * cu + 0.5)
+            }
             //  the updates: how they stand (the accent while there are updates); pressed, the updater opens over the tab
             row sy_aur_z { padding: floor(6 * cu + 0.5); gap: floor(6 * cu + 0.5); fill: if(aur_state == 2 and aur_n > 0, mint, ink) if(aur_state == 2 and aur_n > 0, 22%, 10%); corner: 12 * cu * (1 - 0.7 * dd_k); cursor: pointer
                 space floor(3 * cu + 0.5)
@@ -51,6 +63,7 @@ part Systab {
         }
 
         on press sy_aur_z { aup_open = true; emit aur_check }
+        on press sy_sh_z while not about_busy { emit about_badge }
 
         //  ── The rings: one card, four gauges of three quarters, each with what it is and one line of detail ──
         let r1y = 100
