@@ -792,6 +792,18 @@ part Desk {
             include "desk_memos.plm"
             }
             group { show: not desk_strip; include "desk_dock.plm" }          // (the home button: not on the myPad strip's panels)
+            //  The myPad strip's panels close with the X Settings and the launcher have, set as theirs is: `mg` and 16 in from the glass's right edge (6.5 outside the
+            //  box) and `mg` and 18 down from its top, drawn the same (pages/settings_panel.plm, `set_x`).
+            group {
+                show: desk_strip
+                let msx.x = dsk_x0 + dsk_w + 6.5 * du - mg - 16 * pu
+                let msx.y = dsk_y0 + mg + 18 * pu
+                ellipse { at: msx.x, msx.y; radius: 13 * pu; color: ink; opacity: 5% + 10% * ms_x.hover }
+                line { from: msx.x - 4.5 * pu, msx.y - 4.5 * pu; to: msx.x + 4.5 * pu, msx.y + 4.5 * pu; width: 1.5 * pu; color: ink; opacity: 60% + 40% * ms_x.hover }
+                line { from: msx.x + 4.5 * pu, msx.y - 4.5 * pu; to: msx.x - 4.5 * pu, msx.y + 4.5 * pu; width: 1.5 * pu; color: ink; opacity: 60% + 40% * ms_x.hover }
+                zone box ms_x { at: msx.x, msx.y; size: 28 * pu, 28 * pu; corner: 14 * pu; cursor: pointer; active: desk_strip and desk_open; label: "Close"; role: button }
+                on press ms_x { desk_open = false }
+            }
             //  Anything carried over the panel, on any tab, can be let go to keep it on the shelf. This is declared last so that, while a
             //  drag is over, it is the zone on top (the cards and buttons below keep their own presses the rest of the time: it is off then).
             group {
