@@ -49,7 +49,7 @@ Run it again to update. To try Vitreus without changing your setup, add `--test`
 
 ## ✨ What's inside
 
-* **Bar** in three layouts: Island, Frame or Notches
+* **Bar** in four layouts: Island, Frame, Notches or Minimal (Settings > Bar > position: the Notches frame with its corner pieces hidden and a clock always visible in the bottom-right corner)
 * **Launcher** for apps, files, emoji, clipboard, sums and web searches
 * **Control Center**, **Dashboard**, **notifications** and a **player** with lyrics
 * **myPad**: notes, drawing, a terminal, an AI chat and more

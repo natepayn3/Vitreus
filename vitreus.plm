@@ -1453,6 +1453,7 @@ scene Vitreus {
     shader leader = file "leader.wgsl"                      // the dotted leader from a setting's name to its control (PLeader)
     shader fillstyle = file "fillstyle.wgsl"                // the other fills (Settings > Style > Fill): marker, gradient, plain, dots
     shader pencilhatch = file "pencilhatch.wgsl"            // the pencil shading inside the sliders (PSlider)
+    shader min_crest = file "minimal_crest.wgsl"            // Minimal: the water of the always-visible clock tab (pages/bar_minimal.plm)
     //  The frosting behind the glass, as wide as the Glass page's blur slider says (`hy_blur`, 0 to 20; 0 is off): see blur.wgsl.
     blur = file "blur.wgsl" {
         passes: wide 0.5, tall 1
@@ -6593,6 +6594,10 @@ scene Vitreus {
         on press del_z { emit del(h.index) }
     }
 
+    //  Minimal (Settings > Bar > position): its own state and hidden corner tabs live in this part
+    //  (pages/bar_minimal_state.plm); the faro (the always-visible clock tab) is pages/bar_minimal.plm.
+    include "pages/bar_minimal_state.plm"
+
     let cx = screen.width / 2
     //  The bar down the left: a strip `lf.w` wide on the left and a frame `lf.t` thick round the other three edges, in the same glass. `lm` is how
     //  far over it is (the panels follow: `pcx` is where they are centred, with their left edge `lf.w` and a little in from the strip).
@@ -6966,11 +6971,11 @@ scene Vitreus {
     //  Each piece's middle: from the left edge before the title, from the right edge after it.
     let at.ws = mix(if(bo.ws < bo.title, bar.l + pre.ws + vw.ws / 2, bar.r - post.ws - vw.ws / 2), sg.ws, sg)
     let mc = if(bo.media < bo.title, bar.l + pre.media + vw.media / 2, bar.r - post.media - vw.media / 2)
-    let set.x = mix(if(bo.set < bo.title, bar.l + pre.set + vw.set / 2, bar.r - post.set - vw.set / 2), sg.set, sg)
-    let sr.x = mix(if(bo.sr < bo.title, bar.l + pre.sr + vw.sr / 2, bar.r - post.sr - vw.sr / 2), sg.sr, sg)
-    let ctl.x = mix(if(bo.ctl < bo.title, bar.l + pre.ctl + vw.ctl / 2, bar.r - post.ctl - vw.ctl / 2), sg.ctl, sg)
+    let set.x = mix(if(bo.set < bo.title, bar.l + pre.set + vw.set / 2, bar.r - post.set - vw.set / 2), sg.set, sg) + min.rx
+    let sr.x = mix(if(bo.sr < bo.title, bar.l + pre.sr + vw.sr / 2, bar.r - post.sr - vw.sr / 2), sg.sr, sg) + min.rx
+    let ctl.x = mix(if(bo.ctl < bo.title, bar.l + pre.ctl + vw.ctl / 2, bar.r - post.ctl - vw.ctl / 2), sg.ctl, sg) + min.rx
     let dsk.x = bar.r - post.dsk - bar.gap * bs.dsk - vw.dsk / 2
-    let bat.x = mix(bar.r - post.dsk - bw.dsk0 - bar.gap * bs.bat - vw.bat / 2, sg.bat, sg)
+    let bat.x = mix(bar.r - post.dsk - bw.dsk0 - bar.gap * bs.bat - vw.bat / 2, sg.bat, sg) + min.rx
     let ax.x = if(bo.ax < bo.title, bar.l + pre.ax + vw.ax / 2, bar.r - post.ax - ax.mg - vw.ax / 2)
     //  Where the window title starts, and how far it may reach: the stretch (the gaps are its neighbours').
     let win.x = bar.l + pre.title
@@ -6983,14 +6988,14 @@ scene Vitreus {
     //  where the group starts, as near the middle as the pieces beside it allow).
     let tmg = (fw.clock + 14 * bu) * bs.clock
     let tmx0 = mix(bar.l + bw.ws + 10 * bu, cx - ((tmg + win.hw + bar.gap * min(1, tn) + vw.tray)) / 2, tm)      // (the clock, the title and the tray's icons after it, as one, on the middle)
-    let win.xs = mix(mix(win.x, clamp(tmx0 + tmg + 6 * bu, win.x, max(win.x, win.x + win.w - win.hw + 6 * bu)), 1), sg.tl + 6 * bu, sg)
-    let win.cm = mix(mix(win.x + win.w / 2, clamp(tmx0 + tmg + win.hw / 2, win.x + 24 * bu, max(win.x + 24 * bu, win.x + win.w - 24 * bu)), 1), sg.tl + win.hw / 2, sg)
-    let at.clock = mix(mix(if(bo.clock < bo.title, bar.l + pre.clock + vw.clock / 2, bar.r - post.clock - vw.clock / 2), tmx0 + fw.clock / 2, 1), sg.ck, sg)
+    let win.xs = mix(mix(win.x, clamp(tmx0 + tmg + 6 * bu, win.x, max(win.x, win.x + win.w - win.hw + 6 * bu)), 1), sg.tl + 6 * bu, sg) + min.rx
+    let win.cm = mix(mix(win.x + win.w / 2, clamp(tmx0 + tmg + win.hw / 2, win.x + 24 * bu, max(win.x + 24 * bu, win.x + win.w - 24 * bu)), 1), sg.tl + win.hw / 2, sg) + min.rx
+    let at.clock = mix(mix(if(bo.clock < bo.title, bar.l + pre.clock + vw.clock / 2, bar.r - post.clock - vw.clock / 2), tmx0 + fw.clock / 2, 1), sg.ck, sg) + min.rx
     //  The clock's texts are set against its right edge: the day column, the minutes, the hour.
     let clock.r = at.clock + fw.clock / 2
     let clock.left = clock.r - clock.col - cmw.width - chw.width
     //  The tray's icons sit right after the title, in the same card (as in the pieces, where they always did).
-    let tr.x = mix(win.xs - 6 * bu + win.hw * bs.title + bar.gap * min(1, tn) + vw.tray / 2, sg.tr, sg)
+    let tr.x = mix(win.xs - 6 * bu + win.hw * bs.title + bar.gap * min(1, tn) + vw.tray / 2, sg.tr, sg) + min.rx
     //  The three pieces of glass, from the corners in (the outer ones reach `sg.r` off the screen so they are part of the edge): the left one holds the workspaces
     //  (as long as the row is: `sg.lr`, below), the middle one the clock, the title and the tray, the right one search, the gear and the controls.
     let sg.r = 12 * bu
@@ -7013,7 +7018,7 @@ scene Vitreus {
     let lv.set = lv.ctl - 32 * bu
     let lv.sr = lv.set - 32 * bu
     //  The overview button, before the first mark (at the top of them down the left): its middle and its size.
-    let ob.x = mix(at.ws - vw.ws / 2 + 10 * bu, lf.x, lm)
+    let ob.x = mix(at.ws - vw.ws / 2 + 10 * bu, lf.x, lm) + min.lx
     let ob.y = mix(bar.y, yo + lf.t + 24 * bcu, lm)
     let ob.s = 18 * ws.U
     let ob.d = ob.s * (1 + 0.2 * pick(screen.index, ovp.0, ovp.1))       // as it is drawn
@@ -7049,7 +7054,7 @@ scene Vitreus {
     let lv.tray = lv.clk + 76 * bu                      // the tray's icons hang from here, right under the clock
     let lv.cb = lv.clk + 74 * bu + lv.trh
     let lv.cm = (lv.ct + lv.cb) / 2
-    let sg.lr = ws.o + sg.we + sg.pad + sg.fl - 9 * ws.U                      // where the left piece of the top frame (Segments) ends: just after the last workspace mark
+    let sg.lr = ws.o - min.lx + sg.we + sg.pad + sg.fl - 9 * ws.U                      // where the left piece of the top frame (Segments) ends: just after the last workspace mark
 
     //  The music only moves the bar: it fades out as the panel opens (gone by a third of
     //  the way), so an open panel sits still.
@@ -7599,11 +7604,13 @@ scene Vitreus {
     //  narrower than what it holds, so that there is no ledge where the two meet. It changes over as the panel nears the piece's width.
     let sg.pw = sg.c1 - sg.c0
     let sg.dt = clamp(((if(sg.x0 > 90000, 0, sg.x1 - sg.x0)) - 0.6 * sg.pw) / (0.25 * sg.pw), 0, 1) * sg.cen
-    let sg.q0 = sg.c0                                              // the notch stays as wide as it is on its own: a wider panel carries the wings itself, with its full blend, as the desk does against the frame
-    let sg.q1 = sg.c1
-    let sg.rq = sg.rl                                               // and the right piece stays as wide as it is on its own: the controls carry their wing themselves
+    let sg.q0 = if(bar_min, 30000, sg.c0)                          // the notch stays as wide as it is on its own: a wider panel carries the wings itself, with its full blend, as the desk does against the frame (Minimal: the middle piece is gone, merged into the right one, and its marks are carried off the screen)
+    let sg.q1 = if(bar_min, 30001, sg.c1)
+    let sg.rq = if(bar_min, sg.c0, sg.rl)                          // and the right piece stays as wide as it is on its own: the controls carry their wing themselves (Minimal: it starts at the clock, holding the clock, the title and the tray too)
     let sg.wd = clamp(((sg.q1 - sg.q0) - (sg.c1 - sg.c0)) / (30 * u), 0, 1)     // how far a panel has outgrown the middle piece, and the controls the right one: the melt into the thin frame
-    let sg.wr = clamp((sg.rl - sg.rq) / (30 * u), 0, 1)                         // is then only a small fillet (a panel's top corners are not a trumpet)
+    let sg.wr = if(bar_min, 0, clamp((sg.rl - sg.rq) / (30 * u), 0, 1))        // is then only a small fillet (a panel's top corners are not a trumpet)
+    let sg.lrE = if(bar_min, mix(-sg.r + 0.2, sg.lr, min.lv), sg.lr)          // Minimal: the left piece slides into its corner (hidden at rest)
+    let sg.rqE = if(bar_min, mix(screen.width + 80, sg.rq, min.rv), sg.rq)     // Minimal: the right piece slides into its corner (hidden at rest)
     let dm.ey = mix(mix(bar.y + dm.hh / 2, lp.cy + if(lp_k == 5 or lp_k == 6, lp.ext * dm.lf, 0) / 2, lm), dm.tey, tu)
     //  The desk's drawer: the volume's out of the right frame, with its own size (see `do.*`).
     //  The desk: out of the right frame, in the middle of it (the Frame layout); or, in the Island layout, hanging from the top right corner of the
@@ -7801,8 +7808,8 @@ scene Vitreus {
     let cdk.pick = if(lm > 0.5, if(mix(cdk_py, yo + vb - cdk_py, bt) > vc, 1, 0), if(mix(cdk_px, screen.width - cdk_px, rt) > screen.width / 2, 1, 0))
     let adk.pick = if(lm > 0.5, if(mix(adk_py, yo + vb - adk_py, bt) > vc, 1, 0), if(mix(adk_px, screen.width - adk_px, rt) > screen.width / 2, 1, 0))
     //  Where each rests: the other is in the opposite corner, and it goes there as soon as the one pulled is nearer the far one (the swap).
-    let cdk.cor = if(adk_drag > 0.5, 1 - adk.pick, if(cdk_drag > 0.5 and dkm > 0.5, cdk.pick, cdk_corner))      // (as one centred dock the sides swap while one is pulled across the middle)
-    let adk.cor = if(cdk_drag > 0.5, 1 - cdk.pick, 1 - cdk_corner)
+    let cdk.cor = if(bar_min, 1, if(adk_drag > 0.5, 1 - adk.pick, if(cdk_drag > 0.5 and dkm > 0.5, cdk.pick, cdk_corner)))      // (as one centred dock the sides swap while one is pulled across the middle)
+    let adk.cor = if(bar_min, 0, if(cdk_drag > 0.5, 1 - cdk.pick, 1 - cdk_corner))
     let cdk.sr = if(lm > 0.5, 1, cdk.cor)                       // against the right edge (1) or the left (0)
     let cdk.sb = if(lm > 0.5, cdk.cor, 1)                       // against the bottom (1) or the top (0)
     //  One centred dock (`dkm`, the Island): the two pills side by side, each on the side it was in, as one piece of glass (the app dock's, `cdk.bw`) the width of both; the add-on pill's own glass is gone.
@@ -7939,9 +7946,9 @@ scene Vitreus {
     let pxk_zdrawer_r = max(0, min(mix(min(dz.fw, dz.fh) / 2, 26 * u * desk_s * (1 - 0.73 * sq), clamp(dz0 * 1.6 - 0.1, 0, 1)), 0.45 * max(0.1, min(pxk_zdrawer_w, pxk_zdrawer_h))))
     let pxk_zdrawer_sk = min(clamp(pxk_zdrawer_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_zdrawer_h))
     let pxk_zdrawer_l = sqrt(pxk_zdrawer_sk * pxk_zdrawer_sk + pxk_zdrawer_h * pxk_zdrawer_h) + 0.01
-    let pxk_sgl_cx = (sg.lr - sg.r) / 2 + if(sg > 0.35, 0, 30000)
+    let pxk_sgl_cx = (sg.lrE - sg.r) / 2 + if(sg > 0.35, 0, 30000)
     let pxk_sgl_cy = yo + (sg.hc - sg.r) / 2
-    let pxk_sgl_w = sg.lr + sg.r
+    let pxk_sgl_w = sg.lrE + sg.r
     let pxk_sgl_h = sg.hc + sg.r
     let pxk_sgl_r = max(0, min((sg.hc + sg.r) * 0.34 * (1 - 0.73 * sq), 0.45 * max(0.1, min(pxk_sgl_w, pxk_sgl_h))))
     let pxk_sgl_sk = min(clamp(pxk_sgl_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_sgl_h))
@@ -7953,9 +7960,9 @@ scene Vitreus {
     let pxk_sgc_r = max(0, min((sg.hc + sg.r) * 0.34 * (1 - 0.73 * sq), 0.45 * max(0.1, min(pxk_sgc_w, pxk_sgc_h))))
     let pxk_sgc_sk = min(clamp(pxk_sgc_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_sgc_h))
     let pxk_sgc_l = sqrt(pxk_sgc_sk * pxk_sgc_sk + pxk_sgc_h * pxk_sgc_h) + 0.01
-    let pxk_sgr_cx = (sg.rq + screen.width + sg.r) / 2 + if(sg > 0.35, 0, 30000)
+    let pxk_sgr_cx = (sg.rqE + screen.width + sg.r) / 2 + if(sg > 0.35, 0, 30000)
     let pxk_sgr_cy = yo + (sg.hc - sg.r) / 2
-    let pxk_sgr_w = screen.width + sg.r - sg.rq
+    let pxk_sgr_w = screen.width + sg.r - sg.rqE
     let pxk_sgr_h = sg.hc + sg.r
     let pxk_sgr_r = max(0, min((sg.hc + sg.r) * 0.34 * (1 - 0.73 * sq), 0.45 * max(0.1, min(pxk_sgr_w, pxk_sgr_h))))
     let pxk_sgr_sk = min(clamp(pxk_sgr_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_sgr_h))
@@ -9643,6 +9650,7 @@ scene Vitreus {
     }
 
     }
+    include "pages/bar_minimal.plm"
     include "pages/busy_card.plm"
     include "pages/corner_dock.plm"
     include "pages/desk_strip.plm"

@@ -10518,6 +10518,8 @@ end)
 
 -- bar position: see logic/bar_position.luau
 require("logic/bar_position")()
+-- Minimal's hidden corner tabs (the bar position "min"): see logic/bar_minimal.luau
+require("logic/bar_minimal")()
 -- the desktop-click zone of the window manager leaves holes where the desktop widgets are: see logic/desk_holes.luau
 require("logic/desk_holes")()
 

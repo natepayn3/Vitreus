@@ -1,0 +1,31 @@
+part BarMinimalState {
+    //  Minimal (Settings > Bar > position): the Notches frame and its panels, with the two top corner
+    //  pieces hidden until the pointer comes near their corner or the `bar_min_l` / `bar_min_r` events are
+    //  emitted (a key bind sends them with `pleamar --say vitreus "emit bar_min_l"`). The always-visible
+    //  clock tab (the faro) is in pages/bar_minimal.plm; the rest of the bar is the shared one.
+    fact bar_min = false
+    fact min_lcall = false
+    fact min_rcall = false
+    event bar_min_l ->
+    event bar_min_r ->
+
+    prop min.l = 0 ~calm
+    prop min.r = 0 ~calm
+
+    //  The pointer's triggers at the two top corners and wider zones that hold a tab out while the pointer
+    //  stays on it. Declared before the bar's own zones, so the revealed content wins where they overlap.
+    zone box min_lz { at: 60, 36; size: 120, 72; active: bar_min }
+    zone box min_lk { at: 280, 40; size: 560, 80; active: bar_min and min.l > 0.15 }
+    zone box min_rz { at: screen.width - 60, 36; size: 120, 72; active: bar_min }
+    zone box min_rk { at: screen.width * 0.675, 42; size: screen.width * 0.65, 84; active: bar_min and min.r > 0.15 }
+
+    follow min.l = if(bar_min and (min_lz.hover > 0.01 or min_lk.hover > 0.01 or min_lcall or ov_open), 1, 0)
+    follow min.r = if(bar_min and (min_rz.hover > 0.01 or min_rk.hover > 0.01 or min_rcall or panel != none), 1, 0)
+
+    let min.lv = clamp(min.l, 0, 1)
+    let min.rv = clamp(min.r, 0, 1)
+    //  How far the hidden corners' content is carried off the screen: the left piece to the left, the
+    //  merged right piece to the right (zero in every other layout).
+    let min.lx = if(bar_min, -(screen.width + 120) * (1 - min.lv), 0)
+    let min.rx = if(bar_min, (screen.width + 120) * (1 - min.rv), 0)
+}
