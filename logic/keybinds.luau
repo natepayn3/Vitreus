@@ -1,7 +1,8 @@
 -- Settings > Keybinds: the shell's keybinds as the window manager has them, read from its own file and rewritten there when one is changed.
 --   Hyprland: hypr_vitreus.lua  (`hl.bind("SUPER + SHIFT + D", hl.dsp.exec_cmd("... pleamar --say vitreus \"emit dash_toggle\""))`)
 --   pleamar-wm: keys.conf       (`bind Super+d launch pleamar --say vitreus "emit desk_toggle"`)
--- Only the binds that talk to the shell (`pleamar --say ...`) are listed, and the one that opens Files (`vitreus-files`). A bind is changed in place (its `unbind` line too), and Hyprland is
+-- Only the binds that talk to the shell (`pleamar --say ...`) are listed, the one that opens Files (`vitreus-files`), and Close window under
+-- pleamar-wm and Hyprland (Super+q: one of pleamar-wm's own keys, and on Hyprland a bind in hyprland.lua; see CLOSE below). A bind is changed in place (its `unbind` line too), and Hyprland is
 -- reloaded; pleamar-wm reads its keys when it starts. The scene shows the rows (`kb_rows`), the chips for the modifiers and a box that
 -- records the next key (`kb_press`, the codes of pages/keybinds_keys.plm: modifiers * 100 + the key's place in KEYS).
 return function()
@@ -38,6 +39,7 @@ return function()
         ["vitreus emit rec_toggle"] = "Record the screen",
         ["launch vitreus-files"] = "Files",
         ["vitreus-files"] = "Files",
+        ["close"] = "Close window",             -- (pleamar-wm and Hyprland)
     }
     -- The combos this shell ships with, per window manager, as (modifier bits, key); a second one is for an action that has two.
     local DEFAULTS = {
@@ -67,6 +69,17 @@ return function()
     -- What a bind taken out here starts with: the line stays in the file, commented, so it can be put back.
     local REMOVED = { hypr = "-- removed in Settings: ", pwm = "#removed# ", niri = "// removed in Settings: " }
 
+    -- Close window, Super+q, is not this shell's: under pleamar-wm it is one of its own keys (`defaults` brings it), and on Hyprland a bind in
+    -- hyprland.lua (`hl.bind(mainMod .. " + Q", hl.dsp.window.close())`, which hypr_vitreus.lua, required after it, can take away). So the file this
+    -- page writes has no line for it until it is changed here, and until then its row is shown from where it is (`virtual`). Changing it adds an
+    -- unbind of Super+q that stays (renaming leaves it alone: it has a comment after it, and on Hyprland only the close line is renamed) and a bind
+    -- of the new key to close; Reset to defaults takes both away again, and Super+q closes as before. (niri keeps its close key in the person's own
+    -- config.kdl, which this page does not write.)
+    local CLOSE = { mask = 1, key = "q" }
+    local CLOSE_TEXT = { pwm = "Super+q", hypr = "SUPER + Q" }
+    local CLOSE_UNBIND = { pwm = "unbind Super+q  # Close window has another key (Settings > Keybinds)",
+                           hypr = 'hl.unbind("SUPER + Q") -- Close window has another key (Settings > Keybinds)' }
+
     local K = { rows = {}, sel = 0, mask = 0, key = "" }     -- sel: 1-based, 0 = none
 
     local function wm() return fact.wm_niri == true and "niri" or (fact.wm_hypr == true and "hypr" or "pwm") end
@@ -75,6 +88,11 @@ return function()
         if wm() == "hypr" then return home() .. "/.config/hypr/hypr_vitreus.lua" end
         if wm() == "niri" then return home() .. "/.config/niri/niri_vitreus.kdl" end
         return home() .. "/.config/pleamar/keys.conf"
+    end
+    -- (Close window's bind line, as this window manager writes it: see CLOSE above)
+    local function close_bind(combo)
+        if wm() == "hypr" then return 'hl.bind("' .. combo .. '", hl.dsp.window.close())' end
+        return "bind " .. combo .. " close"
     end
 
     -- A combo as the file writes it, to (modifier bits, key); nil when it does not make sense.
@@ -169,6 +187,19 @@ return function()
     end
 
     local function read(fn)
+        -- (Hyprland: whether hyprland.lua closes a window with Super+q, for the Close window row)
+        if wm() == "hypr" and not K.hypr_looked then
+            K.hypr_looked = true
+            return run("cat", { home() .. "/.config/hypr/hyprland.lua" }, function(main)
+                K.hypr_close = false
+                local mod = (main or ""):match('local%s+mainMod%s*=%s*"([^"]+)"') or ""
+                for line in (main or ""):gmatch("[^\n]+") do
+                    if (mod:upper() == "SUPER" and line:match('^%s*hl%.bind%(%s*mainMod%s*%.%.%s*"%s*%+%s*[Qq]"%s*,%s*hl%.dsp%.window%.close%(%)'))
+                        or line:match('^%s*hl%.bind%(%s*"SUPER %+ Q"%s*,%s*hl%.dsp%.window%.close%(%)') then K.hypr_close = true end
+                end
+                read(fn)
+            end)
+        end
         run("cat", { path() }, function(out, code)
             local rows = {}
             local seen = {}
@@ -181,9 +212,12 @@ return function()
                     elseif wm() == "hypr" then
                         combo, scene, cmd = line:match('^hl%.bind%("([^"]+)",.-pleamar %-%-say (%S+) \\"(.-)\\"')
                         if not combo then combo, scene, cmd = line:match('^hl%.bind%("([^"]+)", hl%.dsp%.exec_cmd%(".-(vitreus%-files)"%)') end
+                        if not combo then combo, scene = line:match('^hl%.bind%("([^"]+)",%s*hl%.dsp%.window%.(close)%(%)%)') end
                     else
                         combo, scene, cmd = line:match('^bind%s+(%S+)%s+.-pleamar %-%-say (%S+) "(.-)"')
                         if not combo then combo, scene, cmd = line:match('^bind%s+(%S+)%s+(launch)%s+(vitreus%-files)%s*$') end
+                        if not combo then combo, scene = line:match('^bind%s+(%S+)%s+(close)%s*$') end
+                        if not combo then combo, scene = line:match('^bind%s+(%S+)%s+(close)%s+#') end
                     end
                     if combo then
                         local act = cmd and (scene .. " " .. cmd) or scene     -- Hyprland's Files bind has no scene
@@ -193,7 +227,7 @@ return function()
                             seen[act] = (seen[act] or 0) + 1
                             -- A bind is unchanged if it is any of the keys the action ships with (a file may keep only one of two, or have them in another order);
                             -- otherwise it is compared with the stock key of its place, which "Reset" puts back.
-                            local list = DEFAULTS[wm()][act] or {}
+                            local list = DEFAULTS[wm()][act] or (act == "close" and { { CLOSE.mask, CLOSE.key } }) or {}
                             local d, same = list[seen[act]], nil
                             for _, x in ipairs(list) do if x[1] == mask and x[2] == key then same = x end end
                             if same then d = same end
@@ -201,6 +235,24 @@ return function()
                                 changed = d ~= nil and same == nil }
                         end
                     end
+                end
+            end
+            -- Close window where it is not in this file yet, while this file does not take Super+q away: under pleamar-wm what `defaults` gives
+            -- it, on Hyprland the bind hyprland.lua has (`K.hypr_close`, read just before)
+            local w = wm()
+            if code == 0 and (w == "pwm" or w == "hypr") and not seen["close"] then
+                local there, unbound = w == "hypr" and K.hypr_close == true, false
+                for line in (out or ""):gmatch("[^\n]+") do
+                    if w == "pwm" and line:match("^%s*defaults%s*$") then there = true end
+                    local u = w == "pwm" and line:match("^%s*unbind%s+(%S+)") or (w == "hypr" and line:match('^hl%.unbind%("([^"]+)"%)'))
+                    if u then
+                        local m, k = parse_combo(u)
+                        if m == CLOSE.mask and k == CLOSE.key then unbound = true end
+                    end
+                end
+                if there and not unbound then
+                    rows[#rows + 1] = { order = #rows + 1, act = "close", name = ACTS["close"], mask = CLOSE.mask, key = CLOSE.key, text = CLOSE_TEXT[w],
+                        def = { CLOSE.mask, CLOSE.key }, changed = false, virtual = true }
                 end
             end
             table.sort(rows, function(a, b)          -- alphabetical; two binds of one action keep the order they have in the file
@@ -293,7 +345,12 @@ return function()
             if o ~= r and o.mask == mask and o.key == key then text.kb_msg = trf("Already used by {name}", { name = tr(o.name) }) return end
         end
         local script
-        if wm() == "hypr" then
+        if r.virtual then
+            -- (nothing to rename: Super+q is taken away and the new key added, at the end of the file)
+            script = "$a\\" .. CLOSE_UNBIND[wm()] .. "\\\n" .. close_bind(new)
+        elseif wm() == "hypr" and r.act == "close" then
+            script = 's|^hl\\.bind("' .. old .. '",\\([[:space:]]*hl\\.dsp\\.window\\.close()\\)|hl.bind("' .. new .. '",\\1|'
+        elseif wm() == "hypr" then
             script = 's|"' .. old .. '"|"' .. new .. '"|g'
         elseif wm() == "niri" then
             script = 's|^\\([[:space:]]*\\)' .. old .. '\\([[:space:]]*{\\)|\\1' .. new .. '\\2|'
@@ -330,7 +387,9 @@ return function()
         local old = r.text
         if not old:match("^[%w_ %+]+$") then text.kb_msg = tr("That key cannot be written to the file") return end
         local script
-        if wm() == "hypr" then
+        if r.virtual then
+            script = "$a\\" .. CLOSE_UNBIND[wm()]
+        elseif wm() == "hypr" then
             script = 's|^\\(hl\\.bind("' .. old .. '",\\)|' .. REMOVED.hypr .. '\\1|'
         elseif wm() == "niri" then
             script = 's|^\\([[:space:]]*' .. old .. '[[:space:]]*{.*\\)$|' .. REMOVED.niri .. '\\1|'
@@ -411,13 +470,17 @@ return function()
         elseif w == "hypr" then
             -- (first: an `hl.unbind` with the Vitreus bind under it goes with it. A key changed on the page rewrites both, and left behind, the
             -- unbind of the new key went on taking that key from whatever else had it)
-            drop = { "-e", '/^hl\\.unbind\\(/{N;/\\nhl\\.bind\\(.*(--say (vitreus|lockscreen) \\\\"(' .. alt .. ')\\\\"|vitreus-files)/d;P;D}',
+            drop = { "-e", '/^hl\\.unbind\\("SUPER \\+ Q"\\) -- Close window has another key/d',
+                     "-e", '/^hl\\.bind\\("[^"]+",[[:space:]]*hl\\.dsp\\.window\\.close\\(\\)\\)/d',
+                     "-e", '/^hl\\.unbind\\(/{N;/\\nhl\\.bind\\(.*(--say (vitreus|lockscreen) \\\\"(' .. alt .. ')\\\\"|vitreus-files)/d;P;D}',
                      "-e", '/^hl\\.bind\\(.*(--say (vitreus|lockscreen) \\\\"(' .. alt .. ')\\\\"|vitreus-files)/d',
                      "-e", "/^-- removed in Settings: /d",
                      "-e", "/^-- >>> vitreus defaults/,/^-- <<< vitreus defaults/d" }
         else
             drop = { "-e", '/^bind[[:space:]].*(pleamar --say (vitreus|lockscreen) "(' .. alt .. ')"|launch vitreus-files)[[:space:]]*$/d',
                      "-e", "/^#removed# /{N;d}",
+                     "-e", "/^bind[[:space:]]+[^[:space:]]+[[:space:]]+close[[:space:]]*(#.*)?$/d",
+                     "-e", "/^unbind[[:space:]]+Super\\+q[[:space:]]+# Close window has another key/d",
                      "-e", "/^# >>> vitreus defaults/,/^# <<< vitreus defaults/d" }
         end
         local args = { "-i", "-E", "--follow-symlinks" }
