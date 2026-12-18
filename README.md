@@ -49,7 +49,7 @@ Run it again to update. To try Vitreus without changing your setup, add `--test`
 
 ## ✨ What's inside
 
-* **Bar** in four layouts: Island, Frame, Notches or Minimal (Settings > Bar > position: no frame or top room, corner pieces hidden that drop out from the top edge like jelly on a magnet pull, title/player, tray and right icons in one piece against the right edge with no bar clock, and a themed clock tab — the faro — always visible in the bottom-right corner with larger numbers and its glass part of the bar's own, so the playback waves melt into it)
+* **Bar** in four layouts: Island, Frame, Notches or Minimal (Settings > Bar > position: no frame or top room, corner pieces hidden that drop out from the top edge like jelly on a magnet pull (their corner curve follows the compositor's window rounding), title/player, tray and right icons in one piece against the right edge with no bar clock, and a themed clock tab — the faro — always visible in the bottom-right corner with larger numbers and its glass part of the bar's own, so the playback waves melt into it)
 * **Launcher** for apps, files, emoji, clipboard, sums and web searches
 * **Control Center**, **Dashboard**, **notifications** and a **player** with lyrics
 * **myPad**: notes, drawing, a terminal, an AI chat and more

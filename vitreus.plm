@@ -7007,8 +7007,10 @@ scene Vitreus {
     let sg.r = 12 * bu
     let sg.up = (bar.y + sg.r) * sg                                // a drawer that hangs from the top reaches up to the edge of the screen here, out of its piece (it starts at the strip's middle line elsewhere)
     let sg.hc = 36 * bu                                             // how far the two corner pieces reach down (the middle one too; only a drawer that hangs from it goes all of `th.t`)
-    //  Minimal: the corner pieces curve less than the Notches bubbles, their sides more parallel (12 instead of 24 at 1x, squared by the theme's own factor).
-    let sg.cor = if(bar_min, 12 * bu * (1 - 0.73 * sq), (sg.hc + sg.r) * 0.5 * (1 - 0.73 * sq))
+    //  Minimal: the corner pieces curve less than the Notches bubbles, their sides more parallel (12 instead of 24 at 1x,
+    //  squared by the theme's own factor), and their free corners follow the windows' rounding the compositor gives (`hy_round`, kept
+    //  for Hyprland, niri, pleamar-wm and Umbriel): at 13 px the curve is 12, and straight corners (0) leave them straight.
+    let sg.cor = if(bar_min, 12 * bu * clamp(hy_round / 13, 0, 1.5) * (1 - 0.73 * sq), (sg.hc + sg.r) * 0.5 * (1 - 0.73 * sq))
     let sg.fl = 17 * bu                                             // room for the slope where a piece runs into the thin frame, so nothing sits on it
     let sg.c0 = sg.cl - sg.pad - sg.fl
     let sg.c1 = sg.te + bw.tray + sg.pad + sg.fl
