@@ -49,14 +49,29 @@ part BarMinimalState {
 
     let min.lv = clamp(min.l, 0, 1)
     let min.rv = clamp(min.r, 0, 1)
+    //  Each look brings its own way of arriving, like the drawers and edge tabs do. Glass and UwU come
+    //  as water and candy: the jelly spring and its speed wobble. Retro steps down in six blocky jumps
+    //  with no sway (its pixelated drawers are the same picture); Cyber lands in ten quick steps with a
+    //  digital stutter; Milkbox sits on a soft easy curve; Proxy snaps out in front; Paper slips flat
+    //  without sway; Doodle drops with the sketchbook's hand-drawn tremble. Weights are the looks' own
+    //  springs (`cas_k`...), so changing theme morphs from one way of arriving to the next.
+    let min.glw = clamp(1 - (cas_k + uwu_k + cy_k + milk_k + px_k + pp_k + dd_k), 0, 1)
+    let min.amp = min.glw + 1.9 * uwu_k + 0.45 * cy_k + 0.5 * milk_k + 0.3 * px_k + 0.12 * pp_k + 1.4 * dd_k
+    let min.lq = (min.glw + uwu_k + pp_k + dd_k) * min.lv + cas_k * floor(min.lv * 6 + 0.5) / 6 + cy_k * floor(min.lv * 10 + 0.5) / 10 + milk_k * smooth(0, 1, min.lv) + px_k * (1 - pow(1 - min.lv, 2.2))
+    let min.rq = (min.glw + uwu_k + pp_k + dd_k) * min.rv + cas_k * floor(min.rv * 6 + 0.5) / 6 + cy_k * floor(min.rv * 10 + 0.5) / 10 + milk_k * smooth(0, 1, min.rv) + px_k * (1 - pow(1 - min.rv, 2.2))
     //  The pieces come out from above, like the edge tabs come out of the sides: their glass and what
-    //  they hold drop out of the top border and the last of the travel is the jelly, its speed bounded
-    //  and added as a little extra drop and bounce (`vitreus.plm`, `pages/bar_icons.plm`, the glass).
-    //  -68 hides the whole piece and its content above the screen; 0 is its resting place.
-    let min.lw = clamp(vel(min.l) * 3.5, -8, 8) * min.lv
-    let min.rw = clamp(vel(min.r) * 3.5, -8, 8) * min.rv
-    let min.ly = if(bar_min, -68 * (1 - min.lv) + min.lw, 0)
-    let min.ry = if(bar_min, -68 * (1 - min.rv) + min.rw, 0)
+    //  they hold drop out of the top border (`vitreus.plm`, `pages/bar_icons.plm`, the glass); -68 hides
+    //  the whole piece and its content above the screen, 0 is its resting place.
+    let min.lw = clamp(vel(min.l) * 3.5 * min.amp, -14, 14) * min.lv
+    let min.rw = clamp(vel(min.r) * 3.5 * min.amp, -14, 14) * min.rv
+    let min.lcj = cy_k * 2.6 * min.lv * (1 - min.lv) * if(mod(floor(time * 32), 2) == 0, 1, -1)
+    let min.rcj = cy_k * 2.6 * min.rv * (1 - min.rv) * if(mod(floor(time * 32), 2) == 0, 1, -1)
+    let min.ldj = dd_k * pn_wob * 1.8 * min.lv * (1 - min.lv) * sin(time * 19 + 0.6)
+    let min.rdj = dd_k * pn_wob * 1.8 * min.rv * (1 - min.rv) * sin(time * 19 + 2.4)
+    let min.ly = if(bar_min, -68 * (1 - min.lq) + min.lw + min.lcj + min.ldj, 0)
+    let min.ry = if(bar_min, -68 * (1 - min.rq) + min.rw + min.rcj + min.rdj, 0)
+    //  The scene's clock runs while a piece is falling, only for the styles that flicker or tremble (Cyber, Doodle).
+    let min.moving = if(bar_min and ((cy_k > 0.01 or dd_k > 0.01) and ((min.lv > 0.001 and min.lv < 0.999) or (min.rv > 0.001 and min.rv < 0.999))), 1, 0)
 
     //  The faro's geometry (pages/bar_minimal.plm draws its clock and marks; its glass is a shape of the
     //  bar itself, in pages/bar_shapes.plm, so the playback waves melt into it like the edge tabs).
