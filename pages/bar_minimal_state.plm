@@ -1,16 +1,27 @@
 part BarMinimalState {
     //  Minimal (Settings > Bar > position): the Notches frame and its panels, with the two top corner
-    //  pieces hidden until the pointer comes near their corner or the `bar_min_l` / `bar_min_r` events are
-    //  emitted (a key bind sends them with `pleamar --say vitreus "emit bar_min_l"`). The always-visible
-    //  clock tab (the faro) is in pages/bar_minimal.plm; the rest of the bar is the shared one.
+    //  pieces hidden until the pointer comes near their corner (a magnetic pull: a wider lure zone lets
+    //  them peek out towards the edge, the corner itself pulls them all the way out) or the `bar_min_l` /
+    //  `bar_min_r` events are emitted (a key bind sends them with `pleamar --say vitreus "emit bar_min_l"`).
+    //  The always-visible clock tab (the faro) is in pages/bar_minimal.plm; the rest of the bar is the
+    //  shared one.
     fact bar_min = false
     fact min_lcall = false
     fact min_rcall = false
     event bar_min_l ->
     event bar_min_r ->
 
-    prop min.l = 0 ~calm
-    prop min.r = 0 ~calm
+    //  The reveal springs are underdamped (`min_jel`): the pieces overshoot and wobble like jelly as they
+    //  come out and go back in (the wobble terms below are their velocity).
+    spring min_jel = 125, 8
+    spring min_far = 115, 7
+    prop min.l = 0 ~min_jel
+    prop min.r = 0 ~min_jel
+    //  The faro's water (pages/bar_minimal.plm): not a state that stays on, but a kick that rings out and
+    //  settles. A shove enters the water (`min.wake`, + on entering, - on leaving) and a press makes a
+    //  splash (`min.splash`); once still, the panel is still and its clock can rest.
+    prop min.wake = 0 ~min_far
+    prop min.splash = 0 ~min_far
 
     //  The pointer's triggers at the two top corners and wider zones that hold a tab out while the pointer
     //  stays on it. Declared before the bar's own zones, so the revealed content wins where they overlap.
@@ -19,13 +30,31 @@ part BarMinimalState {
     zone box min_rz { at: screen.width - 60, 36; size: 120, 72; active: bar_min }
     zone box min_rk { at: screen.width * 0.675, 42; size: screen.width * 0.65, 84; active: bar_min and min.r > 0.15 }
 
-    follow min.l = if(bar_min and (min_lz.hover > 0.01 or min_lk.hover > 0.01 or min_lcall or ov_open), 1, 0)
-    follow min.r = if(bar_min and (min_rz.hover > 0.01 or min_rk.hover > 0.01 or min_rcall or panel != none), 1, 0)
+    //  The magnetic pull along the screen's edge: a thin band on the top border beside each corner lets
+    //  the hidden piece peek out a little (the outer lure), and reaching the corner or the edge right
+    //  above it draws it the rest of the way. Kept to the border itself, so clicks well inside the
+    //  screen still reach the windows.
+    zone box min_lm { at: 220, 18; size: 440, 36; active: bar_min }
+    zone box min_rm { at: screen.width - 260, 18; size: 520, 36; active: bar_min }
+    //  And the edge tabs answer a wider band around the middle of their edge, as a magnet would.
+    zone box min_em_l { at: 18, screen.height / 2; size: 36, 180; active: bar_min }
+    zone box min_em_r { at: screen.width - 18, screen.height / 2; size: 36, 180; active: bar_min }
+    zone box min_em_b { at: screen.width / 2, screen.height - 18; size: 180, 36; active: bar_min }
+
+    follow min.l = if(bar_min and (min_lz.hover > 0.01 or min_lk.hover > 0.01 or min_lcall or ov_open), 1, if(bar_min and min_lm.hover > 0.01, 0.2, 0))
+    follow min.r = if(bar_min and (min_rz.hover > 0.01 or min_rk.hover > 0.01 or min_rcall or panel != none), 1, if(bar_min and min_rm.hover > 0.01, 0.16, 0))
 
     let min.lv = clamp(min.l, 0, 1)
     let min.rv = clamp(min.r, 0, 1)
+    //  The jelly: how fast the spring is moving, bounded and kept to the screen. It carries the content
+    //  a little past its place as it lands and back, and stretches the piece's glass by the same amount
+    //  (vitreus.plm: `min.lx`/`min.rx`, `sg.lrE`/`sg.rqE`).
+    let min.lq = clamp(vel(min.l) * 9, -26, 26) * min.lv
+    let min.rq = clamp(vel(min.r) * 9, -26, 26) * min.rv
     //  How far the hidden corners' content is carried off the screen: the left piece to the left, the
     //  merged right piece to the right (zero in every other layout).
-    let min.lx = if(bar_min, -(screen.width + 120) * (1 - min.lv), 0)
-    let min.rx = if(bar_min, (screen.width + 120) * (1 - min.rv), 0)
+    let min.lx = if(bar_min, -(screen.width + 120) * (1 - min.lv) + min.lq, 0)
+    let min.rx = if(bar_min, (screen.width + 120) * (1 - min.rv) - min.rq, 0)
+    //  The liquid themes' water (Glass, UwU, Cyber, Milkbox): the solid themes cut the panel square and still.
+    let min.water = clamp(1 - (cas_k + px_k + pp_k + dd_k), 0, 1)
 }

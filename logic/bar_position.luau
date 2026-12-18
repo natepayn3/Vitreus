@@ -19,6 +19,7 @@ return function()
         bar_fx.left = e[2]
         bar_fx.edge = e[1]
         bar_fx.seg = pos == "seg" or pos == "min"
+        bar_fx.min = pos == "min"
         -- the desktop scenes keep their widgets' grid out of the bar's room (`room_*`): told again whenever the bar moves. (A fact the logic sets itself
         -- does not fire `on("fact:bar_anchor")`, so it has to be said from here.)
         if iris_fx and iris_fx.push_room then iris_fx.push_room() end

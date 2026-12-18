@@ -2,7 +2,7 @@ part BarMinimal {
     //  The faro: Minimal's clock, glued to the bottom-right corner of the screen and always visible
     //  (pages/bar_minimal_state.plm; `bar_min`). No reserve: it floats over the windows; a press opens
     //  the calendar (the shell's own panel). The glass follows the theme's look (the same recipes as
-    //  the bar) and, while the theme is liquid, its free top and left edges are water (`minimal_crest`).
+    //  the bar) and, while the theme is liquid, its free top and left edges ring like water when the pointer enters or leaves it (`minimal_crest`): the reaction settles and the panel rests still.
 
     let mnf.TW = 98
     let mnf.TH = 32
@@ -29,14 +29,20 @@ part BarMinimal {
 
     zone box min_faro { from: mnf.L, mnf.T; size: mnf.TW, mnf.TH; corner: mnf.rc; cursor: pointer; active: bar_min; label: "Minimal clock" }
 
-    //  The water's motion: the pointer wakes the crests a little, a press makes a splash; both are springs.
-    prop mnf.wake = 0 ~calm
-    follow mnf.wake = if(min_faro.hover > 0.02, 1, 0)
-    prop mnf.splash = 0 ~calm
-    on press min_faro { mnf.splash: 1 ~110ms; mnf.splash: 0 ~520ms after 50ms; pending = none; panel_scr = screen.index; panel = if(panel == calendar, none, calendar) }
+    //  The water is only a reaction, as if its edge were water that moves when you dive in or come out:
+    //  a shove on entering (`+`) and on leaving (`-`) rings out and stops, and a press makes a splash.
+    //  Nothing stays awake while the pointer rests on it (pages/bar_minimal_state.plm: min.wake, min.splash).
+    on enter min_faro { impulse min.wake 70 }
+    on leave min_faro { impulse min.wake -70 }
+    on press min_faro { impulse min.splash 90; pending = none; panel_scr = screen.index; panel = if(panel == calendar, none, calendar) }
+
+    let mnf.jel = clamp(min.wake * 0.05 + min.splash * 0.035, -0.5, 0.5)            // signed squash and stretch, only while ringing
+    let mnf.crest = clamp(abs(min.wake) * 0.55 + abs(min.splash) * 0.40, 0, 1.6)   // the ripples' strength, zero at rest
 
     group {
         show: bar_min
+        pivot: screen.width, screen.height            // glued to the screen's corner: the jelly moves its free top and left sides
+        scale: 1 + 0.42 * mnf.jel, 1 - 0.26 * mnf.jel
 
         // ── the shadows: separate groups, up and to the left (down and right is past the screen's corner) ──
         group { opacity: mnf.glass + cy_k; blur: 16; box { from: mnf.L - 3, mnf.T - 3; size: mnf.TW + 3, mnf.TH + 3; corner: mnf.rc; color: mix(deep, #000000, 0.8); opacity: 65% } }
@@ -50,7 +56,7 @@ part BarMinimal {
 
         // ── the panel: one group, so the water bends it as one thing ──
         group {
-            shader: min_crest, 1.2 * mnf.liq, clamp(2.4 * mnf.wake + 3.2 * mnf.splash, 0, 2.6) * mnf.liq while mnf.liq > 0.01
+            shader: min_crest, mnf.crest * mnf.liq, clamp(mnf.jel * 2.2, -1, 1) * mnf.liq while mnf.liq > 0.01
 
             //  Glass and Cyber: liquid glass; Cyber's is near-black and wears its marks below.
             body {

@@ -3844,10 +3844,11 @@ end
 iris_fx.rooms = {
     left = { 24, 24, 24, 76 }, right = { 24, 76, 24, 24 }, top = { 76, 24, 24, 24 }, bottom = { 24, 24, 76, 24 },   -- top, right, bottom, left
     seg = { 59, 24, 24, 24 },                                                                                         -- the top frame in pieces: thin, with room at the top for the pieces only
+    min = { 0, 24, 24, 24 },                                                                                          -- Minimal: nothing kept at the top (its corners hide and its frame is gone), the edge tabs' room on the other sides
 }
 function iris_fx.push_room()
     local r = { 0, 0, 0, 0 }
-    if fact.bar_frame == true then r = iris_fx.rooms[(fact.bar_seg == true) and "seg" or fact.bar_anchor] or r
+    if fact.bar_frame == true then r = iris_fx.rooms[(fact.bar_min == true) and "min" or ((fact.bar_seg == true) and "seg" or fact.bar_anchor)] or r
     elseif fact.bar_anchor == "top" then r = { 56, 0, 0, 0 } end
     local scenes = { "desktopclock", "desktopsysmon", "desktopsun", "desktopcards", "desktopedit" }
     for _, sk in ipairs(addon_scenes or {}) do scenes[#scenes + 1] = sk end
@@ -3860,6 +3861,7 @@ end
 on("fact:bar_anchor", function() iris_fx.push_room(); wm_frame_sync() end)
 on("fact:bar_frame", function() iris_fx.push_room(); wm_frame_sync() end)
 on("fact:bar_seg", function() iris_fx.push_room() end)
+on("fact:bar_min", function() iris_fx.push_room(); wm_frame_sync() end)
 
 on("pal_push", function() iris_fx.push_pal(); iris_fx.push_room() end)
 
@@ -4023,7 +4025,7 @@ function dock_fx.changed()
     if iris_fx and iris_fx.apply_hypr then iris_fx.apply_hypr() end
     if wm_frame_sync then wm_frame_sync() end
 end
-bar_fx = { left = false, edge = "top", orig = nil, on = "all", mons = {}, thin = false, size = 1 }   -- `left`: a strip and a frame are in use, on `edge` (left, right, top or bottom)
+bar_fx = { left = false, edge = "top", orig = nil, on = "all", mons = {}, thin = false, size = 1, min = false }   -- `left`: a strip and a frame are in use, on `edge` (left, right, top or bottom)
 bar_fx.restart = [[
 P="$1"; L="$2"
 export PATH="$HOME/.local/bin:$PATH"
@@ -4063,7 +4065,8 @@ function iris_fx.gaps_code(left, nodock)
     end
     local WIDE = { top = { lp, px, px, px }, right = { px, lp, px, px }, bottom = { px, px, lp, px }, left = { px, px, px, lp } }   -- top, right, bottom, left: the wide one is the strip's
     local bar_gaps = WIDE[bar_fx.edge] or WIDE.left
-    if bar_fx.seg then bar_gaps = { math.floor(1.35 * 36 * bz + 0.5) + 13, px, px, px } end       -- the top frame in pieces: thin, but the windows start below the pieces (36 * u) and a gap
+    if bar_fx.min then bar_gaps = { 0, px, px, px }                                                -- Minimal: no room at the top (its corners hide and its frame is gone), the edge tabs' room on the other sides
+    elseif bar_fx.seg then bar_gaps = { math.floor(1.35 * 36 * bz + 0.5) + 13, px, px, px } end     -- the top frame in pieces: thin, but the windows start below the pieces (36 * u) and a gap
     -- The scrolling layout keeps `gaps_in` between a column and the screen's left and right edges on top of `gaps_out` (the windows sat 8 px further in at the sides than on top, with the default),
     -- so the room we give is that much less there: `iris_fx.side_comp`, set from Settings > Hyprland (the layout and the gaps_in it reads). Only the room the frame asks for, not the user's own gaps.
     local function comp(g)
@@ -4137,7 +4140,8 @@ function iris_fx.niri_code(gap)
     local lp = math.floor(1.35 * 40 * bz + 0.5) + 13       -- the strip (as thick as the Island's bar, 40 * u) and the same gap as the frame's
     local WIDE = { top = { lp, px, px, px }, right = { px, lp, px, px }, bottom = { px, px, lp, px }, left = { px, px, px, lp } }
     local bar_gaps = WIDE[bar_fx.edge] or WIDE.left
-    if bar_fx.seg then bar_gaps = { math.floor(1.35 * 36 * bz + 0.5) + 13, px, px, px } end
+    if bar_fx.min then bar_gaps = { 0, px, px, px }
+    elseif bar_fx.seg then bar_gaps = { math.floor(1.35 * 36 * bz + 0.5) + 13, px, px, px } end
     local isl = iris_fx.island_min()
     local everywhere = (bar_fx.on or "all") == "all"
     local function struts(g)
@@ -8014,7 +8018,8 @@ do
         if not on_umb then return end
         frame_rooms()
         local room = FRAME_ROOMS[fact.bar_anchor] or FRAME_ROOM
-        if fact.bar_seg == true and fact.bar_anchor == "top" then room = FRAME_SEG end
+        if fact.bar_min == true then room = { top = 0, right = 24, bottom = 24, left = 24 }
+        elseif fact.bar_seg == true and fact.bar_anchor == "top" then room = FRAME_SEG end
         local island_min = iris_fx.island_min() and fact.bar_anchor == "top"
         local dock = dock_fx.room()
         for _, e in ipairs(EDGES) do
@@ -8040,7 +8045,8 @@ do
             local names = mon_names(mons)
             local framed = fact.bar_frame == true and bar_mon.name ~= nil
             local room = FRAME_ROOMS[fact.bar_anchor] or FRAME_ROOM
-            if fact.bar_seg == true and fact.bar_anchor == "top" then room = FRAME_SEG end   -- the top frame in pieces: windows start below the pieces, as on Hyprland (`iris_fx.gaps_code`)
+            if fact.bar_min == true then room = { top = 0, right = 24, bottom = 24, left = 24 }   -- Minimal: nothing kept at the top, the edge tabs' room on the other sides
+            elseif fact.bar_seg == true and fact.bar_anchor == "top" then room = FRAME_SEG end   -- the top frame in pieces: windows start below the pieces, as on Hyprland (`iris_fx.gaps_code`)
             local island_min = not framed and bar_mon.name ~= nil and iris_fx.island_min() and fact.bar_anchor == "top"   -- the Island below 100 % reserves nothing: its room is kept here
             local want, cmds = {}, {}
             local dock = dock_fx.room()

@@ -6968,6 +6968,16 @@ scene Vitreus {
     let sg.tl = sg.cr + 14 * bu * bs.title                          // where it starts, right after the clock
     let sg.te = sg.tl + sg.hw * bs.title                           // and ends
     let sg.tr = sg.te + bar.gap * min(1, tn) + vw.tray / 2
+    //  Minimal: the clock, the title and the tray leave the middle of the screen and sit just before the right
+    //  piece's icons (battery, search, the gear and the controls), all inside that one piece (`sg.rq`, below);
+    //  there is no middle piece (`sg.q0`/`sg.q1` are carried off the screen).
+    let min.rgx = screen.width - sg.in - sg.pad - bw.ctl - bw.set - bw.sr - sg.bw     // where the right group's gap starts
+    let min.tr = min.rgx - bar.gap - vw.tray / 2
+    let min.te = min.tr - vw.tray / 2 - bar.gap * min(1, tn)
+    let min.tl = min.te - sg.hw * bs.title
+    let min.cr = min.tl - 14 * bu * bs.title
+    let min.ck = min.cr - fw.clock / 2
+    let min.cl = min.ck - fw.clock / 2
     //  Each piece's middle: from the left edge before the title, from the right edge after it.
     let at.ws = mix(if(bo.ws < bo.title, bar.l + pre.ws + vw.ws / 2, bar.r - post.ws - vw.ws / 2), sg.ws, sg)
     let mc = if(bo.media < bo.title, bar.l + pre.media + vw.media / 2, bar.r - post.media - vw.media / 2)
@@ -6988,14 +6998,14 @@ scene Vitreus {
     //  where the group starts, as near the middle as the pieces beside it allow).
     let tmg = (fw.clock + 14 * bu) * bs.clock
     let tmx0 = mix(bar.l + bw.ws + 10 * bu, cx - ((tmg + win.hw + bar.gap * min(1, tn) + vw.tray)) / 2, tm)      // (the clock, the title and the tray's icons after it, as one, on the middle)
-    let win.xs = mix(mix(win.x, clamp(tmx0 + tmg + 6 * bu, win.x, max(win.x, win.x + win.w - win.hw + 6 * bu)), 1), sg.tl + 6 * bu, sg) + min.rx
-    let win.cm = mix(mix(win.x + win.w / 2, clamp(tmx0 + tmg + win.hw / 2, win.x + 24 * bu, max(win.x + 24 * bu, win.x + win.w - 24 * bu)), 1), sg.tl + win.hw / 2, sg) + min.rx
-    let at.clock = mix(mix(if(bo.clock < bo.title, bar.l + pre.clock + vw.clock / 2, bar.r - post.clock - vw.clock / 2), tmx0 + fw.clock / 2, 1), sg.ck, sg) + min.rx
+    let win.xs = if(bar_min, min.tl + 6 * bu, mix(mix(win.x, clamp(tmx0 + tmg + 6 * bu, win.x, max(win.x, win.x + win.w - win.hw + 6 * bu)), 1), sg.tl + 6 * bu, sg)) + min.rx
+    let win.cm = if(bar_min, min.tl + win.hw / 2, mix(mix(win.x + win.w / 2, clamp(tmx0 + tmg + win.hw / 2, win.x + 24 * bu, max(win.x + 24 * bu, win.x + win.w - 24 * bu)), 1), sg.tl + win.hw / 2, sg)) + min.rx
+    let at.clock = if(bar_min, min.ck, mix(mix(if(bo.clock < bo.title, bar.l + pre.clock + vw.clock / 2, bar.r - post.clock - vw.clock / 2), tmx0 + fw.clock / 2, 1), sg.ck, sg)) + min.rx
     //  The clock's texts are set against its right edge: the day column, the minutes, the hour.
     let clock.r = at.clock + fw.clock / 2
     let clock.left = clock.r - clock.col - cmw.width - chw.width
     //  The tray's icons sit right after the title, in the same card (as in the pieces, where they always did).
-    let tr.x = mix(win.xs - 6 * bu + win.hw * bs.title + bar.gap * min(1, tn) + vw.tray / 2, sg.tr, sg) + min.rx
+    let tr.x = if(bar_min, min.tr, mix(win.xs - 6 * bu + win.hw * bs.title + bar.gap * min(1, tn) + vw.tray / 2, sg.tr, sg)) + min.rx
     //  The three pieces of glass, from the corners in (the outer ones reach `sg.r` off the screen so they are part of the edge): the left one holds the workspaces
     //  (as long as the row is: `sg.lr`, below), the middle one the clock, the title and the tray, the right one search, the gear and the controls.
     let sg.r = 12 * bu
@@ -7606,11 +7616,11 @@ scene Vitreus {
     let sg.dt = clamp(((if(sg.x0 > 90000, 0, sg.x1 - sg.x0)) - 0.6 * sg.pw) / (0.25 * sg.pw), 0, 1) * sg.cen
     let sg.q0 = if(bar_min, 30000, sg.c0)                          // the notch stays as wide as it is on its own: a wider panel carries the wings itself, with its full blend, as the desk does against the frame (Minimal: the middle piece is gone, merged into the right one, and its marks are carried off the screen)
     let sg.q1 = if(bar_min, 30001, sg.c1)
-    let sg.rq = if(bar_min, sg.c0, sg.rl)                          // and the right piece stays as wide as it is on its own: the controls carry their wing themselves (Minimal: it starts at the clock, holding the clock, the title and the tray too)
+    let sg.rq = if(bar_min, min.cl - sg.pad - sg.fl, sg.rl)        // and the right piece stays as wide as it is on its own: the controls carry their wing themselves (Minimal: it starts before the clock, holding the clock, the title, the tray and the right icons as one piece)
     let sg.wd = clamp(((sg.q1 - sg.q0) - (sg.c1 - sg.c0)) / (30 * u), 0, 1)     // how far a panel has outgrown the middle piece, and the controls the right one: the melt into the thin frame
     let sg.wr = if(bar_min, 0, clamp((sg.rl - sg.rq) / (30 * u), 0, 1))        // is then only a small fillet (a panel's top corners are not a trumpet)
-    let sg.lrE = if(bar_min, mix(-sg.r + 0.2, sg.lr, min.lv), sg.lr)          // Minimal: the left piece slides into its corner (hidden at rest)
-    let sg.rqE = if(bar_min, mix(screen.width + 80, sg.rq, min.rv), sg.rq)     // Minimal: the right piece slides into its corner (hidden at rest)
+    let sg.lrE = if(bar_min, mix(-sg.r + 0.2, sg.lr + min.lq * 0.8, min.lv), sg.lr)          // Minimal: the left piece slides into its corner, stretching like jelly as it lands (hidden at rest)
+    let sg.rqE = if(bar_min, mix(screen.width + 80, sg.rq - min.rq * 0.8, min.rv), sg.rq)     // Minimal: the right piece slides into its corner, stretching like jelly as it lands (hidden at rest)
     let dm.ey = mix(mix(bar.y + dm.hh / 2, lp.cy + if(lp_k == 5 or lp_k == 6, lp.ext * dm.lf, 0) / 2, lm), dm.tey, tu)
     //  The desk's drawer: the volume's out of the right frame, with its own size (see `do.*`).
     //  The desk: out of the right frame, in the middle of it (the Frame layout); or, in the Island layout, hanging from the top right corner of the
@@ -7778,10 +7788,10 @@ scene Vitreus {
     prop nt_hold_b.3 = 0 ~238ms
     follow nt_hold_t.$screen = if(max(ntz_t.hover, max(ntn_t.hover, ntp_t.hover)) > 0.5, 1, 0)
     follow nt_hold_l.$screen = if(max(ntz_l.hover, max(ntn_l.hover, if(bt > 0.5, ntp_b.hover, ntp_t.hover))) > 0.5, 1, 0)
-    follow nt_vis_l.$screen = if(nt_hold_l.$screen > 0.3 or ph_ok > 0 or ph_arm > 0, 1, 0)
+    follow nt_vis_l.$screen = if(nt_hold_l.$screen > 0.3 or ph_ok > 0 or ph_arm > 0, 1, if(bar_min and min_em_l.hover > 0.01, 0.35, 0))
     follow nt_hold_b.$screen = if(max(ntz_b.hover, max(ntn_b.hover, if(bt > 0.5, ntp_t.hover, ntp_b.hover))) > 0.5, 1, 0)
     follow nt_vis_t.$screen = if(nt_hold_t.$screen > 0.3 or ph_ok > 0 or ph_arm > 0, 1, 0)
-    follow nt_vis_b.$screen = if(nt_hold_b.$screen > 0.3 or ph_ok > 0 or ph_arm > 0, 1, 0)
+    follow nt_vis_b.$screen = if(nt_hold_b.$screen > 0.3 or ph_ok > 0 or ph_arm > 0, 1, if(bar_min and min_em_b.hover > 0.01, 0.35, 0))
     //  The corner dock: the pinned apps in one row, in one of the two corners of the edge opposite the bar (the bottom for the Island and the top strip, the
     //  right edge for the left strip; the right and the bottom are the same drawing mirrored, like everything else). Along the bottom the corners are the left
     //  and the right; down the right edge they are the top and the bottom, and the row still lies along the screen's horizontal edge. It is a pill of the frame's glass
@@ -8073,7 +8083,7 @@ scene Vitreus {
     prop nt_hold_r.2 = 0 ~238ms
     prop nt_hold_r.3 = 0 ~238ms
     follow nt_hold_r.$screen = if(max(ntz_r.hover, ntn_r.hover) > 0.5, 1, 0)
-    follow nt_vis_r.$screen = if((nt_hold_r.$screen > 0.3 or ph_ok > 0 or ph_arm > 0) and (not desk_open or ms.free > 0.5) and not (desk_strip and ms.g > 0.3), 1, 0)       // with the myPad strip it goes back in while the strip is out, where it was (and comes out with a strip panel pulled away)
+    follow nt_vis_r.$screen = if((nt_hold_r.$screen > 0.3 or ph_ok > 0 or ph_arm > 0) and (not desk_open or ms.free > 0.5) and not (desk_strip and ms.g > 0.3), 1, if(bar_min and min_em_r.hover > 0.01 and (not desk_open or ms.free > 0.5) and not (desk_strip and ms.g > 0.3), 0.35, 0))
     on press ntn_r while not desk_strip { panel_scr = screen.index; desk_tab = desk_start; desk_open = true }
     on press ntn_r while desk_strip { panel_scr = screen.index; ms_pin = true }      // with the myPad strip the press brings out the strip, pinned, as SUPER + D does
     //  The focus timer (see the Focus section of vitreus.luau).
@@ -9507,10 +9517,10 @@ scene Vitreus {
     let dmp = clamp(dm, 0, 1) * clamp(dm, 0, 1) * clamp(fm, 0, 1)
     let bc.h = mix(bar.h - 12 * bu, 28 * bu, sg)                    // the cards along the bar: as tall as it less a little (in the pieces, which are 36 deep, 28)
     let bc.m = 9 * bu                                               // and how far they reach past what they hold (the pieces keep 14 of their own round it)
-    let bc.rl = sr.x - vw.sr / 2 - bc.m                              // the right card's left and right ends
     let bc.rr = ctl.x + vw.ctl / 2 + bc.m
     let bc.cl = mix(win.xs - 6 * bu, at.clock - fw.clock / 2, bs.clock) - bc.m                                  // the centre card's
     let bc.cr = mix(mix(at.clock + fw.clock / 2, win.xs - 6 * bu + win.hw, bs.title), tr.x + vw.tray / 2, min(1, vw.tray / (8 * bu))) + bc.m
+    let bc.rl = if(bar_min, bc.cl, sr.x - vw.sr / 2 - bc.m)         // the right card's left and right ends (Minimal: one card holds the clock, title, tray and right icons together)
     let bc.vl = lf.x - (lf.w - 8 * bu) / 2                           // down a strip, the cards' sides
     let bc.vr = lf.x + (lf.w - 8 * bu) / 2
     //  The same three cards along the top or the bottom (the Island, the frames and the pieces): the overview button and the marks (with a special workspace's mark), the clock and the title
@@ -9522,7 +9532,7 @@ scene Vitreus {
         let hl0 = ob.x - ob.s / 2 - bc.m
         let hl1 = max(ws.o + max(ws.end, ws.q.10 * ws.pon + ws.psv), ws.o + 22 * ws.U * ws.sp) + bc.m
         BarCard((hl0 + hl1) / 2, bar.y, hl1 - hl0, hh, 943.5, bs.ws)
-        BarCard((bc.cl + bc.cr) / 2, bar.y, bc.cr - bc.cl, hh, 944.5, max(bs.clock, bs.title) * (1 - clamp(dcp + dmp, 0, 1)))
+        BarCard((bc.cl + bc.cr) / 2, bar.y, bc.cr - bc.cl, hh, 944.5, max(bs.clock, bs.title) * (1 - clamp(dcp + dmp, 0, 1)) * (1 - bar_min))
         let hr0 = bc.rl
         let hr1 = bc.rr
         BarCard((hr0 + hr1) / 2, bar.y, hr1 - hr0, hh, 945.5, max(bs.sr, max(bs.ctl, bs.set)) * (1 - dkp * (1 - dkb)))
@@ -9587,7 +9597,7 @@ scene Vitreus {
         on press bat_z { pending = none; panel_scr = screen.index; panel = if(panel == battery, none, battery) }
     }
     //  The clock runs while something needs it. It is here, after the bar's zones, because it reads their hover: the bar's icons only boil under the pointer.
-    let need_clock = (fr_wv > 0 and fm > 0.5) or (cy_on > 0.01) or bar_hit.hover > 0.01 or adk_hot > 0.5 or (cdk_hot > 0.5 and cdk_tiles) or wsh.1.$screen > 0.01 or wsh.2.$screen > 0.01 or wsh.3.$screen > 0.01 or wsh.4.$screen > 0.01 or wsh.5.$screen > 0.01 or wsh.6.$screen > 0.01 or wsh.7.$screen > 0.01 or wsh.8.$screen > 0.01 or wsh.9.$screen > 0.01 or wsh.10.$screen > 0.01 or set_hit.hover > 0.01 or sr_hit.hover > 0.01 or ctl_hit.hover > 0.01 or ov_btn.hover > 0.01 or bp.prev.hover > 0.01 or bp.play.hover > 0.01 or bp.next.hover > 0.01 or vm_prev.hover > 0.01 or vm_play.hover > 0.01 or vm_next.hover > 0.01 or ds > 0.01 or dl > 0.01 or dk > 0.01 or hm_hot > 0.5 or ((wifi_scanning or bt_scanning or bt_working or caf_on or pw_d0 or pw_d1 or pw_d2 or pw_d3 or pw_d4) and dk > 0.01) or (do > 0.01 and (osd_kind == vol or osd_kind == note or nt_urgent)) or (set_pgd > 0.01 and disp.h > set.h) or time - pw_b0 < 1.5 or time - pw_b1 < 1.5 or time - pw_b2 < 1.5 or time - pw_b3 < 1.5 or time - pw_b4 < 1.5 or rec_on or (dsh_rise > 0.01 and (dsh_rise < 0.995 or dsh_under > 0.002 or media.playing or dsh_hv > 0.5)) or (mf.vis > 0.01 and (media.playing or mf_hv > 0.01))
+    let need_clock = (bar_min and min.water > 0.01 and (abs(min.wake) > 0.005 or abs(min.splash) > 0.005)) or (fr_wv > 0 and fm > 0.5) or (cy_on > 0.01) or bar_hit.hover > 0.01 or adk_hot > 0.5 or (cdk_hot > 0.5 and cdk_tiles) or wsh.1.$screen > 0.01 or wsh.2.$screen > 0.01 or wsh.3.$screen > 0.01 or wsh.4.$screen > 0.01 or wsh.5.$screen > 0.01 or wsh.6.$screen > 0.01 or wsh.7.$screen > 0.01 or wsh.8.$screen > 0.01 or wsh.9.$screen > 0.01 or wsh.10.$screen > 0.01 or set_hit.hover > 0.01 or sr_hit.hover > 0.01 or ctl_hit.hover > 0.01 or ov_btn.hover > 0.01 or bp.prev.hover > 0.01 or bp.play.hover > 0.01 or bp.next.hover > 0.01 or vm_prev.hover > 0.01 or vm_play.hover > 0.01 or vm_next.hover > 0.01 or ds > 0.01 or dl > 0.01 or dk > 0.01 or hm_hot > 0.5 or ((wifi_scanning or bt_scanning or bt_working or caf_on or pw_d0 or pw_d1 or pw_d2 or pw_d3 or pw_d4) and dk > 0.01) or (do > 0.01 and (osd_kind == vol or osd_kind == note or nt_urgent)) or (set_pgd > 0.01 and disp.h > set.h) or time - pw_b0 < 1.5 or time - pw_b1 < 1.5 or time - pw_b2 < 1.5 or time - pw_b3 < 1.5 or time - pw_b4 < 1.5 or rec_on or (dsh_rise > 0.01 and (dsh_rise < 0.995 or dsh_under > 0.002 or media.playing or dsh_hv > 0.5)) or (mf.vis > 0.01 and (media.playing or mf_hv > 0.01))
     spin time by if(need_clock, 1, 0)
 
 
