@@ -7810,10 +7810,12 @@ scene Vitreus {
     //  size as it is drawn (a blend while the layout changes).
     let cdk.W = mix(cdk.L, cdk.t, lm)
     let cdk.H = mix(cdk.t, cdk.L, lm)
-    let cdk.ye = vb - th.b * fm
-    let cdk.yt = yo + th.t * fm
-    let cdk.xe = screen.width - th.r * fm
-    let cdk.xs = th.l * fm
+    //  In Minimal the frame is not drawn: the docks stand on the screen's edges themselves (and run `nt_e` past them below,
+    //  as the edge tabs do), so they sit on the edge as they would on the Notches frame instead of floating in front of it.
+    let cdk.ye = if(bar_min, vb, vb - th.b * fm)
+    let cdk.yt = if(bar_min, yo, yo + th.t * fm)
+    let cdk.xe = if(bar_min, screen.width, screen.width - th.r * fm)
+    let cdk.xs = if(bar_min, 0, th.l * fm)
     let adk.g = adk_ga * sb
     //  The corner nearer the pill's middle (not the pointer: it may have taken hold of the pill by one end), when it is let go (in the glass's drawing: down the right edge the two are the top and the bottom, otherwise the left and the right).
     let cdk.pick = if(lm > 0.5, if(mix(cdk_py, yo + vb - cdk_py, bt) > vc, 1, 0), if(mix(cdk_px, screen.width - cdk_px, rt) > screen.width / 2, 1, 0))
@@ -7845,10 +7847,26 @@ scene Vitreus {
     follow cdk_cy.$screen = if(cdk_drag > 0.5 and dkm < 0.5, mix(cdk_py, yo + vb - cdk_py, bt), cdk.resty)
     follow cdk_ax.$screen = if(cdk_drag > 0.5 and dkm < 0.5, 0, (cdk.sr * 2 - 1) * (1 - dkm))
     follow cdk_ay.$screen = if(cdk_drag > 0.5 and dkm < 0.5, 0, (cdk.sb * 2 - 1) * (1 - dkm))
-    let cdk.bx = mix(pick(screen.index, cdk_cx.0, cdk_cx.1) + pick(screen.index, cdk_ax.0, cdk_ax.1) * cdk.r / 2, dkm.cx, dkm)
-    let cdk.by = pick(screen.index, cdk_cy.0, cdk_cy.1) + pick(screen.index, cdk_ay.0, cdk_ay.1) * cdk.r / 2
-    let cdk.bw = mix(mix(cdk.L * cdk.g, cdk.t, lm) + cdk.r * abs(pick(screen.index, cdk_ax.0, cdk_ax.1)), dkm.W + 8 * dbu * (1 - min(1, cdk_ga * sb)) * (1 - min(1, adk_ga * sb)), dkm)
-    let cdk.bh = mix(cdk.t, cdk.L * cdk.g, lm) + cdk.r * abs(pick(screen.index, cdk_ay.0, cdk_ay.1))
+    //  Minimal: the glass of each dock pill (and its slanted Proxy plate) runs `nt_e` past the screen edges on the sides it
+    //  rests against, while the visible part and the icons stay where they are; the edges clip those sides flat, so the pill
+    //  grows out of the desktop edge as it does out of the Notches frame. The Proxy plate keeps the slant it had over the
+    //  visible part (its skew grows with the buried height and its centre moves to keep the free sides in place).
+    let dk.e = if(bar_min, nt_e, 0)
+    let cdk.wv = max(0.3, mix(mix(cdk.L * cdk.g, cdk.t, lm) + cdk.r * abs(pick(screen.index, cdk_ax.0, cdk_ax.1)), dkm.W + 8 * dbu * (1 - min(1, cdk_ga * sb)) * (1 - min(1, adk_ga * sb)), dkm))
+    let cdk.hv = max(0.3, mix(cdk.t, cdk.L * cdk.g, lm) + cdk.r * abs(pick(screen.index, cdk_ay.0, cdk_ay.1)))
+    let cdk.cx0 = mix(pick(screen.index, cdk_cx.0, cdk_cx.1) + pick(screen.index, cdk_ax.0, cdk_ax.1) * cdk.r / 2, dkm.cx, dkm)
+    let cdk.cy0 = pick(screen.index, cdk_cy.0, cdk_cy.1) + pick(screen.index, cdk_ay.0, cdk_ay.1) * cdk.r / 2
+    let cdk.el = if(dk.e > 0 and dkm < 0.5 and cdk_drag < 0.5 and cdk.sr < 0.5, dk.e, 0)
+    let cdk.er = if(dk.e > 0 and dkm < 0.5 and cdk_drag < 0.5 and cdk.sr > 0.5, dk.e, 0)
+    let cdk.et = if(dk.e > 0 and dkm < 0.5 and cdk_drag < 0.5 and cdk.sb < 0.5, dk.e, 0)
+    let cdk.eb = if(dk.e > 0 and dkm < 0.5 and cdk_drag < 0.5 and cdk.sb > 0.5, dk.e, 0)
+    let cdk.sk0 = min(clamp(cdk.hv * 0.055, 7 * u, 20 * u), 0.3 * cdk.hv)
+    let cdk.hn = cdk.hv + cdk.et + cdk.eb
+    let cdk.skn = cdk.sk0 * cdk.hn / cdk.hv
+    let cdk.bx = cdk.cx0 + (cdk.er - cdk.el) / 2 + (cdk.sk0 - cdk.skn) / 2
+    let cdk.by = cdk.cy0 + (cdk.eb - cdk.et) / 2
+    let cdk.bw = cdk.wv + cdk.el + cdk.er
+    let cdk.bh = cdk.hn
     let cdk.cr = mix(min(cdk.t / 2, fr_in_r), min(cdk.t / 2, bar.rad), dkm)                    // its own corners follow the windows' rounding, like the frame's (`fr_in_r`); the centred dock has the Island bar's (`bar.rad`)
     let adk.L = adk_pins.count * cdk.p + 8 * dbu
     let adk.W = mix(adk.L, cdk.t, lm)
@@ -7863,10 +7881,21 @@ scene Vitreus {
     follow adk_cy.$screen = if(adk_drag > 0.5 and dkm < 0.5, mix(adk_py, yo + vb - adk_py, bt), adk.resty)
     follow adk_ax.$screen = if(adk_drag > 0.5 and dkm < 0.5, 0, (adk.sr * 2 - 1) * (1 - dkm))
     follow adk_ay.$screen = if(adk_drag > 0.5 and dkm < 0.5, 0, (adk.sb * 2 - 1) * (1 - dkm))
-    let adk.bx = pick(screen.index, adk_cx.0, adk_cx.1) + pick(screen.index, adk_ax.0, adk_ax.1) * cdk.r / 2 + if(dkm > 0.95, 30000, 0)
-    let adk.by = pick(screen.index, adk_cy.0, adk_cy.1) + pick(screen.index, adk_ay.0, adk_ay.1) * cdk.r / 2
-    let adk.bw = (mix(adk.L * adk.g, cdk.t, lm) + cdk.r * abs(pick(screen.index, adk_ax.0, adk_ax.1))) * (1 - dkm)
-    let adk.bh = mix(cdk.t, adk.L * adk.g, lm) + cdk.r * abs(pick(screen.index, adk_ay.0, adk_ay.1))
+    let adk.wv = max(0.3, (mix(adk.L * adk.g, cdk.t, lm) + cdk.r * abs(pick(screen.index, adk_ax.0, adk_ax.1))) * (1 - dkm))
+    let adk.hv = max(0.3, mix(cdk.t, adk.L * adk.g, lm) + cdk.r * abs(pick(screen.index, adk_ay.0, adk_ay.1)))
+    let adk.cx0 = pick(screen.index, adk_cx.0, adk_cx.1) + pick(screen.index, adk_ax.0, adk_ax.1) * cdk.r / 2 + if(dkm > 0.95, 30000, 0)
+    let adk.cy0 = pick(screen.index, adk_cy.0, adk_cy.1) + pick(screen.index, adk_ay.0, adk_ay.1) * cdk.r / 2
+    let adk.el = if(dk.e > 0 and dkm < 0.5 and adk_drag < 0.5 and adk.sr < 0.5, dk.e, 0)
+    let adk.er = if(dk.e > 0 and dkm < 0.5 and adk_drag < 0.5 and adk.sr > 0.5, dk.e, 0)
+    let adk.et = if(dk.e > 0 and dkm < 0.5 and adk_drag < 0.5 and adk.sb < 0.5, dk.e, 0)
+    let adk.eb = if(dk.e > 0 and dkm < 0.5 and adk_drag < 0.5 and adk.sb > 0.5, dk.e, 0)
+    let adk.sk0 = min(clamp(adk.hv * 0.055, 7 * u, 20 * u), 0.3 * adk.hv)
+    let adk.hn = adk.hv + adk.et + adk.eb
+    let adk.skn = adk.sk0 * adk.hn / adk.hv
+    let adk.bx = adk.cx0 + (adk.er - adk.el) / 2 + (adk.sk0 - adk.skn) / 2
+    let adk.by = adk.cy0 + (adk.eb - adk.et) / 2
+    let adk.bw = adk.wv + adk.el + adk.er
+    let adk.bh = adk.hn
     //  The add-on drawer (`ax_open`): out of the add-on pill, standing in its corner (in the middle of the screen, over the dock, when the docks are one: `dkm`), as wide and tall as the add-on asked, against the frame and on the pill. It grows from the pill as it opens.
     //  With the add-ons on the Island (`axb`, Settings > Bar) it drops from the bar instead, as the bar's own panels do: centred on the bar, against it so the glass
     //  melts into it, and it grows out of the icon (`ax.ix`).
@@ -7982,15 +8011,15 @@ scene Vitreus {
     let pxk_cdk_cy = cdk.by
     let pxk_cdk_w = max(0.3, cdk.bw)
     let pxk_cdk_h = max(0.3, cdk.bh)
-    let pxk_cdk_r = max(0, min(cdk.cr, 0.45 * max(0.1, min(pxk_cdk_w, pxk_cdk_h))))
-    let pxk_cdk_sk = min(clamp(pxk_cdk_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_cdk_h))
+    let pxk_cdk_r = max(0, min(cdk.cr, 0.45 * max(0.1, min(cdk.wv, cdk.hv))))
+    let pxk_cdk_sk = cdk.skn
     let pxk_cdk_l = sqrt(pxk_cdk_sk * pxk_cdk_sk + pxk_cdk_h * pxk_cdk_h) + 0.01
     let pxk_adk_cx = adk.bx + if(adk.g > 0.02, 0, 30000)
     let pxk_adk_cy = adk.by
     let pxk_adk_w = max(0.3, adk.bw)
     let pxk_adk_h = max(0.3, adk.bh)
-    let pxk_adk_r = max(0, min(cdk.cr, 0.45 * max(0.1, min(pxk_adk_w, pxk_adk_h))))
-    let pxk_adk_sk = min(clamp(pxk_adk_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_adk_h))
+    let pxk_adk_r = max(0, min(cdk.cr, 0.45 * max(0.1, min(adk.wv, adk.hv))))
+    let pxk_adk_sk = adk.skn
     let pxk_adk_l = sqrt(pxk_adk_sk * pxk_adk_sk + pxk_adk_h * pxk_adk_h) + 0.01
     let axs.hh = 38 * cu                                   // the shell's title bar across the top of the panel (title, grip, X): the content is below it
     let axs.m = mg                                         // the margin all round the content (`mg`, every panel's): the rectangle an add-on is given is this much inside the glass on every side (below the title bar, and clear of the pill's strip)

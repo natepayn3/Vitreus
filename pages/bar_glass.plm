@@ -58,17 +58,33 @@ part BarGlass {
         }
     }
     component BarTabProxy(cx: number, cy: number, T: number) {
-        //  Proxy: a hazard-stripe rail along the free edge of the plate, and a pale service mark at its base.
-        let h = T / 2
-        let hh = clamp(T * 0.38, 3, 6)
-        let hr = min(nt_w - 14, max(20, 7.2 * hh))
-        let ry = cy - h + 1.4
-        box { at: cx, ry + hh / 2; size: hr, hh; color: #0b0d10 }
-        repeat i in 0..5 {
-            let sx = cx - hr / 2 + i * 1.85 * hh
-            path { at: 0, 0; color: #ffd21f; opacity: if(sx + 1.7 * hh <= cx + hr / 2, 1, 0); move sx + 0.65 * hh, ry; line sx + 1.65 * hh, ry; line sx + 1.0 * hh, ry + hh; line sx, ry + hh; close }
+        //  Proxy: the creator's piece recipe, as on the top pieces — a slanted black plate with a thin pale outline and a hard
+        //  blue edge beside it, and inside the rounded card the pieces carry (DmPlate: an ink veil over the black, then the
+        //  accent at 10%). The blue edge is offset toward the free tip (away from the edge the tab grows from), as the top
+        //  pieces' shadow is offset away from the screen's top edge.
+        let l = nt_w
+        let sk = min(clamp(T * 0.055, 7 * u, 20 * u), 0.3 * T)
+        let r = 14 * cu * (1 - 0.73 * sq)
+        let y0 = cy - T / 2
+        let yb = cy + T / 2 + nt_e
+        let ry0 = cx + l / 2 + sk / 2
+        let ly0 = cx - l / 2 + sk / 2
+        let rb = ry0 - sk * (yb - y0) / T
+        let lb = ly0 - sk * (yb - y0) / T
+        let ryr = ry0 - sk * r / T
+        let lyr = ly0 - sk * r / T
+        group {
+            move: 2.5 * u, -3 * u
+            path { at: 0, 0; color: deep; opacity: 85%; move ly0 + r, y0; line ry0 - r, y0; curve ryr, y0 + r via ry0, y0; line rb, yb; line lb, yb; line lyr, y0 + r; curve ly0 + r, y0 via ly0, y0; close }
         }
-        line { from: cx - 10, cy + h - 2.4; to: cx + 10, cy + h - 2.4; width: 1; color: mix(#e8f1f5, obsidian, 0.4); opacity: 60% }
+        path { at: 0, 0; stroke: 2.8 * u; color: mix(#e8f1f5, obsidian, 0.4); move ly0 + r, y0; line ry0 - r, y0; curve ryr, y0 + r via ry0, y0; line rb, yb; line lb, yb; line lyr, y0 + r; curve ly0 + r, y0 via ly0, y0; close }
+        path { at: 0, 0; color: obsidian; move ly0 + r, y0; line ry0 - r, y0; curve ryr, y0 + r via ry0, y0; line rb, yb; line lb, yb; line lyr, y0 + r; curve ly0 + r, y0 via ly0, y0; close }
+        let cm = min(4 * u, max(1.6 * u, T * 0.12))
+        let cw = nt_w - 12 * u
+        let ch = T - 2 * cm
+        let cr = min(14 * cu * (1 - 0.5 * sq), ch / 2)
+        box { at: cx, cy; size: cw, ch; corner: cr; color: mix(mix(obsidian, ink, veil * 1.6), mint, 10%) }
+        box { at: cx, cy; size: cw, ch; corner: cr; stroke: 1 * u; color: ink; opacity: hair }
     }
     component BarTabPaper(cx: number, cy: number, T: number) {
         //  Paper: two strips of washi tape hold the sheet's tab down, as on the faro and the drawers.
