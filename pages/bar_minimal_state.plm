@@ -23,29 +23,22 @@ part BarMinimalState {
     prop min.wake = 0 ~min_far
     prop min.splash = 0 ~min_far
 
-    //  The pointer's triggers at the two top corners and the zones that hold a tab out while the pointer
-    //  stays on it (the hold zones live in vitreus.plm, where the revealed pieces' own edges are known;
-    //  they are active only while the piece is all the way out, never on the peek). The corner
-    //  triggers are kept to the corner itself —about 36 px across and 24 px down, reaching ~20 px past the
-    //  screen's edges— so they do not cover the buttons of a window at the top-right or top-left corner;
-    //  the hold zones reach just past the revealed pieces so brushing the border never hides them.
-    //  Declared before the bar's own zones, so the revealed content wins where they overlap.
+    //  The pointer's corner triggers and the zones that hold a tab out while the pointer stays on it.
+    //  The corner boxes are kept to the corner itself —about 36 px across and 24 px down, reaching
+    //  ~20 px past the screen's edges—; the full-width thin triggers (`min_lm`/`min_rm`, 6 px into the
+    //  screen) and the hold zones live in vitreus.plm, where the pieces' own edges are known (the hold
+    //  zones are active only while the piece is all the way out). Declared before the bar's own zones,
+    //  so the revealed content wins where they overlap.
     zone box min_lz { from: -20, -20; size: 56, 44; active: bar_min }
     zone box min_rz { from: screen.width - 36, -20; size: 56, 44; active: bar_min }
 
-    //  The magnetic pull along the screen's edge: a thin band on the top border beside each corner lets
-    //  the hidden piece peek out a little (the outer lure), and reaching the corner draws it the rest of
-    //  the way. Kept to the border itself (only 6 px into the screen), so clicks well inside the screen
-    //  still reach the windows; it reaches past the border too so the very edge counts.
-    zone box min_lm { from: -20, -20; size: 180, 26; active: bar_min }
-    zone box min_rm { from: screen.width - 160, -20; size: 180, 26; active: bar_min }
     //  And the edge tabs answer a wider band around the middle of their edge, as a magnet would.
     zone box min_em_l { at: 10, screen.height / 2; size: 60, 240; active: bar_min }
     zone box min_em_r { at: screen.width - 10, screen.height / 2; size: 60, 240; active: bar_min }
     zone box min_em_b { at: screen.width / 2, screen.height - 10; size: 240, 60; active: bar_min }
 
-    follow min.l = if(bar_min and (min_lz.hover > 0.01 or min_lk.hover > 0.01 or min_lcall or ov_open), 1, if(bar_min and min_lm.hover > 0.01, 0.55, 0))
-    follow min.r = if(bar_min and (min_rz.hover > 0.01 or min_rk.hover > 0.01 or min_rcall or panel != none), 1, if(bar_min and min_rm.hover > 0.01, 0.55, 0))
+    follow min.l = if(bar_min and (min_lz.hover > 0.01 or min_lm.hover > 0.01 or min_lk.hover > 0.01 or min_lcall or ov_open), 1, 0)
+    follow min.r = if(bar_min and (min_rz.hover > 0.01 or min_rm.hover > 0.01 or min_rk.hover > 0.01 or min_rcall or panel != none), 1, 0)
 
     let min.lv = clamp(min.l, 0, 1)
     let min.rv = clamp(min.r, 0, 1)
