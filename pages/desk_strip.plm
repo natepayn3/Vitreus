@@ -1,14 +1,13 @@
 part DeskStrip {
     //  The myPad strip (Settings > Style, `desk_strip`; the glass is in bar_shapes.plm, `ms.*` in vitreus.plm): the myPad's tools as icons down the edge it comes out of, in the
     //  shell's boiled pencil (DIcon, pages/desk_icons.plm), so they can be used without the tablet. The dock's shown tools, in the order Customize keeps (`dk.$s`). Hidden until the
-    //  pointer is on the right tab (or the Island's myPad button is pressed). An icon opens its tool in a panel of its own beside the strip (the drawer's glass, without the tablet's
+    //  right tab is pressed (or SUPER + D, or the Island's myPad button), and then out until the right tab's three dots, left on the frame beside it, put it away. An icon opens its tool in a panel of its own beside the strip (the drawer's glass, without the tablet's
     //  screen, buttons or home button), or puts it away when that panel is the one open; the tool whose panel is open is drawn in the accent. Laid out in the glass's own drawing
     //  and drawn where its mirror image falls (`rt`, `bt`), as the corner dock is.
-    //  First the grace zone round the whole strip (before the icons, so they still win the presses): it keeps the strip out while the pointer is anywhere on it.
+    //  First a zone round the whole strip (before the icons, so they still win the presses): a press between the icons does not fall through to what is under it.
     //  Switching between the tablet and the strip (Settings > Bar) puts away whatever is out: the tablet is not left open beside the strip, nor a strip panel or a pinned strip on the tablet.
     on change desk_strip { desk_open = false; ms_pin = false }
     zone box ms_bg { at: mix(ms.cx, screen.width - ms.cx, rt), mix(ms.cy, yo + vb - ms.cy, bt); size: ms.t + 2 * ms.r, ms.L + 12 * ms.u; active: ms.g > 0.05; agent: hidden }
-    follow ms_hold.$screen = if(ms_bg.hover > 0.5 or ntz_r.hover > 0.5, 1, 0)
     group {
         show: ms.g > 0.02
         opacity: clamp(ms.g * 2 - 1, 0, 1)
@@ -34,4 +33,9 @@ part DeskStrip {
             }
         }
     }
+    //  The right tab's three dots stay on the frame beside the strip while it is out (drawn in vitreus.plm, with the tab's): a press on them puts it away, with its panel if it has
+    //  one open beside it (as SUPER + D does when it is out); a panel pulled away from it (`ms.free`) stays open. After the icons and the grace zone, so it wins where they meet.
+    zone box ms_close { at: mix(screen.width - th.r / 2, th.r / 2, rt), mix(ncy, yo + vb - ncy, bt); size: max(th.r, 8 * cu), 26 * cu; cursor: pointer; role: button; active: fm > 0.5 and ms.g > 0.6; label: "Close" }
+    on press ms_close while ms.free < 0.5 { ms_pin = false; desk_open = false }
+    on press ms_close while ms.free > 0.5 { ms_pin = false }
 }
