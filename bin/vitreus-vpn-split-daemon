@@ -14,10 +14,12 @@
 #                                                               running programs of apps put on it go out, and the listed sites are looked up
 #   SIGTERM (switched off)                                      every program it moved goes back, then it ends
 #
-# Usage: vitreus-vpn-split-daemon CONF   (CONF: the user's vpn-split.conf; its owner is whose programs are looked at)
+# Usage: vitreus-vpn-split-daemon CONF [UID]   (CONF: the user's vpn-split.conf; UID: theirs, whose programs are looked at. A list owned by
+#                                               anyone else is not read: CONF is in the user's folder, and a link there could name any file)
 import collections, ctypes, json, os, re, select, shutil, signal, socket, stat, struct, subprocess, sys, threading, time
 
 CONF = sys.argv[1] if len(sys.argv) > 1 else ""
+UID = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else None    # (an older setup's unit does not give it)
 SLICE = "novpn.slice"
 CG = "/sys/fs/cgroup"
 STATE = "/run/vitreus-vpn-split"
@@ -53,7 +55,7 @@ def read_regular(path, limit):
     # it names are the user's to write, and a FIFO put in their place would hold this (root's) for ever.
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
-    except OSError:
+    except (OSError, ValueError):                                 # (ValueError: a NUL in a path a launcher names)
         return None, None
     try:
         with os.fdopen(fd, "rb") as f:
@@ -83,7 +85,7 @@ def script_targets(path, depth, out):
 def read_conf():
     c = Conf()
     raw, st = read_regular(CONF, 262144)
-    if raw is None:
+    if raw is None or (UID is not None and st.st_uid != UID):
         return c
     lines = raw.decode("utf-8", "replace").splitlines()
     c.uid = st.st_uid
@@ -180,7 +182,26 @@ def uid_of(pid):
         return -1
 
 
+def alive(pids):
+    return [p for p in pids if os.path.exists(f"/proc/{p}")]
+
+
 def busctl_scope(name, pids, slice_):
+    # systemd refuses the whole move when one of the programs has ended meanwhile (a browser starts and ends helpers all the time): the
+    # ones still there are asked for again
+    for _ in range(3):
+        r = busctl_scope_once(name, pids, slice_)
+        if r is not None:
+            return r
+        pids = alive(pids)
+        if not pids:
+            return False
+    log("move", name, "failed: its programs kept ending")
+    return False
+
+
+def busctl_scope_once(name, pids, slice_):
+    # True, False, or None: one of the programs had ended
     args = ["busctl", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager",
             "StartTransientUnit", "ssa(sv)a(sa(sv))", name, "fail", "3", "PIDs", "au", str(len(pids))] + [str(p) for p in pids] + \
            ["Slice", "s", slice_, "CollectMode", "s", "inactive-or-failed", "0"]
@@ -190,7 +211,10 @@ def busctl_scope(name, pids, slice_):
         log("move", name, "took too long")
         return False
     if r.returncode != 0:
-        log("move", name, "failed:", r.stderr.decode(errors="replace").strip())
+        err = r.stderr.decode(errors="replace").strip()
+        if "No such process" in err:
+            return None
+        log("move", name, "failed:", err)
     return r.returncode == 0
 
 
@@ -212,17 +236,21 @@ def move_out(pids, app):
 
 def move_back(scope, pids):
     origin = (origins.pop(scope, None) or {}).get("from")
-    done = False
+    left = list(pids)
     if origin and os.path.isdir(CG + origin):
-        try:
-            for p in pids:
+        while left:
+            try:
                 with open(CG + origin + "/cgroup.procs", "w") as f:
-                    f.write(str(p))
-            done = True
-        except OSError:
-            done = False
-    if not done:
-        # where it came from is gone: a scope of its own in the user's slice
+                    f.write(str(left[0]))
+            except ProcessLookupError:                            # (it ended meanwhile: the others still go)
+                pass
+            except OSError:
+                break
+            left.pop(0)
+    left = alive(left)
+    if left:
+        # where it came from is gone (or takes no programs now): a scope of its own in the user's slice
+        pids = left
         uid = uid_of(pids[0])
         seq[0] += 1
         busctl_scope(f"vpn-back-{pids[0]}-{seq[0]}-{int(time.time())}.scope", pids, f"user-{uid}.slice" if uid >= 0 else "system.slice")
@@ -627,7 +655,8 @@ def dns_packet(pkt, addr, c):
     src, dst, sport, dport, msg = u
     if addr[2] == 4 and dport == 53:                             # PACKET_OUTGOING: this machine is sending it
         dns_query(msg, dst, src, sport, c)
-    elif addr[2] == 0 and sport == 53 and addr[3] in (772, 65534):     # PACKET_HOST; loopback, or a VPN's (wireguard, tun)
+    elif addr[2] == 0 and sport == 53:                           # PACKET_HOST, from any adapter: a DNS server on the local network answers
+                                                                 # over it. (What keeps forged answers out is the question they must match.)
         dns_answer(msg, src, dst, dport, c)
 
 

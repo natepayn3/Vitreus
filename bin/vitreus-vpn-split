@@ -25,7 +25,7 @@
 # The list is the shell's data file vpn-split.conf, one entry a line: `on 1|0`, `site DOMAIN-OR-ADDRESS`, `app ID NAME…` (the names a running
 # program of that app may have). Root only reads it, and reads only domain names, addresses and program names from it.
 set -euf             # (-f: no file-name patterns: an entry of the list is never matched against files)
-VERSION=6
+VERSION=7
 MARK=0x7650
 TABLE=7650
 PREF=7650
@@ -267,7 +267,7 @@ Description=Vitreus: moves the apps that skip the VPN out of it as they start, a
 [Service]
 Type=notify
 Slice=$SLICE
-ExecStart=$DAEMON $c
+ExecStart=$DAEMON $c $(id -u "$user")
 ExecReload=/bin/kill -HUP \$MAINPID
 Restart=on-failure
 RestartSec=3
