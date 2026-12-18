@@ -7625,14 +7625,14 @@ scene Vitreus {
     //  to `sg.lrE`, and from `sg.rqE` to the screen's edge), reaching 20 px past the top border and only
     //  6 px into the screen, so hovering the border above a piece brings it out without stealing clicks
     //  from the window below (the small corner triggers are in pages/bar_minimal_state.plm).
-    zone box min_lm { from: -20, -20; size: sg.lrE + 40, 26; active: bar_min }
-    zone box min_rm { from: sg.rqE - 20, -20; size: screen.width + 40 - sg.rqE, 26; active: bar_min }
+    zone box min_lm { from: -20, -20; size: sg.lrE + 40, 26; active: bar_min and sb > 0.5 }
+    zone box min_rm { from: sg.rqE - 20, -20; size: screen.width + 40 - sg.rqE, 26; active: bar_min and sb > 0.5 }
     //  And the hold zones for the two top corner pieces: the revealed piece plus a small margin (the
     //  pieces are 36 deep and run from the screen's edge to `sg.lrE` / from `sg.rqE`), active only while
     //  the piece is all the way out. Declared before the bar's own zones, so the revealed content wins
     //  where they overlap.
-    zone box min_lk { from: -20, -20; size: sg.lrE + 36, 64; active: bar_min and min.l > 0.8 }
-    zone box min_rk { from: sg.rqE - 16, -20; size: screen.width + 36 - sg.rqE, 64; active: bar_min and min.r > 0.8 }
+    zone box min_lk { from: -20, -20; size: sg.lrE + 36, 64; active: bar_min and sb > 0.5 and min.l > 0.8 }
+    zone box min_rk { from: sg.rqE - 16, -20; size: screen.width + 36 - sg.rqE, 64; active: bar_min and sb > 0.5 and min.r > 0.8 }
     let dm.ey = mix(mix(bar.y + dm.hh / 2, lp.cy + if(lp_k == 5 or lp_k == 6, lp.ext * dm.lf, 0) / 2, lm), dm.tey, tu)
     //  The desk's drawer: the volume's out of the right frame, with its own size (see `do.*`).
     //  The desk: out of the right frame, in the middle of it (the Frame layout); or, in the Island layout, hanging from the top right corner of the

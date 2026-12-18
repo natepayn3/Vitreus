@@ -63,10 +63,10 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
     -- plugged in, then the chosen ones that are not, whose copies wait for them (switched on again, or after the session started, the
     -- bar is there at once, with no restart), then, with the frame on the others (`others`) or with none of the chosen ones plugged in,
     -- the rest that are plugged in, left to right. Uncut: what fits is `target()`.
-    -- The frame on the other monitors is a frame layout's (a strip on an edge, with a frame round the rest): the Island has no frame to keep,
-    -- so there the switch is kept as chosen but does nothing (a copy on a monitor without the bar drew only the outline, and its `reserve:` pushed
-    -- that monitor's windows down by the bar's height).
-    local function others() return B.others and fact.bar_frame == true end
+    -- The frame on the other monitors is a frame layout's (a strip on an edge, with a frame round the rest): the Island and Minimal have no frame
+    -- to keep, so there the switch is kept as chosen but does nothing (a copy on a monitor without the bar drew only the outline, and its
+    -- `reserve:` pushed that monitor's windows down by the bar's height).
+    local function others() return B.others and fact.bar_frame == true and not fact.bar_min end
     local function layout()
         local out, seen = {}, {}
         local function add(n) if n and not seen[n] and #out < MAX then out[#out + 1] = n; seen[n] = true end end

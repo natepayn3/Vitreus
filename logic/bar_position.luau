@@ -61,7 +61,9 @@ return function()
             -- Uneven gaps are the user's own only if they are all small: what we wrote before (the Island's room on top, a dock's at the bottom: 66 20 56 20, say) is not, and
             -- taken for the original it was written back and read again at every start, for good (a gap under the windows on every monitor, with or without the bar).
             local small = math.max(n[1] or 0, n[2] or 0, n[3] or 0, n[4] or 0) <= 40
-            if #n == 4 and n[4] < 60 and not (mixed and not same) and (same or small) then g = n end
+            -- A zero top gap is what Minimal writes (`{ 0, px, px, px }`), never the user's own: taken for the original, switching
+            -- back to the Island or a frame would leave the sides at the frame's `px` instead of their own gaps.
+            if #n == 4 and n[1] > 0 and n[4] < 60 and not (mixed and not same) and (same or small) then g = n end
         end
         bar_fx.orig = g
         iris_fx.apply_hypr()

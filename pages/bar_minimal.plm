@@ -18,7 +18,7 @@ part BarMinimal {
 
     //  The zone runs past the screen's edges (a pushed pointer resting on the border still counts) and a
     //  little outside the button, so touching its edge never drops it.
-    zone box min_faro { from: mnf.L - 6, mnf.T - 6; size: mnf.TW + 30, mnf.TH + 30; corner: mnf.rc; cursor: pointer; active: bar_min; label: "Minimal clock" }
+    zone box min_faro { from: mnf.L - 6, mnf.T - 6; size: mnf.TW + 30, mnf.TH + 30; corner: mnf.rc; cursor: pointer; active: bar_min and sb > 0.5; label: "Minimal clock" }
 
     //  The reaction is only a shove on entering (`+`) and on leaving (`-`) that rings out and stops, and a
     //  press makes a splash; nothing stays awake while the pointer rests on it (pages/bar_minimal_state.plm).
@@ -27,7 +27,7 @@ part BarMinimal {
     on press min_faro { impulse min.splash 90; pending = none; panel_scr = screen.index; panel = if(panel == calendar, none, calendar) }
 
     group {
-        show: bar_min
+        show: bar_min and sb > 0.5
         pivot: screen.width, screen.height            // glued to the screen's corner: the jelly moves its free top and left sides
         scale: mnf.sx, mnf.sy
 
