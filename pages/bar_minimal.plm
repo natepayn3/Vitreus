@@ -10,8 +10,8 @@ part BarMinimal {
     measure mnf.hw
     measure mnf.mw
     measure mnf.aw
-    text clock_h { at: 0, 0; anchor: left center; size: 16; weight: 600; lines: 1; opacity: 0; family: "Space Grotesk"; measure: mnf.hw }
-    text clock_mm { at: 0, 0; anchor: left center; size: 16; weight: 600; lines: 1; opacity: 0; family: "Space Grotesk"; measure: mnf.mw }
+    text clock_h { at: 0, 0; anchor: left center; size: 16; weight: 700; lines: 1; opacity: 0; family: "Space Grotesk"; measure: mnf.hw }
+    text clock_mm { at: 0, 0; anchor: left center; size: 16; weight: 700; lines: 1; opacity: 0; family: "Space Grotesk"; measure: mnf.mw }
     text bar_ap { at: 0, 0; anchor: left center; size: 8; weight: 600; lines: 1; opacity: 0; family: "Space Grotesk"; measure: mnf.aw }
     let mnf.tw = mnf.hw.width + mnf.mw.width + (1 - bar_c24_pill) * (mnf.aw.width + 3)
     let mnf.tx0 = mnf.L + (mnf.TW - mnf.tw) / 2
@@ -31,10 +31,43 @@ part BarMinimal {
         pivot: screen.width, screen.height            // glued to the screen's corner: the jelly moves its free top and left sides
         scale: mnf.sx, mnf.sy
 
+        //  Proxy: the faro wears the creator's plate and card, like the top pieces and the edge tabs — a slanted dark plate
+        //  with a pale outline and its hard blue edge toward the free top/left sides, and the rounded DmPlate/BarCard card
+        //  inside (an ink veil over black, then the accent at 10%), with the clock drawn over it below.
+        group {
+            show: px_k > 0.01
+            opacity: px_k
+            let mf.sk = min(clamp(mnf.TH * 0.055, 7 * u, 20 * u), 0.3 * mnf.TH)
+            let mf.r = 14 * cu * (1 - 0.73 * sq)
+            let mf.xl = mnf.L
+            let mf.xr = screen.width + mf.sk
+            let mf.y0 = mnf.T
+            let mf.yb = screen.height + mnf.P
+            let mf.sl = mf.sk / mnf.TH
+            let mf.lt = mf.xl + mf.sk / 2
+            let mf.rt = mf.xr + mf.sk / 2
+            let mf.lb = mf.lt - mf.sl * (mf.yb - mf.y0)
+            let mf.rb = mf.rt - mf.sl * (mf.yb - mf.y0)
+            let mf.ll = mf.lt + mf.r
+            let mf.le = mf.lt - mf.sl * mf.r
+            group {
+                move: -2.5 * u, -3 * u
+                path { at: 0, 0; color: deep; opacity: 85%; move mf.ll, mf.y0; line mf.rt, mf.y0; line mf.rb, mf.yb; line mf.lb, mf.yb; line mf.le, mf.y0 + mf.r; curve mf.ll, mf.y0 via mf.lt, mf.y0; close }
+            }
+            path { at: 0, 0; stroke: 2.8 * u; color: mix(#e8f1f5, obsidian, 0.4); move mf.ll, mf.y0; line mf.rt, mf.y0; line mf.rb, mf.yb; line mf.lb, mf.yb; line mf.le, mf.y0 + mf.r; curve mf.ll, mf.y0 via mf.lt, mf.y0; close }
+            path { at: 0, 0; color: obsidian; move mf.ll, mf.y0; line mf.rt, mf.y0; line mf.rb, mf.yb; line mf.lb, mf.yb; line mf.le, mf.y0 + mf.r; curve mf.ll, mf.y0 via mf.lt, mf.y0; close }
+            let mf.mx = 5 * u
+            let mf.my = 3.2 * u
+            let mf.cw = mnf.TW - 2 * mf.mx
+            let mf.ch = mnf.TH - 2 * mf.my
+            let mf.cr = min(14 * cu * (1 - 0.5 * sq), mf.ch / 2)
+            box { at: mnf.L + mnf.TW / 2, mnf.T + mnf.TH / 2; size: mf.cw, mf.ch; corner: mf.cr; color: mix(mix(obsidian, ink, veil * 1.6), mint, 10%) }
+            box { at: mnf.L + mnf.TW / 2, mnf.T + mnf.TH / 2; size: mf.cw, mf.ch; corner: mf.cr; stroke: 1 * u; color: ink; opacity: hair }
+        }
         //  The clock, and only the clock (the shell's own reading: 12 or 24 hours as Settings > Bar says).
         //  Only its numbers are larger; the button around it keeps its size.
-        text clock_h { at: floor(mnf.tx0 + 0.5), floor(mnf.T + mnf.TH / 2 + 0.5); anchor: left center; size: 16; weight: 600; lines: 1; color: ink; family: "Space Grotesk" }
-        text clock_mm { at: floor(mnf.tx0 + mnf.hw.width + 0.5), floor(mnf.T + mnf.TH / 2 + 0.5); anchor: left center; size: 16; weight: 600; lines: 1; color: mint; family: "Space Grotesk" }
+        text clock_h { at: floor(mnf.tx0 + 0.5), floor(mnf.T + mnf.TH / 2 + 0.5); anchor: left center; size: 16; weight: 700; lines: 1; color: ink; family: "Space Grotesk" }
+        text clock_mm { at: floor(mnf.tx0 + mnf.hw.width + 0.5), floor(mnf.T + mnf.TH / 2 + 0.5); anchor: left center; size: 16; weight: 700; lines: 1; color: mint; family: "Space Grotesk" }
         text bar_ap { at: floor(mnf.tx0 + mnf.hw.width + mnf.mw.width + 3 + 0.5), floor(mnf.T + mnf.TH / 2 + 1.5); anchor: left center; size: 8; weight: 600; lines: 1; color: faint; opacity: 1 - bar_c24_pill; family: "Space Grotesk" }
 
         // ── the shapes' own marks (the glass is the bar's, in pages/bar_shapes.plm) ──
@@ -57,17 +90,6 @@ part BarMinimal {
             repeat i in 0..13 {
                 let mnf.tx = mnf.L + 24 + i * 5.2
                 line { from: mnf.tx, mnf.T - 6; to: mnf.tx, mnf.T - 6 - if(mod(i, 4) == 0, 5, 2.5); width: 1.1; color: mint; opacity: 70% }
-            }
-        }
-        //  Proxy: a hazard-stripe rail above the plate.
-        group {
-            opacity: px_k
-            let mnf.rw = mnf.TW - 14
-            let mnf.rx = mnf.L + 7
-            box { from: mnf.rx, mnf.T - 13; size: mnf.rw, 6; color: #0b0d10 }
-            repeat i in 0..9 {
-                let mnf.sx = mnf.rx + i * 11
-                path { at: mnf.sx, mnf.T - 13; color: #ffd21f; opacity: if(mnf.sx + 10 <= mnf.rx + mnf.rw - 1, 1, 0); move 4, 0; line 10, 0; line 6, 6; line 0, 6; close }
             }
         }
         //  Paper: two strips of washi tape holding the sheet by its corners.
