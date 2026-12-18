@@ -23,22 +23,22 @@ part BarMinimalState {
     prop min.wake = 0 ~min_far
     prop min.splash = 0 ~min_far
 
-    //  The pointer's triggers at the two top corners and wider zones that hold a tab out while the pointer
-    //  stays on it. Every zone here reaches about 20 px past the screen's edges (a side lying on an edge
-    //  does not count the edge's own row, where a pushed pointer rests) and the hold zones reach well into
-    //  the screen, past the trigger and the revealed piece, so brushing the border never hides them.
+    //  The pointer's triggers at the two top corners and the zones that hold a tab out while the pointer
+    //  stays on it (the hold zones live in vitreus.plm, where the revealed pieces' own edges are known;
+    //  they are active only while the piece is all the way out, never on the peek). The corner
+    //  triggers are kept to the corner itself —about 36 px across and 24 px down, reaching ~20 px past the
+    //  screen's edges— so they do not cover the buttons of a window at the top-right or top-left corner;
+    //  the hold zones reach just past the revealed pieces so brushing the border never hides them.
     //  Declared before the bar's own zones, so the revealed content wins where they overlap.
-    zone box min_lz { at: 70, 44; size: 180, 128; active: bar_min }
-    zone box min_lk { at: 320, 52; size: 680, 144; active: bar_min and min.l > 0.15 }
-    zone box min_rz { at: screen.width - 70, 44; size: 180, 128; active: bar_min }
-    zone box min_rk { at: screen.width * 0.675, 52; size: screen.width * 0.65 + 40, 144; active: bar_min and min.r > 0.15 }
+    zone box min_lz { from: -20, -20; size: 56, 44; active: bar_min }
+    zone box min_rz { from: screen.width - 36, -20; size: 56, 44; active: bar_min }
 
     //  The magnetic pull along the screen's edge: a thin band on the top border beside each corner lets
-    //  the hidden piece peek out a little (the outer lure), and reaching the corner or the edge right
-    //  above it draws it the rest of the way. Kept to the border itself, so clicks well inside the
-    //  screen still reach the windows; it reaches past the border too so the very edge counts.
-    zone box min_lm { at: 220, 16; size: 480, 72; active: bar_min }
-    zone box min_rm { at: screen.width - 260, 16; size: 560, 72; active: bar_min }
+    //  the hidden piece peek out a little (the outer lure), and reaching the corner draws it the rest of
+    //  the way. Kept to the border itself (only 6 px into the screen), so clicks well inside the screen
+    //  still reach the windows; it reaches past the border too so the very edge counts.
+    zone box min_lm { from: -20, -20; size: 180, 26; active: bar_min }
+    zone box min_rm { from: screen.width - 160, -20; size: 180, 26; active: bar_min }
     //  And the edge tabs answer a wider band around the middle of their edge, as a magnet would.
     zone box min_em_l { at: 10, screen.height / 2; size: 60, 240; active: bar_min }
     zone box min_em_r { at: screen.width - 10, screen.height / 2; size: 60, 240; active: bar_min }
