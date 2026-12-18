@@ -1,95 +1,43 @@
 part BarMinimal {
     //  The faro: Minimal's clock, glued to the bottom-right corner of the screen and always visible
     //  (pages/bar_minimal_state.plm; `bar_min`). No reserve: it floats over the windows; a press opens
-    //  the calendar (the shell's own panel). The glass follows the theme's look (the same recipes as
-    //  the bar) and, while the theme is liquid, its free top and left edges ring like water when the pointer enters or leaves it (`minimal_crest`): the reaction settles and the panel rests still.
-
-    let mnf.TW = 98
-    let mnf.TH = 32
-    let mnf.L = screen.width - mnf.TW
-    let mnf.T = screen.height - mnf.TH
-    let mnf.P = 22                                    // the box runs past the screen's edges (clipped there): the corners buried in them are never seen
-    let mnf.rc = 15 * (1 - 0.73 * sq)                 // its free corner (top left), round or square by the theme
-    let mnf.sl = 9 * px_k                             // Proxy's plate leans this much
-    let mnf.hx = mnf.L - 5                            // the frame's marks (Cyber), a little outside the panel
-    let mnf.hy = mnf.T - 5
-    let mnf.glass = clamp(1 - (cas_k + uwu_k + cy_k + milk_k + px_k + pp_k + dd_k), 0, 1)     // Glass itself: no shape spring of its own
-    let mnf.liq = clamp(1 - (cas_k + px_k + pp_k + dd_k), 0, 1)                              // the liquid stays on Glass, UwU, Cyber and Milkbox
+    //  the calendar (the shell's own panel). Its glass is a shape of the bar's own, in pages/bar_shapes.plm,
+    //  so it wears the theme with the rest of the shell and the playback waves melt into it like the edge
+    //  tabs; here are its clock, its theme marks and the jelly reaction as the pointer enters or leaves.
 
     //  The time is the bar's own reading (the hour, the minutes, and am/pm only in 12 hours): the unseen
     //  copies measure it at the faro's size, so it is centred in the panel whatever it says.
     measure mnf.hw
     measure mnf.mw
     measure mnf.aw
-    text clock_h { at: 0, 0; anchor: left center; size: 12; weight: 600; lines: 1; opacity: 0; family: "Space Grotesk"; measure: mnf.hw }
-    text clock_mm { at: 0, 0; anchor: left center; size: 12; weight: 600; lines: 1; opacity: 0; family: "Space Grotesk"; measure: mnf.mw }
+    text clock_h { at: 0, 0; anchor: left center; size: 16; weight: 600; lines: 1; opacity: 0; family: "Space Grotesk"; measure: mnf.hw }
+    text clock_mm { at: 0, 0; anchor: left center; size: 16; weight: 600; lines: 1; opacity: 0; family: "Space Grotesk"; measure: mnf.mw }
     text bar_ap { at: 0, 0; anchor: left center; size: 8; weight: 600; lines: 1; opacity: 0; family: "Space Grotesk"; measure: mnf.aw }
     let mnf.tw = mnf.hw.width + mnf.mw.width + (1 - bar_c24_pill) * (mnf.aw.width + 3)
     let mnf.tx0 = mnf.L + (mnf.TW - mnf.tw) / 2
 
-    zone box min_faro { from: mnf.L, mnf.T; size: mnf.TW, mnf.TH; corner: mnf.rc; cursor: pointer; active: bar_min; label: "Minimal clock" }
+    //  The zone runs past the screen's edges (a pushed pointer resting on the border still counts) and a
+    //  little outside the button, so touching its edge never drops it.
+    zone box min_faro { from: mnf.L - 6, mnf.T - 6; size: mnf.TW + 30, mnf.TH + 30; corner: mnf.rc; cursor: pointer; active: bar_min; label: "Minimal clock" }
 
-    //  The water is only a reaction, as if its edge were water that moves when you dive in or come out:
-    //  a shove on entering (`+`) and on leaving (`-`) rings out and stops, and a press makes a splash.
-    //  Nothing stays awake while the pointer rests on it (pages/bar_minimal_state.plm: min.wake, min.splash).
+    //  The reaction is only a shove on entering (`+`) and on leaving (`-`) that rings out and stops, and a
+    //  press makes a splash; nothing stays awake while the pointer rests on it (pages/bar_minimal_state.plm).
     on enter min_faro { impulse min.wake 70 }
     on leave min_faro { impulse min.wake -70 }
     on press min_faro { impulse min.splash 90; pending = none; panel_scr = screen.index; panel = if(panel == calendar, none, calendar) }
 
-    let mnf.jel = clamp(min.wake * 0.05 + min.splash * 0.035, -0.5, 0.5)            // signed squash and stretch, only while ringing
-    let mnf.crest = clamp(abs(min.wake) * 0.55 + abs(min.splash) * 0.40, 0, 1.6)   // the ripples' strength, zero at rest
-
     group {
         show: bar_min
         pivot: screen.width, screen.height            // glued to the screen's corner: the jelly moves its free top and left sides
-        scale: 1 + 0.42 * mnf.jel, 1 - 0.26 * mnf.jel
+        scale: mnf.sx, mnf.sy
 
-        // ── the shadows: separate groups, up and to the left (down and right is past the screen's corner) ──
-        group { opacity: mnf.glass + cy_k; blur: 16; box { from: mnf.L - 3, mnf.T - 3; size: mnf.TW + 3, mnf.TH + 3; corner: mnf.rc; color: mix(deep, #000000, 0.8); opacity: 65% } }
-        group { opacity: cas_k; box { from: mnf.L - 4.5, mnf.T - 5.5; size: mnf.TW + 4.5, mnf.TH + 5.5; corner: mnf.rc; color: deep; opacity: 55% } }
-        group { opacity: uwu_k; box { from: mnf.L - 4, mnf.T - 5; size: mnf.TW + 4, mnf.TH + 5; corner: mnf.rc; color: mix(deep, #ff6ec7, 0.75); opacity: 90% } }
-        group { opacity: milk_k; blur: 8; box { from: mnf.L - 3, mnf.T - 3; size: mnf.TW + 3, mnf.TH + 3; corner: mnf.rc; color: #ffffff; opacity: 38% } }
-        group { opacity: milk_k; blur: 10; box { from: mnf.L - 2, mnf.T - 3; size: mnf.TW + 2, mnf.TH + 3; corner: mnf.rc; color: deep; opacity: 28% } }
-        group { opacity: px_k; path { at: mnf.L - 2.5, mnf.T - 3; color: deep; opacity: 85%; move mnf.sl / 2, 0; line mnf.TW + mnf.P + mnf.sl / 2, 0; line mnf.TW + mnf.P - mnf.sl / 2, mnf.TH + mnf.P; line -mnf.sl / 2, mnf.TH + mnf.P; close } }
-        group { opacity: pp_k; blur: 9; box { from: mnf.L - 2, mnf.T - 3.5; size: mnf.TW + 2, mnf.TH + 3.5; corner: mnf.rc; color: deep; opacity: 42% } }
-        group { opacity: dd_k; box { from: mnf.L - 3.5, mnf.T - 3.5; size: mnf.TW + 3.5, mnf.TH + 3.5; corner: mnf.rc; color: ink } }
+        //  The clock, and only the clock (the shell's own reading: 12 or 24 hours as Settings > Bar says).
+        //  Only its numbers are larger; the button around it keeps its size.
+        text clock_h { at: floor(mnf.tx0 + 0.5), floor(mnf.T + mnf.TH / 2 + 0.5); anchor: left center; size: 16; weight: 600; lines: 1; color: ink; family: "Space Grotesk" }
+        text clock_mm { at: floor(mnf.tx0 + mnf.hw.width + 0.5), floor(mnf.T + mnf.TH / 2 + 0.5); anchor: left center; size: 16; weight: 600; lines: 1; color: mint; family: "Space Grotesk" }
+        text bar_ap { at: floor(mnf.tx0 + mnf.hw.width + mnf.mw.width + 3 + 0.5), floor(mnf.T + mnf.TH / 2 + 1.5); anchor: left center; size: 8; weight: 600; lines: 1; color: faint; opacity: 1 - bar_c24_pill; family: "Space Grotesk" }
 
-        // ── the panel: one group, so the water bends it as one thing ──
-        group {
-            shader: min_crest, mnf.crest * mnf.liq, clamp(mnf.jel * 2.2, -1, 1) * mnf.liq while mnf.liq > 0.01
-
-            //  Glass and Cyber: liquid glass; Cyber's is near-black and wears its marks below.
-            body {
-                color: tint
-                glass: 100%
-                lens: false
-                frost: 60%
-                tint: 45% + 25% * cy_k
-                rim: 12% * mnf.glass
-                opacity: mnf.glass + cy_k
-                box { from: mnf.L, mnf.T; size: mnf.TW + mnf.P, mnf.TH + mnf.P; corner: mnf.rc }
-            }
-            //  Retro: moulded putty plastic, a lit lip and a dark outline.
-            body { color: obsidian; rim: 40% * cas_k; border: 1.7 * cas_k, deep; opacity: cas_k; box { from: mnf.L, mnf.T; size: mnf.TW + mnf.P, mnf.TH + mnf.P; corner: mnf.rc } }
-            //  UwU: candy plastic, a pastel gradient across the panel, a thick grape outline.
-            body { gradient: mnf.L, mnf.T to mnf.L + mnf.TW, mnf.T + mnf.TH, #ffb3dc, #cfc4ff 38%, #aab4ff 68%, #ffd0ea; rim: 55% * uwu_k; border: 3 * uwu_k, deep; opacity: uwu_k; box { from: mnf.L, mnf.T; size: mnf.TW + mnf.P, mnf.TH + mnf.P; corner: mnf.rc } }
-            //  Milkbox: one pale material, no outline, rim or glass.
-            body { color: obsidian; rim: 0%; opacity: milk_k; box { from: mnf.L, mnf.T; size: mnf.TW + mnf.P, mnf.TH + mnf.P; corner: mnf.rc } }
-            //  Proxy: a near-black plate leaning like the HUD's own.
-            path { at: mnf.L, mnf.T; color: obsidian; opacity: px_k; move mnf.sl / 2, 0; line mnf.TW + mnf.P + mnf.sl / 2, 0; line mnf.TW + mnf.P - mnf.sl / 2, mnf.TH + mnf.P; line -mnf.sl / 2, mnf.TH + mnf.P; close }
-            path { at: mnf.L, mnf.T; stroke: 1.4; color: mix(#e8f1f5, tint, 0.4); opacity: px_k; move mnf.sl / 2, 0; line mnf.TW + mnf.P + mnf.sl / 2, 0; line mnf.TW + mnf.P - mnf.sl / 2, mnf.TH + mnf.P; line -mnf.sl / 2, mnf.TH + mnf.P; close }
-            //  Paper: a cream sheet with a worn brown edge.
-            body { color: obsidian; rim: 0%; border: 1.2 * pp_k, mix(deep, obsidian, 0.55); opacity: pp_k; box { from: mnf.L, mnf.T; size: mnf.TW + mnf.P, mnf.TH + mnf.P; corner: mnf.rc } }
-            //  Doodle: sketchbook paper with a thin ink outline.
-            body { color: obsidian; rim: 0%; border: 2.8 * dd_k, ink; opacity: dd_k; box { from: mnf.L, mnf.T; size: mnf.TW + mnf.P, mnf.TH + mnf.P; corner: mnf.rc } }
-
-            //  The clock, and only the clock (the shell's own reading: 12 or 24 hours as Settings > Bar says).
-            text clock_h { at: floor(mnf.tx0 + 0.5), floor(mnf.T + mnf.TH / 2 + 0.5); anchor: left center; size: 12; weight: 600; lines: 1; color: ink; family: "Space Grotesk" }
-            text clock_mm { at: floor(mnf.tx0 + mnf.hw.width + 0.5), floor(mnf.T + mnf.TH / 2 + 0.5); anchor: left center; size: 12; weight: 600; lines: 1; color: mint; family: "Space Grotesk" }
-            text bar_ap { at: floor(mnf.tx0 + mnf.hw.width + mnf.mw.width + 3 + 0.5), floor(mnf.T + mnf.TH / 2 + 1.5); anchor: left center; size: 8; weight: 600; lines: 1; color: faint; opacity: 1 - bar_c24_pill; family: "Space Grotesk" }
-        }
-
-        // ── the shapes' own marks, outside the water's group (never bent) ──
+        // ── the shapes' own marks (the glass is the bar's, in pages/bar_shapes.plm) ──
         //  UwU: two little sparkles beside the clock.
         group {
             opacity: uwu_k

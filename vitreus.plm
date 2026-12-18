@@ -1453,7 +1453,6 @@ scene Vitreus {
     shader leader = file "leader.wgsl"                      // the dotted leader from a setting's name to its control (PLeader)
     shader fillstyle = file "fillstyle.wgsl"                // the other fills (Settings > Style > Fill): marker, gradient, plain, dots
     shader pencilhatch = file "pencilhatch.wgsl"            // the pencil shading inside the sliders (PSlider)
-    shader min_crest = file "minimal_crest.wgsl"            // Minimal: the water of the always-visible clock tab (pages/bar_minimal.plm)
     //  The frosting behind the glass, as wide as the Glass page's blur slider says (`hy_blur`, 0 to 20; 0 is off): see blur.wgsl.
     blur = file "blur.wgsl" {
         passes: wide 0.5, tall 1
@@ -6974,18 +6973,15 @@ scene Vitreus {
     let min.rgx = screen.width - sg.in - sg.pad - bw.ctl - bw.set - bw.sr - sg.bw     // where the right group's gap starts
     let min.tr = min.rgx - bar.gap - vw.tray / 2
     let min.te = min.tr - vw.tray / 2 - bar.gap * min(1, tn)
-    let min.tl = min.te - sg.hw * bs.title
-    let min.cr = min.tl - 14 * bu * bs.title
-    let min.ck = min.cr - fw.clock / 2
-    let min.cl = min.ck - fw.clock / 2
+    let min.tl = min.te - sg.hw * bs.title          // the title is the leftmost content: no bar clock in Minimal (the faro is the clock)
     //  Each piece's middle: from the left edge before the title, from the right edge after it.
     let at.ws = mix(if(bo.ws < bo.title, bar.l + pre.ws + vw.ws / 2, bar.r - post.ws - vw.ws / 2), sg.ws, sg)
     let mc = if(bo.media < bo.title, bar.l + pre.media + vw.media / 2, bar.r - post.media - vw.media / 2)
-    let set.x = mix(if(bo.set < bo.title, bar.l + pre.set + vw.set / 2, bar.r - post.set - vw.set / 2), sg.set, sg) + min.rx
-    let sr.x = mix(if(bo.sr < bo.title, bar.l + pre.sr + vw.sr / 2, bar.r - post.sr - vw.sr / 2), sg.sr, sg) + min.rx
-    let ctl.x = mix(if(bo.ctl < bo.title, bar.l + pre.ctl + vw.ctl / 2, bar.r - post.ctl - vw.ctl / 2), sg.ctl, sg) + min.rx
+    let set.x = mix(if(bo.set < bo.title, bar.l + pre.set + vw.set / 2, bar.r - post.set - vw.set / 2), sg.set, sg)
+    let sr.x = mix(if(bo.sr < bo.title, bar.l + pre.sr + vw.sr / 2, bar.r - post.sr - vw.sr / 2), sg.sr, sg)
+    let ctl.x = mix(if(bo.ctl < bo.title, bar.l + pre.ctl + vw.ctl / 2, bar.r - post.ctl - vw.ctl / 2), sg.ctl, sg)
     let dsk.x = bar.r - post.dsk - bar.gap * bs.dsk - vw.dsk / 2
-    let bat.x = mix(bar.r - post.dsk - bw.dsk0 - bar.gap * bs.bat - vw.bat / 2, sg.bat, sg) + min.rx
+    let bat.x = mix(bar.r - post.dsk - bw.dsk0 - bar.gap * bs.bat - vw.bat / 2, sg.bat, sg)
     let ax.x = if(bo.ax < bo.title, bar.l + pre.ax + vw.ax / 2, bar.r - post.ax - ax.mg - vw.ax / 2)
     //  Where the window title starts, and how far it may reach: the stretch (the gaps are its neighbours').
     let win.x = bar.l + pre.title
@@ -6998,14 +6994,14 @@ scene Vitreus {
     //  where the group starts, as near the middle as the pieces beside it allow).
     let tmg = (fw.clock + 14 * bu) * bs.clock
     let tmx0 = mix(bar.l + bw.ws + 10 * bu, cx - ((tmg + win.hw + bar.gap * min(1, tn) + vw.tray)) / 2, tm)      // (the clock, the title and the tray's icons after it, as one, on the middle)
-    let win.xs = if(bar_min, min.tl + 6 * bu, mix(mix(win.x, clamp(tmx0 + tmg + 6 * bu, win.x, max(win.x, win.x + win.w - win.hw + 6 * bu)), 1), sg.tl + 6 * bu, sg)) + min.rx
-    let win.cm = if(bar_min, min.tl + win.hw / 2, mix(mix(win.x + win.w / 2, clamp(tmx0 + tmg + win.hw / 2, win.x + 24 * bu, max(win.x + 24 * bu, win.x + win.w - 24 * bu)), 1), sg.tl + win.hw / 2, sg)) + min.rx
-    let at.clock = if(bar_min, min.ck, mix(mix(if(bo.clock < bo.title, bar.l + pre.clock + vw.clock / 2, bar.r - post.clock - vw.clock / 2), tmx0 + fw.clock / 2, 1), sg.ck, sg)) + min.rx
+    let win.xs = if(bar_min, min.tl + 6 * bu, mix(mix(win.x, clamp(tmx0 + tmg + 6 * bu, win.x, max(win.x, win.x + win.w - win.hw + 6 * bu)), 1), sg.tl + 6 * bu, sg))
+    let win.cm = if(bar_min, min.tl + win.hw / 2, mix(mix(win.x + win.w / 2, clamp(tmx0 + tmg + win.hw / 2, win.x + 24 * bu, max(win.x + 24 * bu, win.x + win.w - 24 * bu)), 1), sg.tl + win.hw / 2, sg))
+    let at.clock = if(bar_min, min.tl, mix(mix(if(bo.clock < bo.title, bar.l + pre.clock + vw.clock / 2, bar.r - post.clock - vw.clock / 2), tmx0 + fw.clock / 2, 1), sg.ck, sg))
     //  The clock's texts are set against its right edge: the day column, the minutes, the hour.
     let clock.r = at.clock + fw.clock / 2
     let clock.left = clock.r - clock.col - cmw.width - chw.width
     //  The tray's icons sit right after the title, in the same card (as in the pieces, where they always did).
-    let tr.x = if(bar_min, min.tr, mix(win.xs - 6 * bu + win.hw * bs.title + bar.gap * min(1, tn) + vw.tray / 2, sg.tr, sg)) + min.rx
+    let tr.x = if(bar_min, min.tr, mix(win.xs - 6 * bu + win.hw * bs.title + bar.gap * min(1, tn) + vw.tray / 2, sg.tr, sg))
     //  The three pieces of glass, from the corners in (the outer ones reach `sg.r` off the screen so they are part of the edge): the left one holds the workspaces
     //  (as long as the row is: `sg.lr`, below), the middle one the clock, the title and the tray, the right one search, the gear and the controls.
     let sg.r = 12 * bu
@@ -7028,7 +7024,7 @@ scene Vitreus {
     let lv.set = lv.ctl - 32 * bu
     let lv.sr = lv.set - 32 * bu
     //  The overview button, before the first mark (at the top of them down the left): its middle and its size.
-    let ob.x = mix(at.ws - vw.ws / 2 + 10 * bu, lf.x, lm) + min.lx
+    let ob.x = mix(at.ws - vw.ws / 2 + 10 * bu, lf.x, lm)
     let ob.y = mix(bar.y, yo + lf.t + 24 * bcu, lm)
     let ob.s = 18 * ws.U
     let ob.d = ob.s * (1 + 0.2 * pick(screen.index, ovp.0, ovp.1))       // as it is drawn
@@ -7064,7 +7060,7 @@ scene Vitreus {
     let lv.tray = lv.clk + 76 * bu                      // the tray's icons hang from here, right under the clock
     let lv.cb = lv.clk + 74 * bu + lv.trh
     let lv.cm = (lv.ct + lv.cb) / 2
-    let sg.lr = ws.o - min.lx + sg.we + sg.pad + sg.fl - 9 * ws.U                      // where the left piece of the top frame (Segments) ends: just after the last workspace mark
+    let sg.lr = ws.o + sg.we + sg.pad + sg.fl - 9 * ws.U                      // where the left piece of the top frame (Segments) ends: just after the last workspace mark
 
     //  The music only moves the bar: it fades out as the panel opens (gone by a third of
     //  the way), so an open panel sits still.
@@ -7616,11 +7612,11 @@ scene Vitreus {
     let sg.dt = clamp(((if(sg.x0 > 90000, 0, sg.x1 - sg.x0)) - 0.6 * sg.pw) / (0.25 * sg.pw), 0, 1) * sg.cen
     let sg.q0 = if(bar_min, 30000, sg.c0)                          // the notch stays as wide as it is on its own: a wider panel carries the wings itself, with its full blend, as the desk does against the frame (Minimal: the middle piece is gone, merged into the right one, and its marks are carried off the screen)
     let sg.q1 = if(bar_min, 30001, sg.c1)
-    let sg.rq = if(bar_min, min.cl - sg.pad - sg.fl, sg.rl)        // and the right piece stays as wide as it is on its own: the controls carry their wing themselves (Minimal: it starts before the clock, holding the clock, the title, the tray and the right icons as one piece)
+    let sg.rq = if(bar_min, min.tl - sg.pad - sg.fl, sg.rl)        // and the right piece stays as wide as it is on its own: the controls carry their wing themselves (Minimal: it starts before the title, holding the title, the tray and the right icons as one piece)
     let sg.wd = clamp(((sg.q1 - sg.q0) - (sg.c1 - sg.c0)) / (30 * u), 0, 1)     // how far a panel has outgrown the middle piece, and the controls the right one: the melt into the thin frame
     let sg.wr = if(bar_min, 0, clamp((sg.rl - sg.rq) / (30 * u), 0, 1))        // is then only a small fillet (a panel's top corners are not a trumpet)
-    let sg.lrE = if(bar_min, mix(-sg.r + 0.2, sg.lr + min.lq * 0.8, min.lv), sg.lr)          // Minimal: the left piece slides into its corner, stretching like jelly as it lands (hidden at rest)
-    let sg.rqE = if(bar_min, mix(screen.width + 80, sg.rq - min.rq * 0.8, min.rv), sg.rq)     // Minimal: the right piece slides into its corner, stretching like jelly as it lands (hidden at rest)
+    let sg.lrE = sg.lr                                             // the pieces keep their width: Minimal drops them from the top (`min.ly`/`min.ry`)
+    let sg.rqE = sg.rq
     let dm.ey = mix(mix(bar.y + dm.hh / 2, lp.cy + if(lp_k == 5 or lp_k == 6, lp.ext * dm.lf, 0) / 2, lm), dm.tey, tu)
     //  The desk's drawer: the volume's out of the right frame, with its own size (see `do.*`).
     //  The desk: out of the right frame, in the middle of it (the Frame layout); or, in the Island layout, hanging from the top right corner of the
@@ -9518,9 +9514,9 @@ scene Vitreus {
     let bc.h = mix(bar.h - 12 * bu, 28 * bu, sg)                    // the cards along the bar: as tall as it less a little (in the pieces, which are 36 deep, 28)
     let bc.m = 9 * bu                                               // and how far they reach past what they hold (the pieces keep 14 of their own round it)
     let bc.rr = ctl.x + vw.ctl / 2 + bc.m
-    let bc.cl = mix(win.xs - 6 * bu, at.clock - fw.clock / 2, bs.clock) - bc.m                                  // the centre card's
+    let bc.cl = (if(bar_min, min.tl, mix(win.xs - 6 * bu, at.clock - fw.clock / 2, bs.clock))) - bc.m            // the centre card's (Minimal: from the title, with no clock)
     let bc.cr = mix(mix(at.clock + fw.clock / 2, win.xs - 6 * bu + win.hw, bs.title), tr.x + vw.tray / 2, min(1, vw.tray / (8 * bu))) + bc.m
-    let bc.rl = if(bar_min, bc.cl, sr.x - vw.sr / 2 - bc.m)         // the right card's left and right ends (Minimal: one card holds the clock, title, tray and right icons together)
+    let bc.rl = if(bar_min, bc.cl, sr.x - vw.sr / 2 - bc.m)         // the right card's left and right ends (Minimal: one card holds the title, tray and right icons together)
     let bc.vl = lf.x - (lf.w - 8 * bu) / 2                           // down a strip, the cards' sides
     let bc.vr = lf.x + (lf.w - 8 * bu) / 2
     //  The same three cards along the top or the bottom (the Island, the frames and the pieces): the overview button and the marks (with a special workspace's mark), the clock and the title
@@ -9531,11 +9527,11 @@ scene Vitreus {
         let hh = bc.h
         let hl0 = ob.x - ob.s / 2 - bc.m
         let hl1 = max(ws.o + max(ws.end, ws.q.10 * ws.pon + ws.psv), ws.o + 22 * ws.U * ws.sp) + bc.m
-        BarCard((hl0 + hl1) / 2, bar.y, hl1 - hl0, hh, 943.5, bs.ws)
+        BarCard((hl0 + hl1) / 2, bar.y + min.ly, hl1 - hl0, hh, 943.5, bs.ws)
         BarCard((bc.cl + bc.cr) / 2, bar.y, bc.cr - bc.cl, hh, 944.5, max(bs.clock, bs.title) * (1 - clamp(dcp + dmp, 0, 1)) * (1 - bar_min))
         let hr0 = bc.rl
         let hr1 = bc.rr
-        BarCard((hr0 + hr1) / 2, bar.y, hr1 - hr0, hh, 945.5, max(bs.sr, max(bs.ctl, bs.set)) * (1 - dkp * (1 - dkb)))
+        BarCard((hr0 + hr1) / 2, bar.y + min.ry, hr1 - hr0, hh, 945.5, max(bs.sr, max(bs.ctl, bs.set)) * (1 - dkp * (1 - dkb)))
         BarCard(dsk.x, bar.y, vw.dsk + 2 * bc.m, hh, 947.5, bs.dsk * (1 - fm))
         BarCard(bat.x, bar.y, vw.bat + 2 * bc.m, hh, 948.5, bs.bat * (1 - fm))
     }
@@ -9582,6 +9578,7 @@ scene Vitreus {
         show: sb > 0.5
         opacity: bs.bat
         glow: 2.4 * bu, 110%, deep
+        move: 0, min.ry
         let bat.f = if(bat_z.hover > 0.5, floor(time * 8 * pn_rate), 0)
         let bat.c = ink
         let bat.fc = if(chg_now, #4cd964, mix(mix(#e0655a, #f2c230, clamp((batt_fill - 0.15) / 0.15, 0, 1)), #4cd964, clamp((batt_fill - 0.4) / 0.25, 0, 1)))      // red under 15 %, yellow about 30 to 40 %, green from 65 %
@@ -9597,7 +9594,7 @@ scene Vitreus {
         on press bat_z { pending = none; panel_scr = screen.index; panel = if(panel == battery, none, battery) }
     }
     //  The clock runs while something needs it. It is here, after the bar's zones, because it reads their hover: the bar's icons only boil under the pointer.
-    let need_clock = (bar_min and min.water > 0.01 and (abs(min.wake) > 0.005 or abs(min.splash) > 0.005)) or (fr_wv > 0 and fm > 0.5) or (cy_on > 0.01) or bar_hit.hover > 0.01 or adk_hot > 0.5 or (cdk_hot > 0.5 and cdk_tiles) or wsh.1.$screen > 0.01 or wsh.2.$screen > 0.01 or wsh.3.$screen > 0.01 or wsh.4.$screen > 0.01 or wsh.5.$screen > 0.01 or wsh.6.$screen > 0.01 or wsh.7.$screen > 0.01 or wsh.8.$screen > 0.01 or wsh.9.$screen > 0.01 or wsh.10.$screen > 0.01 or set_hit.hover > 0.01 or sr_hit.hover > 0.01 or ctl_hit.hover > 0.01 or ov_btn.hover > 0.01 or bp.prev.hover > 0.01 or bp.play.hover > 0.01 or bp.next.hover > 0.01 or vm_prev.hover > 0.01 or vm_play.hover > 0.01 or vm_next.hover > 0.01 or ds > 0.01 or dl > 0.01 or dk > 0.01 or hm_hot > 0.5 or ((wifi_scanning or bt_scanning or bt_working or caf_on or pw_d0 or pw_d1 or pw_d2 or pw_d3 or pw_d4) and dk > 0.01) or (do > 0.01 and (osd_kind == vol or osd_kind == note or nt_urgent)) or (set_pgd > 0.01 and disp.h > set.h) or time - pw_b0 < 1.5 or time - pw_b1 < 1.5 or time - pw_b2 < 1.5 or time - pw_b3 < 1.5 or time - pw_b4 < 1.5 or rec_on or (dsh_rise > 0.01 and (dsh_rise < 0.995 or dsh_under > 0.002 or media.playing or dsh_hv > 0.5)) or (mf.vis > 0.01 and (media.playing or mf_hv > 0.01))
+    let need_clock = (bar_min and (abs(min.wake) > 0.005 or abs(min.splash) > 0.005)) or (fr_wv > 0 and fm > 0.5) or (cy_on > 0.01) or bar_hit.hover > 0.01 or adk_hot > 0.5 or (cdk_hot > 0.5 and cdk_tiles) or wsh.1.$screen > 0.01 or wsh.2.$screen > 0.01 or wsh.3.$screen > 0.01 or wsh.4.$screen > 0.01 or wsh.5.$screen > 0.01 or wsh.6.$screen > 0.01 or wsh.7.$screen > 0.01 or wsh.8.$screen > 0.01 or wsh.9.$screen > 0.01 or wsh.10.$screen > 0.01 or set_hit.hover > 0.01 or sr_hit.hover > 0.01 or ctl_hit.hover > 0.01 or ov_btn.hover > 0.01 or bp.prev.hover > 0.01 or bp.play.hover > 0.01 or bp.next.hover > 0.01 or vm_prev.hover > 0.01 or vm_play.hover > 0.01 or vm_next.hover > 0.01 or ds > 0.01 or dl > 0.01 or dk > 0.01 or hm_hot > 0.5 or ((wifi_scanning or bt_scanning or bt_working or caf_on or pw_d0 or pw_d1 or pw_d2 or pw_d3 or pw_d4) and dk > 0.01) or (do > 0.01 and (osd_kind == vol or osd_kind == note or nt_urgent)) or (set_pgd > 0.01 and disp.h > set.h) or time - pw_b0 < 1.5 or time - pw_b1 < 1.5 or time - pw_b2 < 1.5 or time - pw_b3 < 1.5 or time - pw_b4 < 1.5 or rec_on or (dsh_rise > 0.01 and (dsh_rise < 0.995 or dsh_under > 0.002 or media.playing or dsh_hv > 0.5)) or (mf.vis > 0.01 and (media.playing or mf_hv > 0.01))
     spin time by if(need_clock, 1, 0)
 
 
@@ -9610,6 +9607,8 @@ scene Vitreus {
     //  stacked tight over a dim am/pm, centred on each other.
     group {
         pivot: at.clock, bar.y
+        move: 0, min.ry
+        opacity: 1 - bar_min
         text bar_date { at: floor(clock.r - clock.col / 2 + 0.5), floor(bar.y - 8 * bz + 0.5); anchor: center; size: 11 * bz; weight: 700; measure: cdw; color: faint; opacity: bs.clock * (1 - lm); shadow: 2 * uwu_k, 1 - 0.5 * uwu_k, 3 * (1 - uwu_k), 40% + 50% * uwu_k, mix(deep, #3d5bff, uwu_k); family: "Space Grotesk" }
         text bar_ap { at: floor(clock.r - clock.col / 2 + 0.5), floor(bar.y + 7 * bz + 0.5); anchor: center; size: 14 * bz; weight: 600; measure: caw; color: faint; opacity: bs.clock * (1 - lm) * (1 - bar_c24_pill); shadow: 2 * uwu_k, 1 - 0.5 * uwu_k, 3 * (1 - uwu_k), 40% + 50% * uwu_k, mix(deep, #3d5bff, uwu_k); family: "Space Grotesk" }
         text clock_mm { at: floor(clock.r - clock.col - 3 * bz + 0.5), floor(bar.y + 3 * bz + 0.5); anchor: right center; size: 26 * bz; weight: 700; measure: cmw; letter_move: 3 * bz * ((letters - 1 - letter) - if(letter == 0, 1, 0)), 0; color: mint; opacity: bs.clock * (1 - lm); shadow: 2 * uwu_k, 1 - 0.5 * uwu_k, 3 * (1 - uwu_k), 40% + 50% * uwu_k, mix(deep, #3d5bff, uwu_k); family: "Space Grotesk" }
@@ -9648,12 +9647,13 @@ scene Vitreus {
         opacity: lm * bs.title0
         text win.title { at: floor(lf.x + 8 * bu * (1 - 2 * rt) + 0.5), floor(lv.tm + 0.5); anchor: center; align: center; size: 14 * bz; weight: 500; width: max(1, lv.span); lines: 1; color: ink; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
     }
-    text win.class { at: floor(win.xs + 0.5), floor(bar.y - 6.5 * bu + 0.5); anchor: left center; size: 17 * bz; weight: 600; width: max(0, win.hw - 12 * bu - mctl); lines: 1; color: faint; opacity: 55% * bs.title; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
-    text win.title { at: floor(win.xs + 0.5), floor(bar.y + 8.75 * bu + 0.5); anchor: left center; size: 13.5 * bz; weight: 500; width: max(0, win.hw - 12 * bu); lines: 1; color: ink; opacity: bs.title; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+    text win.class { at: floor(win.xs + 0.5), floor(bar.y - 6.5 * bu + 0.5) + min.ry; anchor: left center; size: 17 * bz; weight: 600; width: max(0, win.hw - 12 * bu - mctl); lines: 1; color: faint; opacity: 55% * bs.title; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+    text win.title { at: floor(win.xs + 0.5), floor(bar.y + 8.75 * bu + 0.5) + min.ry; anchor: left center; size: 13.5 * bz; weight: 500; width: max(0, win.hw - 12 * bu); lines: 1; color: ink; opacity: bs.title; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
 
     //  Along the top with nothing focused (an empty workspace) and no player: three dots take the title's place, as down the left, so there is something to click.
     group {
         opacity: bs.title * (1 - win.have) * (1 - clamp(mshow * bs.media, 0, 1))
+        move: 0, min.ry
         repeat i in 0..3 {
             ellipse { at: win.zc + (i - 1) * 8 * bu, bar.y; radius: 1.9 * bu; color: faint; opacity: 70% + 30% * win_hit.hover }
         }

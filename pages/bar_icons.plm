@@ -6,7 +6,7 @@ part BarIcons {
     group {
         glow: 2.4 * bu, 110%, deep
         row tray_bar_row {
-            at: floor(tr.x - ((if(bs.tray > 0.02, bartrays.count, 0) + if(rec_on, 1, 0) + if(priv_mic, 1, 0) + if(priv_cam, 1, 0) + if(priv_scr and not rec_on, 1, 0) + if(kb_multi, 1, 0) + ft_slots) * 24 - 6) * bu / 2 + 0.5), floor(bar.y - 9 * bu + 0.5)
+            at: floor(tr.x - ((if(bs.tray > 0.02, bartrays.count, 0) + if(rec_on, 1, 0) + if(priv_mic, 1, 0) + if(priv_cam, 1, 0) + if(priv_scr and not rec_on, 1, 0) + if(kb_multi, 1, 0) + ft_slots) * 24 - 6) * bu / 2 + 0.5), floor(bar.y - 9 * bu + 0.5) + min.ry
             gap: floor(6 * bu + 0.5)
             show: lm < 0.5
             BarFocus(0) { show: ft_bar }
@@ -37,6 +37,8 @@ part BarIcons {
             show: fm < 0.5 and bs.ax > 0.02
             for t in adk_pins { BarAddon(t) }
         }
+        group {
+            move: 0, min.ly
         //  The workspace marks (Settings > Bar > Workspaces): five looks, each morphing into the next (`ws.st.k`; their lengths are `ws.s` in vitreus.plm).
         //  What they share: a busy workspace is more solid than an empty one, one asking for attention is coral (breathing, if chosen), and under the pointer
         //  a mark swells a little, popping past, and brightens. The one in view takes the accent (`wsacc`): one piece that travels (`pl.*`), or that fades in place.
@@ -143,9 +145,11 @@ part BarIcons {
         //  its title bar. Brightening under the pointer.
         let ovi.w = 1.3 * ws.U
         PBOver(ob.x, ob.y, ov_btn.hover, ob.d, ovi.w, (45% + 35% * ov_btn.hover) * bs.ws, (70% + 30% * ov_btn.hover) * bs.ws, (70% + 30% * ov_btn.hover) * bs.ws)
+        }
         //  The player's buttons.
         group {
             opacity: mshow * bs.media * bs.title
+            move: 0, min.ry
             group {
                 pivot: mcx - 18.5 * bu, mcy
                 scale: 1 + 0.14 * bp.prev.hover
@@ -188,7 +192,7 @@ part BarIcons {
         //  The settings button: a gear, between the player's buttons and the controls button.
         group {
             opacity: (65% + 35% * max(set_hit.hover, clamp(ds, 0, 1))) * bs.set
-            move: (lf.x - set.x) * lm, (lv.set - bar.y) * lm
+            move: (lf.x - set.x) * lm, (lv.set - bar.y) * lm + min.ry
             group {
                 pivot: set.x, bar.y
                 scale: 1 + 0.14 * set_hit.hover
@@ -198,7 +202,7 @@ part BarIcons {
         //  The launcher's button, between the settings button and the controls button: a magnifying glass.
         group {
             opacity: (65% + 35% * max(sr_hit.hover, clamp(dl, 0, 1))) * bs.sr
-            move: (lf.x - sr.x) * lm, (lv.sr - bar.y) * lm
+            move: (lf.x - sr.x) * lm, (lv.sr - bar.y) * lm + min.ry
             group {
                 pivot: sr.x + 2 * bu, bar.y + 2 * bu
                 scale: 1 + 0.14 * sr_hit.hover
@@ -208,7 +212,7 @@ part BarIcons {
         //  The controls button, between the settings button and the clock: two sliders.
         group {
             opacity: (65% + 35% * max(ctl_hit.hover, clamp(dk, 0, 1))) * bs.ctl
-            move: (lf.x - ctl.x) * lm, (lv.ctl - bar.y) * lm
+            move: (lf.x - ctl.x) * lm, (lv.ctl - bar.y) * lm + min.ry
             group {
                 pivot: ctl.x, bar.y
                 scale: 1 + 0.14 * ctl_hit.hover
@@ -221,6 +225,7 @@ part BarIcons {
         let wk = ws.K
         let wso = bs.ws * (1 - ws.sp)
         group {
+            move: 0, min.ly
             let wn1.a = ws.a.1
             let wn1.act = ws.act.1
             let wn1.wg = ws.urg.1 * (1 - wn1.act) * (1 - 0.6 * ws.br)

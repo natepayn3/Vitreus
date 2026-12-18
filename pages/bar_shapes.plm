@@ -24,6 +24,11 @@ part BarShapes {
             //  The audio visualiser's columns are in bar_waves.plm: bodies that have them (bar_glass.plm) are shown only while a column is tall enough to see (`fw_act`), because
             //  `show:` does not take a shape out of the glass and 47 smooth-blended shapes doubled what the glass costs on an Intel iGPU even with the visualiser off.
             box { from: th.l - (lf.t + 50 * u) / 2 + if(fm > 0.35 and not bar_min, 0, 30000), yo + th.ts - (lf.t + 50 * u) / 2 + if(fm > 0.35 and not bar_min, 0, 30000); size: screen.width - th.r - th.l + lf.t + 50 * u, vh - th.ts - th.b + lf.t + 50 * u; corner: fr_in_r + (lf.t + 50 * u) / 2; stroke: lf.t * max(fm, 0.35) + 50 * u * fm }
+            //  Minimal's faro: the always-visible clock tab at the bottom-right corner (pages/bar_minimal.plm
+            //  draws its clock and marks). Its glass is a shape of the bar's own, so the playback waves rise
+            //  out of it and melt into it like the edge tabs and the frame; off the screen in the other layouts.
+            //  Its box follows the jelly reaction about the screen's corner (pages/bar_minimal_state.plm).
+            box { from: if(bar_min, mnf.bx, 30000), if(bar_min, mnf.by, 30000); size: mnf.bw, mnf.bh; corner: mnf.br; blend: (26 * u) * bk }
             //  The drawer is a second shape in the same glass. `blend` melts it into the bar, so where the
             //  narrow drawer meets the wide bar there is a liquid neck, not a corner. It is only there
             //  while it has size: a zero-size shape would leave a stray shadow behind.
@@ -69,9 +74,9 @@ part BarShapes {
             //  The top frame in three pieces (see `sg.*`): glass that bulges out of the thin frame, melted into it. Off the screen outside that layout,
             //  and then where each piece ends is not even read (it is inside the `if`, whose other side is not worked out): the left one follows the
             //  last workspace mark, and read, every frame the marks moved had the whole frame's glass built again on every monitor, its pieces unseen.
-            box { at: if(sg > 0.35, (sg.lrE - sg.r) / 2, 30000) + if(px_k > 0.5, 30000, 0), yo + (sg.hc - sg.r) / 2; size: if(sg > 0.35, sg.lrE + sg.r, 1), sg.hc + sg.r; corner: (sg.hc + sg.r) * 0.5 * (1 - 0.73 * sq); blend: (fr_in_r / 0.85 * sg) * bk }
+            box { at: if(sg > 0.35, (sg.lrE - sg.r) / 2, 30000) + if(px_k > 0.5, 30000, 0), yo + (sg.hc - sg.r) / 2 + min.ly; size: if(sg > 0.35, sg.lrE + sg.r, 1), sg.hc + sg.r; corner: (sg.hc + sg.r) * 0.5 * (1 - 0.73 * sq); blend: (fr_in_r / 0.85 * sg) * bk }
             box { at: if(sg > 0.35, (sg.q0 + sg.q1) / 2, 30000) + if(px_k > 0.5, 30000, 0), yo + (sg.hc - sg.r) / 2; size: if(sg > 0.35, sg.q1 - sg.q0, 1), sg.hc + sg.r; corner: (sg.hc + sg.r) * 0.5 * (1 - 0.73 * sq); blend: (40 * u * sg * (1 + 0.5 * sg.wd)) * bk }
-            box { at: if(sg > 0.35, (sg.rqE + screen.width + sg.r) / 2, 30000) + if(px_k > 0.5, 30000, 0), yo + (sg.hc - sg.r) / 2; size: if(sg > 0.35, max(0.3, screen.width + sg.r - sg.rqE), 1), sg.hc + sg.r; corner: (sg.hc + sg.r) * 0.5 * (1 - 0.73 * sq); blend: (fr_in_r / 0.85 * sg * (1 + 0.5 * sg.wr)) * bk }
+            box { at: if(sg > 0.35, (sg.rqE + screen.width + sg.r) / 2, 30000) + if(px_k > 0.5, 30000, 0), yo + (sg.hc - sg.r) / 2 + min.ry; size: if(sg > 0.35, max(0.3, screen.width + sg.r - sg.rqE), 1), sg.hc + sg.r; corner: (sg.hc + sg.r) * 0.5 * (1 - 0.73 * sq); blend: (fr_in_r / 0.85 * sg * (1 + 0.5 * sg.wr)) * bk }
             //  (Both docks swell on the beat as the Island does, `pv` and `pop`, while the Island moves to the music: away from the edge each is against, upwards as one centred dock.)
             //  The corner dock's pill (see `cdk.*`), melted into the frame. Off the screen while empty or switched off: `show:` does not take a shape off the glass.
             box { at: cdk.bx + if(cdk.g > 0.02, 0, 30000) + if(px_k > 0.5, 30000, 0), cdk.by - pop / 2 * mix(pick(screen.index, cdk_ay.0, cdk_ay.1), 1, dkm); size: max(0.3, cdk.bw + pv * 10 * u), max(0.3, cdk.bh + pop); corner: cdk.cr; blend: (fr_in_r / 0.85 * min(1, cdk.g * 4)) * bk }

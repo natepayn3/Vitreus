@@ -24,37 +24,62 @@ part BarMinimalState {
     prop min.splash = 0 ~min_far
 
     //  The pointer's triggers at the two top corners and wider zones that hold a tab out while the pointer
-    //  stays on it. Declared before the bar's own zones, so the revealed content wins where they overlap.
-    zone box min_lz { at: 60, 36; size: 120, 72; active: bar_min }
-    zone box min_lk { at: 280, 40; size: 560, 80; active: bar_min and min.l > 0.15 }
-    zone box min_rz { at: screen.width - 60, 36; size: 120, 72; active: bar_min }
-    zone box min_rk { at: screen.width * 0.675, 42; size: screen.width * 0.65, 84; active: bar_min and min.r > 0.15 }
+    //  stays on it. Every zone here reaches about 20 px past the screen's edges (a side lying on an edge
+    //  does not count the edge's own row, where a pushed pointer rests) and the hold zones reach well into
+    //  the screen, past the trigger and the revealed piece, so brushing the border never hides them.
+    //  Declared before the bar's own zones, so the revealed content wins where they overlap.
+    zone box min_lz { at: 70, 44; size: 180, 128; active: bar_min }
+    zone box min_lk { at: 320, 52; size: 680, 144; active: bar_min and min.l > 0.15 }
+    zone box min_rz { at: screen.width - 70, 44; size: 180, 128; active: bar_min }
+    zone box min_rk { at: screen.width * 0.675, 52; size: screen.width * 0.65 + 40, 144; active: bar_min and min.r > 0.15 }
 
     //  The magnetic pull along the screen's edge: a thin band on the top border beside each corner lets
     //  the hidden piece peek out a little (the outer lure), and reaching the corner or the edge right
     //  above it draws it the rest of the way. Kept to the border itself, so clicks well inside the
-    //  screen still reach the windows.
-    zone box min_lm { at: 220, 18; size: 440, 36; active: bar_min }
-    zone box min_rm { at: screen.width - 260, 18; size: 520, 36; active: bar_min }
+    //  screen still reach the windows; it reaches past the border too so the very edge counts.
+    zone box min_lm { at: 220, 16; size: 480, 72; active: bar_min }
+    zone box min_rm { at: screen.width - 260, 16; size: 560, 72; active: bar_min }
     //  And the edge tabs answer a wider band around the middle of their edge, as a magnet would.
-    zone box min_em_l { at: 18, screen.height / 2; size: 36, 180; active: bar_min }
-    zone box min_em_r { at: screen.width - 18, screen.height / 2; size: 36, 180; active: bar_min }
-    zone box min_em_b { at: screen.width / 2, screen.height - 18; size: 180, 36; active: bar_min }
+    zone box min_em_l { at: 10, screen.height / 2; size: 60, 240; active: bar_min }
+    zone box min_em_r { at: screen.width - 10, screen.height / 2; size: 60, 240; active: bar_min }
+    zone box min_em_b { at: screen.width / 2, screen.height - 10; size: 240, 60; active: bar_min }
 
-    follow min.l = if(bar_min and (min_lz.hover > 0.01 or min_lk.hover > 0.01 or min_lcall or ov_open), 1, if(bar_min and min_lm.hover > 0.01, 0.2, 0))
-    follow min.r = if(bar_min and (min_rz.hover > 0.01 or min_rk.hover > 0.01 or min_rcall or panel != none), 1, if(bar_min and min_rm.hover > 0.01, 0.16, 0))
+    follow min.l = if(bar_min and (min_lz.hover > 0.01 or min_lk.hover > 0.01 or min_lcall or ov_open), 1, if(bar_min and min_lm.hover > 0.01, 0.55, 0))
+    follow min.r = if(bar_min and (min_rz.hover > 0.01 or min_rk.hover > 0.01 or min_rcall or panel != none), 1, if(bar_min and min_rm.hover > 0.01, 0.55, 0))
 
     let min.lv = clamp(min.l, 0, 1)
     let min.rv = clamp(min.r, 0, 1)
-    //  The jelly: how fast the spring is moving, bounded and kept to the screen. It carries the content
-    //  a little past its place as it lands and back, and stretches the piece's glass by the same amount
-    //  (vitreus.plm: `min.lx`/`min.rx`, `sg.lrE`/`sg.rqE`).
-    let min.lq = clamp(vel(min.l) * 9, -26, 26) * min.lv
-    let min.rq = clamp(vel(min.r) * 9, -26, 26) * min.rv
-    //  How far the hidden corners' content is carried off the screen: the left piece to the left, the
-    //  merged right piece to the right (zero in every other layout).
-    let min.lx = if(bar_min, -(screen.width + 120) * (1 - min.lv) + min.lq, 0)
-    let min.rx = if(bar_min, (screen.width + 120) * (1 - min.rv) - min.rq, 0)
-    //  The liquid themes' water (Glass, UwU, Cyber, Milkbox): the solid themes cut the panel square and still.
-    let min.water = clamp(1 - (cas_k + px_k + pp_k + dd_k), 0, 1)
+    //  The pieces come out from above, like the edge tabs come out of the sides: their glass and what
+    //  they hold drop out of the top border and the last of the travel is the jelly, its speed bounded
+    //  and added as a little extra drop and bounce (`vitreus.plm`, `pages/bar_icons.plm`, the glass).
+    //  -68 hides the whole piece and its content above the screen; 0 is its resting place.
+    let min.lw = clamp(vel(min.l) * 3.5, -8, 8) * min.lv
+    let min.rw = clamp(vel(min.r) * 3.5, -8, 8) * min.rv
+    let min.ly = if(bar_min, -68 * (1 - min.lv) + min.lw, 0)
+    let min.ry = if(bar_min, -68 * (1 - min.rv) + min.rw, 0)
+
+    //  The faro's geometry (pages/bar_minimal.plm draws its clock and marks; its glass is a shape of the
+    //  bar itself, in pages/bar_shapes.plm, so the playback waves melt into it like the edge tabs).
+    let mnf.TW = 98
+    let mnf.TH = 32
+    let mnf.L = screen.width - mnf.TW
+    let mnf.T = screen.height - mnf.TH
+    let mnf.P = 22                                    // the box runs past the screen's edges (clipped there): the corners buried in them are never seen
+    let mnf.rc = 15 * (1 - 0.73 * sq)                 // its free corner (top left), round or square by the theme
+    let mnf.sl = 9 * px_k                             // Proxy's plate leans this much
+    let mnf.hx = mnf.L - 5                            // the frame's marks (Cyber), a little outside the panel
+    let mnf.hy = mnf.T - 5
+    //  Its reaction is a jelly squash and stretch about the screen's corner, with the last of the ring
+    //  wobbling its free left and top edges (the scene's clock runs only while it rings).
+    let mnf.jel = clamp(min.wake * 0.05 + min.splash * 0.035, -0.5, 0.5)
+    let mnf.crest = clamp(abs(min.wake) * 0.55 + abs(min.splash) * 0.40, 0, 1.6)
+    let mnf.sx = 1 + 0.42 * mnf.jel
+    let mnf.sy = 1 - 0.26 * mnf.jel
+    let mnf.ew = mnf.crest * (0.55 + 0.45 * sin(time * 7.5)) * 1.2
+    let mnf.eh = mnf.crest * (0.55 + 0.45 * sin(time * 6.3 + 0.7)) * 1.2
+    let mnf.bx = screen.width + (mnf.L - screen.width) * mnf.sx - mnf.ew
+    let mnf.by = screen.height + (mnf.T - screen.height) * mnf.sy - mnf.eh
+    let mnf.bw = (mnf.TW + mnf.P) * mnf.sx + mnf.ew
+    let mnf.bh = (mnf.TH + mnf.P) * mnf.sy + mnf.eh
+    let mnf.br = mnf.rc * (mnf.sx + mnf.sy) / 2
 }
