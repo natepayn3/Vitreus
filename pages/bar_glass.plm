@@ -1,4 +1,100 @@
 part BarGlass {
+    //  The edge tabs' trims: their body, border and shadow are already the active look's (pages/bar_shapes.plm, included by each
+    //  look's body below); these are the small marks every look adds, as it does on its drawers and on Minimal's faro.
+    //  Every tab is drawn in one frame: `cx, cy` is its middle, its length runs along x (`nt_w`), its thickness `T` along y, and
+    //  the edge it grows out of is at +y (the calls turn it for the left, right and top edges).
+    component BarTabRetro(cx: number, cy: number, T: number) {
+        //  Cassette: lit lip along the free edge, an accent button on it, and a screw at each end.
+        let h = T / 2
+        line { from: cx - nt_w / 2 + 5, cy - h + 1.4; to: cx + nt_w / 2 - 5, cy - h + 1.4; width: 1; color: #ffffff; opacity: 30% }
+        box { at: cx, cy - h + 1.5; size: 13, 2.8; corner: 1.4; color: deep; opacity: 80% }
+        box { at: cx, cy - h + 1.5; size: 10, 1.5; corner: 0.75; color: mint }
+        repeat e in 0..2 {
+            let sx = cx + (2 * e - 1) * (nt_w / 2 - 7)
+            ellipse { at: sx, cy + T * 0.16 + 0.4; radius: 2.1; color: deep; opacity: 75% }
+            ellipse { at: sx, cy + T * 0.16; radius: 1.7; color: deep }
+            ellipse { at: sx - 0.3, cy + T * 0.16 - 0.3; radius: 0.9; color: mix(deep, #ffffff, 38%) }
+        }
+    }
+    component BarTabUwU(cx: number, cy: number, T: number) {
+        //  UwU: a little heart at one end and a sparkle at the other, in the theme's sticker outline.
+        let hs = clamp(T * 0.3, 1.8, 3.4)
+        let hx = cx + nt_w / 2 - 11
+        ellipse { at: hx - 0.5 * hs, cy - 0.22 * hs; radius: 0.62 * hs + 0.9; color: deep }
+        ellipse { at: hx + 0.5 * hs, cy - 0.22 * hs; radius: 0.62 * hs + 0.9; color: deep }
+        path { at: 0, 0; color: deep; move hx - 1.05 * hs, cy - 0.05 * hs; line hx, cy + 1.12 * hs; line hx + 1.05 * hs, cy - 0.05 * hs; close }
+        ellipse { at: hx - 0.5 * hs, cy - 0.22 * hs; radius: 0.62 * hs; color: #ff6eb4 }
+        ellipse { at: hx + 0.5 * hs, cy - 0.22 * hs; radius: 0.62 * hs; color: #ff6eb4 }
+        path { at: 0, 0; color: #ff6eb4; move hx - 1.0 * hs, cy - 0.02 * hs; line hx, cy + 1.08 * hs; line hx + 1.0 * hs, cy - 0.02 * hs; close }
+        let ss = clamp(T * 0.34, 2.2, 3.8)
+        let sx = cx - nt_w / 2 + 11
+        path { at: 0, 0; stroke: 2.6; color: deep; move sx, cy - ss; line sx + 0.34 * ss, cy - 0.34 * ss; line sx + ss, cy; line sx + 0.34 * ss, cy + 0.34 * ss; line sx, cy + ss; line sx - 0.34 * ss, cy + 0.34 * ss; line sx - ss, cy; line sx - 0.34 * ss, cy - 0.34 * ss; close }
+        path { at: 0, 0; color: #ffe27a; move sx, cy - ss * 0.58; line sx + 0.2 * ss, cy - 0.2 * ss; line sx + ss * 0.58, cy; line sx + 0.2 * ss, cy + 0.2 * ss; line sx, cy + ss * 0.58; line sx - 0.2 * ss, cy + 0.2 * ss; line sx - ss * 0.58, cy; line sx - 0.2 * ss, cy - 0.2 * ss; close }
+    }
+    component BarTabCyber(cx: number, cy: number, T: number) {
+        //  Cyber: the matrix in the tab, corner brackets at its free edge and a ruler of ticks along its base.
+        let h = T / 2
+        shader matrix { at: cx - nt_w / 2, cy - h; size: nt_w, T; corner: 14 * cu * (1 - 0.73 * sq); values: 0.28, 1; colors: mint, minthi }
+        let bl = clamp(T * 0.32, 2.4, 6.5)
+        let by = cy - h + 3
+        repeat e in 0..2 {
+            let s = 2 * e - 1
+            let bx = cx + s * (nt_w / 2 - 3)
+            path { at: 0, 0; stroke: 3.2; color: mint; opacity: 16%; move bx - s * bl, by; line bx, by; line bx, by + bl }
+            path { at: 0, 0; stroke: 1.4; color: minthi; move bx - s * bl, by; line bx, by; line bx, by + bl }
+        }
+        repeat i in 0..8 {
+            let tx = cx - 14 + i * 4
+            line { from: tx, cy + h - 2.4; to: tx, cy + h - 2.4 - if(mod(i, 4) == 0, min(5, T * 0.28), min(2.4, T * 0.14)); width: 1; color: mint; opacity: 70% }
+        }
+    }
+    component BarTabMilk(cx: number, cy: number, T: number) {
+        //  Milkbox: one soft material, its sheen along the free edge, a soft shade toward the base and two gentle droplets; no lines.
+        ellipse { at: cx, cy - T * 0.14; radius: 17; scale: 1, clamp((T - 5) / 44, 0.06, 0.52); color: #ffffff; opacity: 32% }
+        ellipse { at: cx, cy + T * 0.2; radius: 13; scale: 1, clamp((T - 5) / 55, 0.05, 0.4); color: deep; opacity: 16% }
+        repeat e in 0..2 {
+            let gx = cx + (2 * e - 1) * nt_w * 0.26
+            ellipse { at: gx, cy - T * 0.12; radius: if(e == 0, 4.2, 3.0); scale: 1, clamp((T - 5) / 60, 0.2, 0.34); color: #ffffff; opacity: 44% }
+        }
+    }
+    component BarTabProxy(cx: number, cy: number, T: number) {
+        //  Proxy: a hazard-stripe rail along the free edge of the plate, and a pale service mark at its base.
+        let h = T / 2
+        let hh = clamp(T * 0.38, 3, 6)
+        let hr = min(nt_w - 14, max(20, 7.2 * hh))
+        let ry = cy - h + 1.4
+        box { at: cx, ry + hh / 2; size: hr, hh; color: #0b0d10 }
+        repeat i in 0..5 {
+            let sx = cx - hr / 2 + i * 1.85 * hh
+            path { at: 0, 0; color: #ffd21f; opacity: if(sx + 1.7 * hh <= cx + hr / 2, 1, 0); move sx + 0.65 * hh, ry; line sx + 1.65 * hh, ry; line sx + 1.0 * hh, ry + hh; line sx, ry + hh; close }
+        }
+        line { from: cx - 10, cy + h - 2.4; to: cx + 10, cy + h - 2.4; width: 1; color: mix(#e8f1f5, obsidian, 0.4); opacity: 60% }
+    }
+    component BarTabPaper(cx: number, cy: number, T: number) {
+        //  Paper: two strips of washi tape hold the sheet's tab down, as on the faro and the drawers.
+        let th = clamp(T * 0.5, 4.2, 7.5)
+        let tw = min(16, nt_w * 0.3)
+        let tx1 = cx - nt_w * 0.27
+        let tx2 = cx + nt_w * 0.27
+        box { at: tx1, cy - T * 0.06; size: tw, th; rotate: -8deg; color: #cfe0bf; opacity: 86% }
+        box { at: tx1, cy - T * 0.06; size: tw, th; rotate: -8deg; stroke: 1; color: deep; opacity: 22% }
+        line { from: tx1 - tw / 2, cy - T * 0.06 - th / 2 + 2; to: tx1 + tw / 2, cy - T * 0.06 - th / 2 + 2; width: 1.2; color: #ffffff; opacity: 30%; rotate: -8deg }
+        box { at: tx2, cy + T * 0.05; size: tw * 0.9, th; rotate: 6deg; color: #e8b9b4; opacity: 86% }
+        box { at: tx2, cy + T * 0.05; size: tw * 0.9, th; rotate: 6deg; stroke: 1; color: deep; opacity: 22% }
+        line { from: tx2 - tw * 0.45, cy + T * 0.05 - th / 2 + 2; to: tx2 + tw * 0.45, cy + T * 0.05 - th / 2 + 2; width: 1.2; color: #ffffff; opacity: 30%; rotate: 6deg }
+    }
+    component BarTabDoodle(cx: number, cy: number, T: number) {
+        //  Doodle: a crooked hand-drawn star at one end and pencil hatching at the other.
+        let h = T / 2
+        let ss = clamp(T * 0.32, 2.2, 3.6)
+        let sx = cx + nt_w / 2 - 11
+        path { at: 0, 0; stroke: 1.3; color: ink; opacity: 80%; move sx + 0.1 * ss, cy - ss; line sx + 0.55 * ss, cy - 0.3 * ss; line sx + ss, cy + 0.1 * ss; line sx + 0.35 * ss + 0.2 * pn_wob, cy + 0.35 * ss; line sx - 0.1 * ss, cy + ss; line sx - 0.55 * ss, cy + 0.3 * ss; line sx - ss, cy - 0.05 * ss; line sx - 0.35 * ss, cy - 0.42 * ss; close }
+        repeat i in 0..4 {
+            let hx = cx - nt_w / 2 + 7 + i * 3.4
+            let j = 0.5 * pn_wob * sin(i * 2.1 + 1)
+            path { at: 0, 0; stroke: 1.1; color: ink; opacity: 65%; move hx, cy - h * 0.5 + j; line hx + 2.2 + j, cy + h * 0.5 }
+        }
+    }
     //  The whole bar, glass and all, is one group so the wave can bend it as one thing.
     group {
         //  Only while it does something: the Retro's pixelation, or a wave that can bend (not on the left, not with the panel half down, and while a beat or a ring is moving).
@@ -1787,13 +1883,78 @@ part BarGlass {
                 }
             }
         }
+        //  ── the edge tabs' clothes ─────────────────────────────────
+        //  Each look trims its edge tabs as it trims its drawers and Minimal's faro: the body, its border and its shadow are
+        //  already the look's own (pages/bar_shapes.plm, in every look's body); these are the little marks it adds on top.
+        //  The calls use one horizontal frame, turned about the tab's own middle for the left, right and top edges; the sheet
+        //  shows the left, right and bottom tabs, and the top one wherever a frame has an edge to hang it from.
+        let tb.B = th.b + nt_d * nt_vis_b.$screen
+        let tb.L = th.l + nt_d * nt_vis_l.$screen
+        let tb.R = th.r + nt_d * nt_vis_r.$screen
+        let tb.T = lf.t + nt_d * nt_vis_t.$screen
+        group {
+            show: cas_k > 0.01
+            opacity: cas_k
+            group { show: fm > 0.35 and sb > 0.5; BarTabRetro(ncx, vb - tb.B / 2, tb.B) }
+            group { pivot: tb.L / 2, ncy; rotate: 90deg; show: tm > 0.35; BarTabRetro(tb.L / 2, ncy, tb.L) }
+            group { pivot: screen.width - tb.R / 2, ncy; rotate: -90deg; show: fm > 0.35 and sb > 0.5; BarTabRetro(screen.width - tb.R / 2, ncy, tb.R) }
+            group { pivot: ncx, yo + tb.T / 2; rotate: 180deg; show: lm > 0.35 and sb > 0.5; BarTabRetro(ncx, yo + tb.T / 2, tb.T) }
+        }
+        group {
+            show: uwu_k > 0.01
+            opacity: uwu_k
+            group { show: fm > 0.35 and sb > 0.5; BarTabUwU(ncx, vb - tb.B / 2, tb.B) }
+            group { pivot: tb.L / 2, ncy; rotate: 90deg; show: tm > 0.35; BarTabUwU(tb.L / 2, ncy, tb.L) }
+            group { pivot: screen.width - tb.R / 2, ncy; rotate: -90deg; show: fm > 0.35 and sb > 0.5; BarTabUwU(screen.width - tb.R / 2, ncy, tb.R) }
+            group { pivot: ncx, yo + tb.T / 2; rotate: 180deg; show: lm > 0.35 and sb > 0.5; BarTabUwU(ncx, yo + tb.T / 2, tb.T) }
+        }
+        group {
+            show: cy_k > 0.01
+            opacity: cy_k
+            group { show: fm > 0.35 and sb > 0.5; BarTabCyber(ncx, vb - tb.B / 2, tb.B) }
+            group { pivot: tb.L / 2, ncy; rotate: 90deg; show: tm > 0.35; BarTabCyber(tb.L / 2, ncy, tb.L) }
+            group { pivot: screen.width - tb.R / 2, ncy; rotate: -90deg; show: fm > 0.35 and sb > 0.5; BarTabCyber(screen.width - tb.R / 2, ncy, tb.R) }
+            group { pivot: ncx, yo + tb.T / 2; rotate: 180deg; show: lm > 0.35 and sb > 0.5; BarTabCyber(ncx, yo + tb.T / 2, tb.T) }
+        }
+        group {
+            show: milk_k > 0.01
+            opacity: milk_k
+            group { show: fm > 0.35 and sb > 0.5; BarTabMilk(ncx, vb - tb.B / 2, tb.B) }
+            group { pivot: tb.L / 2, ncy; rotate: 90deg; show: tm > 0.35; BarTabMilk(tb.L / 2, ncy, tb.L) }
+            group { pivot: screen.width - tb.R / 2, ncy; rotate: -90deg; show: fm > 0.35 and sb > 0.5; BarTabMilk(screen.width - tb.R / 2, ncy, tb.R) }
+            group { pivot: ncx, yo + tb.T / 2; rotate: 180deg; show: lm > 0.35 and sb > 0.5; BarTabMilk(ncx, yo + tb.T / 2, tb.T) }
+        }
+        group {
+            show: px_k > 0.01
+            opacity: px_k
+            group { show: fm > 0.35 and sb > 0.5; BarTabProxy(ncx, vb - tb.B / 2, tb.B) }
+            group { pivot: tb.L / 2, ncy; rotate: 90deg; show: tm > 0.35; BarTabProxy(tb.L / 2, ncy, tb.L) }
+            group { pivot: screen.width - tb.R / 2, ncy; rotate: -90deg; show: fm > 0.35 and sb > 0.5; BarTabProxy(screen.width - tb.R / 2, ncy, tb.R) }
+            group { pivot: ncx, yo + tb.T / 2; rotate: 180deg; show: lm > 0.35 and sb > 0.5; BarTabProxy(ncx, yo + tb.T / 2, tb.T) }
+        }
+        group {
+            show: pp_k > 0.01
+            opacity: pp_k
+            group { show: fm > 0.35 and sb > 0.5; BarTabPaper(ncx, vb - tb.B / 2, tb.B) }
+            group { pivot: tb.L / 2, ncy; rotate: 90deg; show: tm > 0.35; BarTabPaper(tb.L / 2, ncy, tb.L) }
+            group { pivot: screen.width - tb.R / 2, ncy; rotate: -90deg; show: fm > 0.35 and sb > 0.5; BarTabPaper(screen.width - tb.R / 2, ncy, tb.R) }
+            group { pivot: ncx, yo + tb.T / 2; rotate: 180deg; show: lm > 0.35 and sb > 0.5; BarTabPaper(ncx, yo + tb.T / 2, tb.T) }
+        }
+        group {
+            show: dd_k > 0.01
+            opacity: dd_k
+            group { show: fm > 0.35 and sb > 0.5; BarTabDoodle(ncx, vb - tb.B / 2, tb.B) }
+            group { pivot: tb.L / 2, ncy; rotate: 90deg; show: tm > 0.35; BarTabDoodle(tb.L / 2, ncy, tb.L) }
+            group { pivot: screen.width - tb.R / 2, ncy; rotate: -90deg; show: fm > 0.35 and sb > 0.5; BarTabDoodle(screen.width - tb.R / 2, ncy, tb.R) }
+            group { pivot: ncx, yo + tb.T / 2; rotate: 180deg; show: lm > 0.35 and sb > 0.5; BarTabDoodle(ncx, yo + tb.T / 2, tb.T) }
+        }
         //  The three dots on each tab (the volume card's hint): always there, in the frame while the tab is in it, and in the tab as it comes out;
         //  they fade out as the panel they open comes out.
         group {
             show: lm > 0.35 or fm > 0.35
             repeat i in 0..3 {
-                ellipse { at: ncx + (i - 1) * 6.5 * cu, yo + lf.t / 2 + (lf.t + nt_d) / 2 * nt_vis_t.$screen; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * ntn_t.hover) * (1 - clamp(dl, 0, 1)) * if(lm > 0.35 and sb > 0.5, 1, 0) }
-                ellipse { at: ncx + (i - 1) * 6.5 * cu, vb - lf.t / 2 - (lf.t + nt_d) / 2 * nt_vis_b.$screen; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * ntn_b.hover) * (1 - clamp(ds, 0, 1)) * if(fm > 0.35 and sb > 0.5, 1, 0) }
+                ellipse { at: ncx + (i - 1) * 6.5 * cu, yo + (lf.t + nt_d * nt_vis_t.$screen) / 2; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * ntn_t.hover) * (1 - clamp(dl, 0, 1)) * if(lm > 0.35 and sb > 0.5, 1, 0) }
+                ellipse { at: ncx + (i - 1) * 6.5 * cu, vb - (th.b + nt_d * nt_vis_b.$screen) / 2; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * ntn_b.hover) * (1 - clamp(ds, 0, 1)) * if(fm > 0.35 and sb > 0.5, 1, 0) }
             }
         }
         //  The charging glint: a soft band of the accent that crosses the bar from left to right, inside its shape. Built

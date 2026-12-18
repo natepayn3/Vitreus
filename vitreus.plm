@@ -7748,6 +7748,7 @@ scene Vitreus {
     //  The zones are declared here, before the bar and the panels, so theirs still win.
     let nt_w = 52 * cu                                     // the tab's width
     let nt_d = 15 * cu                                     // how far it hangs out of the frame
+    let nt_e = 28 * u                                      // how far its box runs past the screen edge: that side is clipped there, so the tab grows out of the edge (like the faro) instead of floating as a pill
     //  While a tab is out, its zones reach from the screen's edge to well past its tip (`nt_far` out of the frame) and past its ends (`nt_len`):
     //  the hover keeps it out and a press anywhere there opens its panel, so a pointer that overshoots the dots, either way, still lands on it.
     let nt_far = nt_d + 12 * cu
@@ -9489,7 +9490,7 @@ scene Vitreus {
         group {
             show: tm > 0.35 and sb > 0.5            // (only where there is a bar: a monitor without one has no tab for them to hint at)
             repeat i in 0..3 {
-                ellipse { at: th.l / 2 + (th.l + nt_d) / 2 * nt_vis_l.$screen, mix(ncy, yo + vb - ncy, bt) + (i - 1) * 6.5 * cu; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * ntn_l.hover) * (1 - clamp(dl, 0, 1)) }
+                ellipse { at: (th.l + nt_d * nt_vis_l.$screen) / 2, mix(ncy, yo + vb - ncy, bt) + (i - 1) * 6.5 * cu; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * ntn_l.hover) * (1 - clamp(dl, 0, 1)) }
             }
         }
         //  The right tab's three dots (stacked, since the tab is on the side). They fade as the desk comes out over them, but not for a strip panel pulled away (`ms.free`):
@@ -9498,7 +9499,7 @@ scene Vitreus {
         group {
             show: fm > 0.35 and sb > 0.5
             repeat i in 0..3 {
-                ellipse { at: mix(screen.width - th.r / 2 - (th.r + nt_d) / 2 * nt_vis_r.$screen, th.r / 2 + (th.r + nt_d) / 2 * nt_vis_r.$screen, rt), mix(ncy, yo + vb - ncy, bt) + (i - 1) * 6.5 * cu; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * max(ntn_r.hover, ms_close.hover)) * (1 - clamp(dz0, 0, 1) * (1 - ms.free) * (1 - ms.g)) }
+                ellipse { at: mix(screen.width - (th.r + nt_d * nt_vis_r.$screen) / 2, (th.r + nt_d * nt_vis_r.$screen) / 2, rt), mix(ncy, yo + vb - ncy, bt) + (i - 1) * 6.5 * cu; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * max(ntn_r.hover, ms_close.hover)) * (1 - clamp(dz0, 0, 1) * (1 - ms.free) * (1 - ms.g)) }
             }
         }
     include "pages/desk.plm"
