@@ -7007,6 +7007,8 @@ scene Vitreus {
     let sg.r = 12 * bu
     let sg.up = (bar.y + sg.r) * sg                                // a drawer that hangs from the top reaches up to the edge of the screen here, out of its piece (it starts at the strip's middle line elsewhere)
     let sg.hc = 36 * bu                                             // how far the two corner pieces reach down (the middle one too; only a drawer that hangs from it goes all of `th.t`)
+    //  Minimal: the corner pieces curve less than the Notches bubbles, their sides more parallel (12 instead of 24 at 1x, squared by the theme's own factor).
+    let sg.cor = if(bar_min, 12 * bu * (1 - 0.73 * sq), (sg.hc + sg.r) * 0.5 * (1 - 0.73 * sq))
     let sg.fl = 17 * bu                                             // room for the slope where a piece runs into the thin frame, so nothing sits on it
     let sg.c0 = sg.cl - sg.pad - sg.fl
     let sg.c1 = sg.te + bw.tray + sg.pad + sg.fl
@@ -7956,21 +7958,21 @@ scene Vitreus {
     let pxk_sgl_cy = yo + (sg.hc - sg.r) / 2
     let pxk_sgl_w = sg.lrE + sg.r
     let pxk_sgl_h = sg.hc + sg.r
-    let pxk_sgl_r = max(0, min((sg.hc + sg.r) * 0.34 * (1 - 0.73 * sq), 0.45 * max(0.1, min(pxk_sgl_w, pxk_sgl_h))))
+    let pxk_sgl_r = max(0, min(if(bar_min, sg.cor * 0.68, (sg.hc + sg.r) * 0.34 * (1 - 0.73 * sq)), 0.45 * max(0.1, min(pxk_sgl_w, pxk_sgl_h))))
     let pxk_sgl_sk = min(clamp(pxk_sgl_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_sgl_h))
     let pxk_sgl_l = sqrt(pxk_sgl_sk * pxk_sgl_sk + pxk_sgl_h * pxk_sgl_h) + 0.01
     let pxk_sgc_cx = (sg.q0 + sg.q1) / 2 + if(sg > 0.35, 0, 30000)
     let pxk_sgc_cy = yo + (sg.hc - sg.r) / 2
     let pxk_sgc_w = sg.q1 - sg.q0
     let pxk_sgc_h = sg.hc + sg.r
-    let pxk_sgc_r = max(0, min((sg.hc + sg.r) * 0.34 * (1 - 0.73 * sq), 0.45 * max(0.1, min(pxk_sgc_w, pxk_sgc_h))))
+    let pxk_sgc_r = max(0, min(if(bar_min, sg.cor * 0.68, (sg.hc + sg.r) * 0.34 * (1 - 0.73 * sq)), 0.45 * max(0.1, min(pxk_sgc_w, pxk_sgc_h))))
     let pxk_sgc_sk = min(clamp(pxk_sgc_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_sgc_h))
     let pxk_sgc_l = sqrt(pxk_sgc_sk * pxk_sgc_sk + pxk_sgc_h * pxk_sgc_h) + 0.01
     let pxk_sgr_cx = (sg.rqE + screen.width + sg.r) / 2 + if(sg > 0.35, 0, 30000)
     let pxk_sgr_cy = yo + (sg.hc - sg.r) / 2
     let pxk_sgr_w = screen.width + sg.r - sg.rqE
     let pxk_sgr_h = sg.hc + sg.r
-    let pxk_sgr_r = max(0, min((sg.hc + sg.r) * 0.34 * (1 - 0.73 * sq), 0.45 * max(0.1, min(pxk_sgr_w, pxk_sgr_h))))
+    let pxk_sgr_r = max(0, min(if(bar_min, sg.cor * 0.68, (sg.hc + sg.r) * 0.34 * (1 - 0.73 * sq)), 0.45 * max(0.1, min(pxk_sgr_w, pxk_sgr_h))))
     let pxk_sgr_sk = min(clamp(pxk_sgr_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_sgr_h))
     let pxk_sgr_l = sqrt(pxk_sgr_sk * pxk_sgr_sk + pxk_sgr_h * pxk_sgr_h) + 0.01
     let pxk_cdk_cx = cdk.bx + if(cdk.g > 0.02, 0, 30000)
