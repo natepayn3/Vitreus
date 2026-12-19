@@ -52,12 +52,11 @@ local THEME_BORDER = {
 local THEME_CURSOR = { uwu = "vitreus-uwu-cursor" }
 
 -- ── the Umbriel session guard ────────────────────────────────────────────────
+-- The same test the shell uses (`on_umb` in vitreus.luau): Umbriel sets UMBRIEL_SOCKET
+-- in the environment of everything it starts. A desktop name is not required.
 local function umbriel_session()
-    for _, name in ipairs({ "XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION" }) do
-        local v = tostring(sys.ask("env", name) or ""):lower()
-        if v:find("umbriel", 1, true) then return true end
-    end
-    return false
+    local v = sys.ask("env", "UMBRIEL_SOCKET")
+    return type(v) == "string" and v:match("%S") ~= nil
 end
 
 local function on_umbriel(done)

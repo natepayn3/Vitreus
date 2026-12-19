@@ -49,19 +49,21 @@ local function load()
     dofile(here)
 end
 
--- 1. outside an Umbriel session: nothing at all
+-- 1. outside an Umbriel session: nothing at all (even when a desktop name says umbriel)
 os.execute("mkdir -p '" .. HOME .. "/.config/umbriel'")
 write(CFG, '[include]\nfiles = [\n  "shaders/presets.toml",\n]\n')
 local before = read(CFG)
-ENV.XDG_CURRENT_DESKTOP = "Hyprland"; ENV.XDG_SESSION_DESKTOP = "Hyprland"; ENV.DESKTOP_SESSION = "hyprland"
+ENV.XDG_CURRENT_DESKTOP = "umbriel"; ENV.XDG_SESSION_DESKTOP = "umbriel"; ENV.DESKTOP_SESSION = "umbriel"
+ENV.UMBRIEL_SOCKET = ""
 ENV.HOME = HOME; ENV.XDG_CONFIG_HOME = HOME .. "/.config"; ENV.XDG_DATA_HOME = HOME .. "/.local/share"
 load(); drive()
-check("S1 no command outside an Umbriel session", #cmds == 0, table.concat(cmds, " | "))
-check("S1 config untouched outside an Umbriel session", read(CFG) == before)
-check("S1 no shader folder outside an Umbriel session", not io.open(HOME .. "/.config/umbriel/shaders/vitreus-window/x", "r"))
+check("S1 no command without UMBRIEL_SOCKET", #cmds == 0, table.concat(cmds, " | "))
+check("S1 config untouched without UMBRIEL_SOCKET", read(CFG) == before)
+check("S1 no shader folder without UMBRIEL_SOCKET", not io.open(HOME .. "/.config/umbriel/shaders/vitreus-window/x", "r"))
 
--- 2. on Umbriel: the include goes in, and the switch-off takes it out again
-ENV.XDG_CURRENT_DESKTOP = "umbriel"
+-- 2. on Umbriel (UMBRIEL_SOCKET set, whatever the desktop name): the include goes in, and the switch-off takes it out again
+ENV.XDG_CURRENT_DESKTOP = "Hyprland"; ENV.XDG_SESSION_DESKTOP = "Hyprland"; ENV.DESKTOP_SESSION = "hyprland"
+ENV.UMBRIEL_SOCKET = "/run/user/1000/umbriel-wayland-0.sock"
 write(HOME .. "/.local/share/pleamar/vitreus/iris.json", '{"theme":"custom-owo","look":9}')
 load(); drive()
 check("S2 the include line is added", (read(CFG) or ""):find("prism-presets.toml", 1, true) ~= nil)

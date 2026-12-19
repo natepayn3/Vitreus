@@ -14,8 +14,9 @@ The 22 palettes adapted from Noctalia are in their own add-on, **Vitreus Palette
 
 It is a **headless add-on**: no icon on the add-on pill and no panel. Turn its switch on in
 **Settings > Add-ons** and it works from its card. **On any compositor other than Umbriel it
-does nothing**: no folder is made and no Umbriel config is touched (it checks the session and
-the `umbriel` binary first).
+does nothing**: no folder is made and no Umbriel config is touched (it checks `UMBRIEL_SOCKET`,
+the same test the shell uses, and the `umbriel` binary first). On another compositor the shell
+still keeps this add-on's scene running while its switch is on: it just sits idle.
 
 ## What it does when it is on
 
