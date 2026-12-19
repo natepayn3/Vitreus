@@ -4,6 +4,8 @@ What a panel should look and feel like, so that an add-on sits beside the Contro
 
 ## Being included in Vitreus, and not
 
+**A headless add-on that draws nothing** (a palette or setting helper, with no `surface` in its scene) needs neither `addon-palette.plm` nor `addon-pencil.plm`; the drawing rules below are for add-ons that draw. It still declares its `permissions` and is checked by `pleamar --check` and the lint.
+
 **Anyone is free to write an add-on their own way.** Put it in `~/.config/pleamar/vitreus-addons/<id>/`, share it from your own repository, and it works and looks however you made it. Nothing here is required for that.
 
 **An add-on that is included in Vitreus itself** (in `addons/`, in this repository, listed in Settings > Add-ons, off until the user switches it on) follows this style, so the shell feels like one thing. Before proposing one, check it against this list:

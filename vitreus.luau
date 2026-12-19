@@ -4724,8 +4724,9 @@ do
         run("pleamar", { "--say", "desktopnotes", "fact look " .. v }, function() end)
         run("pleamar", { "--say", "files", "fact look " .. v }, function() end)
         -- The cursor trail is drawn on UwU only: its scene runs while UwU is the theme and is stopped on any other, where it only waited (not on niri,
-        -- which cannot say where the mouse is). Started here, it is told the theme once it answers.
-        if v == 2 then
+        -- which cannot say where the mouse is, nor on Umbriel, which cannot either: there the UwU trail is a cursor effect, addons/vitreus-prism). Started
+        -- here, it is told the theme once it answers.
+        if v == 2 and not on_umb then
             run("pgrep", { "-f", "pleamar --scene .*/cursortrail/cursortrail.plm" }, function(_, code)
                 if code == 0 then run("pleamar", { "--say", "cursortrail", "fact look 2" }, function() end) return end
                 exec_on_desktop('[ -n "$NIRI_SOCKET" ] || vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/cursortrail/cursortrail.plm"')

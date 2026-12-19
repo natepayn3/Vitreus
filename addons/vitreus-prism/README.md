@@ -1,0 +1,86 @@
+# Vitreus Prism
+
+The Vitreus themes' window borders, inner overlays and UwU cursor trail for
+[Umbriel](https://github.com/noctalia-dev/umbriel), in one headless add-on:
+
+- the **window border and inner overlay shaders** of the five shaped themes — UwU, Proxy,
+  Retro, Cyber and Paper — for Umbriel's effect presets (border + window overlay pairs);
+- the **UwU cursor trail**, ported from the shell's `cursortrail` scene to a native Umbriel
+  cursor effect (`vitreus-uwu-cursor`): the pink blob chain turns into a tapered, goo-melted
+  ribbon behind the pointer.
+
+The 22 palettes adapted from Noctalia are in their own add-on, **Vitreus Palettes**
+(`addons/vitreus-palettes/`), so they can be used on any compositor without this one.
+
+It is a **headless add-on**: no icon on the add-on pill and no panel. Turn its switch on in
+**Settings > Add-ons** and it works from its card. **On any compositor other than Umbriel it
+does nothing**: no folder is made and no Umbriel config is touched (it checks the session and
+the `umbriel` binary first).
+
+## What it does when it is on
+
+At start (and again whenever it is started after a restart) the add-on installs its files on
+Umbriel:
+
+| What | Where |
+| --- | --- |
+| Border and overlay shaders | `~/.config/umbriel/shaders/vitreus-window/{uwu,proxy,retro,cyber,paper}/{shader,overlay}.glsl` and `uwu/cursor.glsl` |
+| Preset definitions | `~/.config/umbriel/shaders/vitreus-window/prism-presets.toml` (all 5 borders, 5 overlays and the cursor) |
+| One include line in Umbriel's config | `~/.config/umbriel/config.toml` `[include] files` gains `"shaders/vitreus-window/prism-presets.toml"`. The previous file is copied to the add-on's data folder (`config.toml.before-prism`) and `umbriel config validate` decides: if the edited file would not load, the old one is put back byte for byte. |
+
+Then it follows the active theme by its **shape** (`look` in
+`~/.local/share/pleamar/vitreus/iris.json`, so a custom theme made on the UwU or Cyber shape
+also gets its border; an older file without `look` falls back to the theme id):
+
+| Shape (`look`) | `effects.border` | `effects.cursor` |
+| --- | --- | --- |
+| Retro (8) | `vitreus-retro-border` | — |
+| UwU (9) | `vitreus-uwu-border` | `vitreus-uwu-cursor` |
+| Cyber (10) | `vitreus-cyber-border` | — |
+| Milkbox (11) | a `vitreus-*` value is unset; anything else is left alone | same |
+| Proxy (12) | `vitreus-proxy-border` | — |
+| Paper (13) | `vitreus-paper-border` | — |
+| Doodle (14), Glass (none) | a `vitreus-*` value is unset; anything else is left alone | same |
+
+On a shape with a preset the add-on sets its `vitreus-*` preset; on a shape without one it
+only unsets its own `vitreus-*` values, leaving any other value (one you chose yourself) alone.
+The border overrides are Umbriel runtime settings like the theme pages use; the shell's own
+palette picks the colours of the shaders (`palette = true`), and the border/overlay pairs keep
+the settings each theme's preset was tuned with (UwU `padding = 48`, Proxy 24, Retro 32, Cyber
+32, Paper 28). All five borders are **static** by default (`animated = false`), so they stay
+quiet on modest iGPUs.
+
+On Umbriel the shell's own `cursortrail` scene is not started under the UwU theme any more
+(`vitreus.luau`: it relied on `cursor.x`, which Pleamar only knows on Hyprland and pleamar-wm);
+the add-on's `vitreus-uwu-cursor` replaces it as an Umbriel cursor effect.
+
+## Turning it off / taking it out
+
+Turning the add-on off tells its scene (`prism_off` from the shell) to **undo what it changed**
+in Umbriel:
+
+1. `effects.border` and `effects.cursor` are unset when they still point at one of its own
+   `vitreus-*` values (anything else is left alone);
+2. `"shaders/vitreus-window/prism-presets.toml"` is removed from `[include] files` in
+   `~/.config/umbriel/config.toml`, with the previous file copied to
+   `~/.local/share/pleamar/vitreus-prism/config.toml.before-prism-off` and validated with
+   `umbriel config validate` (restored byte for byte if the edit would not load).
+
+The shader files themselves stay in `~/.config/umbriel/shaders/vitreus-window/`; delete that
+folder if you want them gone.
+
+## Notes
+
+- If you had installed these shaders by hand before (a `vitreus-window/*/effect.toml` included
+  from `config.toml`), remove those old include lines first: the preset names would otherwise
+  be defined twice and Umbriel rejects a config with duplicate presets.
+- The shaders follow the theme palette through Umbriel's `[colors]` (slot 0.0 accent, 0.25
+  window background, 0.5/0.75 status colours) and keep each theme's own colours as fallbacks
+  when no palette is supplied. The UwU cursor uses the accent colour for its head and a lighter
+  tint for its tail.
+- Works on Umbriel (the shaders use the Umbriel preset effects API, `512e2fb3` or newer). The
+  add-on needs `umbriel` on PATH for the config check and the effect selection it makes.
+
+## License
+
+Shaders, presets and this add-on: XimoCP, MIT (see [`LICENSE`](LICENSE)).
