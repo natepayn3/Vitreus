@@ -2544,6 +2544,11 @@ scene Vitreus {
     follow bar_oth_pill = if(bar_others, 1, 0)
     prop bar_dr_pill = 0 ~pop
     prop ah_b = 0 ~calm                // how far the bar has gone up off the screen: 0 there, 1 hidden
+    //  The walk brings an auto-hidden bar out and keeps it out while `ph_any` is up (asked; the model's
+    //  count holds it while it lasts); the short hold rides over the count passing through 0 as the
+    //  engine republishes its rows.
+    prop ph_bar = 0 ~120ms
+    follow ph_bar = if(ph_any > 0.5, 1, 0)
     prop ah_bpill = 0 ~pop
     prop ah_ckpill = 0 ~pop
     prop ah_ck = 0 ~calm               // how far the auto-hide clock has come down from the top edge: 0 gone, 1 out (with the bar's own spring, so one goes as the other comes)
@@ -7750,13 +7755,13 @@ scene Vitreus {
     zone box ntz_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + if(nt_vis_t.$screen > 0.02, nt_far, 6 * cu)) / 2; size: nt_len, (lf.t + if(nt_vis_t.$screen > 0.02, nt_far, 6 * cu)); active: sb > 0.5 and lm > 0.5 }
     zone box ntz_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + if(nt_vis_b.$screen > 0.02, nt_far, 6 * cu)) / 2, yo + (th.b + if(nt_vis_b.$screen > 0.02, nt_far, 6 * cu)) / 2, bt); size: nt_len, (th.b + if(nt_vis_b.$screen > 0.02, nt_far, 6 * cu)); active: sb > 0.5 and fm > 0.5 }
     zone box ntn_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + nt_far) / 2; size: nt_len, lf.t + nt_far; cursor: pointer; active: lm > 0.5 and (nt_vis_t.$screen > 0.1 or ph_arm > 0) }
-    zone box ntn_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + nt_far) / 2, yo + (th.b + nt_far) / 2, bt); size: nt_len, th.b + nt_far; cursor: pointer; active: (fm > 0.5 or ph_ok > 0) and (nt_vis_b.$screen > 0.1 or ph_arm > 0) }
+    zone box ntn_b { at: mix(ncx, screen.width - ncx, rt), mix(vb - (th.b + nt_far) / 2, yo + (th.b + nt_far) / 2, bt); size: nt_len, th.b + nt_far; cursor: pointer; active: fm > 0.5 and (nt_vis_b.$screen > 0.1 or ph_arm > 0) }
     zone box ntz_l { at: (th.l + if(nt_vis_l.$screen > 0.02, nt_far, 6 * cu)) / 2, mix(ncy, yo + vb - ncy, bt); size: (th.l + if(nt_vis_l.$screen > 0.02, nt_far, 6 * cu)), nt_len; active: sb > 0.5 and tm > 0.5 }
     //  The notification handles (left: the launcher, right: the desk, bottom: settings; top: the launcher
     //  in the side-bar layout) are out only while their strip is hovered (`nt_hold_*`, `nt_vis_*`). A
     //  letter cannot hover: the walk arms them with `ph_arm` before it reads the zones, and keeps them
     //  out while it has rows (`ph_ok`).
-    zone box ntn_l { at: (th.l + nt_far) / 2, mix(ncy, yo + vb - ncy, bt); size: th.l + nt_far, nt_len; cursor: pointer; active: (tm > 0.5 or ph_ok > 0) and (nt_vis_l.$screen > 0.1 or ph_arm > 0) }
+    zone box ntn_l { at: (th.l + nt_far) / 2, mix(ncy, yo + vb - ncy, bt); size: th.l + nt_far, nt_len; cursor: pointer; active: tm > 0.5 and (nt_vis_l.$screen > 0.1 or ph_arm > 0) }
     zone box ax_body { at: mix(dax.ex, screen.width - dax.ex, rt), mix(dax.ey, yo + vb - dax.ey, bt); size: dax.ew, dax.eh; active: ax_open and axo > 0.5 }
     zone box ntp_t { at: mix(dl.ex, screen.width - dl.ex, rt), mix(dl.ey, yo + vb - dl.ey, bt); size: dl.ew + 8, dl.eh + 8; active: fm > 0.5 and panel == launch }
     zone box ntp_b { at: mix(ds.ex, screen.width - ds.ex, rt), mix(ds.ey, yo + vb - ds.ey, bt); size: ds.ew + 8, ds.eh + 8; active: fm > 0.5 and panel == settings }
@@ -7782,10 +7787,10 @@ scene Vitreus {
     prop nt_hold_b.3 = 0 ~238ms
     follow nt_hold_t.$screen = if(max(ntz_t.hover, max(ntn_t.hover, ntp_t.hover)) > 0.5, 1, 0)
     follow nt_hold_l.$screen = if(max(ntz_l.hover, max(ntn_l.hover, if(bt > 0.5, ntp_b.hover, ntp_t.hover))) > 0.5, 1, 0)
-    follow nt_vis_l.$screen = if(nt_hold_l.$screen > 0.3 or ph_ok > 0 or ph_arm > 0, 1, 0)
+    follow nt_vis_l.$screen = if(nt_hold_l.$screen > 0.3 or ((ph_ok > 0 or ph_arm > 0) and tm > 0.5), 1, 0)
     follow nt_hold_b.$screen = if(max(ntz_b.hover, max(ntn_b.hover, if(bt > 0.5, ntp_t.hover, ntp_b.hover))) > 0.5, 1, 0)
-    follow nt_vis_t.$screen = if(nt_hold_t.$screen > 0.3 or ph_ok > 0 or ph_arm > 0, 1, 0)
-    follow nt_vis_b.$screen = if(nt_hold_b.$screen > 0.3 or ph_ok > 0 or ph_arm > 0, 1, 0)
+    follow nt_vis_t.$screen = if(nt_hold_t.$screen > 0.3 or ((ph_ok > 0 or ph_arm > 0) and lm > 0.5), 1, 0)
+    follow nt_vis_b.$screen = if(nt_hold_b.$screen > 0.3 or ((ph_ok > 0 or ph_arm > 0) and fm > 0.5), 1, 0)
     //  The corner dock: the pinned apps in one row, in one of the two corners of the edge opposite the bar (the bottom for the Island and the top strip, the
     //  right edge for the left strip; the right and the bottom are the same drawing mirrored, like everything else). Along the bottom the corners are the left
     //  and the right; down the right edge they are the top and the bottom, and the row still lies along the screen's horizontal edge. It is a pill of the frame's glass
@@ -7828,8 +7833,15 @@ scene Vitreus {
     let cdk.restx = mix(mix(cdk.xs + cdk.W / 2, cdk.xe - cdk.W / 2, cdk.sr), cdk.mx, dkm)
     //  Auto-hide (`bar_ah`): see the zones before `away_z`. (`bv.ax`, not `axb`: that one comes later; with auto-hide on there is no frame, so they agree.)
     let ah.on = bar_ah and not bar_frame
-    let ah.bh = ah.on and ah_bt < 0.1 and panel == none and not desk_open and not ov_open and not dash_open and not wp_picker_open and not pk_open and not (ax_open and bv.ax)
-    let ah.dh = ah.on and ah_dt < 0.1 and cdk_down < 0.5 and adk_down < 0.5 and cdk_drag < 0.5 and adk_drag < 0.5 and not (ax_open and not bv.ax)
+    //  (`ph_any`/`ph_bar` are the walk: with the bar auto-hidden and nothing open it is the one that
+    //  brings it out — on the copy the walk is for — and keeps it out while the letters are offered,
+    //  or there would be nothing on screen to name. The docks stay hidden for it too, so the walk
+    //  offers the bar's controls and no dock icons under it; the notification handles are not of the
+    //  Island (they belong to the layouts with a frame), so the walk does not name them.)
+    let ph_up = if(ph_any > 0.5 and (walk_mon < 0 or walk_mon == screen.index), 1, 0)
+    let ph_walk_here = if(ph_bar > 0.5 and (walk_mon < 0 or walk_mon == screen.index), 1, 0)
+    let ah.bh = ah.on and ah_bt < 0.1 and ph_walk_here < 0.5 and panel == none and not desk_open and not ov_open and not dash_open and not wp_picker_open and not pk_open and not (ax_open and bv.ax)
+    let ah.dh = ah.on and ah_dt < 0.1 and not (panel == none and ph_up > 0.5) and cdk_down < 0.5 and adk_down < 0.5 and cdk_drag < 0.5 and adk_drag < 0.5 and not (ax_open and not bv.ax)
     let ah.dko = if(ah.dh, cdk.t + 8 + 40, 0) * (1 - fm) * (1 - lm)
     //  The auto-hide clock (`bar_ah_clock`): a pill at the top edge, centred, `ahc.d` deep, as wide as the time and a margin. Its box runs `ahc.P` above the screen so only its
     //  bottom corners are seen; `ahc.y` is the middle of what shows. It is shaped in pages/bar_shapes.plm (the bar's glass, so it melts into the bar as they pass) and its text is after the bar's clock.
@@ -8070,7 +8082,7 @@ scene Vitreus {
     on change dz0 < 0.06 while dz0 < 0.06 and not desk_open and fm > 0.5 { dprip: 0 ~16ms; dprip: 1 ~510ms after 30ms }
     follow desk_sel = desk_tab
     zone box ntz_r { at: mix(screen.width - (th.r + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)) / 2, (th.r + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: (th.r + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)), nt_len; active: sb > 0.5 and fm > 0.5 and (not desk_open or ms.free > 0.5) }
-    zone box ntn_r { at: mix(screen.width - (th.r + nt_far) / 2, (th.r + nt_far) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: th.r + nt_far, nt_len; cursor: pointer; active: (fm > 0.5 or ph_ok > 0) and (nt_vis_r.$screen > 0.1 or ph_arm > 0) and (not desk_open or ms.free > 0.5) and not (desk_strip and ms.g > 0.3) }
+    zone box ntn_r { at: mix(screen.width - (th.r + nt_far) / 2, (th.r + nt_far) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: th.r + nt_far, nt_len; cursor: pointer; active: fm > 0.5 and (nt_vis_r.$screen > 0.1 or ph_arm > 0) and (not desk_open or ms.free > 0.5) and not (desk_strip and ms.g > 0.3) }
     prop nt_vis_r.0 = 0 ~calm
     prop nt_vis_r.1 = 0 ~calm
     prop nt_vis_r.2 = 0 ~calm
@@ -8084,7 +8096,7 @@ scene Vitreus {
     prop nt_hold_r.2 = 0 ~238ms
     prop nt_hold_r.3 = 0 ~238ms
     follow nt_hold_r.$screen = if(max(ntz_r.hover, ntn_r.hover) > 0.5, 1, 0)
-    follow nt_vis_r.$screen = if((nt_hold_r.$screen > 0.3 or ph_ok > 0 or ph_arm > 0) and (not desk_open or ms.free > 0.5) and not (desk_strip and ms.g > 0.3), 1, 0)       // with the myPad strip it goes back in while the strip is out, where it was (and comes out with a strip panel pulled away)
+    follow nt_vis_r.$screen = if((nt_hold_r.$screen > 0.3 or ((ph_ok > 0 or ph_arm > 0) and fm > 0.5)) and (not desk_open or ms.free > 0.5) and not (desk_strip and ms.g > 0.3), 1, 0)       // with the myPad strip it goes back in while the strip is out, where it was (and comes out with a strip panel pulled away)
     on press ntn_r while not desk_strip { panel_scr = screen.index; desk_tab = desk_start; desk_open = true }
     on press ntn_r while desk_strip { panel_scr = screen.index; ms_pin = true }      // with the myPad strip the press brings out the strip, pinned, as SUPER + D does
     //  The focus timer (see the Focus section of vitreus.luau).
@@ -10637,8 +10649,28 @@ scene Vitreus {
             //  pill in a column clear of the scrollbar, two thirds across the row, with a thread
             //  to the row's middle so the option it names is never in doubt.
             let list_row = if(abs(h.h - floor(26 * pu + 0.5)) < 1.5 and h.w > 100 * pw, 1, 0)
-            let ox = if(list_row > 0.5, h.zx + h.w * 0.66, if(is_scroll > 0.5, h.zx + h.w * 0.5, h.x))
-            let oy = if(is_scroll > 0.5, h.zy - 4.6 * pu, h.y)
+            //  With the Island's bar on auto-hide and nothing open, the walk has just pulled the bar
+            //  out (`ah.bh` reads `ph_any`): each of its controls is named straight under it — the
+            //  thread up to the middle of the control it presses is vertical — and where two pills
+            //  would mount on each other, the odd one is lifted a little (up to 14 px, still clear
+            //  of the island) so both stay readable. The Island has no notification handles: the
+            //  walk offers its bar's controls only (and the docks are held hidden while it is on).
+            let bar_hint = if(bar_ah and bar_anchor == top and not bar_frame and panel == none and not desk_open and not ov_open and not dash_open and not wp_picker_open and not pk_open and h.zy + h.h * 0.5 < bar.y + bar.h * 0.5 + 2 * pu, 1, 0)
+            let bar_n = max(1, panel_hints.count)
+            let bar_tx = h.zx + h.w * 0.5
+            //  The nearest neighbour among the bar's extras (the controls sort first, by x; the
+            //  handles after them are not neighbours — and in the Island there are none).
+            let bar_li = if(h.index > 0, h.index - 1, 0)
+            let bar_ri = if(h.index < bar_n - 1, h.index + 1, 0)
+            let bar_pv = panel_hints[bar_li].zx + panel_hints[bar_li].w * 0.5
+            let bar_nv = panel_hints[bar_ri].zx + panel_hints[bar_ri].w * 0.5
+            let bar_d = min(if(h.index > 0, abs(bar_tx - bar_pv), 9999), if(h.index < bar_n - 1, abs(bar_tx - bar_nv), 9999))
+            //  How far up a mounting pill goes: two stadiums clear each other once their centres
+            //  are apart by the pill's height, the overlap of their rounded ends (bw - bh) taken off.
+            let bar_up = if(bar_hint > 0.5 and mod(h.index, 2) == 1 and bar_d < bw, min(14, sqrt(max(0, bh * bh - max(0, bar_d - (bw - bh)) * max(0, bar_d - (bw - bh)))) + 1), 0)
+            let bar_py = bar.y + bar.h * 0.5 + 20 + bh * 0.5 - bar_up
+            let ox = if(bar_hint > 0.5, bar_tx, if(list_row > 0.5, h.zx + h.w * 0.66, if(is_scroll > 0.5, h.zx + h.w * 0.5, h.x)))
+            let oy = if(bar_hint > 0.5, bar_py, if(is_scroll > 0.5, h.zy - 4.6 * pu, h.y))
             //  A zone at the very edge (the notification handles, on the frame) would have its
             //  pill half out of the picture: it is brought in, but only as far as it takes.
             let px = clamp(ox, bw * 0.5, screen.width - bw * 0.5)
@@ -10653,7 +10685,7 @@ scene Vitreus {
             //  The thread goes to the CENTRE of the zone, where the press would land: it
             //  crosses the control a little, but being a thin thread it does not get in the way
             //  and leaves no doubt where it goes.
-            line { from: floor(px + 0.5), floor(py + 0.5); to: floor(h.zx + h.w * 0.5 + 0.5), floor(h.zy + h.h * 0.5 + 0.5); width: 2.4 * pu; color: mint; opacity: 70% * ein; show: gd > 1.5 * pu or list_row > 0.5 or is_scroll > 0.5 }
+            line { from: floor(px + 0.5), floor(py + 0.5); to: floor(h.zx + h.w * 0.5 + 0.5), floor(h.zy + h.h * 0.5 + 0.5); width: 2.4 * pu; color: mint; opacity: 70% * ein; show: gd > 1.5 * pu or list_row > 0.5 or is_scroll > 0.5 or bar_hint > 0.5 }
             group {
                 scale: 0.55 + 0.45 * ph_pop
                 rotate: (1 - ph_pop) * -24deg

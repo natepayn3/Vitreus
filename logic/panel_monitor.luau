@@ -132,6 +132,8 @@ return function()
     -- one check that finds none is not the end: three in a row (about 1.2 s) is.
     local arm_missing = 0
     local arm_watching = false
+    local walk_epoch = 0
+    local walk_pending = false
     local function watch_arm()
         if arm_watching then return end
         arm_watching = true
@@ -163,25 +165,52 @@ return function()
             -- keyboard and the targets would be kept for nothing, so they are let go here.
             -- A press while the walk has rows is the one that ends it: the handles go back in at once.
             local stopping = fact.ph_ok == 1
+            -- A second press while the first is still waiting for the bar to slide out cancels it:
+            -- nothing has been asked of the engine yet, so the bar goes back and no walk starts.
+            if walk_pending and not stopping then
+                walk_epoch = walk_epoch + 1
+                walk_pending = false
+                fact.ph_any = 0
+                fact.ph_ok = 0
+                fact.ph_arm = 0
+                return
+            end
             fact.ph_any = 1
             fact.ph_ok = 0
-            -- The handles are zones with this, before the walk reads the zones: their tab's spring
-            -- alone took too long and the zones were read still in — about one try in three.
-            if stopping then
-                fact.ph_arm = 0
-            else
-                fact.ph_arm = 1
-                arm_missing = 0
-                watch_arm()
+            fact.ph_arm = 0
+            -- The handles are zones with `ph_arm` while the walk is asked (armed just before the
+            -- engine reads the zones, and kept by `watch_arm` while it has rows); the edge tabs are
+            -- not live while the bar is still sliding out.
+            -- With the Island's bar on auto-hide and nothing open, the scene brings the bar out when
+            -- `ph_any` goes up (`ah.bh`), and its controls only land on screen as the slide settles:
+            -- the walk is asked once it is out (about 320 ms), or the walk finds nothing to offer.
+            local wait = 30
+            local panel_now = tostring(fact.panel)
+            if not stopping and fact.bar_ah == true and fact.bar_anchor == "top" and fact.bar_frame ~= true
+                and (panel_now == "none" or panel_now == "nil") and fact.desk_open ~= true and fact.ov_open ~= true and fact.dash_open ~= true and fact.wp_picker_open ~= true and fact.pk_open ~= true then
+                wait = 320
             end
-            -- Straight away: the zones are there with `ph_arm`, so nothing is waited for. The 300 ms
-            -- it took to let the tabs out felt like the key had not been heard, and a second press
-            -- ended the walk it had just started.
-            after(30, function() emit("panel_hints") end)
+            walk_epoch = walk_epoch + 1
+            local mine = walk_epoch
+            if not stopping then walk_pending = true end
+            -- Armed a little before the ask so the scene has the handles live when the walk reads
+            -- its zones (a fact and an emit in the same tick can be read the other way round).
+            if not stopping then
+                after(math.max(0, wait - 40), function()
+                    if mine == walk_epoch then fact.ph_arm = 1; arm_missing = 0 end
+                end)
+            end
+            after(wait, function()
+                if mine ~= walk_epoch then return end
+                walk_pending = false
+                emit("panel_hints")
+                if not stopping then watch_arm() end
+            end)
             -- If it never started (nothing pressable), the keyboard and the scroll targets would be
-            -- kept for nothing: let go of them here.
-            after(1500, function()
-                if fact.ph_ok ~= 1 then fact.ph_any = 0; fact.ph_arm = 0 end
+            -- kept for nothing: let go of them here (counted from when it was asked, not from the
+            -- press, so the slide does not eat into the 1.5 s).
+            after(wait + 1500, function()
+                if mine == walk_epoch and fact.ph_ok ~= 1 then fact.ph_any = 0; fact.ph_arm = 0 end
             end)
         end
         -- Which monitor the walk is for: the one the pointer is on, which the compositor says as the
