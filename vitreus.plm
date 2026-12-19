@@ -10660,23 +10660,32 @@ scene Vitreus {
             //  thread up to the middle of the control it presses is vertical — and where two pills
             //  would mount on each other, the odd one is lifted a little (up to 14 px, still clear
             //  of the island) so both stay readable. The Island has no notification handles: the
-            //  walk offers its bar's controls only (and the docks are held hidden while it is on).
-            let bar_hint = if(bar_ah and bar_anchor == top and not bar_frame and panel == none and not desk_open and not ov_open and not dash_open and not wp_picker_open and not pk_open and h.zy + h.h * 0.5 < bar.y + bar.h * 0.5 + 2 * pu, 1, 0)
+            //  walk offers its bar's controls and the dock's icons.
+            //  The dock along the bottom comes out with the bar for the walk, and is named the same way,
+            //  mirrored: each icon's pill straight above it, the thread down to the middle of the icon,
+            //  and of two that would mount the odd one dropped a little towards the dock (`ed_up`).
+            let ed_ctx = if(bar_ah and bar_anchor == top and not bar_frame and panel == none and not desk_open and not ov_open and not dash_open and not wp_picker_open and not pk_open, 1, 0)
+            let bar_hint = if(ed_ctx > 0.5 and h.zy + h.h * 0.5 < bar.y + bar.h * 0.5 + 2 * pu, 1, 0)
+            let dock_hint = if(ed_ctx > 0.5 and bar_hint < 0.5 and h.zy + h.h * 0.5 > screen.height * 0.7, 1, 0)
+            let ed_hint = max(bar_hint, dock_hint)
             let bar_n = max(1, panel_hints.count)
             let bar_tx = h.zx + h.w * 0.5
-            //  The nearest neighbour among the bar's extras (the controls sort first, by x; the
-            //  handles after them are not neighbours — and in the Island there are none).
+            //  The nearest neighbour in the same row (the bar's controls and the dock's icons each sort by
+            //  x; the last of one row and the first of the other are not neighbours).
             let bar_li = if(h.index > 0, h.index - 1, 0)
             let bar_ri = if(h.index < bar_n - 1, h.index + 1, 0)
             let bar_pv = panel_hints[bar_li].zx + panel_hints[bar_li].w * 0.5
             let bar_nv = panel_hints[bar_ri].zx + panel_hints[bar_ri].w * 0.5
-            let bar_d = min(if(h.index > 0, abs(bar_tx - bar_pv), 9999), if(h.index < bar_n - 1, abs(bar_tx - bar_nv), 9999))
-            //  How far up a mounting pill goes: two stadiums clear each other once their centres
+            let bar_ps = if(h.index > 0 and abs(panel_hints[bar_li].zy + panel_hints[bar_li].h * 0.5 - (h.zy + h.h * 0.5)) < 12 * pu, 1, 0)
+            let bar_ns = if(h.index < bar_n - 1 and abs(panel_hints[bar_ri].zy + panel_hints[bar_ri].h * 0.5 - (h.zy + h.h * 0.5)) < 12 * pu, 1, 0)
+            let bar_d = min(if(bar_ps > 0.5, abs(bar_tx - bar_pv), 9999), if(bar_ns > 0.5, abs(bar_tx - bar_nv), 9999))
+            //  How far a mounting pill moves: two stadiums clear each other once their centres
             //  are apart by the pill's height, the overlap of their rounded ends (bw - bh) taken off.
-            let bar_up = if(bar_hint > 0.5 and mod(h.index, 2) == 1 and bar_d < bw, min(14, sqrt(max(0, bh * bh - max(0, bar_d - (bw - bh)) * max(0, bar_d - (bw - bh)))) + 1), 0)
-            let bar_py = bar.y + bar.h * 0.5 + 20 + bh * 0.5 - bar_up
-            let ox = if(bar_hint > 0.5, bar_tx, if(list_row > 0.5, h.zx + h.w * 0.66, if(is_scroll > 0.5, h.zx + h.w * 0.5, h.x)))
-            let oy = if(bar_hint > 0.5, bar_py, if(is_scroll > 0.5, h.zy - 4.6 * pu, h.y))
+            let ed_up = if(ed_hint > 0.5 and mod(h.index, 2) == 1 and bar_d < bw, min(14, sqrt(max(0, bh * bh - max(0, bar_d - (bw - bh)) * max(0, bar_d - (bw - bh)))) + 1), 0)
+            let bar_py = bar.y + bar.h * 0.5 + 20 + bh * 0.5 - ed_up
+            let dock_py = h.zy - 20 - bh * 0.5 + ed_up
+            let ox = if(ed_hint > 0.5, bar_tx, if(list_row > 0.5, h.zx + h.w * 0.66, if(is_scroll > 0.5, h.zx + h.w * 0.5, h.x)))
+            let oy = if(bar_hint > 0.5, bar_py, if(dock_hint > 0.5, dock_py, if(is_scroll > 0.5, h.zy - 4.6 * pu, h.y)))
             //  A zone at the very edge (the notification handles, on the frame) would have its
             //  pill half out of the picture: it is brought in, but only as far as it takes.
             let px = clamp(ox, bw * 0.5, screen.width - bw * 0.5)
@@ -10691,7 +10700,7 @@ scene Vitreus {
             //  The thread goes to the CENTRE of the zone, where the press would land: it
             //  crosses the control a little, but being a thin thread it does not get in the way
             //  and leaves no doubt where it goes.
-            line { from: floor(px + 0.5), floor(py + 0.5); to: floor(h.zx + h.w * 0.5 + 0.5), floor(h.zy + h.h * 0.5 + 0.5); width: 2.4 * pu; color: mint; opacity: 70% * ein; show: gd > 1.5 * pu or list_row > 0.5 or is_scroll > 0.5 or bar_hint > 0.5 }
+            line { from: floor(px + 0.5), floor(py + 0.5); to: floor(h.zx + h.w * 0.5 + 0.5), floor(h.zy + h.h * 0.5 + 0.5); width: 2.4 * pu; color: mint; opacity: 70% * ein; show: gd > 1.5 * pu or list_row > 0.5 or is_scroll > 0.5 or ed_hint > 0.5 }
             group {
                 scale: 0.55 + 0.45 * ph_pop
                 rotate: (1 - ph_pop) * -24deg
