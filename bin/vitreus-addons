@@ -77,7 +77,10 @@ def read(folder, name):
             raise ValueError("%s: [widget] menu has to be true or false" % name)
         wname = re.sub(r"[\t\r\n]", " ", str(widget.get("name", t.get("name", name))))[:16]       # (the shell lists it a line each, between tabs)
         widget = {"name": wname, "icon": wicon or icon, "menu": widget.get("menu", False)}
-    return {"id": name, "icon": icon, "drawer": drawer, "wallpaper": wallpaper, "widget": widget, "sock": os.path.splitext(os.path.basename(path))[0], "name": str(t.get("name", name))[:28], "author": str(t.get("author", ""))[:40],
+    stop_fact = t.get("stop_fact")
+    if stop_fact is not None and (not isinstance(stop_fact, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", stop_fact)):
+        raise ValueError("%s: stop_fact has to be a fact name (letters, digits and underscores)" % name)
+    return {"id": name, "icon": icon, "drawer": drawer, "wallpaper": wallpaper, "widget": widget, "stop_fact": stop_fact, "sock": os.path.splitext(os.path.basename(path))[0], "name": str(t.get("name", name))[:28], "author": str(t.get("author", ""))[:40],
             "version": str(t.get("version", ""))[:12], "repo": repo_url(t.get("repo") or (remote.get(name) if os.path.realpath(os.path.dirname(folder)) == bundled else "")), "description": str(t.get("description", ""))[:80], "scene": path}
 
 if REMOVE:
