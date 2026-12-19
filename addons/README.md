@@ -12,8 +12,10 @@ An add-on is a small pleamar scene of your own (a widget or a panel) that Vitreu
 | **TV Remote** (`tvremote/`) | Control a Google TV or Android TV over the network. |
 | **VPN** (`vpn/`) | Switch your VPN profiles on and off. |
 | **EQ** (`eq/`) | A ten-band system equalizer with presets. |
+| **Vitreus Palettes** (`vitreus-palettes/`) | The 22 colour palettes adapted from Noctalia, for every compositor. No pill icon: it works from its card. |
+| **Vitreus Prism** (`vitreus-prism/`) | The Vitreus themes' five window border/overlay shader pairs and the UwU cursor trail for Umbriel. No pill icon: it works from its card. |
 
-Each one is listed in Settings > Add-ons. Turn it on and its icon shows up on the add-on pill.
+Each one is listed in Settings > Add-ons. Turn it on; an add-on that names an `icon` shows it on the add-on pill.
 
 ## Writing your own
 
@@ -39,7 +41,9 @@ reads the folders and leaves `addons.json` in the data folder; which are on is k
 **Logic, data and programs.** A scene's logic is the `.luau` file with the scene's name beside it (`addon.plm` and `addon.luau`; the drawer template has one). It keeps what it must in the
 scene's own data folder, `~/.local/share/pleamar/<scene's name>/`, with the `files` and `files.write` services (`sys.ask("files.folder")` is the folder's path, `files.read` and `files.write`
 work by file name), and runs programs with `run(...)`: each one has to be named in the scene's `permissions { run: ... }`, and a program that is not on every machine (a helper like
-`bin/vitreus-feedfetch`) is linked into `~/.local/bin` by `install.sh`. A panel can have a text field, which the shell takes the keys for (an add-on's scene never asks for
+`bin/vitreus-feedfetch`) is linked into `~/.local/bin` by `install.sh`. An add-on that must undo something outside its own data folder when its
+switch is turned off names a fact in `addon.toml` (`stop_fact = "my_off"`): before stopping the scene Vitreus sets that fact true and waits for the scene to set `my_off_done` true
+(up to 4 s), so its logic can clean up. A headless add-on that draws nothing (no `surface`) needs neither `addon-palette.plm` nor `addon-pencil.plm`; the style lint skips the drawing rules for it. A panel can have a text field, which the shell takes the keys for (an add-on's scene never asks for
 the keyboard: on two monitors Hyprland handed it, and the pointer with it, to the wrong copy): the add-on says where the field is with `pleamar --say vitreus "fact axf_on true"` and its
 place (`axf_l`, `axf_t`, `axf_r`, `axf_h`), leaves that spot without a zone of its own, and draws what the shell sends back (`field_q`, `field_kb`, `field_enter`, `field_esc`); the
 template has one, and logic/addons.luau has the messages. The shell tells an add-on the forecast as `wx_*` texts and facts when the scene declares them; an add-on that fetches its own weather should not name its

@@ -114,41 +114,47 @@ def lint(folder):
     if scene not in text:
         return errs + ["scene %s not found" % scene], warns
     body = text[scene]
+    # An add-on with a `surface` draws a panel or overlay and follows the drawing rules; a headless one (a palette or setting helper, no surface at all) needs neither
+    # the palette or pencil pieces nor the checks that only make sense for what is drawn.
+    draw_code = "\n".join(line.partition("//")[0] for line in body.splitlines())
+    draws = bool(re.search(r"^\s*surface\b", draw_code, re.M))
     # the shared pieces are copies: a changed one is the add-on drifting from the shell
     for n in ("addon-palette.plm", "addon-pencil.plm", "addon-theme.plm"):
         mine, ref = os.path.join(folder, n), os.path.join(tpl, n)
         if os.path.isfile(mine) and os.path.isfile(ref) and hashlib.sha256(open(mine, "rb").read()).digest() != hashlib.sha256(open(ref, "rb").read()).digest():
             warns.append("%s differs from the template's: update it, or say why it must differ" % n)
-    if "addon-palette.plm" not in text or 'import "addon-palette.plm"' not in "".join(text[n] for n in plms):
-        errs.append("does not import addon-palette.plm (colours come from the palette)")
-    if 'import "addon-pencil.plm"' not in "".join(text[n] for n in plms):
-        errs.append("does not import addon-pencil.plm (the switches, sliders and icons are drawn there)")
+    if draws:
+        if "addon-palette.plm" not in text or 'import "addon-palette.plm"' not in "".join(text[n] for n in plms):
+            errs.append("does not import addon-palette.plm (colours come from the palette)")
+        if 'import "addon-pencil.plm"' not in "".join(text[n] for n in plms):
+            errs.append("does not import addon-pencil.plm (the switches, sliders and icons are drawn there)")
     ui = "".join(text[n] for n in plms if n not in ("addon-palette.plm", "addon-pencil.plm", "addon-theme.plm"))
-    for n in plms:
-        if n in ("addon-palette.plm", "addon-pencil.plm", "addon-theme.plm"):
-            continue                                   # the shared pieces: compared with the template's above
-        for i, line in enumerate(text[n].splitlines(), 1):
-            code, _, note = line.partition("//")
-            # A literal colour is a #rrggbb or an rgb() of plain numbers; rgb() worked out from facts (a light's own colour) is not one. A line that has
-            # to have one (a hue bar's rainbow) says so and why, `// lint: colour <why>`, and is shown to the reviewer instead of refused.
-            literal = re.search(r"#[0-9a-fA-F]{6}\b|\brgba?\(\s*[0-9.]+\s*,\s*[0-9.]+\s*,\s*[0-9.]+\s*[,)]", code)
-            if literal:
-                why = re.search(r"lint:\s*colou?r\b\s*(.*)", note)
-                if why:
-                    warns.append("%s:%d: a literal colour, marked: %s" % (n, i, why.group(1).strip() or "(no reason given)"))
-                else:
-                    errs.append("%s:%d: a literal colour: use the palette (ink, faint, mint, onmint, card, off, alert), or mark the line `// lint: colour <why>`" % (n, i))
-            m = re.search(r'family:\s*"([^"]+)"', code)
-            if m and m.group(1) != "Space Grotesk":
-                hint = ": icons are drawn in pencil (addon-pencil.plm's PIcon, or SVGs of your own), not with an icon font" if re.search(r"symbols|nerd|icons|awesome", m.group(1), re.I) else ""
-                errs.append("%s:%d: font %s: the shell's is Space Grotesk%s" % (n, i, m.group(1), hint))
-    for word, comp in (("switch", "PSwitch"), ("slider", "PSlider")):
-        if re.search(word, ui, re.I) and not re.search(r"\b%s(Mini)?(Tint)?\(" % comp, ui):
-            warns.append("mentions a %s but never calls %s: is it drawn by hand?" % (word, comp))
-    if not re.search(r"\blet u\s*=", ui):
-        warns.append("no `let u = ...`: lengths are N * u")
-    if "shown" not in ui:
-        warns.append("never uses `shown`: zones must be gated on it")
+    if draws:
+        for n in plms:
+            if n in ("addon-palette.plm", "addon-pencil.plm", "addon-theme.plm"):
+                continue                                   # the shared pieces: compared with the template's above
+            for i, line in enumerate(text[n].splitlines(), 1):
+                code, _, note = line.partition("//")
+                # A literal colour is a #rrggbb or an rgb() of plain numbers; rgb() worked out from facts (a light's own colour) is not one. A line that has
+                # to have one (a hue bar's rainbow) says so and why, `// lint: colour <why>`, and is shown to the reviewer instead of refused.
+                literal = re.search(r"#[0-9a-fA-F]{6}\b|\brgba?\(\s*[0-9.]+\s*,\s*[0-9.]+\s*,\s*[0-9.]+\s*[,)]", code)
+                if literal:
+                    why = re.search(r"lint:\s*colou?r\b\s*(.*)", note)
+                    if why:
+                        warns.append("%s:%d: a literal colour, marked: %s" % (n, i, why.group(1).strip() or "(no reason given)"))
+                    else:
+                        errs.append("%s:%d: a literal colour: use the palette (ink, faint, mint, onmint, card, off, alert), or mark the line `// lint: colour <why>`" % (n, i))
+                m = re.search(r'family:\s*"([^"]+)"', code)
+                if m and m.group(1) != "Space Grotesk":
+                    hint = ": icons are drawn in pencil (addon-pencil.plm's PIcon, or SVGs of your own), not with an icon font" if re.search(r"symbols|nerd|icons|awesome", m.group(1), re.I) else ""
+                    errs.append("%s:%d: font %s: the shell's is Space Grotesk%s" % (n, i, m.group(1), hint))
+        for word, comp in (("switch", "PSwitch"), ("slider", "PSlider")):
+            if re.search(word, ui, re.I) and not re.search(r"\b%s(Mini)?(Tint)?\(" % comp, ui):
+                warns.append("mentions a %s but never calls %s: is it drawn by hand?" % (word, comp))
+        if not re.search(r"\blet u\s*=", ui):
+            warns.append("no `let u = ...`: lengths are N * u")
+        if "shown" not in ui:
+            warns.append("never uses `shown`: zones must be gated on it")
     # every program the add-on runs has to be named in permissions
     m = re.search(r"permissions\s*\{(.*?)\}", ui, re.S)
     granted = set(re.findall(r'"([^"]+)"', "".join(l for l in m.group(1).splitlines() if l.strip().startswith("run")))) if m else set()
