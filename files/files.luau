@@ -281,11 +281,12 @@ end
 function F.save()
     pcall(sys.call, "files.write", "files.json", {
         view = s.view, hidden = s.hidden, sort = s.sort, sortrev = s.sortrev, dirfirst = s.dirfirst, zoom = s.zoom,
-        pins = s.pins, pins_set = true, stars = s.star_list, pin_names = s.pin_names,
+        pins = s.pins, pins_set = true, stars = s.star_list, pin_names = s.pin_names, netplaces = s.netsaved,
     })
 end
 s.star_list = {}
 s.pin_names = {}
+s.netsaved = {}
 do
     local ok, saved = pcall(sys.ask, "files.read", "files.json", "json")
     if ok and type(saved) == "table" then
@@ -299,6 +300,13 @@ do
         if type(saved.pins) == "table" then
             for _, p in ipairs(saved.pins) do
                 if type(p) == "string" and p:sub(1, 1) == "/" then s.pins[#s.pins + 1] = p end
+            end
+        end
+        if type(saved.netplaces) == "table" then
+            for _, n in ipairs(saved.netplaces) do
+                if type(n) == "table" and type(n.uri) == "string" and type(n.name) == "string" and n.uri:find("^%a[%w+.-]*://") then
+                    s.netsaved[#s.netsaved + 1] = { uri = n.uri, name = n.name }
+                end
             end
         end
         if type(saved.pin_names) == "table" then
@@ -1530,7 +1538,7 @@ function F.build_places(found)
     end
     s.places[#s.places + 1] = { name = "NETWORK", kind = 1 }
     for _, n in ipairs(s.nets) do
-        s.places[#s.places + 1] = { name = n.name, path = n.path, pk = 13, kind = 0, eject = not n.sys, net = true, sys = n.sys }
+        s.places[#s.places + 1] = { name = n.name, path = n.path, pk = 13, kind = 0, eject = not n.sys and not n.off, net = true, sys = n.sys, uri = n.uri, saved = n.saved, off = n.off }
     end
     s.places[#s.places + 1] = { name = "Connect…", path = "connect:", pk = 15 }
     local pinned = {}
@@ -1611,7 +1619,7 @@ function F.poll_devices()
                 local share = rest and rest:match("share=([^,]+)") or nil
                 local nm = share and host and (share .. " on " .. host) or host or l
                 if scheme == "mtp" or scheme == "gphoto2" then nm = "Phone or camera" end
-                nets[#nets + 1] = { name = nm, path = s.runtime .. "/gvfs/" .. l }
+                nets[#nets + 1] = { name = nm, path = s.runtime .. "/gvfs/" .. l, host = host and unescape(host):lower(), share = share and unescape(share):lower() }
             end
             s.nets_gvfs = nets
             F.merge_nets()
@@ -1658,14 +1666,53 @@ function F.merge_nets()
             if not seen[n.path] then seen[n.path] = true; nets[#nets + 1] = n end
         end
     end
+    -- the places connected before (kept in files.json): one gvfs has mounted is that mount; one it has not (after a log out, or
+    -- once disconnected) is still listed, and clicking it connects again (gvfs finds the kept password in the keyring)
+    for _, sv in ipairs(s.netsaved) do
+        local host, share = F.net_key(sv.uri)
+        local found
+        for _, n in ipairs(nets) do
+            if n.host and n.host == host and (n.share or "") == (share or "") then found = n end
+        end
+        if found then found.saved = sv.uri
+        else nets[#nets + 1] = { name = sv.name, path = "net:" .. sv.uri, uri = sv.uri, saved = sv.uri, off = true } end
+    end
     local sig = {}
-    for _, n in ipairs(nets) do sig[#sig + 1] = n.path end
+    for _, n in ipairs(nets) do sig[#sig + 1] = n.path .. (n.saved and "*" or "") end
     local key = table.concat(sig, ";")
     if key ~= s.net_sig then
         s.net_sig = key
         s.nets = nets
         if s.home ~= "" then F.build_places(); F.show_places() end
     end
+end
+
+-- a network address's server and share, lower case, the way gvfs names its folder (no user, no port)
+function F.net_key(uri)
+    local host = (uri:match("^%a[%w+.-]*://([^/]+)") or ""):gsub("^.*@", ""):gsub(":%d+$", "")
+    local share = uri:match("^%a[%w+.-]*://[^/]+/([^/]+)")
+    return unescape(host):lower(), share and unescape(share):lower() or nil
+end
+-- after a connection worked the place is kept (its address with the user name, never the password), the newest first
+function F.keep_net(uri)
+    local host, share = F.net_key(uri)
+    if host == "" then return end
+    local raw = uri:match("^%a[%w+.-]*://[^/]+/([^/]+)")
+    local keep = { { uri = uri, name = raw and (unescape(raw) .. " on " .. host) or host } }
+    for _, sv in ipairs(s.netsaved) do
+        local h, sh = F.net_key(sv.uri)
+        if not (h == host and sh == share) then keep[#keep + 1] = sv end
+    end
+    s.netsaved = keep
+    F.save()
+end
+function F.forget_net(uri)
+    local keep = {}
+    for _, sv in ipairs(s.netsaved) do if sv.uri ~= uri then keep[#keep + 1] = sv end end
+    s.netsaved = keep
+    F.save()
+    s.net_sig = nil
+    F.merge_nets()
 end
 
 -- let a drive go: put it away, and if it is a disk of its own (a stick) switch it off too
@@ -1699,6 +1746,7 @@ end
 -- a drive that is not mounted yet is mounted when it is clicked
 function F.open_place(p)
     if p.path == "connect:" then F.ask_dialog("connect", "Connect to server", "", "Connect") return end
+    if p.off and p.uri then F.connect(p.uri) return end
     if p.pk == 2 then
         -- the Trash folder is only there once something has been put in it
         run("mkdir", { "-p", "--", p.path }, function() F.go(p.path) end)
@@ -2421,12 +2469,13 @@ on("place_menu", function(i)
         menu_row(rows, "Connect…", 42, true, 8, "")
     else
         menu_row(rows, "Open", 42, true, 8, "")
-        if p.path:sub(1, 1) == "/" and (not p.dev or p.mounted) then
+        if p.path:sub(1, 1) == "/" and (not p.dev or p.mounted) and not p.off then
             menu_row(rows, "Open in New Tab", 27, true, 18, "")
             menu_row(rows, "Open in New Window", 28, true, 19, "")
         end
         if p.dev then menu_row(rows, p.mounted and "Unmount" or "Mount", p.mounted and 64 or 42, true, 34, "", true) end
-        if p.net and not p.sys then menu_row(rows, "Disconnect", 64, true, 34, "", true) end
+        if p.net and not p.sys and not p.off then menu_row(rows, "Disconnect", 64, true, 34, "", true) end
+        if p.saved then menu_row(rows, "Forget", 78, true, 7, "", not (p.net and not p.sys and not p.off)) end
         if p.pinned then
             menu_row(rows, "Rename…", 65, true, 9, "", true)
             menu_row(rows, "Move Up", 66, true, 34, "")
@@ -4414,6 +4463,7 @@ end
 function F.login_dialog(uri, err, creds)
     local info, host = uri:match("://([^@/]+)@([^/:]+)")
     host = host or uri:match("://([^/:]+)") or uri
+    info = info and unescape(info)
     local dom, user = (info or ""):match("^([^;]+);(.+)$")      -- smb://DOMAIN;user@host/share
     s.ask = "login"
     s.login_uri = uri
@@ -4506,13 +4556,32 @@ function F.from_kwallet(uri, done)
     end)
 end
 
+-- The address with the login's user name in it (smb://DOMAIN;user@host/share), in place of any it had. Answering gio's "User:" alone is
+-- not enough for Samba 4.16 and later: with no user in the address libsmbclient fails with "Invalid argument" (EINVAL, not "access
+-- denied"), so gvfs neither asks again nor connects (gvfs issue 611). gvfs also looks the kept password up by that user.
+local function uri_escape(v) return (v:gsub("[^%w%-._~]", function(c) return string.format("%%%02X", c:byte()) end)) end
+function F.uri_with_user(uri, creds)
+    if not (creds and creds.user and creds.user ~= "") then return uri end
+    local scheme, rest = uri:match("^(%a[%w+.-]*://)(.*)$")
+    if not scheme then return uri end
+    rest = rest:gsub("^[^@/]*@", "")
+    local who = uri_escape(creds.user)
+    if scheme == "smb://" and creds.domain and creds.domain ~= "" then who = uri_escape(creds.domain) .. ";" .. who end
+    return scheme .. who .. "@" .. rest
+end
 -- a place on the network: gvfs mounts it, asking for a login when the server wants one, and then it is a folder like any other
 function F.connect(uri, mode, creds)
     if not uri:find("^%a[%w+.-]*://") then uri = "smb://" .. uri end
     mode = mode or "try"
-    say("Connecting to " .. uri .. "…", 20)
+    local target = mode == "login" and F.uri_with_user(uri, creds) or uri
+    say("Connecting to " .. uri:gsub("://[^@/]*@", "://") .. "…", 20)
     local input = creds and (creds.user .. "\n" .. creds.domain .. "\n" .. creds.pw .. "\n") or ""
-    run("python3", { "-I", "-c", F.NETMOUNT, uri, mode }, function(out, code)
+    run("python3", { "-I", "-c", F.NETMOUNT, target, mode }, function(out, code)
+        -- "Invalid argument" from a Windows share is how Samba says a login is needed (or was refused): see uri_with_user
+        if code == 1 and target:find("^smb://") and (out or ""):lower():find("invalid argument", 1, true) then
+            log("Files: " .. target:gsub("://[^@/]*@", "://") .. " said Invalid argument: taken as a login needed or refused")
+            code = mode == "try" and 3 or 4
+        end
         if code == 3 then
             -- a login is needed: one Dolphin saved in KDE Wallet first (once), else the dialog
             if mode == "try" then
@@ -4557,7 +4626,8 @@ function F.connect(uri, mode, creds)
             end
             return
         end
-        if creds and creds.save and mode == "login" then F.remember_login(uri, creds) end
+        if creds and creds.save and mode == "login" then F.remember_login(target, creds) end
+        F.keep_net(target)
         F.poll_devices()
         local host = ((uri:match("://([^/]+)") or ""):gsub("^.*@", ""):gsub(":%d+$", "")):lower()     -- (not the user@ or the :port)
         -- gvfs's folder for it shows up a little after gio says it is mounted (up to a second or so): look for it a few times
@@ -4806,6 +4876,7 @@ ACT[63] = function()
     if e then F.go(dirname(e.path), nil, e.name) end
 end
 ACT[64] = function(ctx) if ctx.place then F.eject_place(ctx.place) end end
+ACT[78] = function(ctx) if ctx.place and ctx.place.saved then F.forget_net(ctx.place.saved) end end
 ACT[65] = function(ctx)
     local p = ctx.place
     if not (p and p.pinned) then return end
