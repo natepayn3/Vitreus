@@ -453,8 +453,31 @@ return function()
         for k, sk in ipairs(addon_scenes) do if sk == a.sock then table.remove(addon_scenes, k) break end end
         winopen[a.id] = nil                      -- (a window that was open came back by itself when it was switched on again)
         publish_widgets()
-        run("pkill", { "-f", "vitreus-keep " .. a.scene }, function()
+        local function kill_scene()
             run("pkill", { "-f", "pleamar --scene " .. a.scene .. "( |$)" }, function() end)
+        end
+        run("pkill", { "-f", "vitreus-keep " .. a.scene }, function()
+            if not a.stop_fact then kill_scene(); return end
+            -- An add-on that changes files or settings outside its own data folder (addon.toml's `stop_fact`) gets the fact first; it sets
+            -- `<stop_fact>_done` when its cleanup is finished, or is stopped after 4 s anyway.
+            local finished = false
+            local function kill_once()
+                if finished then return end
+                finished = true
+                kill_scene()
+            end
+            after(4000, kill_once)
+            run("pleamar", { "--say", a.sock, "fact " .. a.stop_fact .. " true" }, function()
+                local function poll()
+                    if finished then return end
+                    run("pleamar", { "--say", a.sock, "get " .. a.stop_fact .. "_done" }, function(out, code)
+                        if finished then return end
+                        local v = tostring(out or ""):gsub("%s+$", "")
+                        if code == 0 and (v == "1" or v == "true") then kill_once() else after(100, poll) end
+                    end)
+                end
+                poll()
+            end)
         end)
     end
 
@@ -474,6 +497,7 @@ return function()
                 a.icon = type(a.icon) == "string" and a.icon or nil
                 a.wallpaper = type(a.wallpaper) == "table" and a.wallpaper or nil
                 a.widget = type(a.widget) == "table" and type(a.widget.name) == "string" and a.widget or nil
+                a.stop_fact = type(a.stop_fact) == "string" and a.stop_fact or nil
                 if hidden[a.id] and not a.mine then hidden_n = hidden_n + 1 else out[#out + 1] = a end
             end
         end

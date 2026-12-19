@@ -1,21 +1,12 @@
 language 0.1
-import "addon-palette.plm"
-import "addon-pencil.plm"
 
-//  Vitreus Prism: the Vitreus themes' extras for Umbriel, as a headless add-on.
-//  No surface and no icon: while it is enabled, the logic (vitreus-prism.luau)
-//  installs the palettes, the window border/overlay shaders and the UwU cursor trail,
-//  declares their presets in Umbriel and points Umbriel's border and cursor effects at
-//  the active theme's presets. The scene declares only the palette and look facts the
-//  shell sends to add-ons, so the logic runs again on every theme change.
+//  Vitreus Prism: the Vitreus themes' window borders, overlays and UwU cursor for Umbriel,
+//  as a headless add-on. No surface and no icon: while it is enabled, the logic
+//  (vitreus-prism.luau) installs the shaders and presets into ~/.config/umbriel, adds their
+//  include line to Umbriel's config and follows the active theme's shape. It does nothing
+//  outside an Umbriel session. The shell sets the palette and look facts the shell sends.
 
 scene VitreusPrism {
-    //  The shared pencil pieces expect the panel's unit and redraw frame; this add-on draws
-    //  nothing (no surface), they are here as the house template asks every add-on's folder.
-    let u = 1.0
-    let fr = 0
-    fact shown = 0
-
     permissions {
         services: "files", "files.write", "env"
         run: "mkdir", "cp", "cat", "umbriel"
@@ -55,4 +46,9 @@ scene VitreusPrism {
     fact pal_alert_g = 0.5
     fact pal_alert_b = 0.5
     fact look = 0
+
+    //  The shell sets prism_off true before stopping this scene on switch-off; the logic
+    //  unsets its effects and removes the include line, then sets prism_off_done true.
+    fact prism_off = false
+    fact prism_off_done = false
 }
