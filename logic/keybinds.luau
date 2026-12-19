@@ -81,6 +81,7 @@ return function()
                            hypr = 'hl.unbind("SUPER + Q") -- Close window has another key (Settings > Keybinds)' }
 
     local K = { rows = {}, sel = 0, mask = 0, key = "" }     -- sel: 1-based, 0 = none
+    local bind_lines        -- (further down, with Reset to defaults: a row with no key yet writes its first one with it)
 
     local function wm() return fact.wm_niri == true and "niri" or (fact.wm_hypr == true and "hypr" or "pwm") end
     local function home() return K.home or "" end
@@ -145,7 +146,8 @@ return function()
         local model_rows = {}
         for i, r in ipairs(K.rows) do
             local parts, w, off = caps(r.mask, r.key)
-            local row = { name = tr(r.name), chg = r.changed }
+            if r.missing then parts, w, off = {}, {}, {} end
+            local row = { name = tr(r.name), chg = r.changed, nokey = r.missing == true }
             local names = { "a", "b", "c", "d" }
             for j = 1, 4 do
                 row[names[j]] = parts[j] or ""
@@ -255,6 +257,25 @@ return function()
                         def = { CLOSE.mask, CLOSE.key }, changed = false, virtual = true }
                 end
             end
+            -- An action of the shell's with no line in the file at all (a file written before it existed, as Key hints is for an older one) has a
+            -- row with no key, so it can be given one here; one taken out on this page (its line kept as a comment) is not listed: Reset puts it back.
+            if code == 0 then
+                local acts = {}
+                for act in pairs(DEFAULTS[w]) do acts[#acts + 1] = act end
+                table.sort(acts)
+                for _, act in ipairs(acts) do
+                    if not seen[act] and ACTS[act] then
+                        local cmd, gone = act:match("^%S+ (.+)$") or act, false
+                        for line in (out or ""):gmatch("[^\n]+") do
+                            if line:sub(1, #REMOVED[w]) == REMOVED[w] and line:find(cmd, 1, true) then gone = true end
+                        end
+                        if not gone then
+                            rows[#rows + 1] = { order = #rows + 1, act = act, name = ACTS[act], mask = 0, key = "", text = "",
+                                def = DEFAULTS[w][act][1], changed = false, missing = true }
+                        end
+                    end
+                end
+            end
             table.sort(rows, function(a, b)          -- alphabetical; two binds of one action keep the order they have in the file
                 if a.name ~= b.name then return a.name:lower() < b.name:lower() end
                 return a.order < b.order
@@ -263,7 +284,7 @@ return function()
             -- Settings > Bar > "Key hints" names its key in the line under it: the one the file has now (the first, if there are two), or that there is none.
             local hk = nil
             for _, r in ipairs(rows) do
-                if r.act == "vitreus emit hints_toggle" and not hk then
+                if r.act == "vitreus emit hints_toggle" and not r.missing and not hk then
                     local names = {}
                     for _, m in ipairs(MODS) do if bit32.band(r.mask, m[1]) ~= 0 then names[#names + 1] = m[2]:upper() end end
                     names[#names + 1] = disp_key(r.key):upper()
@@ -340,12 +361,21 @@ return function()
     -- Writes combo `mask`, `key` in place of what row `r` has, in the file; then reloads the window manager and reads the file again.
     local function apply(r, mask, key)
         local old, new = r.text, write_combo(mask, key)
+        if r.missing then old = new end         -- (nothing in the file to rename)
         if not new:match("^[%w_ %+]+$") or not old:match("^[%w_ %+]+$") then text.kb_msg = tr("That key cannot be written to the file") return end
         for i, o in ipairs(K.rows) do
             if o ~= r and o.mask == mask and o.key == key then text.kb_msg = trf("Already used by {name}", { name = tr(o.name) }) return end
         end
-        local script
-        if r.virtual then
+        local script, args
+        if r.missing then
+            -- (a row with no key yet: its lines are added, at the end of the file; on niri inside its binds block, before the closing brace)
+            args = { "-i", "--follow-symlinks" }
+            for _, line in ipairs(bind_lines(wm(), r.act, new, {})) do
+                args[#args + 1] = "-e"
+                args[#args + 1] = (wm() == "niri" and "$i\\" or "$a\\") .. line:gsub("\\", "\\\\")
+            end
+            args[#args + 1] = path()
+        elseif r.virtual then
             -- (nothing to rename: Super+q is taken away and the new key added, at the end of the file)
             script = "$a\\" .. CLOSE_UNBIND[wm()] .. "\\\n" .. close_bind(new)
         elseif wm() == "hypr" and r.act == "close" then
@@ -358,7 +388,7 @@ return function()
             script = 's|^\\(unbind[[:space:]]\\{1,\\}\\)' .. old .. '[[:space:]]*$|\\1' .. new .. '|; ' ..
                      's|^\\(bind[[:space:]]\\{1,\\}\\)' .. old .. '\\([[:space:]]\\)|\\1' .. new .. '\\2|'
         end
-        run("sed", { "-i", "--follow-symlinks", script, path() }, function(_, code)
+        run("sed", args or { "-i", "--follow-symlinks", script, path() }, function(_, code)
             if code ~= 0 then text.kb_msg = trf("Could not write {path}", { path = path() }) return end
             local function done()
                 read(function()
@@ -384,6 +414,7 @@ return function()
     on("kb_delete", function()
         local r = K.rows[K.sel]
         if not r then return end
+        if r.missing then text.kb_msg = tr("It has no key yet: there is nothing to delete") return end
         local old = r.text
         if not old:match("^[%w_ %+]+$") then text.kb_msg = tr("That key cannot be written to the file") return end
         local script
@@ -417,30 +448,32 @@ return function()
     local BLOCK = { hypr = { "-- >>> vitreus defaults (Settings > Keybinds)", "-- <<< vitreus defaults" },
                     pwm = { "# >>> vitreus defaults (Settings > Keybinds)", "# <<< vitreus defaults" },
                     niri = { "// >>> vitreus defaults (Settings > Keybinds)", "// <<< vitreus defaults" } }
+    -- The lines that bind `combo` to `act`, as this window manager's file writes them (and before them, the unbind that frees the key).
+    function bind_lines(w, act, combo, out)
+        local scene, cmd = act:match("^(%S+) (.+)$")
+        if w == "niri" then
+            out[#out + 1] = (act == "vitreus-files") and ("    " .. combo .. ' { spawn "vitreus-files"; }')
+                or ("    " .. combo .. " { spawn-sh \"pleamar --say " .. scene .. " '" .. cmd .. "'\"; }")
+        elseif w == "hypr" then
+            local run_it = (act == "vitreus-files") and 'PATH=\\"$HOME/.local/bin:$PATH\\" vitreus-files'
+                or ('PATH=\\"$HOME/.local/bin:$PATH\\" pleamar --say ' .. scene .. ' \\"' .. cmd .. '\\"')
+            out[#out + 1] = 'hl.unbind("' .. combo .. '")'
+            out[#out + 1] = 'hl.bind("' .. combo .. '", hl.dsp.exec_cmd("' .. run_it .. '"))'
+        else
+            local run_it = (act == "launch vitreus-files") and "launch vitreus-files"
+                or ('launch pleamar --say ' .. scene .. ' "' .. cmd .. '"')
+            out[#out + 1] = "unbind " .. combo
+            out[#out + 1] = "bind " .. combo .. " " .. run_it
+        end
+        return out
+    end
     local function default_lines(w)
         local out = { BLOCK[w][1] }
         local acts = {}
         for act in pairs(DEFAULTS[w]) do acts[#acts + 1] = act end
         table.sort(acts)
         for _, act in ipairs(acts) do
-            local scene, cmd = act:match("^(%S+) (.+)$")
-            for _, d in ipairs(DEFAULTS[w][act]) do
-                local combo = write_combo(d[1], d[2])
-                if w == "niri" then
-                    out[#out + 1] = (act == "vitreus-files") and ("    " .. combo .. ' { spawn "vitreus-files"; }')
-                        or ("    " .. combo .. " { spawn-sh \"pleamar --say " .. scene .. " '" .. cmd .. "'\"; }")
-                elseif w == "hypr" then
-                    local run_it = (act == "vitreus-files") and 'PATH=\\"$HOME/.local/bin:$PATH\\" vitreus-files'
-                        or ('PATH=\\"$HOME/.local/bin:$PATH\\" pleamar --say ' .. scene .. ' \\"' .. cmd .. '\\"')
-                    out[#out + 1] = 'hl.unbind("' .. combo .. '")'
-                    out[#out + 1] = 'hl.bind("' .. combo .. '", hl.dsp.exec_cmd("' .. run_it .. '"))'
-                else
-                    local run_it = (act == "launch vitreus-files") and "launch vitreus-files"
-                        or ('launch pleamar --say ' .. scene .. ' "' .. cmd .. '"')
-                    out[#out + 1] = "unbind " .. combo
-                    out[#out + 1] = "bind " .. combo .. " " .. run_it
-                end
-            end
+            for _, d in ipairs(DEFAULTS[w][act]) do bind_lines(w, act, write_combo(d[1], d[2]), out) end
         end
         out[#out + 1] = BLOCK[w][2]
         if w == "niri" then out[#out + 1] = "}" end          -- (niri has one `binds` per file: the block goes inside it, before its closing brace)
