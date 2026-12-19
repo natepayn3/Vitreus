@@ -1,6 +1,9 @@
 part BarShapes {
             //  the calendar included, is a drawer of its own that drops from it, below.
             box shell { at: cx, mix(bar.y0 + pop / 2, yo + th.ts / 2, fm); size: mix(bar.w + pv * 10 * u, screen.width, fm), mix(bar.h + pop, th.ts, fm); corner: mix(bar.rad, 0, fm) }
+            //  The auto-hide clock's pill (`ahc.*`, Settings > Bar > "Keep the clock visible"): down from the top edge while the bar is away, melted into the bar as they pass.
+            //  No name: a named shape takes clicks, and this one sits over the windows. Off the screen while it is in (`show:` does not take a shape off the glass).
+            box { at: cx + if(ah_ck > 0.004 and sb > 0.5, 0, 30000), ahc.d * ah_ck - (ahc.d + ahc.P) / 2; size: ahc.w, ahc.d + ahc.P; corner: ahc.d / 2 * (1 - 0.73 * sq); blend: (16 * u) * bk }
             //  Down the left: the strip, and the frame's other two edges, plain rectangles. The inside corners are rounded by a ring: a rounded
             //  rectangle drawn as an outline as thick as the frame, whose inner edge is the opening (its left side lies in the strip), so the corners
             //  are exact curves and the glass's edge light runs round them unbroken. The ring has NO NAME on purpose: a named shape takes clicks across
