@@ -87,7 +87,7 @@ local function insert_include(s)
     local section = s:sub(contentStart, nextA and (nextA - 1) or #s)
     local fa, fb = section:find("files%s*=%s*%[")
     if not fa then
-        return s:sub(1, contentStart - 1) .. '\nfiles = ["' .. PRESETS_NAME .. '"]' .. s:sub(contentStart)
+        return s:sub(1, contentStart - 1) .. 'files = ["' .. PRESETS_NAME .. '"]\n' .. s:sub(contentStart)
     end
     local bracket = contentStart + fb - 1 -- absolute index of '['
     -- the closing ']' on a line, ignoring comments after '#'
@@ -143,6 +143,10 @@ local function remove_include(s)
     local inner = s:sub(bracket + 1, close - 1)
     local token = '"' .. PRESETS_NAME .. '"'
     local rel = inner:find(token, 1, true)
+    if not rel then
+        token = "'" .. PRESETS_NAME .. "'"
+        rel = inner:find(token, 1, true)
+    end
     if not rel then return s end
     local ts = bracket + rel
     local te = ts + #token - 1
