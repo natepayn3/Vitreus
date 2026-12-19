@@ -12,6 +12,21 @@ part Keybinds {
             let kb.t2 = kb.t1 + kb.h1 + 30 * pu                         // the editor's top (its name, CHANGE, 13 above it)
             let kb.h2 = if(kb_sel >= 0, 118, 54) * pu
             let kb.xr = spx + 424 * pw                                  // the right end of a row
+            //  The page scrolls inside the panel, as the other long pages do: the list, then the editor (taller while a row is in edit), then
+            //  the line under it. `kb.h` is all of it, in units; `kb.off` is how far it has gone up, in whole pixels.
+            let kb.h = 12 + kb.n * 26 + 30 + if(kb_sel >= 0, 118, 54) + 34
+            let kb.sc = clamp(kb_scroll, 0, max(0, kb.h - set.h))
+            let kb.off = floor(kb.sc * pu + 0.5)
+            let kb.top = sby + kb.off                                   // what is at the top of the view and at its foot, in the page's own y
+            let kb.bot = sby + kb.off + set.h * pu
+            clip box { at: spx + 224 * pw, sby + set.h / 2 * pu; size: 456 * pw, set.h * pu }
+            zone box kb_wheel { at: spx + 219 * pw, sby + set.h / 2 * pu; size: 446 * pw, set.h * pu; active: set_pgy > 0.5 }
+            on scroll kb_wheel { kb_scroll_to = clamp(kb_scroll_to - wheel * 44, 0, max(0, kb.h - set.h)) }
+            //  The same keys, for while the walk holds the keyboard: a page down and a page up.
+            on scroll_down while panel == settings and set_page == pg_keys and scroll_pick != 0 and scroll_pick != 2 { kb_scroll_to = clamp(kb_scroll_to + 320, 0, max(0, kb.h - set.h)) }
+            on scroll_up while panel == settings and set_page == pg_keys and scroll_pick != 0 and scroll_pick != 2 { kb_scroll_to = clamp(kb_scroll_to - 320, 0, max(0, kb.h - set.h)) }
+            group {
+            move: 0, -kb.off
 
             //  Card one: the list.
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
@@ -79,8 +94,10 @@ part Keybinds {
                     //  A bind that is not the one the shell ships with: a dot before its keys.
                     ellipse { at: kb.xr - (kb_rows.$i.ra + kb_rows.$i.wa / 2 + 9) * pu, kbi.y; radius: 2.4 * pu; color: mint; show: kb_rows.$i.chg }
                 }
-                zone box kb_hit.$i { at: spx + 219 * pw, kbi.y; size: 430 * pw, 24 * pu; corner: 9 * pu; cursor: pointer; active: kb_rows.count > i and set_pgy > 0.5 }
-                on press kb_hit.$i { emit kb_select(i) }
+                zone box kb_hit.$i { at: spx + 219 * pw, kbi.y; size: 430 * pw, 24 * pu; corner: 9 * pu; cursor: pointer; active: kb_rows.count > i and set_pgy > 0.5 and kbi.y > kb.top and kbi.y < kb.bot }
+                on scroll kb_hit.$i { kb_scroll_to = clamp(kb_scroll_to - wheel * 44, 0, max(0, kb.h - set.h)) }
+                //  The editor opens under the list: the page goes down to it, so its keys and Save are in view (the row stays lit in the list).
+                on press kb_hit.$i { emit kb_select(i); kb_scroll_to = max(0, 12 + kb.n * 26 + 30 + 118 + 34 - set.h) }
             }
 
             //  Card two: the editor, named CHANGE above it.
@@ -155,23 +172,23 @@ part Keybinds {
                 box { from: spx + 14 * pw, kb.t2 + 78 * pu; size: 78 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: if(kb_dirty, 26% + 12% * kb_save_hit.hover, 8%) }
                 PPillOutline((spx + 14 * pw) + 39 * pu, (kb.t2 + 78 * pu) + 13 * pu, 78 * pu, 26 * pu, 13 * pu, kb_save_hit.hover, clamp(3 * (if(kb_dirty, 26% + 12% * kb_save_hit.hover, 8%)), 0, 1), pu)
                 group { scale: rs; pivot: floor(spx + 14 * pw + 39 * pu + 0.5), floor(kb.t2 + 91 * pu + 0.5); text "Save" { at: floor(spx + 14 * pw + 39 * pu + 0.5), floor(kb.t2 + 91 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 600; color: mint; opacity: if(kb_dirty, 100%, 40%); family: "Space Grotesk" } }
-                zone box kb_save_hit { from: spx + 14 * pw, kb.t2 + 78 * pu; size: 78 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: kb_dirty and set_pgy > 0.5 }
+                zone box kb_save_hit { from: spx + 14 * pw, kb.t2 + 78 * pu; size: 78 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: kb_dirty and set_pgy > 0.5 and kb.t2 + 91 * pu < kb.bot and kb.t2 + 91 * pu > kb.top }
                 on press kb_save_hit { emit kb_save }
                 box { from: spx + 14 * pw + 84 * pu, kb.t2 + 78 * pu; size: 78 * pu, 26 * pu; corner: 13 * pu; color: ink; opacity: 8% + 10% * kb_reset_hit.hover }
                 PPillOutline((spx + 14 * pw + 84 * pu) + 39 * pu, (kb.t2 + 78 * pu) + 13 * pu, 78 * pu, 26 * pu, 13 * pu, kb_reset_hit.hover, clamp(3 * (8% + 10% * kb_reset_hit.hover), 0, 1), pu)
                 group { scale: rs; pivot: floor(spx + 14 * pw + 123 * pu + 0.5), floor(kb.t2 + 91 * pu + 0.5); text "Reset" { at: floor(spx + 14 * pw + 123 * pu + 0.5), floor(kb.t2 + 91 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 600; color: ink; opacity: 85%; family: "Space Grotesk" } }
-                zone box kb_reset_hit { from: spx + 14 * pw + 84 * pu, kb.t2 + 78 * pu; size: 78 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: kb_sel >= 0 and set_pgy > 0.5 }
+                zone box kb_reset_hit { from: spx + 14 * pw + 84 * pu, kb.t2 + 78 * pu; size: 78 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: kb_sel >= 0 and set_pgy > 0.5 and kb.t2 + 91 * pu < kb.bot and kb.t2 + 91 * pu > kb.top }
                 on press kb_reset_hit { emit kb_reset }
                 box { from: spx + 14 * pw + 168 * pu, kb.t2 + 78 * pu; size: 78 * pu, 26 * pu; corner: 13 * pu; color: ink; opacity: 8% + 10% * kb_cancel_hit.hover }
                 PPillOutline((spx + 14 * pw + 168 * pu) + 39 * pu, (kb.t2 + 78 * pu) + 13 * pu, 78 * pu, 26 * pu, 13 * pu, kb_cancel_hit.hover, clamp(3 * (8% + 10% * kb_cancel_hit.hover), 0, 1), pu)
                 group { scale: rs; pivot: floor(spx + 14 * pw + 207 * pu + 0.5), floor(kb.t2 + 91 * pu + 0.5); text "Cancel" { at: floor(spx + 14 * pw + 207 * pu + 0.5), floor(kb.t2 + 91 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 600; color: ink; opacity: 85%; family: "Space Grotesk" } }
-                zone box kb_cancel_hit { from: spx + 14 * pw + 168 * pu, kb.t2 + 78 * pu; size: 78 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: kb_sel >= 0 and set_pgy > 0.5 }
+                zone box kb_cancel_hit { from: spx + 14 * pw + 168 * pu, kb.t2 + 78 * pu; size: 78 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: kb_sel >= 0 and set_pgy > 0.5 and kb.t2 + 91 * pu < kb.bot and kb.t2 + 91 * pu > kb.top }
                 on press kb_cancel_hit { emit kb_cancel }
                 //  Delete takes the bind out of the file (it stays there as a comment; Restore, in the list, puts it back).
                 box { from: spx + 14 * pw + 252 * pu, kb.t2 + 78 * pu; size: 78 * pu, 26 * pu; corner: 13 * pu; color: #ff6b6b; opacity: 10% + 16% * kb_delete_hit.hover }
                 PPillOutline((spx + 14 * pw + 252 * pu) + 39 * pu, (kb.t2 + 78 * pu) + 13 * pu, 78 * pu, 26 * pu, 13 * pu, kb_delete_hit.hover, clamp(3 * (10% + 16% * kb_delete_hit.hover), 0, 1), pu)
                 group { scale: rs; pivot: floor(spx + 14 * pw + 291 * pu + 0.5), floor(kb.t2 + 91 * pu + 0.5); text "Delete" { at: floor(spx + 14 * pw + 291 * pu + 0.5), floor(kb.t2 + 91 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 600; color: #ff6b6b; family: "Space Grotesk" } }
-                zone box kb_delete_hit { from: spx + 14 * pw + 252 * pu, kb.t2 + 78 * pu; size: 78 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; label: "Delete this keybind"; active: kb_sel >= 0 and set_pgy > 0.5 }
+                zone box kb_delete_hit { from: spx + 14 * pw + 252 * pu, kb.t2 + 78 * pu; size: 78 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; label: "Delete this keybind"; active: kb_sel >= 0 and set_pgy > 0.5 and kb.t2 + 91 * pu < kb.bot and kb.t2 + 91 * pu > kb.top }
                 on press kb_delete_hit { emit kb_delete }
             }
             //  Every bind of the shell's back to the key it ships with (a second press confirms: it overwrites the keys that were changed).
@@ -180,12 +197,36 @@ part Keybinds {
                 box { from: kb.xr - 140 * pu, kb.t2 + 14 * pu; size: 140 * pu, 26 * pu; corner: 13 * pu; color: if(kb_arm, #ff6b6b, mint); opacity: 12% + 14% * kb_defaults_hit.hover + 14% * if(kb_arm, 1, 0) }
                 PPillOutline((kb.xr - 140 * pu) + 70 * pu, (kb.t2 + 14 * pu) + 13 * pu, 140 * pu, 26 * pu, 13 * pu, kb_defaults_hit.hover, clamp(3 * (12% + 14% * kb_defaults_hit.hover + 14% * if(kb_arm, 1, 0)), 0, 1), pu)
                 group { scale: rs; pivot: floor(kb.xr - 70 * pu + 0.5), floor(kb.t2 + 27 * pu + 0.5); text pick(if(kb_arm, 1, 0), "Reset to defaults", "Press again to reset") { at: floor(kb.xr - 70 * pu + 0.5), floor(kb.t2 + 27 * pu + 0.5); anchor: center; align: center; size: 15; weight: 600; color: if(kb_arm, #ff6b6b, mint); family: "Space Grotesk" } }
-                zone box kb_defaults_hit { from: kb.xr - 140 * pu, kb.t2 + 14 * pu; size: 140 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; label: "Reset every keybind to the default"; active: kb_sel < 0 and set_pgy > 0.5 }
+                zone box kb_defaults_hit { from: kb.xr - 140 * pu, kb.t2 + 14 * pu; size: 140 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; label: "Reset every keybind to the default"; active: kb_sel < 0 and set_pgy > 0.5 and kb.t2 + 27 * pu < kb.bot and kb.t2 + 27 * pu > kb.top }
                 on press kb_defaults_hit { emit kb_defaults }
             }
             //  How the last save went (or why it did not).
             group { scale: rs; pivot: floor(kb.xr + 0.5), floor(kb.t2 + kb.h2 + 17 * pu + 0.5); text kb_msg { at: floor(kb.xr + 0.5), floor(kb.t2 + kb.h2 + 17 * pu + 0.5); anchor: right center; align: right; size: 14.5; width: (420 * pw) / rs; lines: 1; color: mint; family: "Space Grotesk" } }
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(kb.t2 + kb.h2 + 17 * pu + 0.5); text "A shortcut the window manager already uses does its own thing and is not heard here" { at: floor(spx + 14 * pw + 0.5), floor(kb.t2 + kb.h2 + 17 * pu + 0.5); anchor: left center; size: 13; width: (420 * pw) / rs; lines: 1; color: faint; opacity: 80%; family: "Space Grotesk"; show: kb_cap } }
+            }
+
+            //  The scrollbar and the "More" cue, as on the other long pages: a thumb as tall as the view is of the page, and a pill at the
+            //  foot of the view while there is more below (pressing it scrolls a screenful down).
+            let kb.thh = set.h * set.h / max(set.h, kb.h)
+            let kb.thy = kb.thh / 2 + kb.sc / max(1, kb.h - set.h) * (set.h - kb.thh)
+            box { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 3 * pu, set.h * pu; corner: 1.5 * pu; color: ink; opacity: if(kb.h > set.h, 6%, 0%) }
+            box { at: spx + 442 * pw, sby + kb.thy * pu; size: 3 * pu, kb.thh * pu; corner: 1.5 * pu; color: mix(ink, mint, scroll_pick != 0); opacity: if(kb.h > set.h, mix(18%, 55%, scroll_pick != 0), 0%) }
+            let kb.cue = clamp((kb.h - set.h - kb.sc) / 24, 0, 1)
+            let kb.cuey = sby + (set.h - 26) * pu + 2.5 * pu * sin(time * 270)
+            repeat i in 0..16 {
+                let fk = (i + 1) / 16
+                box { from: spx - 4 * pw, sby + (set.h - 56 + i * 3.5) * pu; size: 448 * pw, 3.5 * pu + 0.5; color: deep; opacity: 45% * fk * fk * kb.cue }
+            }
+            box { at: spx + 224 * pw, kb.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: deep; opacity: 80% * kb.cue }
+            box { at: spx + 224 * pw, kb.cuey; size: 76 * pu, 26 * pu; corner: 13 * pu; color: mint; opacity: (10% + 14% * kb_cue_hit.hover) * kb.cue }
+            path { at: spx + 204 * pw, kb.cuey - 1 * pu; stroke: 1.6 * pu; color: mint; opacity: kb.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+            path { at: spx + 204 * pw, kb.cuey + 4 * pu; stroke: 1.6 * pu; color: mint; opacity: kb.cue; move -4 * pu, -3 * pu; line 0, 1 * pu; line 4 * pu, -3 * pu }
+            group { scale: rs; pivot: floor(spx + 232 * pw + 0.5), floor(kb.cuey + 0.5); text "More" { at: floor(spx + 232 * pw + 0.5), floor(kb.cuey + 0.5); anchor: center; size: 16.5; weight: 700; color: ink; opacity: kb.cue; family: "Space Grotesk" } }
+            zone box kb_cue_hit { at: spx + 224 * pw, sby + (set.h - 26) * pu; size: 76 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: kb.cue > 0.5 and set_pgy > 0.5 }
+            on press kb_cue_hit { kb_scroll_to = clamp(kb_scroll_to + 342, 0, max(0, kb.h - set.h)) }
+            zone box kb_bar_hit { at: spx + 442 * pw, sby + set.h / 2 * pu; size: 14 * pu, set.h * pu; cursor: pointer; active: kb.h > set.h and set_pgy > 0.5 }
+            on press kb_bar_hit { kb_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - kb.thh / 2) / max(1, set.h - kb.thh) * (kb.h - set.h), 0, max(0, kb.h - set.h)) }
+            on drag kb_bar_hit { kb_scroll_to = clamp((((pointer.y - ty.set) - sby) / pu - kb.thh / 2) / max(1, set.h - kb.thh) * (kb.h - set.h), 0, max(0, kb.h - set.h)) }
 
             include "keybinds_keys.plm"
         }
