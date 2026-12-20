@@ -962,6 +962,10 @@ scene Vitreus {
     //  with the time (`ahc.*`). It has no zone, so it never takes a click from the window under it; the edge still brings the bar back as before.
     event bar_ah_clock_toggle ->
     fact bar_ah_clock = false
+    //  Settings > Bar > "Clock size" (with the clock kept visible; logic/dock.luau keeps it): how big its time is, 1 to 2.5 (100 to 250 %, `ahc.k`); its row is dimmed while the clock is not kept.
+    event bar_ah_clock_size ->
+    fact bar_ah_clock_scale = 1
+    text bar_ah_clock_text = "100%"
     event bar_show_bat ->
     event bar_show_dsk ->            // Settings > Bar > "Show the icons" (logic/bar_layout.luau)
     event bar_show_sr ->
@@ -7309,7 +7313,7 @@ scene Vitreus {
     let wm.h = 1040                      // the Pleamar-WM page: to the bottom of its last card
     let ad.h = 36 + max(1, addons.count) * 80 + 51 + if(ad_hidn > 0.5, 22, 0)                 // the Add-ons page: a card each (80 apart), and the line under them
     let ck.h = 1296.5                    // the Widgets page: the clock's cards, the system monitor's, the visualiser's, then the Sun Clock's, to the bottom of the last
-    let br.h = 1202                     // the Bar page: the bottom of its last card, and 8 below it (its edge shows at the end of the scroll)
+    let br.h = 1238                     // the Bar page: the bottom of its last card, and 8 below it (its edge shows at the end of the scroll)
     let wsg.h = 742                    // the Workspaces page, the same
     let hy.h = 500.5                     // the Hyprland page: to the bottom of its last card
     let gl.h = 1133                    // the Glass page: to the bottom of its last card (its first 40, where a header was, are taken off in `gl.off`)
@@ -7856,9 +7860,10 @@ scene Vitreus {
     let ah.dko = if(ah.dh, cdk.t + 8 + 40, 0) * (1 - fm) * (1 - lm)
     //  The auto-hide clock (`bar_ah_clock`): a pill at the top edge, centred, `ahc.d` deep, as wide as the time and a margin. Its box runs `ahc.P` above the screen so only its
     //  bottom corners are seen; `ahc.y` is the middle of what shows. It is shaped in pages/bar_shapes.plm (the bar's glass, so it melts into the bar as they pass) and its text is after the bar's clock.
-    let ahc.tw = ahc_hw.width + ahc_mw.width + (1 - bar_c24_pill) * (ahc_aw.width + 3 * bz)
-    let ahc.w = ahc.tw + 24 * bu
-    let ahc.d = 22 * bz
+    let ahc.k = bar_ah_clock_scale       // the Clock size row of Settings > Bar: 1 to 2.5 (100 to 250 %)
+    let ahc.tw = ahc_hw.width + ahc_mw.width + (1 - bar_c24_pill) * (ahc_aw.width + 3 * bz * ahc.k)
+    let ahc.w = ahc.tw + 24 * bu * ahc.k
+    let ahc.d = 22 * bz * ahc.k
     let ahc.P = 20
     let ahc.y = ahc.d * ah_ck - ahc.d / 2
     let cdk.resty = mix(cdk.yt + cdk.H / 2, cdk.ye - cdk.H / 2, cdk.sb) - 8 * dkm + ah.dko          // (one centred dock floats 8 above the edge, as the Island bar does below the top; auto-hidden, below it)
@@ -9648,9 +9653,9 @@ scene Vitreus {
     group {
         show: ah_ck > 0.004 and sb > 0.5
         opacity: clamp(ah_ck * 1.4 - 0.2, 0, 1)
-        text clock_h { at: floor(cx - ahc.tw / 2 + 0.5), floor(ahc.y + 0.5); anchor: left center; size: 15 * bz; weight: 700; lines: 1; measure: ahc_hw; color: ink; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
-        text clock_mm { at: floor(cx - ahc.tw / 2 + ahc_hw.width + 0.5), floor(ahc.y + 0.5); anchor: left center; size: 15 * bz; weight: 700; lines: 1; measure: ahc_mw; color: mint; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
-        text bar_ap { at: floor(cx - ahc.tw / 2 + ahc_hw.width + ahc_mw.width + 3 * bz + 0.5), floor(ahc.y + 1 * bz + 0.5); anchor: left center; size: 9 * bz; weight: 600; lines: 1; measure: ahc_aw; color: faint; opacity: 1 - bar_c24_pill; family: "Space Grotesk" }
+        text clock_h { at: floor(cx - ahc.tw / 2 + 0.5), floor(ahc.y + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; measure: ahc_hw; color: ink; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+        text clock_mm { at: floor(cx - ahc.tw / 2 + ahc_hw.width + 0.5), floor(ahc.y + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; measure: ahc_mw; color: mint; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+        text bar_ap { at: floor(cx - ahc.tw / 2 + ahc_hw.width + ahc_mw.width + 3 * bz * ahc.k + 0.5), floor(ahc.y + 1 * bz * ahc.k + 0.5); anchor: left center; size: 9 * bz * ahc.k; weight: 600; lines: 1; measure: ahc_aw; color: faint; opacity: 1 - bar_c24_pill; family: "Space Grotesk" }
     }
     //  Down the left the clock is stacked in the strip: the hour, the minutes under it in the accent, the day and the date, all on the strip's middle line
     //  (no am/pm: the strip is as thick as the Island's bar, and there is no room beside the hour for it).
