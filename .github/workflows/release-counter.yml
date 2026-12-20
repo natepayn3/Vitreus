@@ -1,0 +1,31 @@
+name: Attach the update counter
+# Settings > About's "Anonymous telemetry": Update & restart downloads `updated` from the latest release, and that file's
+# download count is how many people update. Every release needs the file, so it is attached here as each one is published.
+# A release that already has it is left alone: uploading it again would start its count over.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (empty: the latest release)"
+        required: false
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Attach `updated` unless it is there
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          [ -n "$TAG" ] || TAG=$(gh release view --json tagName --jq .tagName)
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx updated; then
+            echo "$TAG already has updated: left alone"; exit 0
+          fi
+          printf 'Vitreus update counter. See the README: "Counting users".\n' > updated
+          gh release upload "$TAG" updated
+          echo "attached updated to $TAG"
