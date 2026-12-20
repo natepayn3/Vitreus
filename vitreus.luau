@@ -6341,12 +6341,14 @@ on("glass_bend_toggle", function() glass.bend = not glass.bend; glass_refresh();
 on("glass_auto_toggle", function() glass.auto = not glass.auto; glass_refresh(); glass_save_soon() end)
 
 -- ── Display ───────────────────────────────────────────────────────────────────────────────────────────
--- The Display page of the settings: what Hyprland reports for each monitor (`hyprctl monitors -j`)
--- is read into a DRAFT that the page edits (the mode, its position, scale, rotation and the SDR levels), and
--- Apply sends it to Hyprland with `hyprctl eval` (`hl.monitor{…}`, since this Hyprland reads a Lua config).
+-- The Display page of the settings: what the desktop reports for each monitor (`hyprctl monitors -j`)
+-- is read into a DRAFT that the page edits (the mode, its position, scale, rotation and the SDR levels).
+-- On Hyprland Apply sends it with `hyprctl eval` (`hl.monitor{…}`, since this Hyprland reads a Lua config). On
+-- pleamar-wm and Umbriel it is tried at once with `wlr-randr`, and once kept it is written to session.conf
+-- (pleamar-wm, read at the next login) or to Umbriel's own config with `vitreus-umbriel set` (`output.<name>.*`,
+-- so it holds past the session). On Hyprland it is also written to `vitreus_monitors.lua`, which `hyprland.lua` loads.
 -- A change to how the screen looks can leave you with a screen you cannot read, so an applied change is on trial
--- for 15 seconds: Keep makes it stay (and writes it to `vitreus_monitors.lua`, which `hyprland.lua` loads, so it
--- survives a restart), and anything else, including not answering, puts back what was there.
+-- for 15 seconds: Keep makes it stay, and anything else, including not answering, puts back what was there.
 -- (In a block of its own: the file is at Luau's limit of 200 locals in one scope, and this section's are its own.)
 do
 local DISP_SCALES = { "auto", 1.0, 1.25, 1.333333, 1.5, 1.75, 2.0 }
@@ -6449,8 +6451,10 @@ end
 
 local function disp_changed(m, d)
     local cur = disp_spec_of(m)
-    return cur.res ~= d.res or cur.hz ~= d.hz or cur.x ~= d.x or cur.y ~= d.y or math.abs(cur.scale - (d.scale == "auto" and cur.scale or d.scale)) > 0.001
-        or d.scale == "auto" or cur.transform ~= d.transform or math.abs((cur.sdrb or 1) - (d.sdrb or 1)) > 0.004
+    local changed = cur.res ~= d.res or cur.hz ~= d.hz or cur.x ~= d.x or cur.y ~= d.y or math.abs(cur.scale - (d.scale == "auto" and cur.scale or d.scale)) > 0.001
+        or d.scale == "auto" or cur.transform ~= d.transform
+    if changed or on_umb then return changed end       -- Umbriel has no SDR brightness or saturation of its own
+    return math.abs((cur.sdrb or 1) - (d.sdrb or 1)) > 0.004
         or math.abs((cur.sdrs or 1) - (d.sdrs or 1)) > 0.004
 end
 
@@ -6730,7 +6734,8 @@ function disp_wm.apply(on_trial)
     local lines, names, drafts = {}, {}, {}
     for _, m in ipairs(disp_mons) do
         local d = disp_draft[m.name]
-        drafts[#drafts + 1] = { name = m.name, res = d.res, hz = d.hz, x = d.x - mx, y = d.y - my, scale = d.scale, transform = d.transform or 0 }
+        local scale = (on_umb and d.scale == "auto") and 1 or d.scale
+        drafts[#drafts + 1] = { name = m.name, res = d.res, hz = d.hz, x = d.x - mx, y = d.y - my, scale = scale, transform = d.transform or 0 }
         local line = string.format("monitor %s %s@%d at %d,%d", m.name, d.res, d.hz, d.x - mx, d.y - my)
         if d.scale ~= "auto" and math.abs(d.scale - 1) > 0.001 then line = line .. " scale " .. disp_num(d.scale, 6) end
         local t = ({ [1] = " transform 90", [2] = " transform 180", [3] = " transform 270" })[d.transform or 0]
@@ -6748,18 +6753,51 @@ function disp_wm.apply(on_trial)
     text.disp_msg = tr("Applying…")
     disp_wm.live(drafts, function(how, why)
         if how == "ok" then
-            on_trial({ before = before, lines = lines, names = names })
+            on_trial({ before = before, lines = lines, names = names, drafts = drafts })
         elseif how == "noask" then
-            disp_wm.write(lines, names, function(ok)
-                text.disp_msg = ok and tr("Saved to session.conf: it applies at your next login (wlr-randr is not installed, so the monitors cannot be changed now).")
-                    or tr("Could not write session.conf.")
-            end)
+            if on_umb then
+                text.disp_msg = tr("wlr-randr is not installed: nothing was changed.")
+            else
+                disp_wm.write(lines, names, function(ok)
+                    text.disp_msg = ok and tr("Saved to session.conf: it applies at your next login (wlr-randr is not installed, so the monitors cannot be changed now).")
+                        or tr("Could not write session.conf.")
+                end)
+            end
         elseif how == "nomode" then
             text.disp_msg = require("logic/i18n")()("{why}: nothing was changed.", { why = why })
+        elseif on_umb then
+            text.disp_msg = tr("Umbriel would not take that layout: nothing was changed.")
         else
             text.disp_msg = tr("pleamar-wm would not take that layout: nothing was changed.")
         end
     end)
+end
+
+-- What Keep writes on Umbriel: each monitor's output keys through `vitreus-umbriel set`, which keeps them in the file of
+-- Vitreus's own that the person's config includes (the same file Settings > Umbriel uses). Written one key at a time so
+-- two keys never race for the helper's lock; any refusal stops there and is told to the page.
+function disp_wm.keep_umb(wm, done)
+    local writes = {}
+    for _, d in ipairs(wm.drafts or {}) do
+        local name = (tostring(d.name):gsub('"', '\\"'))
+        local base = 'output."' .. name .. '".'
+        writes[#writes + 1] = { base .. "mode", '"' .. d.res .. "@" .. string.format("%.0f", tonumber(d.hz) or 60) .. '"' }
+        writes[#writes + 1] = { base .. "position", string.format("[%d, %d]", d.x, d.y) }
+        writes[#writes + 1] = { base .. "scale", disp_num(d.scale == "auto" and 1 or d.scale, 6) }
+        local t = ({ [0] = "normal", [1] = "90", [2] = "180", [3] = "270" })[tonumber(d.transform) or 0] or "normal"
+        writes[#writes + 1] = { base .. "transform", '"' .. t .. '"' }
+    end
+    if #writes == 0 then return done(false) end
+    local i = 0
+    local function step()
+        i = i + 1
+        if i > #writes then return done(true) end
+        run("vitreus-umbriel", { "set", writes[i][1], writes[i][2] }, function(_, code)
+            if code ~= 0 then return done(false) end
+            step()
+        end)
+    end
+    step()
 end
 
 -- Read what Hyprland says, and keep the draft of every monitor that is there.
@@ -6804,7 +6842,9 @@ local function disp_read(done, max_age)
             end
             disp_ro = true
         else
-            disp_ro = false
+            -- Hyprland and niri answer with their modes and take `hl.monitor`; Umbriel's shim answers in
+            -- Hyprland's words too, but there the change goes through wlr-randr and is kept in its config.
+            disp_ro = on_umb
         end
         if not ok or type(list) ~= "table" then return done and done() end
         local mons = {}
@@ -6878,8 +6918,29 @@ local function disp_specs_now()           -- what the screens are, as specs: to 
     return specs
 end
 
--- Sends specs to Hyprland; answers whether it took them.
+-- Sends specs to the compositor; answers whether it took them. Under Umbriel this is wlr-randr (already kept
+-- profiles are applied at once, without a trial); on Hyprland it is `hl.monitor` through `hyprctl eval`.
 local function disp_send(specs, then_)
+    if on_umb then
+        local drafts = {}
+        for name, d in pairs(specs) do
+            drafts[#drafts + 1] = { name = name, res = d.res, hz = d.hz, x = d.x, y = d.y,
+                scale = d.scale == "auto" and 1 or d.scale, transform = d.transform or 0 }
+        end
+        table.sort(drafts, function(a, b) return a.name < b.name end)
+        disp_wm.live(drafts, function(how, why)
+            if how == "ok" then
+                then_(true)
+            elseif how == "nomode" then
+                text.disp_msg = require("logic/i18n")()("{why}: nothing was changed.", { why = why })
+            elseif how == "noask" then
+                text.disp_msg = tr("wlr-randr is not installed: nothing was changed.")
+            else
+                text.disp_msg = tr("Umbriel would not take that layout: nothing was changed.")
+            end
+        end)
+        return
+    end
     run("hyprctl", { "eval", disp_spec_code(specs) }, function(out, code)
         local ok = code == 0 and (out or ""):match("^%s*ok") ~= nil
         if not ok then text.disp_msg = require("logic/i18n")()("Hyprland did not take it: {why}", { why = (out or ""):gsub("%s+$", "") }) end
@@ -6907,6 +6968,12 @@ local function disp_keep()
     disp_trial, disp_before = 0, nil
     disp_trial_clear()
     fact.disp_trial = 0
+    if wm and on_umb then   -- Umbriel: kept means written to the file of Vitreus's own in its config
+        disp_wm.keep_umb(wm, function(ok)
+            text.disp_msg = ok and tr("Kept, and saved to your Umbriel config.") or tr("Kept for now, but the Umbriel config could not be written.")
+        end)
+        return
+    end
     if wm then           -- pleamar-wm: kept means written down for the next login
         disp_wm.write(wm.lines, wm.names, function(ok) text.disp_msg = ok and tr("Kept, and saved to session.conf.") or tr("Kept for now, but session.conf could not be written.") end)
         return
@@ -7034,7 +7101,7 @@ on("disp_pick_hz", function(i)
         if hz then d.hz = hz end
     end)
 end)
-on("disp_pick_scale", function(i) disp_edit(function(_, d) d.scale = DISP_SCALES[i + 1] or d.scale end) end)
+on("disp_pick_scale", function(i) disp_edit(function(_, d) d.scale = (on_umb and i == 0) and 1 or DISP_SCALES[i + 1] or d.scale end) end)
 on("disp_rot_mon", function(i)
     local m = disp_mons[i + 1]
     if not m then return end
@@ -7190,7 +7257,11 @@ on("disp_profile_apply", function(i)
     local p = disp_profiles[i + 1]
     if not p then return end
     for name, spec in pairs(p.mons) do
-        if disp_draft[name] then disp_draft[name] = disp_copy(spec) end
+        if disp_draft[name] then
+            local c = disp_copy(spec)
+            if on_umb and c.scale == "auto" then c.scale = 1 end   -- Umbriel has no automatic scale
+            disp_draft[name] = c
+        end
     end
     disp_render()
     disp_apply()
