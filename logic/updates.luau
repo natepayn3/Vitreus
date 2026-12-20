@@ -13,6 +13,7 @@ return function(key, with_dirs)
     text.about_msg = ""
     -- pleamar's source folders that matter to this shell: pleamar itself, and pleamar-wm when it is installed (a pleamar-alone install has no pleamar-wm, and nothing to tell about it). (The
     -- installer, `pleamar-update`, also keeps Marea's source, another shell: nothing of Vitreus's to be told about.)
+    local COUNT_URL = "https://github.com/natepayn3/Vitreus/releases/latest/download/updated"
     local RESTART = [[
 P="$1"; L="$2"
 export PATH="$HOME/.local/bin:$PATH"
@@ -298,6 +299,11 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
                             -- Update means the folder becomes exactly what main is: whatever was changed or committed here is
                             -- overwritten, on purpose (only the screens choice is kept, put into the new files before they replace the old ones).
                             git({ "fetch", "--quiet" }, function(_, fcode)
+                            -- Count my updates (About): one download of an empty file on the latest GitHub release, whose public download count is
+                            -- then how many update. Nothing is sent with it. Left running on its own (`setsid -f`) so the restart does not cut it off.
+                            if fcode == 0 and (fact.about_count == true or fact.about_count == 1) then
+                                run("setsid", { "-f", "curl", "-fsSL", "-o", "/dev/null", "-m", "15", COUNT_URL }, function() end)
+                            end
                             -- The scene reloads itself the moment its file is saved, so the stock `screens:` line must never be on disk,
                             -- not even for the moment between the reset and writing the chosen one: the new files with the chosen lines are
                             -- made first (in .git) and moved over the reset ones in the same command.
@@ -349,6 +355,16 @@ exec sh -c "$2" sh "$3" "$4"]]
         end
         pleamar_first()
     end
+    -- Count my updates (About): on unless switched off, kept in count-updates.json.
+    do
+        local ok, saved = pcall(sys.ask, "files.read", "count-updates.json", "json")
+        fact.about_count = not (ok and type(saved) == "table" and saved.on == false)
+    end
+    on("about_count_toggle", function()
+        local on_now = not (fact.about_count == true or fact.about_count == 1)
+        fact.about_count = on_now
+        pcall(sys.call, "files.write", "count-updates.json", { on = on_now })
+    end)
     on("about_update", function() do_update() end)
     -- The dashboard's SHELL chip (pages/systab.plm): the first press arms it, a second within four seconds is About's Update & restart.
     fact.about_armed = false

@@ -454,11 +454,11 @@ part SettingsPanel {
             box { at: spx + 219 * pw, sby + 84 * pu; size: 438 * pw, 126 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
             box { at: spx + 219 * pw, sby + 84 * pu; size: 438 * pw, 126 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
-            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 219 * pu; size: 438 * pw, 84 * pu; corner: 14 * pu } }
-            DdCard(spx + 219 * pw, sby + 219 * pu, 438 * pw, 84 * pu, 176.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
-            box { at: spx + 219 * pw, sby + 219 * pu; size: 438 * pw, 84 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
-            box { at: spx + 219 * pw, sby + 219 * pu; size: 438 * pw, 84 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
-            box { at: spx + 219 * pw, sby + 219 * pu; size: 438 * pw, 84 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, sby + 260 * pu; size: 438 * pw, 166 * pu; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, sby + 260 * pu, 438 * pw, 166 * pu, 176.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, sby + 260 * pu; size: 438 * pw, 166 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, sby + 260 * pu; size: 438 * pw, 166 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, sby + 260 * pu; size: 438 * pw, 166 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 8 * pu + 0.5); text "BUILD" { at: floor(spx + 14 * pw + 0.5), floor(sby + 8 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 164 * pu + 0.5); text "UPDATE" { at: floor(spx + 14 * pw + 0.5), floor(sby + 164 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
 
@@ -493,6 +493,19 @@ part SettingsPanel {
             group { scale: rs; pivot: floor(spx + 360 * pw + 0.5), floor(sby + 235 * pu + 0.5); text "Restart shell" { at: floor(spx + 360 * pw + 0.5), floor(sby + 235 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 600; width: (124 * pw) / rs; lines: 1; color: ink; opacity: if(about_restarting, 40%, 85%); family: "Space Grotesk" } }
             zone box about_rst_hit { at: spx + 360 * pw, sby + 235 * pu; size: 130 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: not about_restarting }
             on press about_rst_hit { emit about_restart }
+
+            //  Count my updates, the card's last row: an update also downloads one empty file from the latest GitHub release (logic/updates.luau),
+            //  so the release's public download count says how many people update. Nothing else is sent, and nothing at any other time.
+            measure ldr_abc1
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 271 * pu + 0.5); text "Anonymous telemetry" { at: floor(spx + 14 * pw + 0.5), floor(sby + 271 * pu + 0.5); measure: ldr_abc1; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+            measure ldh_abc1
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 285 * pu + 0.5); text "Sends a GitHub ping so the dev knows I use Vitreus, nothing else" { at: floor(spx + 14 * pw + 0.5), floor(sby + 285 * pu + 0.5); measure: ldh_abc1; anchor: left center; size: 13.5; color: faint; family: "Space Grotesk" } }
+            SettingsSwitch(spx + 424 * pw, sby + 278 * pu, about_count_k, about_cnt_tg.pressed, about_cnt_tg.hover, mint)
+            PLeader(spx + 14 * pw + max(ldr_abc1.width, ldh_abc1.width) * rs + 8 * pu, spx + 424 * pw - 40 * du, sby + 278 * pu, about_cnt_tg.hover, pu)
+            zone box about_cnt_tg { at: spx + 424 * pw - 19 * du, sby + 278 * pu; size: 44 * du, 28 * du; corner: 14 * du; cursor: pointer; label: "Anonymous telemetry" }
+            on press about_cnt_tg { emit about_count_toggle }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 312 * pu + 0.5); text "Each update only ticks a counter on GitHub. The dev sees that number and nothing else: never your IP address, name or system details." { at: floor(spx + 14 * pw + 0.5), floor(sby + 312 * pu + 0.5); anchor: left center; size: 13.5; color: faint; opacity: 85%; width: (410 * pw) / rs; lines: 2; family: "Space Grotesk" } }
+
         }
 
         include "hyprland.plm"

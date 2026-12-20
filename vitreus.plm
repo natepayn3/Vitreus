@@ -2431,6 +2431,9 @@ scene Vitreus {
     fact about_busy = false
     fact about_restarting = false   // Restart was pressed: the shell is about to be replaced (the only reason to grey the button out)
     fact about_armed = false        // the dashboard's SHELL chip was pressed once: a second press within a few seconds updates (logic/updates.luau)
+    fact about_count = true         // an update also downloads one empty file from the latest GitHub release, so its download count says how many update (About's switch)
+    prop about_count_k = 1 ~pop
+    follow about_count_k = if(about_count, 1, 0)
     //  Night mode (Settings > Night mode): a warm tint over the whole screen, made by Hyprland's screen shader (see the
     //  logic), by hand or on a schedule.
     fact idle_lock = 5                  // Settings > Idle: minutes before the lock, the screen going dark and sleep (0 = never); logic/idle.luau
@@ -3424,6 +3427,7 @@ scene Vitreus {
     event about_update ->
     event about_restart ->
     event about_badge ->              // the dashboard's SHELL chip: arms, then updates
+    event about_count_toggle ->       // About's switch: count this copy's updates or not
     text hy_gaps_text = "5 px"
     text hy_round_text = "10 px"
     text hy_border_text = "3 px"
