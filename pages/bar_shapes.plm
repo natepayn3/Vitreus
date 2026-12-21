@@ -3,7 +3,14 @@ part BarShapes {
             box shell { at: cx, mix(bar.y0 + pop / 2, yo + th.ts / 2, fm); size: mix(bar.w + pv * 10 * u, screen.width, fm), mix(bar.h + pop, th.ts, fm); corner: mix(bar.rad, 0, fm) }
             //  The auto-hide clock's pill (`ahc.*`, Settings > Bar > "Keep the clock visible"): down from the top edge while the bar is away, melted into the bar as they pass.
             //  No name: a named shape takes clicks, and this one sits over the windows. Off the screen while it is in (`show:` does not take a shape off the glass).
-            box { at: cx + if(ah_ck > 0.004 and sb > 0.5, 0, 30000), ahc.d * ah_ck - (ahc.d + ahc.P) / 2; size: ahc.w, ahc.d + ahc.P; corner: ahc.d / 2 * (1 - 0.73 * sq); blend: (16 * u) * bk }
+            box { at: ahc.bx + if(ah_ck > 0.004 and sb > 0.5, 0, 30000), ahc.by; size: ahc.bw, ahc.bh; corner: mix(ahc.d, ahc.dv, ahc.vert * ahc.dk1) / 2 * (1 - 0.73 * sq); blend: (16 * u) * bk }
+            //  The kept clock's liquid neck while it is held or going back to its edge (`ahc.*`): a stretched drop of the same glass, melted into the pill.
+            ellipse { at: ahc.ncx + if(ahc.nv > 0.5, 0, 30000), ahc.ncy; radius: ahc.nr; scale: if(ahc.vert > 0.5, max(0.05, abs(ahc.ddx) / (2 * ahc.nr)), 1), if(ahc.vert > 0.5, 1, max(0.05, abs(ahc.ddy) / (2 * ahc.nr))); blend: (16 * u) * bk }
+            //  The edge's liquid towards the kept clock while it is pulled off it or falls back (`ahc.sag`, as `dj.sag` in the left layout): a bulge of glass
+            //  reaching out of the edge, deepest halfway out, and jumping with the splash spring (`ahc_bnc`) when the neck breaks and when it lands.
+            ellipse { at: ahc.ox + if(ahc.sag > 0.32 and ah_ck > 0.05 and sb > 0.5, 0, 30000), ahc.oy; radius: 22 * bz * ahc.k; scale: if(ahc.vert > 0.5, max(0.05, ahc.sag / (22 * bz * ahc.k)), 1), if(ahc.vert > 0.5, 1, max(0.05, ahc.sag / (22 * bz * ahc.k))); blend: (16 * u * clamp(ahc.sag / (6 * bz * ahc.k), 0, 1)) * bk }
+            //  The small drop left hanging from the edge where the neck broke (`ahc.stray`, as `dj.stray`), swallowed as it dies (`ahc_st`).
+            ellipse { at: ahc.stx + if(ahc.stray > 0.3 and ah_ck > 0.05 and sb > 0.5, 0, 30000), ahc.sty; radius: max(ahc.stray, 0.3); blend: (7 * u * clamp(ahc.stray / (3 * bz * ahc.k), 0, 1)) * bk }
             //  Down the left: the strip, and the frame's other two edges, plain rectangles. The inside corners are rounded by a ring: a rounded
             //  rectangle drawn as an outline as thick as the frame, whose inner edge is the opening (its left side lies in the strip), so the corners
             //  are exact curves and the glass's edge light runs round them unbroken. The ring has NO NAME on purpose: a named shape takes clicks across

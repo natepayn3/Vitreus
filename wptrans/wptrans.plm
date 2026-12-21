@@ -1,7 +1,7 @@
 language 0.1
 // vitreus-fonts: lean   (it draws only in "Space Grotesk": bin/vitreus-keep starts it without the system's other fonts, see bin/vitreus-fonts)
 
-//  The wallpaper's own layer: the wallpaper transition (a hexagon dissolve) and, on Hyprland, the right press on the bare wallpaper that opens the
+//  The wallpaper's own layer: the wallpaper transition (a hexagon dissolve) and, on Hyprland and Umbriel, the right press on the bare wallpaper that opens the
 //  desktop editor (it was a scene of its own, desktopmenu_hypr.plm: one pleamar process costs ~60 MB of memory and ~40 MB on the card, and each of its
 //  full-screen surfaces ~27 MB more per monitor, drawing or not, so the two share one process and one surface per monitor).
 //  It sits on the background layer, over awww's wallpaper (it is started after it) and under every window and every desktop widget, and draws nothing
@@ -26,7 +26,7 @@ scene Wptrans {
     fact oy = 540
     fact hex_r = 56                     // the hexagon's radius, in pixels (the picker's tiles are bigger; this is a finer honeycomb)
     fact dur = 1.5                      // seconds
-    fact wp_dec = 1                     // 1 on Hyprland (the right press on the wallpaper is heard here), 0 elsewhere
+    fact wp_dec = 1                     // 1 on Hyprland and Umbriel (the right press on the wallpaper is heard here), 0 elsewhere
     fact t0 = 0                         // `time` when it began
     prop time = 0
     spin time by if(active or pt_on, 1, 0)       // the clock runs only while a change is on, so that the scene idles at nothing the rest of the time
@@ -104,7 +104,7 @@ scene Wptrans {
     let pmx = pamt
     let pmy = pamt * screen.height / screen.width
 
-    // The right press on the bare wallpaper (Hyprland only: under pleamar-wm the window manager's `desk` facts do it, see vitreus.luau; niri has none).
+    // The right press on the bare wallpaper (Hyprland and Umbriel: under pleamar-wm the window manager's `desk` facts do it, see vitreus.luau; niri has none).
     // (A square as big as the longest side of any monitor: `screen.width` and `screen.height` are those of the first one.)
     fact mmon = 0                       // which monitor it was pressed on
     event edit_req ->
