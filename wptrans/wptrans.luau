@@ -4,7 +4,13 @@
 local busy = false
 local home = ""
 local counter = 0
-run("printenv", { "HYPRLAND_INSTANCE_SIGNATURE" }, function(out, code) fact.wp_dec = (code == 0 and (out or "") ~= "") and 1 or 0 end)
+run("printenv", { "HYPRLAND_INSTANCE_SIGNATURE" }, function(out, code)
+    if code == 0 and (out or "") ~= "" then fact.wp_dec = 1 return end
+    -- Umbriel: a right press on the bare wallpaper reaches this layer too (pleamar-wm keeps it in its window manager's scene instead, see vitreus.luau)
+    run("printenv", { "UMBRIEL_SOCKET" }, function(o, c)
+        fact.wp_dec = (c == 0 and (o or "") ~= "") and 1 or 0
+    end)
+end)
 run("printenv", { "HOME" }, function(out) home = (out or ""):gsub("%s+$", "") end)
 
 -- A dissolve leaves the picture and the shader's work on the card (~115 MB more, for good: emptying `src` does not give it back). A while after the

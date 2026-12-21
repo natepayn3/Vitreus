@@ -219,6 +219,7 @@ scene Vitreus {
     measure ahc_hw                 // the auto-hide clock's hour, minutes and am/pm (`ahc.*`): the pill is as wide as they are
     measure ahc_mw
     measure ahc_aw
+    measure ahc_nw                 // its minutes alone, for the clock stacked on a side (no colon)
     measure cdw
     //  Which panel hangs from the bar: the clock and calendar (click the clock), or the
     //  controls (click the window title).
@@ -958,14 +959,25 @@ scene Vitreus {
     //  An open panel, the Desk, the overview… keep the bar out; a dock held or pulled, or its add-on drawer, the docks.
     event bar_ah_toggle ->
     fact bar_ah = false
-    //  Settings > Bar > "Keep the clock visible" (with auto-hide; logic/dock.luau keeps it): while the bar is away a small pill of its glass stays at the top edge
-    //  with the time (`ahc.*`). It has no zone, so it never takes a click from the window under it; the edge still brings the bar back as before.
+    //  Settings > Bar > "Keep the clock visible" (with auto-hide; logic/dock.luau keeps it): while the bar is away a small pill of its glass stays docked to an edge
+    //  with the time (`ahc.*`), moved in Edit Desktop. Outside Edit Desktop it has no zone, so it never takes a click from the window under it; the edge still brings the bar back as before.
     event bar_ah_clock_toggle ->
     fact bar_ah_clock = false
     //  Settings > Bar > "Clock size" (with the clock kept visible; logic/dock.luau keeps it): how big its time is, 1 to 2.5 (100 to 250 %, `ahc.k`); its row is dimmed while the clock is not kept.
     event bar_ah_clock_size ->
     fact bar_ah_clock_scale = 1
     text bar_ah_clock_text = "100%"
+    //  Edit Desktop (desktopedit/): the kept clock can be lifted and moved on its monitor; let go, it always goes back to the nearest edge (`ahc.side`) and fuses
+    //  with it, its middle kept as a fraction of the screen (`bar_ah_clock_x`, `bar_ah_clock_y`). Saved with the switch in dock-pins.json (logic/dock.luau).
+    event bar_ah_clock_place(x, y) ->
+    fact bar_ah_clock_x = 0.5
+    fact bar_ah_clock_y = 0
+    fact edit = false                // the desktop editor is open: the bar stays hidden and the kept clock can be grabbed
+    fact ahc_drag = false            // the kept clock is being held (free in the hand)
+    fact ahc_sx = 0                  // where its middle was when the press began
+    fact ahc_sy = 0
+    fact ahc_mx = 0                  // and where it is now, free under the pointer (pixels on its monitor)
+    fact ahc_my = 0
     event bar_show_bat ->
     event bar_show_dsk ->            // Settings > Bar > "Show the icons" (logic/bar_layout.luau)
     event bar_show_sr ->
@@ -2611,7 +2623,7 @@ scene Vitreus {
     follow ah_ckpill = if(bar_ah_clock, 1, 0)
     follow ah_ck = if(ah.bh and bar_ah_clock, 1, 0)
     follow ah_b = if(ah.bh, 1, 0)
-    follow ah_bt = if(ah_top_z.hover > 0.01 or ah_bar_z.hover > 0.01, 1, 0)
+    follow ah_bt = if(edit, 0, if(ah_top_z.hover > 0.01 or ah_bar_z.hover > 0.01, 1, 0))      // (in Edit Desktop the bar stays away, so the kept clock can be grabbed)
     follow ah_dt = if(ah_bot_z.hover > 0.01 or ah_dk_z.hover > 0.01 or cdk_bg.hover > 0.01 or adk_bg.hover > 0.01, 1, 0)
     follow night_auto_pill = if(night_auto, 1, 0)
     //  Settings > Lock screen: what the lock screen scene holds. The logic asks it when the page opens (`lk_ok` is false if it did not
@@ -6821,6 +6833,26 @@ scene Vitreus {
     zone box ah_bar_z { from: bar.l - 40 * bu, -20; size: bar.r - bar.l + 80 * bu, 20 + 8 + 40 * bu + 12; active: ah.on and ah_b < 0.5; agent: hidden }      // (from the edge to under the bar where it rests, gap included; not where it is mid-slide)
     zone box ah_bot_z { from: 0, vb - 3; size: screen.width, 23; active: ah.on; label: "Show the docks" }
     zone box ah_dk_z { at: screen.width / 2, vb - (cdk.t + 24) / 2; size: dkm.W + 8 * dbu + 40, cdk.t + 24; active: ah.on and not ah.dh and dkm > 0.5; agent: hidden }
+    //  The kept clock in Edit Desktop: a hand on it moves it anywhere on its monitor. Outside Edit Desktop it has no zone at all, so it never takes a click from the window under it.
+    //  While it is held the zone covers the whole screen so the drag is not lost as the pill moves under the pointer.
+    zone box ahc_drag_z { from: if(ahc_drag, 0, ahc.px - ahc.dw / 2 - 8), if(ahc_drag, 0, ahc.py - ahc.dh / 2 - 8); size: if(ahc_drag, screen.width, ahc.dw + 16), if(ahc_drag, screen.height, ahc.dh + 16); corner: 16; cursor: if(ahc_drag, grabbing, grab); active: edit and ah_ck > 0.9 and sb > 0.5 and (ahc_drag or (ahc_dk > 0.95 and ahc.sub < 0.05)); label: "Move the kept clock" }
+    on press ahc_drag_z { ahc_drag = true; ahc_sx = ahc.px; ahc_sy = ahc.py; ahc_mx = ahc.px; ahc_my = ahc.py; ahc_wv: 0 ~16ms; ahc_wv: 1 ~560ms after 30ms; ahc_cr: 0 ~16ms; ahc_cr: 1 ~935ms after 30ms; ahc_st: 1 ~16ms; ahc_st: 0 ~595ms after 60ms; impulse ahc_jl -160 }
+    on drag ahc_drag_z { ahc_mx = clamp(ahc_sx + drag.dx, 0, screen.width); ahc_my = clamp(ahc_sy + drag.dy, 0, screen.height) }
+    //  While it is held the water keeps leaving its nearest edge: a crest pair and a drop start again at the contact as the last ones die.
+    every 940ms while ahc_drag { ahc_cr: 0 ~16ms; ahc_cr: 1 ~935ms after 30ms; ahc_st: 1 ~16ms; ahc_st: 0 ~595ms after 60ms }
+    //  Landing back on its edge (`ahc_dk` reaching it): the edge jumps (ahc_bnc), the neck breaks and sends a pair of crests along the edge and leaves a
+    //  drop hanging, the pill jolts (ahc_jl ~splash) and the crests and drop run again.
+    on change ahc_dk > 0.96 while ahc_dk > 0.96 and not ahc_drag and ah_ck > 0.05 and sb > 0.5 { impulse ahc_bnc 240; impulse ahc_jl -240; ahc_cr: 0 ~16ms; ahc_cr: 1 ~935ms after 30ms; ahc_st: 1 ~16ms; ahc_st: 0 ~595ms after 60ms }
+    //  Coming back out of the water (`ahc_sub` falling back): the edge jumps again, the rim ripples run round the digits as it breaks the surface, and
+    //  crests and a drop go along the edge.
+    on change ahc_sub < 0.5 while ahc_sub < 0.5 and not ahc_drag and ah_ck > 0.05 and sb > 0.5 { impulse ahc_bnc 180; impulse ahc_jl -180; ahc_cr: 0 ~16ms; ahc_cr: 1 ~935ms after 30ms; ahc_st: 1 ~16ms; ahc_st: 0 ~595ms after 60ms; ahc_rq: 0 ~1ms; ahc_rq: 1 ~850ms after 220ms }
+    //  When the water has stilled round it, one last wave crosses the digits as it settles.
+    on change ahc_rq > 0.997 while ahc_rq > 0.997 and ahc.sub < 0.002 and ah_ck > 0.05 and sb > 0.5 { ahc_wv: 0 ~16ms; ahc_wv: 1 ~560ms after 30ms }
+    //  Let go: the let-go point is taken here from the press and the drag distance (the last press-move need not have reached its own rule
+    //  on the button-up round), so where it docks is where the hand was. That point is kept as fractions of this screen (`bar_ah_clock_x/y`) and
+    //  told to the logic; the scene works out the nearest edge and the docked middle from it. It runs to its nearest edge, dives into it
+    //  (`ahc_sub`) while the rim ripples run as it sinks, and rises out again (`ahc_sub: 0`).
+    on release ahc_drag_z { ahc_mx = clamp(ahc_sx + drag.dx, 0, screen.width); ahc_my = clamp(ahc_sy + drag.dy, 0, screen.height); bar_ah_clock_x = ahc_mx / screen.width; bar_ah_clock_y = ahc_my / screen.height; emit bar_ah_clock_place(ahc_mx / screen.width, ahc_my / screen.height); ahc_drag = false; ahc_sub: 1 ~drip after 170ms; ahc_sub: 0 ~jelly after 1120ms; ahc_rq: 0 ~1ms after 140ms; ahc_rq: 1 ~640ms after 190ms }
     //  Click away. The surface is the whole screen (its input region is only what has a zone, so the rest lets clicks through), and this
     //  zone, declared before everything else so that everything else wins over it, closes the panel on a press anywhere that is not
     //  the panel or the bar. A second surface for this would take Escape away from the panel, so it is done here.
@@ -7858,14 +7890,103 @@ scene Vitreus {
     let ah.bh = ah.on and ah_bt < 0.1 and ph_walk_here < 0.5 and panel == none and not desk_open and not ov_open and not dash_open and not wp_picker_open and not pk_open and not (ax_open and bv.ax)
     let ah.dh = ah.on and ah_dt < 0.1 and not (panel == none and ph_up > 0.5) and cdk_down < 0.5 and adk_down < 0.5 and cdk_drag < 0.5 and adk_drag < 0.5 and not (ax_open and not bv.ax)
     let ah.dko = if(ah.dh, cdk.t + 8 + 40, 0) * (1 - fm) * (1 - lm)
-    //  The auto-hide clock (`bar_ah_clock`): a pill at the top edge, centred, `ahc.d` deep, as wide as the time and a margin. Its box runs `ahc.P` above the screen so only its
-    //  bottom corners are seen; `ahc.y` is the middle of what shows. It is shaped in pages/bar_shapes.plm (the bar's glass, so it melts into the bar as they pass) and its text is after the bar's clock.
+    //  The auto-hide clock (`bar_ah_clock`): a pill `ahc.d` deep, as wide as the time and a margin. At its default place (`bar_ah_clock_x` 0.5, `bar_ah_clock_y` 0) it hangs from
+    //  the top edge, centred: its box runs `ahc.P` above the screen so only its bottom corners are seen. In Edit Desktop it lifts off into a floating pill under the pointer;
+    //  let go it runs to the nearest edge of its monitor (`ahc.side`: 1 top, 2 bottom, 3 left, 4 right), where it docks as a tab: on a side the time stacks upright
+    //  (hour over minutes) to be read top to bottom. At a corner its glass runs behind both edges it touches, so it fuses with both and only the inner corner is rounded.
+    //  `ahc.k` is the Clock size row of Settings > Bar (1 to 2.5, 100 to 250 %): the pill and its time scale with it. `ahc_dk` (1 docked, 0 in the hand) is the spring of
+    //  all that lifting and fusing; `ah_ck` slides the docked tab out of its edge as it appears. Its glass is in pages/bar_shapes.plm (the bar's glass, so it melts into the
+    //  bar as they pass) and its text is after the bar's clock.
     let ahc.k = bar_ah_clock_scale       // the Clock size row of Settings > Bar: 1 to 2.5 (100 to 250 %)
     let ahc.tw = ahc_hw.width + ahc_mw.width + (1 - bar_c24_pill) * (ahc_aw.width + 3 * bz * ahc.k)
     let ahc.w = ahc.tw + 24 * bu * ahc.k
     let ahc.d = 22 * bz * ahc.k
-    let ahc.P = 20
-    let ahc.y = ahc.d * ah_ck - ahc.d / 2
+    let ahc.dv = ahc.d + 3 * bz * ahc.k                  // on a side it is a little thicker, for a margin round the digits
+    let ahc.P = max(20, ahc.dv / 2)                      // (at least the corner radius, so the outer corners stay behind the screen edge)
+    let ahc.sep = -4 * bz * ahc.k                             // the two lines tucked a little into each other's line spacing
+    let ahc.tv = ahc_hw.height + ahc_mw.height + ahc.sep + (1 - bar_c24_pill) * (ahc_aw.height + 1 * bz * ahc.k)      // the time stacked upright, on a side
+    let ahc.vl = ahc.tv + 24 * bu * ahc.k
+    prop ahc_dk = 1 ~jelly                               // docked (fused to its edge) 1, free in the hand 0
+    follow ahc_dk = if(ahc_drag, 0, 1)
+    let ahc.dk1 = clamp(ahc_dk, 0, 1)                    // its overrun is the bounce, not opacity
+    prop ahc_sub = 0 ~drip                               // 1 sunk into its edge (after diving), 0 out
+    prop ahc_cr = 1 ~935ms                               // the crests along the edge: 0 just born, 1 gone
+    prop ahc_st = 0 ~595ms                               // the small drop left hanging at the edge contact: 1 hanging, 0 swallowed
+    prop ahc_bnc = 0 ~splash                             // the edge's bounce (the splash spring) when the neck breaks or it lands
+    prop ahc_jl = 0 ~splash                              // the pill's own jolt as it lands and as it comes out
+    prop ahc_wv = 1 ~560ms                               // the wave packet across the digits: 0 just born, 1 gone
+    prop ahc_rq = 1 ~850ms                               // the rim ripples as it dives and surfaces: 0 born, 1 gone
+    let ahc.sub = clamp(ahc_sub, 0, 1)
+    let ahc.jt = clamp(ahc_jl, -40, 40) * 0.5 * bz * ahc.k        // its jolt along the edge's normal (positive: into its edge; negative: away into the desktop)
+    let ahc.rawx = if(ahc_drag, ahc_mx, screen.width * bar_ah_clock_x)      // the point it answers to: the pointer while held, its kept place otherwise
+    let ahc.rawy = if(ahc_drag, ahc_my, screen.height * bar_ah_clock_y)
+    let ahc.dl = ahc.rawx
+    let ahc.dr = screen.width - ahc.rawx
+    let ahc.dt = ahc.rawy
+    let ahc.db = screen.height - ahc.rawy
+    let ahc.side = if(ahc.dl <= ahc.dr and ahc.dl <= ahc.dt and ahc.dl <= ahc.db, 3, if(ahc.dr <= ahc.dl and ahc.dr <= ahc.dt and ahc.dr <= ahc.db, 4, if(ahc.dt <= ahc.dl and ahc.dt <= ahc.dr and ahc.dt <= ahc.db, 1, 2)))      // the nearest edge: never floats
+    let ahc.vert = if(ahc.side == 3 or ahc.side == 4, 1, 0)
+    let ahc.dw = mix(ahc.w, ahc.dv, ahc.vert)            // the docked pill's own width and height
+    let ahc.dh = mix(ahc.d, ahc.vl, ahc.vert)
+    let ahc.px = if(ahc.side == 3, ahc.dv / 2, if(ahc.side == 4, screen.width - ahc.dv / 2, clamp(ahc.rawx, ahc.dw / 2, screen.width - ahc.dw / 2)))      // where it docks, its middle
+    let ahc.py = if(ahc.side == 1, ahc.d / 2, if(ahc.side == 2, screen.height - ahc.d / 2, clamp(ahc.rawy, ahc.dh / 2, screen.height - ahc.dh / 2)))
+    let ahc.ch = ahc.side                                // the edge it comes in from (and docks to)
+    let ahc.sl = (1 - ah_ck) * ahc.d                     // how far it still has to come in (one pill deep, as the tab did from the top)
+    let ahc.vw = mix(ahc.w, ahc.dw, ahc_dk)              // its shape as it lifts (a floating pill) or docks (its own, turned on a side)
+    let ahc.vh = mix(ahc.d, ahc.dh, ahc_dk)
+    let ahc.bx0 = mix(ahc.px, ahc_mx, 1 - ahc_dk)        // its middle: in the hand, or running back to the edge as ahc_dk lands
+    let ahc.by0 = mix(ahc.py, ahc_my, 1 - ahc_dk)
+    let ahc.ax = if(ahc.ch == 3, ahc.bx0 - ahc.sl, if(ahc.ch == 4, ahc.bx0 + ahc.sl, ahc.bx0)) + if(ahc.side == 4, ahc.sub * (ahc.d + 6) + ahc.jt, 0) - if(ahc.side == 3, ahc.sub * (ahc.d + 6) + ahc.jt, 0)      // the middle of what shows, while it comes in, dives or jolts
+    let ahc.ay = if(ahc.ch == 1, ahc.by0 - ahc.sl, if(ahc.ch == 2, ahc.by0 + ahc.sl, ahc.by0)) + if(ahc.side == 2, ahc.sub * (ahc.d + 6) + ahc.jt, 0) - if(ahc.side == 1, ahc.sub * (ahc.d + 6) + ahc.jt, 0)
+    //  Its glass runs `ahc.P` behind every edge it touches (as ahc_dk reaches 1): the one it docked to and, in a corner, the other one too.
+    let ahc.fl = if(ahc.side == 3, 1, if(ahc.vert < 0.5 and ahc.px <= ahc.dw / 2 + 0.01, 1, 0))
+    let ahc.fr = if(ahc.side == 4, 1, if(ahc.vert < 0.5 and ahc.px >= screen.width - ahc.dw / 2 - 0.01, 1, 0))
+    let ahc.ft = if(ahc.side == 1, 1, if(ahc.vert > 0.5 and ahc.py <= ahc.dh / 2 + 0.01, 1, 0))
+    let ahc.fb = if(ahc.side == 2, 1, if(ahc.vert > 0.5 and ahc.py >= screen.height - ahc.dh / 2 - 0.01, 1, 0))
+    let ahc.bw = ahc.vw + (ahc.fl + ahc.fr) * ahc.P * ahc_dk
+    let ahc.bh = ahc.vh + (ahc.ft + ahc.fb) * ahc.P * ahc_dk
+    let ahc.bx = ahc.ax + (ahc.fr - ahc.fl) * ahc.P * ahc_dk / 2
+    let ahc.by = ahc.ay + (ahc.fb - ahc.ft) * ahc.P * ahc_dk / 2
+    //  The liquid neck while it is away from its edge (held, coming in, or diving back): an ellipse stretched from the docked middle to where the pill is now,
+    //  thinner the farther it is, and broken past five pill depths. It melts into the pill by the glass's own blend, as the drawers do into the bar.
+    let ahc.ox = if(ahc.side == 3, 0, if(ahc.side == 4, screen.width, ahc.px))
+    let ahc.oy = if(ahc.side == 1, 0, if(ahc.side == 2, screen.height, ahc.py))
+    let ahc.ddx = ahc.ax - ahc.ox
+    let ahc.ddy = ahc.ay - ahc.oy
+    let ahc.nd = if(ahc.vert > 0.5, abs(ahc.ddx), abs(ahc.ddy))
+    let ahc.nbr = 5 * ahc.d
+    let ahc.nr = max(0.05, ahc.d * 0.35 * clamp(1 - ahc.nd / ahc.nbr, 0, 1))
+    let ahc.ncx = mix(ahc.ox, ahc.ax, 0.5)
+    let ahc.ncy = mix(ahc.oy, ahc.ay, 0.5)
+    let ahc.oh = mix(ahc.d / 2, ahc.dv / 2, ahc.vert)
+    let ahc.nv = if(ah_ck > 0.05 and sb > 0.5 and ahc.sub < 0.02 and ahc.nd > ahc.oh + 0.01 and ahc.nd < ahc.nbr, 1, 0)
+    //  Its water, as a drawer's drop in the left layout (`dj.*`): the edge bulges towards the clock while it is pulled off it (`ahc.sag`),
+    //  most halfway out (`4 out (1 - out)`, `ahc.tn`), and jumps with `ahc_bnc` (the splash spring) when the neck breaks and when it lands.
+    //  The small drop stays hanging from the contact (`ahc_st`, `ahc.stray`) and is swallowed until it is gone.
+    let ahc.ex = clamp((ahc.nd - ahc.oh) / max(0.001, ahc.nbr - ahc.oh), 0, 1)      // 0 at its edge, 1 where the neck breaks
+    let ahc.tn = 4 * ahc.ex * (1 - ahc.ex)
+    let ahc.sag = max((9 * ahc.tn + ahc_bnc) * bz * ahc.k, 0.3)                    // how far the edge reaches towards it, in px
+    let ahc.stray = 9 * bz * ahc.k * clamp(ahc_st, 0, 1)
+    let ahc.stx = if(ahc.side == 3, ahc.ox + 0.7 * ahc.stray, if(ahc.side == 4, ahc.ox - 0.7 * ahc.stray, ahc.ox))
+    let ahc.sty = if(ahc.side == 1, ahc.oy + 0.7 * ahc.stray, if(ahc.side == 2, ahc.oy - 0.7 * ahc.stray, ahc.oy))
+    //  The crests run both ways along the edge from where it left it or landed: 0 born .. 1 gone (`ahc_cr`), a smaller pair trailing 16 % behind.
+    let ahc.rp = clamp(ahc_cr, 0, 1)
+    let ahc.r2 = clamp((ahc.rp - 0.16) / 0.84, 0, 1)
+    let ahc.ra = (8 + 78 * ahc.rp) * bz * ahc.k
+    let ahc.ra2 = (8 + 78 * ahc.r2) * bz * ahc.k
+    let ahc.h1 = max(0.3, 14 * bz * ahc.k * (1 - ahc.rp) * clamp(ahc.rp * 6, 0, 1))
+    let ahc.h2 = max(0.3, 10 * bz * ahc.k * (1 - ahc.r2) * clamp(ahc.r2 * 6, 0, 1))
+    //  The water through the digits while it dives and surfaces (`dsh_underwater`, the dashboard's): a box with a margin holds the group's picture,
+    //  the digits waver and take the water's colour, and ripples run round the text's rim (`ahc_wet`, `ahc.rq`).
+    let ahc.pm = 24 * bz * ahc.k
+    let ahc.pw = ahc.tw + 2 * ahc.pm
+    let ahc.ph = ahc.tv + 2 * ahc.pm
+    let ahc.wr = pal_deep_r * 0.7 + pal_mint_r * 0.3
+    let ahc.wg = pal_deep_g * 0.7 + pal_mint_g * 0.3
+    let ahc.wb = pal_deep_b * 0.7 + pal_mint_b * 0.3
+    let ahc.wv = clamp(ahc_wv, 0, 1)
+    let ahc.rq = clamp(ahc_rq, 0, 1)
+    let ahc.wet = if(ahc.sub > 0.002 or ahc.rq < 0.998, 1, 0)
     let cdk.resty = mix(cdk.yt + cdk.H / 2, cdk.ye - cdk.H / 2, cdk.sb) - 8 * dkm + ah.dko          // (one centred dock floats 8 above the edge, as the Island bar does below the top; auto-hidden, below it)
     let cdk.rcx = mix(pick(screen.index, cdk_cx.0, cdk_cx.1), screen.width - pick(screen.index, cdk_cx.0, cdk_cx.1), rt)           // where its middle is on the screen
     let cdk.rcy = mix(pick(screen.index, cdk_cy.0, cdk_cy.1), yo + vb - pick(screen.index, cdk_cy.0, cdk_cy.1), bt)
@@ -9628,7 +9749,7 @@ scene Vitreus {
         on press bat_z { pending = none; panel_scr = screen.index; panel = if(panel == battery, none, battery) }
     }
     //  The clock runs while something needs it. It is here, after the bar's zones, because it reads their hover: the bar's icons only boil under the pointer.
-    let need_clock = (fr_wv > 0 and fm > 0.5) or (cy_on > 0.01) or bar_hit.hover > 0.01 or adk_hot > 0.5 or (cdk_hot > 0.5 and cdk_tiles) or wsh.1.$screen > 0.01 or wsh.2.$screen > 0.01 or wsh.3.$screen > 0.01 or wsh.4.$screen > 0.01 or wsh.5.$screen > 0.01 or wsh.6.$screen > 0.01 or wsh.7.$screen > 0.01 or wsh.8.$screen > 0.01 or wsh.9.$screen > 0.01 or wsh.10.$screen > 0.01 or set_hit.hover > 0.01 or sr_hit.hover > 0.01 or ctl_hit.hover > 0.01 or ov_btn.hover > 0.01 or bp.prev.hover > 0.01 or bp.play.hover > 0.01 or bp.next.hover > 0.01 or vm_prev.hover > 0.01 or vm_play.hover > 0.01 or vm_next.hover > 0.01 or ds > 0.01 or dl > 0.01 or dk > 0.01 or hm_hot > 0.5 or ((wifi_scanning or bt_scanning or bt_working or caf_on or pw_d0 or pw_d1 or pw_d2 or pw_d3 or pw_d4) and dk > 0.01) or (do > 0.01 and (osd_kind == vol or osd_kind == note or nt_urgent)) or (set_pgd > 0.01 and disp.h > set.h) or time - pw_b0 < 1.5 or time - pw_b1 < 1.5 or time - pw_b2 < 1.5 or time - pw_b3 < 1.5 or time - pw_b4 < 1.5 or rec_on or (dsh_rise > 0.01 and (dsh_rise < 0.995 or dsh_under > 0.002 or media.playing or dsh_hv > 0.5)) or (mf.vis > 0.01 and (media.playing or mf_hv > 0.01))
+    let need_clock = (fr_wv > 0 and fm > 0.5) or (cy_on > 0.01) or bar_hit.hover > 0.01 or adk_hot > 0.5 or (cdk_hot > 0.5 and cdk_tiles) or wsh.1.$screen > 0.01 or wsh.2.$screen > 0.01 or wsh.3.$screen > 0.01 or wsh.4.$screen > 0.01 or wsh.5.$screen > 0.01 or wsh.6.$screen > 0.01 or wsh.7.$screen > 0.01 or wsh.8.$screen > 0.01 or wsh.9.$screen > 0.01 or wsh.10.$screen > 0.01 or set_hit.hover > 0.01 or sr_hit.hover > 0.01 or ctl_hit.hover > 0.01 or ov_btn.hover > 0.01 or bp.prev.hover > 0.01 or bp.play.hover > 0.01 or bp.next.hover > 0.01 or vm_prev.hover > 0.01 or vm_play.hover > 0.01 or vm_next.hover > 0.01 or ds > 0.01 or dl > 0.01 or dk > 0.01 or hm_hot > 0.5 or ((wifi_scanning or bt_scanning or bt_working or caf_on or pw_d0 or pw_d1 or pw_d2 or pw_d3 or pw_d4) and dk > 0.01) or (do > 0.01 and (osd_kind == vol or osd_kind == note or nt_urgent)) or (set_pgd > 0.01 and disp.h > set.h) or time - pw_b0 < 1.5 or time - pw_b1 < 1.5 or time - pw_b2 < 1.5 or time - pw_b3 < 1.5 or time - pw_b4 < 1.5 or rec_on or (dsh_rise > 0.01 and (dsh_rise < 0.995 or dsh_under > 0.002 or media.playing or dsh_hv > 0.5)) or (mf.vis > 0.01 and (media.playing or mf_hv > 0.01)) or ahc.wet > 0.5
     spin time by if(need_clock, 1, 0)
 
 
@@ -9649,13 +9770,53 @@ scene Vitreus {
         //  In the Notches layout the line under the clock is gone, and a smaller one sits between the day and the am/pm instead.
         PBLine(clock.r - clock.col / 2, bar.y - 0.5, bar_hit.hover, clock.col * 0.6, 0.5 * bs.clock * (1 - lm) * sg * (1 - bar_c24_pill))
     }
-    //  The auto-hide clock's time (`ahc.*`; its glass is in pages/bar_shapes.plm): the hour and the minutes in the accent, as in the bar, and am/pm in 12 hours.
+    //  The auto-hide clock's time (`ahc.*`; its glass is in pages/bar_shapes.plm): the hour and the minutes in the accent, as in the bar, and am/pm in 12 hours. In the hand or at
+    //  the top or the bottom it is one row; on a side it is stacked upright (the hour over the minutes), and the two layouts cross-fade as `ahc_dk` lands.
+    //  The same digits are drawn three ways, only one at a time: seen through the water while it dives into its edge and comes out again
+    //  (`dsh_underwater`, the dashboard's: they waver and take the water's colour, ripples run round their rim), waving as a packet crosses them
+    //  (`wave`, the bar's own), or plain. A barely visible box gives the two shaders their margin (the dashboard's own trick).
     group {
-        show: ah_ck > 0.004 and sb > 0.5
+        show: ah_ck > 0.004 and sb > 0.5 and ahc.wet > 0.5
         opacity: clamp(ah_ck * 1.4 - 0.2, 0, 1)
-        text clock_h { at: floor(cx - ahc.tw / 2 + 0.5), floor(ahc.y + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; measure: ahc_hw; color: ink; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
-        text clock_mm { at: floor(cx - ahc.tw / 2 + ahc_hw.width + 0.5), floor(ahc.y + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; measure: ahc_mw; color: mint; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
-        text bar_ap { at: floor(cx - ahc.tw / 2 + ahc_hw.width + ahc_mw.width + 3 * bz * ahc.k + 0.5), floor(ahc.y + 1 * bz * ahc.k + 0.5); anchor: left center; size: 9 * bz * ahc.k; weight: 600; lines: 1; measure: ahc_aw; color: faint; opacity: 1 - bar_c24_pill; family: "Space Grotesk" }
+        shader: dsh_underwater, ahc.sub, ahc.wr, ahc.wg, ahc.wb, ahc.rq, 10 * bz * ahc.k, ahc.tw / 2
+        box { at: ahc.ax, ahc.ay; size: ahc.pw, ahc.ph; color: tint; opacity: 0.015 }
+            text clock_h { at: floor(ahc.ax - ahc.tw / 2 + 0.5), floor(ahc.ay + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; measure: ahc_hw; opacity: if(ahc.vert > 0.5, 1 - ahc.dk1, 1); color: ink; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+            text clock_mm { at: floor(ahc.ax - ahc.tw / 2 + ahc_hw.width + 0.5), floor(ahc.ay + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; measure: ahc_mw; opacity: if(ahc.vert > 0.5, 1 - ahc.dk1, 1); color: mint; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+            text bar_ap { at: floor(ahc.ax - ahc.tw / 2 + ahc_hw.width + ahc_mw.width + 3 * bz * ahc.k + 0.5), floor(ahc.ay + 1 * bz * ahc.k + 0.5); anchor: left center; size: 9 * bz * ahc.k; weight: 600; lines: 1; measure: ahc_aw; color: faint; opacity: (1 - bar_c24_pill) * if(ahc.vert > 0.5, 1 - ahc.dk1, 1); family: "Space Grotesk" }
+            text clock_h { at: floor(ahc.ax - ahc_hw.width / 2 + 0.5), floor(ahc.ay - ahc.tv / 2 + ahc_hw.height / 2 + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; opacity: if(ahc.vert > 0.5, ahc.dk1, 0); color: ink; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+            text clock_mn { at: floor(ahc.ax - ahc_nw.width / 2 + 0.5), floor(ahc.ay - ahc.tv / 2 + ahc_hw.height + ahc.sep + ahc_mw.height / 2 + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; measure: ahc_nw; opacity: if(ahc.vert > 0.5, ahc.dk1, 0); color: mint; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+            text bar_ap { at: floor(ahc.ax - ahc_aw.width / 2 + 0.5), floor(ahc.ay - ahc.tv / 2 + ahc_hw.height + ahc.sep + ahc_mw.height + 1 * bz * ahc.k + ahc_aw.height / 2 + 0.5); anchor: left center; size: 9 * bz * ahc.k; weight: 600; lines: 1; color: faint; opacity: (1 - bar_c24_pill) * if(ahc.vert > 0.5, ahc.dk1, 0); family: "Space Grotesk" }
+    }
+    group {
+        show: ah_ck > 0.004 and sb > 0.5 and ahc.wet < 0.5 and ahc.wv < 0.998
+        opacity: clamp(ah_ck * 1.4 - 0.2, 0, 1)
+        shader: wave, 0.3, ahc.wv, 0.5, ahc.tw, 3.2 * bz * ahc.k, 74 * bz * ahc.k, 1, 1000
+        box { at: ahc.ax, ahc.ay; size: ahc.pw, ahc.ph; color: tint; opacity: 0.015 }
+            text clock_h { at: floor(ahc.ax - ahc.tw / 2 + 0.5), floor(ahc.ay + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; measure: ahc_hw; opacity: if(ahc.vert > 0.5, 1 - ahc.dk1, 1); color: ink; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+            text clock_mm { at: floor(ahc.ax - ahc.tw / 2 + ahc_hw.width + 0.5), floor(ahc.ay + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; measure: ahc_mw; opacity: if(ahc.vert > 0.5, 1 - ahc.dk1, 1); color: mint; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+            text bar_ap { at: floor(ahc.ax - ahc.tw / 2 + ahc_hw.width + ahc_mw.width + 3 * bz * ahc.k + 0.5), floor(ahc.ay + 1 * bz * ahc.k + 0.5); anchor: left center; size: 9 * bz * ahc.k; weight: 600; lines: 1; measure: ahc_aw; color: faint; opacity: (1 - bar_c24_pill) * if(ahc.vert > 0.5, 1 - ahc.dk1, 1); family: "Space Grotesk" }
+            text clock_h { at: floor(ahc.ax - ahc_hw.width / 2 + 0.5), floor(ahc.ay - ahc.tv / 2 + ahc_hw.height / 2 + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; opacity: if(ahc.vert > 0.5, ahc.dk1, 0); color: ink; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+            text clock_mn { at: floor(ahc.ax - ahc_nw.width / 2 + 0.5), floor(ahc.ay - ahc.tv / 2 + ahc_hw.height + ahc.sep + ahc_mw.height / 2 + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; measure: ahc_nw; opacity: if(ahc.vert > 0.5, ahc.dk1, 0); color: mint; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+            text bar_ap { at: floor(ahc.ax - ahc_aw.width / 2 + 0.5), floor(ahc.ay - ahc.tv / 2 + ahc_hw.height + ahc.sep + ahc_mw.height + 1 * bz * ahc.k + ahc_aw.height / 2 + 0.5); anchor: left center; size: 9 * bz * ahc.k; weight: 600; lines: 1; color: faint; opacity: (1 - bar_c24_pill) * if(ahc.vert > 0.5, ahc.dk1, 0); family: "Space Grotesk" }
+    }
+    group {
+        show: ah_ck > 0.004 and sb > 0.5 and ahc.wet < 0.5 and ahc.wv >= 0.998
+        opacity: clamp(ah_ck * 1.4 - 0.2, 0, 1)
+            text clock_h { at: floor(ahc.ax - ahc.tw / 2 + 0.5), floor(ahc.ay + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; measure: ahc_hw; opacity: if(ahc.vert > 0.5, 1 - ahc.dk1, 1); color: ink; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+            text clock_mm { at: floor(ahc.ax - ahc.tw / 2 + ahc_hw.width + 0.5), floor(ahc.ay + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; measure: ahc_mw; opacity: if(ahc.vert > 0.5, 1 - ahc.dk1, 1); color: mint; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+            text bar_ap { at: floor(ahc.ax - ahc.tw / 2 + ahc_hw.width + ahc_mw.width + 3 * bz * ahc.k + 0.5), floor(ahc.ay + 1 * bz * ahc.k + 0.5); anchor: left center; size: 9 * bz * ahc.k; weight: 600; lines: 1; measure: ahc_aw; color: faint; opacity: (1 - bar_c24_pill) * if(ahc.vert > 0.5, 1 - ahc.dk1, 1); family: "Space Grotesk" }
+            text clock_h { at: floor(ahc.ax - ahc_hw.width / 2 + 0.5), floor(ahc.ay - ahc.tv / 2 + ahc_hw.height / 2 + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; opacity: if(ahc.vert > 0.5, ahc.dk1, 0); color: ink; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+            text clock_mn { at: floor(ahc.ax - ahc_nw.width / 2 + 0.5), floor(ahc.ay - ahc.tv / 2 + ahc_hw.height + ahc.sep + ahc_mw.height / 2 + 0.5); anchor: left center; size: 15 * bz * ahc.k; weight: 700; lines: 1; measure: ahc_nw; opacity: if(ahc.vert > 0.5, ahc.dk1, 0); color: mint; shadow: 0, 1, 3, 40%, deep; family: "Space Grotesk" }
+            text bar_ap { at: floor(ahc.ax - ahc_aw.width / 2 + 0.5), floor(ahc.ay - ahc.tv / 2 + ahc_hw.height + ahc.sep + ahc_mw.height + 1 * bz * ahc.k + ahc_aw.height / 2 + 0.5); anchor: left center; size: 9 * bz * ahc.k; weight: 600; lines: 1; color: faint; opacity: (1 - bar_c24_pill) * if(ahc.vert > 0.5, ahc.dk1, 0); family: "Space Grotesk" }
+    }
+    //  The crests of water running both ways along the edge from where the clock left it or landed: a pair, and a smaller pair trailing 16 % behind.
+    //  They start at the contact and fade as they travel; half of each sits behind the screen edge. Their height is `ahc.h1` / `ahc.h2`.
+    group {
+        show: ahc.rp < 0.999 and ah_ck > 0.05 and sb > 0.5
+        ellipse { at: if(ahc.vert > 0.5, ahc.ox, ahc.ox - ahc.ra), if(ahc.vert > 0.5, ahc.oy - ahc.ra, ahc.oy); radius: 7 * bz * ahc.k; scale: if(ahc.vert > 0.5, ahc.h1 / (7 * bz * ahc.k), 1), if(ahc.vert > 0.5, 1, ahc.h1 / (7 * bz * ahc.k)); stroke: 2 * bz * ahc.k; color: mint; opacity: (1 - ahc.rp) * (1 - ahc.rp) * 80% }
+        ellipse { at: if(ahc.vert > 0.5, ahc.ox, ahc.ox + ahc.ra), if(ahc.vert > 0.5, ahc.oy + ahc.ra, ahc.oy); radius: 7 * bz * ahc.k; scale: if(ahc.vert > 0.5, ahc.h1 / (7 * bz * ahc.k), 1), if(ahc.vert > 0.5, 1, ahc.h1 / (7 * bz * ahc.k)); stroke: 2 * bz * ahc.k; color: mint; opacity: (1 - ahc.rp) * (1 - ahc.rp) * 80% }
+        ellipse { at: if(ahc.vert > 0.5, ahc.ox, ahc.ox - ahc.ra2), if(ahc.vert > 0.5, ahc.oy - ahc.ra2, ahc.oy); radius: 5 * bz * ahc.k; scale: if(ahc.vert > 0.5, ahc.h2 / (5 * bz * ahc.k), 1), if(ahc.vert > 0.5, 1, ahc.h2 / (5 * bz * ahc.k)); stroke: 1.5 * bz * ahc.k; color: mint; opacity: if(ahc.rp > 0.16, (1 - ahc.r2) * (1 - ahc.r2) * 50%, 0) }
+        ellipse { at: if(ahc.vert > 0.5, ahc.ox, ahc.ox + ahc.ra2), if(ahc.vert > 0.5, ahc.oy + ahc.ra2, ahc.oy); radius: 5 * bz * ahc.k; scale: if(ahc.vert > 0.5, ahc.h2 / (5 * bz * ahc.k), 1), if(ahc.vert > 0.5, 1, ahc.h2 / (5 * bz * ahc.k)); stroke: 1.5 * bz * ahc.k; color: mint; opacity: if(ahc.rp > 0.16, (1 - ahc.r2) * (1 - ahc.r2) * 50%, 0) }
     }
     //  Down the left the clock is stacked in the strip: the hour, the minutes under it in the accent, the day and the date, all on the strip's middle line
     //  (no am/pm: the strip is as thick as the Island's bar, and there is no room beside the hour for it).
