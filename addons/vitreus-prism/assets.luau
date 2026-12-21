@@ -23,7 +23,7 @@ shader = "uwu/shader.glsl"
 padding = 48
 overlay = "vitreus-uwu-overlay"
 palette = true
-animated = false
+animated = true
 
 [effects.preset."vitreus-uwu-overlay"]
 kind = "window"
@@ -68,7 +68,7 @@ shader = "cyber/shader.glsl"
 padding = 32
 overlay = "vitreus-cyber-overlay"
 palette = true
-animated = false
+animated = true
 
 [effects.preset."vitreus-cyber-overlay"]
 kind = "window"
