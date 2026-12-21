@@ -27,7 +27,7 @@ Umbriel:
 | --- | --- |
 | Border and overlay shaders | `~/.config/umbriel/shaders/vitreus-window/{uwu,proxy,retro,cyber,paper}/{shader,overlay}.glsl` and `uwu/cursor.glsl` |
 | Preset definitions | `~/.config/umbriel/shaders/vitreus-window/prism-presets.toml` (all 5 borders, 5 overlays and the cursor) |
-| One include line in Umbriel's config | `~/.config/umbriel/config.toml` `[include] files` gains `"shaders/vitreus-window/prism-presets.toml"`. The previous file is copied to the add-on's data folder (`config.toml.before-prism`) and `umbriel config validate` decides: if the edited file would not load, the old one is put back byte for byte. |
+| One include line in Umbriel's config | `~/.config/umbriel/config.toml` `[include] files` gains `"shaders/vitreus-window/prism-presets.toml"`. The previous file is copied to the add-on's data folder (`config.toml.before-prism`) and `umbriel config validate` decides: if the edited file would not load, the old one is put back byte for byte. When the untouched config already defines every preset itself (the old per-theme `effect.toml` includes), no line is added and the add-on uses those presets. |
 
 Then it follows the active theme by its **shape** (`look` in
 `~/.local/share/pleamar/vitreus/iris.json`, so a custom theme made on the UwU or Cyber shape
@@ -73,8 +73,10 @@ folder if you want them gone.
 ## Notes
 
 - If you had installed these shaders by hand before (a `vitreus-window/*/effect.toml` included
-  from `config.toml`), remove those old include lines first: the preset names would otherwise
-  be defined twice and Umbriel rejects a config with duplicate presets.
+  from `config.toml`): if those files define every preset, the add-on uses them and stays
+  active without adding its own include line. If they define only some of them, remove the
+  old include lines first: the remaining preset names would otherwise be defined twice and
+  Umbriel rejects a config with duplicate presets.
 - The shaders follow the theme palette through Umbriel's `[colors]` (slot 0.0 accent, 0.25
   window background, 0.5/0.75 status colours) and keep each theme's own colours as fallbacks
   when no palette is supplied. The UwU cursor uses the accent colour for its head and a lighter
