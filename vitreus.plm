@@ -967,11 +967,16 @@ scene Vitreus {
     event bar_ah_clock_size ->
     fact bar_ah_clock_scale = 1
     text bar_ah_clock_text = "100%"
-    //  Edit Desktop (desktopedit/): the kept clock can be lifted and moved on its monitor; let go, it always goes back to the nearest edge (`ahc.side`) and fuses
-    //  with it, its middle kept as a fraction of the screen (`bar_ah_clock_x`, `bar_ah_clock_y`). Saved with the switch in dock-pins.json (logic/dock.luau).
-    event bar_ah_clock_place(x, y) ->
+    //  Edit Desktop (desktopedit/): the kept clock can be lifted and moved; let go, it always goes back to the nearest edge and fuses with it. What is kept is the
+    //  edge (`bar_ah_clock_side`: 1 top, 2 bottom, 3 left, 4 right) and its place along it as a fraction of the travel between the two ends (`bar_ah_clock_x`
+    //  on the top and bottom, `bar_ah_clock_y` on the sides; 0 and 1 are flush with the ends), so a corner stays a corner on a monitor of any size. Saved with
+    //  the switch in dock-pins.json (logic/dock.luau, as `ahcd`, `ahcx`, `ahcy`).
+    event bar_ah_clock_place(x, y, side) ->
     fact bar_ah_clock_x = 0.5
-    fact bar_ah_clock_y = 0
+    fact bar_ah_clock_y = 0.5
+    fact bar_ah_clock_side = 1
+    fact ahc_rs = 1                  // the release rule's working values: the edge and its place along it, before they are kept
+    fact ahc_rf = 0.5
     fact edit = false                // the desktop editor is open: the bar stays hidden and the kept clock can be grabbed
     fact ahc_drag = false            // the kept clock is being held (free in the hand)
     fact ahc_sx = 0                  // where its middle was when the press began
@@ -6849,10 +6854,11 @@ scene Vitreus {
     //  When the water has stilled round it, one last wave crosses the digits as it settles.
     on change ahc_rq > 0.997 while ahc_rq > 0.997 and ahc.sub < 0.002 and ah_ck > 0.05 and sb > 0.5 { ahc_wv: 0 ~16ms; ahc_wv: 1 ~560ms after 30ms }
     //  Let go: the let-go point is taken here from the press and the drag distance (the last press-move need not have reached its own rule
-    //  on the button-up round), so where it docks is where the hand was. That point is kept as fractions of this screen (`bar_ah_clock_x/y`) and
-    //  told to the logic; the scene works out the nearest edge and the docked middle from it. It runs to its nearest edge, dives into it
-    //  (`ahc_sub`) while the rim ripples run as it sinks, and rises out again (`ahc_sub: 0`).
-    on release ahc_drag_z { ahc_mx = clamp(ahc_sx + drag.dx, 0, screen.width); ahc_my = clamp(ahc_sy + drag.dy, 0, screen.height); bar_ah_clock_x = ahc_mx / screen.width; bar_ah_clock_y = ahc_my / screen.height; emit bar_ah_clock_place(ahc_mx / screen.width, ahc_my / screen.height); ahc_drag = false; ahc_sub: 1 ~drip after 170ms; ahc_sub: 0 ~jelly after 1120ms; ahc_rq: 0 ~1ms after 140ms; ahc_rq: 1 ~640ms after 190ms }
+    //  on the button-up round), so where it docks is where the hand was. Its edge (`ahc_rs`: nearest edge to that point) and its place along
+    //  that edge (`ahc_rf`: 0..1 of the travel between the two ends, so 0 and 1 are flush with them) are kept and told to the logic; the
+    //  scene docks it from them, so a corner stays a corner on a monitor of any size. It runs to its nearest edge, dives into it (`ahc_sub`)
+    //  while the rim ripples run as it sinks, and rises out again (`ahc_sub: 0`).
+    on release ahc_drag_z { ahc_mx = clamp(ahc_sx + drag.dx, 0, screen.width); ahc_my = clamp(ahc_sy + drag.dy, 0, screen.height); ahc_rs = if(ahc_mx <= screen.width - ahc_mx and ahc_mx <= ahc_my and ahc_mx <= screen.height - ahc_my, 3, if(screen.width - ahc_mx <= ahc_mx and screen.width - ahc_mx <= ahc_my and screen.width - ahc_mx <= screen.height - ahc_my, 4, if(ahc_my <= ahc_mx and ahc_my <= screen.width - ahc_mx and ahc_my <= screen.height - ahc_my, 1, 2))); ahc_rf = clamp(if(ahc_rs <= 2, (clamp(ahc_mx, ahc.w / 2, screen.width - ahc.w / 2) - ahc.w / 2) / max(0.001, screen.width - ahc.w), (clamp(ahc_my, ahc.vl / 2, screen.height - ahc.vl / 2) - ahc.vl / 2) / max(0.001, screen.height - ahc.vl)), 0, 1); bar_ah_clock_side = ahc_rs; bar_ah_clock_x = ahc_rf; bar_ah_clock_y = ahc_rf; emit bar_ah_clock_place(ahc_rf, ahc_rf, ahc_rs); ahc_drag = false; ahc_sub: 1 ~drip after 170ms; ahc_sub: 0 ~jelly after 1120ms; ahc_rq: 0 ~1ms after 140ms; ahc_rq: 1 ~640ms after 190ms }
     //  Click away. The surface is the whole screen (its input region is only what has a zone, so the rest lets clicks through), and this
     //  zone, declared before everything else so that everything else wins over it, closes the panel on a press anywhere that is not
     //  the panel or the bar. A second surface for this would take Escape away from the panel, so it is done here.
@@ -7890,7 +7896,7 @@ scene Vitreus {
     let ah.bh = ah.on and ah_bt < 0.1 and ph_walk_here < 0.5 and panel == none and not desk_open and not ov_open and not dash_open and not wp_picker_open and not pk_open and not (ax_open and bv.ax)
     let ah.dh = ah.on and ah_dt < 0.1 and not (panel == none and ph_up > 0.5) and cdk_down < 0.5 and adk_down < 0.5 and cdk_drag < 0.5 and adk_drag < 0.5 and not (ax_open and not bv.ax)
     let ah.dko = if(ah.dh, cdk.t + 8 + 40, 0) * (1 - fm) * (1 - lm)
-    //  The auto-hide clock (`bar_ah_clock`): a pill `ahc.d` deep, as wide as the time and a margin. At its default place (`bar_ah_clock_x` 0.5, `bar_ah_clock_y` 0) it hangs from
+    //  The auto-hide clock (`bar_ah_clock`): a pill `ahc.d` deep, as wide as the time and a margin. At its default place (`bar_ah_clock_side` 1, `bar_ah_clock_x` 0.5) it hangs from
     //  the top edge, centred: its box runs `ahc.P` above the screen so only its bottom corners are seen. In Edit Desktop it lifts off into a floating pill under the pointer;
     //  let go it runs to the nearest edge of its monitor (`ahc.side`: 1 top, 2 bottom, 3 left, 4 right), where it docks as a tab: on a side the time stacks upright
     //  (hour over minutes) to be read top to bottom. At a corner its glass runs behind both edges it touches, so it fuses with both and only the inner corner is rounded.
@@ -7918,18 +7924,18 @@ scene Vitreus {
     prop ahc_rq = 1 ~850ms                               // the rim ripples as it dives and surfaces: 0 born, 1 gone
     let ahc.sub = clamp(ahc_sub, 0, 1)
     let ahc.jt = clamp(ahc_jl, -40, 40) * 0.5 * bz * ahc.k        // its jolt along the edge's normal (positive: into its edge; negative: away into the desktop)
-    let ahc.rawx = if(ahc_drag, ahc_mx, screen.width * bar_ah_clock_x)      // the point it answers to: the pointer while held, its kept place otherwise
-    let ahc.rawy = if(ahc_drag, ahc_my, screen.height * bar_ah_clock_y)
-    let ahc.dl = ahc.rawx
-    let ahc.dr = screen.width - ahc.rawx
-    let ahc.dt = ahc.rawy
-    let ahc.db = screen.height - ahc.rawy
-    let ahc.side = if(ahc.dl <= ahc.dr and ahc.dl <= ahc.dt and ahc.dl <= ahc.db, 3, if(ahc.dr <= ahc.dl and ahc.dr <= ahc.dt and ahc.dr <= ahc.db, 4, if(ahc.dt <= ahc.dl and ahc.dt <= ahc.dr and ahc.dt <= ahc.db, 1, 2)))      // the nearest edge: never floats
+    let ahc.dl = if(ahc_drag, ahc_mx, 0)                  // while held, the nearest edge to the pointer; at rest the kept edge says
+    let ahc.dr = screen.width - ahc.dl
+    let ahc.dt = if(ahc_drag, ahc_my, 0)
+    let ahc.db = screen.height - ahc.dt
+    let ahc.side = if(ahc_drag, if(ahc.dl <= ahc.dr and ahc.dl <= ahc.dt and ahc.dl <= ahc.db, 3, if(ahc.dr <= ahc.dl and ahc.dr <= ahc.dt and ahc.dr <= ahc.db, 4, if(ahc.dt <= ahc.dl and ahc.dt <= ahc.dr and ahc.dt <= ahc.db, 1, 2))), clamp(bar_ah_clock_side, 1, 4))      // the edge it docks to: nearest to the pointer while held, the kept one otherwise (never floats)
     let ahc.vert = if(ahc.side == 3 or ahc.side == 4, 1, 0)
     let ahc.dw = mix(ahc.w, ahc.dv, ahc.vert)            // the docked pill's own width and height
     let ahc.dh = mix(ahc.d, ahc.vl, ahc.vert)
-    let ahc.px = if(ahc.side == 3, ahc.dv / 2, if(ahc.side == 4, screen.width - ahc.dv / 2, clamp(ahc.rawx, ahc.dw / 2, screen.width - ahc.dw / 2)))      // where it docks, its middle
-    let ahc.py = if(ahc.side == 1, ahc.d / 2, if(ahc.side == 2, screen.height - ahc.d / 2, clamp(ahc.rawy, ahc.dh / 2, screen.height - ahc.dh / 2)))
+    //  Where it docks, its middle: on a side the edge's depth in; on the top or bottom `bar_ah_clock_x` along the travel between the two ends
+    //  (0 and 1 flush with them, so a corner keeps cornered on a monitor of any size); on a side the same with `bar_ah_clock_y` down the screen.
+    let ahc.px = if(ahc.side == 3, ahc.dv / 2, if(ahc.side == 4, screen.width - ahc.dv / 2, if(ahc_drag, clamp(ahc.dl, ahc.w / 2, screen.width - ahc.w / 2), ahc.w / 2 + clamp(bar_ah_clock_x, 0, 1) * max(0, screen.width - ahc.w))))
+    let ahc.py = if(ahc.side == 1, ahc.d / 2, if(ahc.side == 2, screen.height - ahc.d / 2, if(ahc_drag, clamp(ahc.dt, ahc.vl / 2, screen.height - ahc.vl / 2), ahc.vl / 2 + clamp(bar_ah_clock_y, 0, 1) * max(0, screen.height - ahc.vl))))
     let ahc.ch = ahc.side                                // the edge it comes in from (and docks to)
     let ahc.sl = (1 - ah_ck) * ahc.d                     // how far it still has to come in (one pill deep, as the tab did from the top)
     let ahc.vw = mix(ahc.w, ahc.dw, ahc_dk)              // its shape as it lifts (a floating pill) or docks (its own, turned on a side)

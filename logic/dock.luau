@@ -9,14 +9,15 @@ return function(with_dirs)
     local mid_on = false               -- Settings > Bar: on the Island, the app dock and the add-on pill are one dock in the middle of the bottom edge (`dock_mid`)
     local ahc_on = false               -- Settings > Bar: with auto-hide, the clock stays at the top edge while the bar is away (`bar_ah_clock`)
     local ahc_scale = 1                -- Settings > Bar: how big the kept clock is, 1 to 2.5 (100 to 250 %; `bar_ah_clock_scale`, saved as `ahcs`)
-    local ahc_px, ahc_py = 0.5, 0      -- where the kept clock was put, its middle as a fraction of the screen (`bar_ah_clock_x`, `bar_ah_clock_y`)
+    local ahc_side = 1                 -- Edit Desktop: the edge the kept clock docked to (1 top, 2 bottom, 3 left, 4 right; `bar_ah_clock_side`, saved as `ahcd`)
+    local ahc_px, ahc_py = 0.5, 0.5    -- and its place along that edge, a fraction of the travel between the two ends (`bar_ah_clock_x`/`bar_ah_clock_y`, 0 and 1 flush; saved as `ahcx`/`ahcy`)
     local ah_on = false                -- Settings > Bar: the bar and the docks hide until the pointer is pushed against their edge (`bar_ah`; only written to `dock_fx.ah`, as `room_on`)
     local room_on = true               -- Settings > Bar: windows keep clear of the docks (kept here and only written to `dock_fx`: a handler reads that table as it was when it was made)
     local known = {}                  -- id -> the app as the apps service reports it, to keep the icons right
     local tiles = false               -- Settings > Bar: the apps as single-colour marks (`cdk_tiles`); each pin keeps its mark in `logo` once found
 
     local function save()
-        pcall(sys.call, "files.write", "dock-pins.json", { pins = pins, corner = (fact.cdk_corner == 1 or fact.cdk_corner == true) and 1 or 0, on = shown, room = room_on, mid = mid_on, ah = ah_on, ahc = ahc_on, ahcs = ahc_scale, ahcx = ahc_px, ahcy = ahc_py, tiles = tiles })
+        pcall(sys.call, "files.write", "dock-pins.json", { pins = pins, corner = (fact.cdk_corner == 1 or fact.cdk_corner == true) and 1 or 0, on = shown, room = room_on, mid = mid_on, ah = ah_on, ahc = ahc_on, ahcs = ahc_scale, ahcd = ahc_side, ahcx = ahc_px, ahcy = ahc_py, tiles = tiles })
     end
     local was = 0                 -- whether the dock was out at the last `render`, for the room the windows keep clear of it (`dock_fx`, vitreus.luau)
     local function render()
@@ -51,11 +52,13 @@ return function(with_dirs)
         if type(saved.ahcs) == "number" then ahc_scale = math.max(1, math.min(2.5, saved.ahcs)) end
         if type(saved.ahcx) == "number" then ahc_px = math.max(0, math.min(1, saved.ahcx)) end
         if type(saved.ahcy) == "number" then ahc_py = math.max(0, math.min(1, saved.ahcy)) end
+        if type(saved.ahcd) == "number" then ahc_side = math.max(1, math.min(4, math.floor(saved.ahcd + 0.5))) end
         if saved.tiles == true then tiles = true end
         fact.cdk_corner = saved.corner == 1 and 1 or 0
     end
     fact.bar_ah_clock_x = ahc_px
     fact.bar_ah_clock_y = ahc_py
+    fact.bar_ah_clock_side = ahc_side
     render()
 
     -- The marks: a brand's logo from Simple Icons (simpleicons.org, CC0), fetched once into the data folder (dock-logos/), by the names its slugs are
@@ -204,9 +207,11 @@ return function(with_dirs)
             save()
         end)
     end)
-    on("bar_ah_clock_place", function(p)       -- Edit Desktop: the kept clock was let go (the let-go point as a fraction of the screen; the scene docks it to the nearest edge)
+    on("bar_ah_clock_place", function(p)       -- Edit Desktop: the kept clock was let go (the edge it docked to and its place along it, a fraction of the travel between the ends)
+        ahc_side = math.max(1, math.min(4, math.floor(((p and p.side) or 1) + 0.5)))
         ahc_px = math.max(0, math.min(1, (p and p.x) or 0.5))
-        ahc_py = math.max(0, math.min(1, (p and p.y) or 0))
+        ahc_py = math.max(0, math.min(1, (p and p.y) or 0.5))
+        fact.bar_ah_clock_side = ahc_side
         fact.bar_ah_clock_x = ahc_px
         fact.bar_ah_clock_y = ahc_py
         save()
