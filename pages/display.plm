@@ -1,8 +1,8 @@
 part Display {
         //  The Display page: the monitors on a canvas you can drag them on, an inspector for the
         //  one that is selected (mode, refresh rate, scale, rotation, SDR levels), and saved profiles. What it
-        //  edits is a draft; Apply sends it to Hyprland and the change is on trial until it is kept (see the Display
-        //  section of vitreus.luau).
+        //  edits is a draft; Apply sends it to Hyprland, or tries it with wlr-randr under pleamar-wm and Umbriel,
+        //  and the change is on trial until it is kept (see the Display section of vitreus.luau).
         group {
             show: set_pgd > 0.01
             opacity: set_pgd
@@ -11,7 +11,10 @@ part Display {
             let cvx = spx + 219 * pw - 200 * pu            // the arrangement canvas (400 x 190, in `pu`: logic/display lays the monitors out on it), centred in the card
             let cvy = sby + 68 * pu
             let dtop = sby + 302 * pu                      // the inspector card's top
-            let ptop = sby + 662 * pu                      // the profiles card's top
+            let disp.du = if(wm_umb, -72 * pu, 0)          // Umbriel has no SDR brightness/saturation rows: the card is 72 shorter
+            let disp.dc = dtop + 165 * pu + disp.du / 2    // the inspector card's middle and height
+            let disp.dh = 330 * pu + disp.du
+            let ptop = sby + 662 * pu + disp.du            // the profiles card's top
 
             //  The page scrolls: everything below moves up by `disp.off` inside a viewport as tall as the Wallpaper page
             //  (set.h), and only the controls that are in view are live, so one scrolled out of sight catches no click
@@ -85,11 +88,11 @@ part Display {
 
             //  ── Card two: the inspector ──
             //  Obsidian: a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
-            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, dtop + 165 * pu; size: 438 * pw, 330 * pu; corner: 14 * pu } }
-            DdCard(spx + 219 * pw, dtop + 165 * pu, 438 * pw, 330 * pu, 248.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
-            box { at: spx + 219 * pw, dtop + 165 * pu; size: 438 * pw, 330 * pu; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
-            box { at: spx + 219 * pw, dtop + 165 * pu; size: 438 * pw, 330 * pu; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
-            box { at: spx + 219 * pw, dtop + 165 * pu; size: 438 * pw, 330 * pu; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, disp.dc; size: 438 * pw, disp.dh; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, disp.dc, 438 * pw, disp.dh, 248.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, disp.dc; size: 438 * pw, disp.dh; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, disp.dc; size: 438 * pw, disp.dh; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, disp.dc; size: 438 * pw, disp.dh; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(dtop - 13 * pu + 0.5); text "INSPECTOR" { at: floor(spx + 14 * pw + 0.5), floor(dtop - 13 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
             repeat i in 0..4 {
                 let pxx = spx + 392 * pw - (i - (4 - disp_count)) * 74 * pu      // the pills that are in use sit at the right, the size of Reset and Apply, the last one right over Apply (slot i is monitor 3 - i, so with fewer than four the low slots are empty)
@@ -157,7 +160,10 @@ part Display {
                 on press disp_rot_hit.$i { emit disp_pick_rot(i) }
             }
 
-            //  SDR brightness (1.00 to 2.00) and saturation (0.90 to 1.10), for HDR modes.
+            //  SDR brightness (1.00 to 2.00) and saturation (0.90 to 1.10), for HDR modes. Umbriel has no such keys,
+            //  so on Umbriel the two rows are not drawn and the inspector card is 72 shorter (see `disp.du`).
+            group {
+            show: not wm_umb
             let dsl.x0 = spx + 122 * pw
             let dsl.w = 250 * pw
             let dh = 12 * pu
@@ -166,26 +172,27 @@ part Display {
             PSlider(dsl.x0, dtop + 230 * pu, dsl.w, clamp(clamp(disp_sdrb - 1, 0, 1), 0, 1), disp_sdrb_hit.hover, cu, dh, 0)
             PLeader(spx + 14 * pw + ldr_dis4.width * rs + 8 * pu, dsl.x0 - 6 * pu, dtop + 230 * pu, max(disp_sdrb_hit.hover, disp_sdrb_val.hover), pu)
             group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(dtop + 230 * pu + 0.5); text disp_sdrb_text { at: floor(spx + 424 * pw + 0.5), floor(dtop + 230 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: disp_num_edit < 0.5 or disp_num_row != 0 } }
-            zone box disp_sdrb_hit { at: dsl.x0 + dsl.w / 2, dtop + 230 * pu; size: dsl.w + 24 * pu, 30 * pu; cursor: pointer; active: (dtop + 230 * pu) - disp.off > sby and (dtop + 230 * pu) - disp.off < sby + set.h * pu }
+            zone box disp_sdrb_hit { at: dsl.x0 + dsl.w / 2, dtop + 230 * pu; size: dsl.w + 24 * pu, 30 * pu; cursor: pointer; active: not wm_umb and (dtop + 230 * pu) - disp.off > sby and (dtop + 230 * pu) - disp.off < sby + set.h * pu }
             on press disp_sdrb_hit { disp_num_edit = 0; emit disp_num_close; emit disp_sdrb_set(clamp(((pointer.x - tx.pnl) - dsl.x0) / dsl.w, 0, 1)) }
             on drag disp_sdrb_hit { emit disp_sdrb_set(clamp(((pointer.x - tx.pnl) - dsl.x0) / dsl.w, 0, 1)) }
             //  The number is also a field: pressing it turns the value into one, so the decimal can be typed as it is.
             //  It opens empty, with what the row reads now as its placeholder, and Enter keeps what was typed (the Display
             //  section of vitreus.luau). The field and its hidden measured copy sit at the row's own y (`disp_num_y`).
             box { at: spx + 403.5 * pw, dtop + 230 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * disp_sdrb_val.hover * if(disp_num_edit > 0.5, 0, 1) }
-            zone box disp_sdrb_val { at: spx + 403.5 * pw, dtop + 230 * pu; size: 51 * pw, 28 * pu; cursor: text; active: disp_num_edit < 0.5 and (dtop + 230 * pu) - disp.off > sby and (dtop + 230 * pu) - disp.off < sby + set.h * pu; label: "SDR brightness: type the value" }
+            zone box disp_sdrb_val { at: spx + 403.5 * pw, dtop + 230 * pu; size: 51 * pw, 28 * pu; cursor: text; active: not wm_umb and disp_num_edit < 0.5 and (dtop + 230 * pu) - disp.off > sby and (dtop + 230 * pu) - disp.off < sby + set.h * pu; label: "SDR brightness: type the value" }
             on press disp_sdrb_val { disp_num_row = 0; disp_num_y = dtop + 230 * pu; emit disp_num_open }
             measure ldr_dis5
             group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(dtop + 266 * pu + 0.5); text "SDR saturation" { at: floor(spx + 14 * pw + 0.5), floor(dtop + 266 * pu + 0.5); measure: ldr_dis5; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
             PSlider(dsl.x0, dtop + 266 * pu, dsl.w, clamp(clamp((disp_sdrs - 0.9) / 0.2, 0, 1), 0, 1), disp_sdrs_hit.hover, cu, dh, 0)
             PLeader(spx + 14 * pw + ldr_dis5.width * rs + 8 * pu, dsl.x0 - 6 * pu, dtop + 266 * pu, max(disp_sdrs_hit.hover, disp_sdrs_val.hover), pu)
             group { scale: rs; pivot: floor(spx + 424 * pw + 0.5), floor(dtop + 266 * pu + 0.5); text disp_sdrs_text { at: floor(spx + 424 * pw + 0.5), floor(dtop + 266 * pu + 0.5); anchor: right center; size: 19.5; weight: 700; color: mint; family: "Space Grotesk"; show: disp_num_edit < 0.5 or disp_num_row != 1 } }
-            zone box disp_sdrs_hit { at: dsl.x0 + dsl.w / 2, dtop + 266 * pu; size: dsl.w + 24 * pu, 30 * pu; cursor: pointer; active: (dtop + 266 * pu) - disp.off > sby and (dtop + 266 * pu) - disp.off < sby + set.h * pu }
+            zone box disp_sdrs_hit { at: dsl.x0 + dsl.w / 2, dtop + 266 * pu; size: dsl.w + 24 * pu, 30 * pu; cursor: pointer; active: not wm_umb and (dtop + 266 * pu) - disp.off > sby and (dtop + 266 * pu) - disp.off < sby + set.h * pu }
             on press disp_sdrs_hit { disp_num_edit = 0; emit disp_num_close; emit disp_sdrs_set(clamp(((pointer.x - tx.pnl) - dsl.x0) / dsl.w, 0, 1)) }
             on drag disp_sdrs_hit { emit disp_sdrs_set(clamp(((pointer.x - tx.pnl) - dsl.x0) / dsl.w, 0, 1)) }
             box { at: spx + 403.5 * pw, dtop + 266 * pu; size: 51 * pw, 26 * pu; corner: 12 * pu; color: ink; opacity: 7% * disp_sdrs_val.hover * if(disp_num_edit > 0.5, 0, 1) }
-            zone box disp_sdrs_val { at: spx + 403.5 * pw, dtop + 266 * pu; size: 51 * pw, 28 * pu; cursor: text; active: disp_num_edit < 0.5 and (dtop + 266 * pu) - disp.off > sby and (dtop + 266 * pu) - disp.off < sby + set.h * pu; label: "SDR saturation: type the value" }
+            zone box disp_sdrs_val { at: spx + 403.5 * pw, dtop + 266 * pu; size: 51 * pw, 28 * pu; cursor: text; active: not wm_umb and disp_num_edit < 0.5 and (dtop + 266 * pu) - disp.off > sby and (dtop + 266 * pu) - disp.off < sby + set.h * pu; label: "SDR saturation: type the value" }
             on press disp_sdrs_val { disp_num_row = 1; disp_num_y = dtop + 266 * pu; emit disp_num_open }
+            }
 
             //  The one field the two rows share: it opens at the row that was pressed (`disp_num_y`), so it moves with
             //  the page. A hidden copy of the typed words (or the placeholder) is measured and the field is placed so
@@ -193,39 +200,39 @@ part Display {
             measure disp_num_mw
             group {
                 scale: rs
-                show: disp_num_edit > 0.5
+                show: disp_num_edit > 0.5 and not wm_umb
                 text disp_num_seen { at: floor(spx + 424 * pw + 0.5), floor(disp_num_y + 0.5); anchor: right center; size: 19.5; color: mint; family: "Space Grotesk"; measure: disp_num_mw; opacity: 0 }
             }
             group {
                 scale: rs
                 pivot: floor(spx + 424 * pw - disp_num_mw.width * rs + 0.5), floor(disp_num_y - 7 * pu + 0.5)
-                input disp_num_in { at: floor(spx + 424 * pw - disp_num_mw.width * rs + 0.5), floor(disp_num_y - 7 * pu + 0.5); width: (max(46 * pw, disp_num_mw.width * rs + 4 * pu)) / rs; size: 19.5; color: mint; family: "Space Grotesk"; placeholder: disp_num_ph; show: disp_num_edit > 0.5; label: "Display value" }
+                input disp_num_in { at: floor(spx + 424 * pw - disp_num_mw.width * rs + 0.5), floor(disp_num_y - 7 * pu + 0.5); width: (max(46 * pw, disp_num_mw.width * rs + 4 * pu)) / rs; size: 19.5; color: mint; family: "Space Grotesk"; placeholder: disp_num_ph; show: disp_num_edit > 0.5 and not wm_umb; label: "Display value" }
             }
 
             //  The bottom row: what it says while nothing is on trial (and Reset, Apply), and while something is
             //  (and Keep, Revert): the question is here, where the eyes are after pressing Apply.
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(dtop + 296 * pu + 0.5); text disp_msg { at: floor(spx + 14 * pw + 0.5), floor(dtop + 296 * pu + 0.5); anchor: left center; size: 15; width: (250 * pw) / rs; lines: 1; color: mint; show: disp_trial <= 0; family: "Space Grotesk" } }
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(dtop + 310 * pu + 0.5); text "HDR is experimental in Hyprland: some apps look washed out." { at: floor(spx + 14 * pw + 0.5), floor(dtop + 310 * pu + 0.5); anchor: left center; size: 13.5; width: (300 * pw) / rs; lines: 1; color: faint; opacity: 80%; show: disp_trial <= 0; family: "Space Grotesk" } }
-            box { at: spx + 392 * pw - 70 * pu, dtop + 304 * pu; size: 56 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: if(disp_trial <= 0, 8% + 10% * disp_reset_hit.hover, 0%) }
-            PPillOutline(spx + 392 * pw - 70 * pu, dtop + 304 * pu, 56 * pu, 24 * pu, 12 * pu, disp_reset_hit.hover, clamp(3 * (if(disp_trial <= 0, 8% + 10% * disp_reset_hit.hover, 0%)), 0, 1), pu)
-            group { scale: rs; pivot: floor(spx + 392 * pw - 70 * pu + 0.5), floor(dtop + 304 * pu + 0.5); text "Reset" { at: floor(spx + 392 * pw - 70 * pu + 0.5), floor(dtop + 304 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 600; color: ink; opacity: 85%; show: disp_trial <= 0; family: "Space Grotesk" } }
-            zone box disp_reset_hit { at: spx + 392 * pw - 70 * pu, dtop + 304 * pu; size: 58 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: (disp_trial <= 0) and (dtop + 304 * pu) - disp.off > sby and (dtop + 304 * pu) - disp.off < sby + set.h * pu }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(dtop + 296 * pu + disp.du + 0.5); text disp_msg { at: floor(spx + 14 * pw + 0.5), floor(dtop + 296 * pu + disp.du + 0.5); anchor: left center; size: 15; width: (250 * pw) / rs; lines: 1; color: mint; show: disp_trial <= 0; family: "Space Grotesk" } }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(dtop + 310 * pu + disp.du + 0.5); text "HDR is experimental in Hyprland: some apps look washed out." { at: floor(spx + 14 * pw + 0.5), floor(dtop + 310 * pu + disp.du + 0.5); anchor: left center; size: 13.5; width: (300 * pw) / rs; lines: 1; color: faint; opacity: 80%; show: disp_trial <= 0 and not wm_umb; family: "Space Grotesk" } }
+            box { at: spx + 392 * pw - 70 * pu, dtop + 304 * pu + disp.du; size: 56 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: if(disp_trial <= 0, 8% + 10% * disp_reset_hit.hover, 0%) }
+            PPillOutline(spx + 392 * pw - 70 * pu, dtop + 304 * pu + disp.du, 56 * pu, 24 * pu, 12 * pu, disp_reset_hit.hover, clamp(3 * (if(disp_trial <= 0, 8% + 10% * disp_reset_hit.hover, 0%)), 0, 1), pu)
+            group { scale: rs; pivot: floor(spx + 392 * pw - 70 * pu + 0.5), floor(dtop + 304 * pu + disp.du + 0.5); text "Reset" { at: floor(spx + 392 * pw - 70 * pu + 0.5), floor(dtop + 304 * pu + disp.du + 0.5); anchor: center; align: center; size: 15.5; weight: 600; color: ink; opacity: 85%; show: disp_trial <= 0; family: "Space Grotesk" } }
+            zone box disp_reset_hit { at: spx + 392 * pw - 70 * pu, dtop + 304 * pu + disp.du; size: 58 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: (disp_trial <= 0) and (dtop + 304 * pu + disp.du) - disp.off > sby and (dtop + 304 * pu + disp.du) - disp.off < sby + set.h * pu }
             on press disp_reset_hit { emit disp_reset }
-            box { at: spx + 392 * pw, dtop + 304 * pu; size: 64 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: mint; opacity: if(disp_trial <= 0, (35% + 65% * if(disp_dirty, 1, 0)) * (85% + 15% * disp_apply_hit.hover), 0%) }
-            PPillOutline(spx + 392 * pw, dtop + 304 * pu, 64 * pu, 24 * pu, 12 * pu, disp_apply_hit.hover, clamp(3 * (if(disp_trial <= 0, (35% + 65% * if(disp_dirty, 1, 0)) * (85% + 15% * disp_apply_hit.hover), 0%)), 0, 1), pu)
-            group { scale: rs; pivot: floor(spx + 392 * pw + 0.5), floor(dtop + 304 * pu + 0.5); text "Apply" { at: floor(spx + 392 * pw + 0.5), floor(dtop + 304 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 700; color: onmint; show: disp_trial <= 0; family: "Space Grotesk" } }
-            zone box disp_apply_hit { at: spx + 392 * pw, dtop + 304 * pu; size: 66 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: (disp_trial <= 0 and disp_dirty) and (dtop + 304 * pu) - disp.off > sby and (dtop + 304 * pu) - disp.off < sby + set.h * pu }
+            box { at: spx + 392 * pw, dtop + 304 * pu + disp.du; size: 64 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: mint; opacity: if(disp_trial <= 0, (35% + 65% * if(disp_dirty, 1, 0)) * (85% + 15% * disp_apply_hit.hover), 0%) }
+            PPillOutline(spx + 392 * pw, dtop + 304 * pu + disp.du, 64 * pu, 24 * pu, 12 * pu, disp_apply_hit.hover, clamp(3 * (if(disp_trial <= 0, (35% + 65% * if(disp_dirty, 1, 0)) * (85% + 15% * disp_apply_hit.hover), 0%)), 0, 1), pu)
+            group { scale: rs; pivot: floor(spx + 392 * pw + 0.5), floor(dtop + 304 * pu + disp.du + 0.5); text "Apply" { at: floor(spx + 392 * pw + 0.5), floor(dtop + 304 * pu + disp.du + 0.5); anchor: center; align: center; size: 15.5; weight: 700; color: onmint; show: disp_trial <= 0; family: "Space Grotesk" } }
+            zone box disp_apply_hit { at: spx + 392 * pw, dtop + 304 * pu + disp.du; size: 66 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: (disp_trial <= 0 and disp_dirty) and (dtop + 304 * pu + disp.du) - disp.off > sby and (dtop + 304 * pu + disp.du) - disp.off < sby + set.h * pu }
             on press disp_apply_hit { emit disp_apply }
-            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(dtop + 304 * pu + 0.5); text disp_trial_text { at: floor(spx + 14 * pw + 0.5), floor(dtop + 304 * pu + 0.5); anchor: left center; size: 16.5; weight: 600; width: (250 * pw) / rs; lines: 1; color: mint; show: disp_trial > 0; family: "Space Grotesk" } }
-            box { at: spx + 392 * pw - 70 * pu, dtop + 304 * pu; size: 64 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: if(disp_trial > 0, 8% + 12% * disp_revert_hit.hover, 0%) }
-            PPillOutline(spx + 392 * pw - 70 * pu, dtop + 304 * pu, 64 * pu, 24 * pu, 12 * pu, disp_revert_hit.hover, clamp(3 * (if(disp_trial > 0, 8% + 12% * disp_revert_hit.hover, 0%)), 0, 1), pu)
-            group { scale: rs; pivot: floor(spx + 392 * pw - 70 * pu + 0.5), floor(dtop + 304 * pu + 0.5); text "Revert" { at: floor(spx + 392 * pw - 70 * pu + 0.5), floor(dtop + 304 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 600; color: ink; show: disp_trial > 0; family: "Space Grotesk" } }
-            zone box disp_revert_hit { at: spx + 392 * pw - 70 * pu, dtop + 304 * pu; size: 66 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: (disp_trial > 0) and (dtop + 304 * pu) - disp.off > sby and (dtop + 304 * pu) - disp.off < sby + set.h * pu }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(dtop + 304 * pu + disp.du + 0.5); text disp_trial_text { at: floor(spx + 14 * pw + 0.5), floor(dtop + 304 * pu + disp.du + 0.5); anchor: left center; size: 16.5; weight: 600; width: (250 * pw) / rs; lines: 1; color: mint; show: disp_trial > 0; family: "Space Grotesk" } }
+            box { at: spx + 392 * pw - 70 * pu, dtop + 304 * pu + disp.du; size: 64 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: ink; opacity: if(disp_trial > 0, 8% + 12% * disp_revert_hit.hover, 0%) }
+            PPillOutline(spx + 392 * pw - 70 * pu, dtop + 304 * pu + disp.du, 64 * pu, 24 * pu, 12 * pu, disp_revert_hit.hover, clamp(3 * (if(disp_trial > 0, 8% + 12% * disp_revert_hit.hover, 0%)), 0, 1), pu)
+            group { scale: rs; pivot: floor(spx + 392 * pw - 70 * pu + 0.5), floor(dtop + 304 * pu + disp.du + 0.5); text "Revert" { at: floor(spx + 392 * pw - 70 * pu + 0.5), floor(dtop + 304 * pu + disp.du + 0.5); anchor: center; align: center; size: 15.5; weight: 600; color: ink; show: disp_trial > 0; family: "Space Grotesk" } }
+            zone box disp_revert_hit { at: spx + 392 * pw - 70 * pu, dtop + 304 * pu + disp.du; size: 66 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: (disp_trial > 0) and (dtop + 304 * pu + disp.du) - disp.off > sby and (dtop + 304 * pu + disp.du) - disp.off < sby + set.h * pu }
             on press disp_revert_hit { emit disp_revert }
-            box { at: spx + 392 * pw, dtop + 304 * pu; size: 64 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: mint; opacity: if(disp_trial > 0, 85% + 15% * disp_keep_hit.hover, 0%) }
-            PPillOutline(spx + 392 * pw, dtop + 304 * pu, 64 * pu, 24 * pu, 12 * pu, disp_keep_hit.hover, clamp(3 * (if(disp_trial > 0, 85% + 15% * disp_keep_hit.hover, 0%)), 0, 1), pu)
-            group { scale: rs; pivot: floor(spx + 392 * pw + 0.5), floor(dtop + 304 * pu + 0.5); text "Keep" { at: floor(spx + 392 * pw + 0.5), floor(dtop + 304 * pu + 0.5); anchor: center; align: center; size: 15.5; weight: 700; color: onmint; show: disp_trial > 0; family: "Space Grotesk" } }
-            zone box disp_keep_hit { at: spx + 392 * pw, dtop + 304 * pu; size: 66 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: (disp_trial > 0) and (dtop + 304 * pu) - disp.off > sby and (dtop + 304 * pu) - disp.off < sby + set.h * pu }
+            box { at: spx + 392 * pw, dtop + 304 * pu + disp.du; size: 64 * pu, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: mint; opacity: if(disp_trial > 0, 85% + 15% * disp_keep_hit.hover, 0%) }
+            PPillOutline(spx + 392 * pw, dtop + 304 * pu + disp.du, 64 * pu, 24 * pu, 12 * pu, disp_keep_hit.hover, clamp(3 * (if(disp_trial > 0, 85% + 15% * disp_keep_hit.hover, 0%)), 0, 1), pu)
+            group { scale: rs; pivot: floor(spx + 392 * pw + 0.5), floor(dtop + 304 * pu + disp.du + 0.5); text "Keep" { at: floor(spx + 392 * pw + 0.5), floor(dtop + 304 * pu + disp.du + 0.5); anchor: center; align: center; size: 15.5; weight: 700; color: onmint; show: disp_trial > 0; family: "Space Grotesk" } }
+            zone box disp_keep_hit { at: spx + 392 * pw, dtop + 304 * pu + disp.du; size: 66 * pu, 26 * pu; corner: 13 * pu; cursor: pointer; active: (disp_trial > 0) and (dtop + 304 * pu + disp.du) - disp.off > sby and (dtop + 304 * pu + disp.du) - disp.off < sby + set.h * pu }
             on press disp_keep_hit { emit disp_keep }
 
             //  ── Card three: the profiles ──
@@ -313,7 +320,7 @@ part Display {
             }
 
             //  ── The resolution dropdown, drawn last so its rows win the press over everything under it ──
-            zone box disp_res_catch { at: spx + 219 * pw, dtop + 165 * pu; size: 438 * pw, 330 * pu; active: (disp_res_open) and (dtop + 165 * pu) - disp.off > sby and (dtop + 165 * pu) - disp.off < sby + set.h * pu }
+            zone box disp_res_catch { at: spx + 219 * pw, disp.dc; size: 438 * pw, disp.dh; active: (disp_res_open) and disp.dc - disp.off > sby and disp.dc - disp.off < sby + set.h * pu }
             on press disp_res_catch { disp_res_open = false }
             group {
                 show: disp_dd > 0.02
