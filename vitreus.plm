@@ -977,6 +977,9 @@ scene Vitreus {
     fact bar_ah_clock_side = 1
     fact ahc_rs = 1                  // the release rule's working values: the edge and its place along it, before they are kept
     fact ahc_rf = 0.5
+    fact ahc_rn = 0                  // how far from its edge the clock was let go, 0 against it to 1 as far as the neck reaches
+    fact ahc_t0 = 0                  // the scene's `time` when it was let go (the dive's clock runs from here)
+    fact ahc_run = false             // its dive is under way: the underwater wait runs until it comes back out
     fact edit = false                // the desktop editor is open: the bar stays hidden and the kept clock can be grabbed
     fact ahc_drag = false            // the kept clock is being held (free in the hand)
     fact ahc_sx = 0                  // where its middle was when the press began
@@ -6841,16 +6844,16 @@ scene Vitreus {
     //  The kept clock in Edit Desktop: a hand on it moves it anywhere on its monitor. Outside Edit Desktop it has no zone at all, so it never takes a click from the window under it.
     //  While it is held the zone covers the whole screen so the drag is not lost as the pill moves under the pointer.
     zone box ahc_drag_z { from: if(ahc_drag, 0, ahc.px - ahc.dw / 2 - 8), if(ahc_drag, 0, ahc.py - ahc.dh / 2 - 8); size: if(ahc_drag, screen.width, ahc.dw + 16), if(ahc_drag, screen.height, ahc.dh + 16); corner: 16; cursor: if(ahc_drag, grabbing, grab); active: edit and ah_ck > 0.9 and sb > 0.5 and (ahc_drag or (ahc_dk > 0.95 and ahc.sub < 0.05)); label: "Move the kept clock" }
-    on press ahc_drag_z { ahc_drag = true; ahc_sx = ahc.px; ahc_sy = ahc.py; ahc_mx = ahc.px; ahc_my = ahc.py; ahc_wv: 0 ~16ms; ahc_wv: 1 ~560ms after 30ms; ahc_cr: 0 ~16ms; ahc_cr: 1 ~935ms after 30ms; ahc_st: 1 ~16ms; ahc_st: 0 ~595ms after 60ms; impulse ahc_jl -160 }
+    on press ahc_drag_z { ahc_drag = true; ahc_run = false; ahc_sx = ahc.px; ahc_sy = ahc.py; ahc_mx = ahc.px; ahc_my = ahc.py; ahc_wv: 0 ~16ms; ahc_wv: 1 ~560ms after 30ms; ahc_cr: 0 ~16ms; ahc_cr: 1 ~935ms after 30ms; ahc_st: 1 ~16ms; ahc_st: 0 ~595ms after 60ms; impulse ahc_jl -160 }
     on drag ahc_drag_z { ahc_mx = clamp(ahc_sx + drag.dx, 0, screen.width); ahc_my = clamp(ahc_sy + drag.dy, 0, screen.height) }
     //  While it is held the water keeps leaving its nearest edge: a crest pair and a drop start again at the contact as the last ones die.
     every 940ms while ahc_drag { ahc_cr: 0 ~16ms; ahc_cr: 1 ~935ms after 30ms; ahc_st: 1 ~16ms; ahc_st: 0 ~595ms after 60ms }
     //  Landing back on its edge (`ahc_dk` reaching it): the edge jumps (ahc_bnc), the neck breaks and sends a pair of crests along the edge and leaves a
     //  drop hanging, the pill jolts (ahc_jl ~splash) and the crests and drop run again.
-    on change ahc_dk > 0.96 while ahc_dk > 0.96 and not ahc_drag and ah_ck > 0.05 and sb > 0.5 { impulse ahc_bnc 240; impulse ahc_jl -240; ahc_cr: 0 ~16ms; ahc_cr: 1 ~935ms after 30ms; ahc_st: 1 ~16ms; ahc_st: 0 ~595ms after 60ms }
+    on change ahc_dk > 0.96 while ahc_dk > 0.96 and not ahc_drag and ah_ck > 0.05 and sb > 0.5 { impulse ahc_bnc (90 + 150 * ahc_rn); impulse ahc_jl -(120 + 120 * ahc_rn); ahc_cr: 0 ~16ms; ahc_cr: 1 ~935ms after 30ms; ahc_st: 1 ~16ms; ahc_st: 0 ~595ms after 60ms }
     //  Coming back out of the water (`ahc_sub` falling back): the edge jumps again, the rim ripples run round the digits as it breaks the surface, and
     //  crests and a drop go along the edge.
-    on change ahc_sub < 0.5 while ahc_sub < 0.5 and not ahc_drag and ah_ck > 0.05 and sb > 0.5 { impulse ahc_bnc 180; impulse ahc_jl -180; ahc_cr: 0 ~16ms; ahc_cr: 1 ~935ms after 30ms; ahc_st: 1 ~16ms; ahc_st: 0 ~595ms after 60ms; ahc_rq: 0 ~1ms; ahc_rq: 1 ~850ms after 220ms }
+    on change ahc_sub < 0.5 while ahc_sub < 0.5 and not ahc_drag and ah_ck > 0.05 and sb > 0.5 { impulse ahc_bnc (70 + 110 * ahc_rn); impulse ahc_jl -(70 + 110 * ahc_rn); ahc_cr: 0 ~16ms; ahc_cr: 1 ~935ms after 30ms; ahc_st: 1 ~16ms; ahc_st: 0 ~595ms after 60ms; ahc_rq: 0 ~1ms; ahc_rq: 1 ~850ms after 220ms }
     //  When the water has stilled round it, one last wave crosses the digits as it settles.
     on change ahc_rq > 0.997 while ahc_rq > 0.997 and ahc.sub < 0.002 and ah_ck > 0.05 and sb > 0.5 { ahc_wv: 0 ~16ms; ahc_wv: 1 ~560ms after 30ms }
     //  Let go: the let-go point is taken here from the press and the drag distance (the last press-move need not have reached its own rule
@@ -6858,7 +6861,10 @@ scene Vitreus {
     //  that edge (`ahc_rf`: 0..1 of the travel between the two ends, so 0 and 1 are flush with them) are kept and told to the logic; the
     //  scene docks it from them, so a corner stays a corner on a monitor of any size. It runs to its nearest edge, dives into it (`ahc_sub`)
     //  while the rim ripples run as it sinks, and rises out again (`ahc_sub: 0`).
-    on release ahc_drag_z { ahc_mx = clamp(ahc_sx + drag.dx, 0, screen.width); ahc_my = clamp(ahc_sy + drag.dy, 0, screen.height); ahc_rs = if(ahc_mx <= screen.width - ahc_mx and ahc_mx <= ahc_my and ahc_mx <= screen.height - ahc_my, 3, if(screen.width - ahc_mx <= ahc_mx and screen.width - ahc_mx <= ahc_my and screen.width - ahc_mx <= screen.height - ahc_my, 4, if(ahc_my <= ahc_mx and ahc_my <= screen.width - ahc_mx and ahc_my <= screen.height - ahc_my, 1, 2))); ahc_rf = clamp(if(ahc_rs <= 2, (clamp(ahc_mx, ahc.w / 2, screen.width - ahc.w / 2) - ahc.w / 2) / max(0.001, screen.width - ahc.w), (clamp(ahc_my, ahc.vl / 2, screen.height - ahc.vl / 2) - ahc.vl / 2) / max(0.001, screen.height - ahc.vl)), 0, 1); bar_ah_clock_side = ahc_rs; bar_ah_clock_x = ahc_rf; bar_ah_clock_y = ahc_rf; emit bar_ah_clock_place(ahc_rf, ahc_rf, ahc_rs); ahc_drag = false; ahc_sub: 1 ~drip after 170ms; ahc_sub: 0 ~jelly after 1120ms; ahc_rq: 0 ~1ms after 140ms; ahc_rq: 1 ~640ms after 190ms }
+    on release ahc_drag_z { ahc_mx = clamp(ahc_sx + drag.dx, 0, screen.width); ahc_my = clamp(ahc_sy + drag.dy, 0, screen.height); ahc_rs = if(ahc_mx <= screen.width - ahc_mx and ahc_mx <= ahc_my and ahc_mx <= screen.height - ahc_my, 3, if(screen.width - ahc_mx <= ahc_mx and screen.width - ahc_mx <= ahc_my and screen.width - ahc_mx <= screen.height - ahc_my, 4, if(ahc_my <= ahc_mx and ahc_my <= screen.width - ahc_mx and ahc_my <= screen.height - ahc_my, 1, 2))); ahc_rf = clamp(if(ahc_rs <= 2, (clamp(ahc_mx, ahc.w / 2, screen.width - ahc.w / 2) - ahc.w / 2) / max(0.001, screen.width - ahc.w), (clamp(ahc_my, ahc.vl / 2, screen.height - ahc.vl / 2) - ahc.vl / 2) / max(0.001, screen.height - ahc.vl)), 0, 1); ahc_rn = clamp(if(ahc_rs == 1, ahc_my, if(ahc_rs == 2, screen.height - ahc_my, if(ahc_rs == 3, ahc_mx, screen.width - ahc_mx))) / max(0.001, 5 * ahc.d), 0, 1); ahc_t0 = ahc_pt; ahc_run = true; bar_ah_clock_side = ahc_rs; bar_ah_clock_x = ahc_rf; bar_ah_clock_y = ahc_rf; emit bar_ah_clock_place(ahc_rf, ahc_rf, ahc_rs); ahc_drag = false; ahc_sub: 1 ~drip after 170ms; ahc_rq: 0 ~1ms after 140ms; ahc_rq: 1 ~640ms after 190ms }
+    //  The dive's wait is over (`ahc.phase` reaching 1, its length scaled by how far it was let go from its edge): it comes back out; the rule
+    //  above hears `ahc_sub` falling and runs the rim ripples, the bounce and the crests.
+    on change ahc.phase > 1 while ahc.phase > 1 and ahc_run and ah_ck > 0.05 and sb > 0.5 { ahc_run = false; ahc_sub: 0 ~jelly }
     //  Click away. The surface is the whole screen (its input region is only what has a zone, so the rest lets clicks through), and this
     //  zone, declared before everything else so that everything else wins over it, closes the panel on a press anywhere that is not
     //  the panel or the bar. A second surface for this would take Escape away from the panel, so it is done here.
@@ -7922,8 +7928,13 @@ scene Vitreus {
     prop ahc_jl = 0 ~splash                              // the pill's own jolt as it lands and as it comes out
     prop ahc_wv = 1 ~560ms                               // the wave packet across the digits: 0 just born, 1 gone
     prop ahc_rq = 1 ~850ms                               // the rim ripples as it dives and surfaces: 0 born, 1 gone
+    prop ahc_pt = 0                                      // the dive's clock: seconds it has run (split over the bar's copies)
+    spin ahc_pt by if(ahc_run and sb > 0.5, 1 / max(1, bar_c0 + bar_c1 + bar_c2 + bar_c3), 0)
     let ahc.sub = clamp(ahc_sub, 0, 1)
     let ahc.jt = clamp(ahc_jl, -40, 40) * 0.5 * bz * ahc.k        // its jolt along the edge's normal (positive: into its edge; negative: away into the desktop)
+    let ahc.hold = 0.34 + 1.21 * clamp(ahc_rn, 0, 1)      // seconds from let-go to coming back out: quick on a short drop, longer on a long one
+    let ahc.dep = 0.35 + 0.65 * clamp(ahc_rn, 0, 1)       // how far it sinks: a dip when let go near the edge, all the way under when let go far
+    let ahc.phase = if(ahc_run, (ahc_pt - ahc_t0) / ahc.hold, 0)      // the dive's clock, 0..1 (at 1 it comes back out)
     let ahc.dl = if(ahc_drag, ahc_mx, 0)                  // while held, the nearest edge to the pointer; at rest the kept edge says
     let ahc.dr = screen.width - ahc.dl
     let ahc.dt = if(ahc_drag, ahc_my, 0)
@@ -7942,8 +7953,8 @@ scene Vitreus {
     let ahc.vh = mix(ahc.d, ahc.dh, ahc_dk)
     let ahc.bx0 = mix(ahc.px, ahc_mx, 1 - ahc_dk)        // its middle: in the hand, or running back to the edge as ahc_dk lands
     let ahc.by0 = mix(ahc.py, ahc_my, 1 - ahc_dk)
-    let ahc.ax = if(ahc.ch == 3, ahc.bx0 - ahc.sl, if(ahc.ch == 4, ahc.bx0 + ahc.sl, ahc.bx0)) + if(ahc.side == 4, ahc.sub * (ahc.d + 6) + ahc.jt, 0) - if(ahc.side == 3, ahc.sub * (ahc.d + 6) + ahc.jt, 0)      // the middle of what shows, while it comes in, dives or jolts
-    let ahc.ay = if(ahc.ch == 1, ahc.by0 - ahc.sl, if(ahc.ch == 2, ahc.by0 + ahc.sl, ahc.by0)) + if(ahc.side == 2, ahc.sub * (ahc.d + 6) + ahc.jt, 0) - if(ahc.side == 1, ahc.sub * (ahc.d + 6) + ahc.jt, 0)
+    let ahc.ax = if(ahc.ch == 3, ahc.bx0 - ahc.sl, if(ahc.ch == 4, ahc.bx0 + ahc.sl, ahc.bx0)) + if(ahc.side == 4, ahc.sub * (ahc.d + 6) * ahc.dep + ahc.jt, 0) - if(ahc.side == 3, ahc.sub * (ahc.d + 6) * ahc.dep + ahc.jt, 0)      // the middle of what shows, while it comes in, dives or jolts
+    let ahc.ay = if(ahc.ch == 1, ahc.by0 - ahc.sl, if(ahc.ch == 2, ahc.by0 + ahc.sl, ahc.by0)) + if(ahc.side == 2, ahc.sub * (ahc.d + 6) * ahc.dep + ahc.jt, 0) - if(ahc.side == 1, ahc.sub * (ahc.d + 6) * ahc.dep + ahc.jt, 0)
     //  Its glass runs `ahc.P` behind every edge it touches (as ahc_dk reaches 1): the one it docked to and, in a corner, the other one too.
     let ahc.fl = if(ahc.side == 3, 1, if(ahc.vert < 0.5 and ahc.px <= ahc.dw / 2 + 0.01, 1, 0))
     let ahc.fr = if(ahc.side == 4, 1, if(ahc.vert < 0.5 and ahc.px >= screen.width - ahc.dw / 2 - 0.01, 1, 0))
@@ -9755,7 +9766,7 @@ scene Vitreus {
         on press bat_z { pending = none; panel_scr = screen.index; panel = if(panel == battery, none, battery) }
     }
     //  The clock runs while something needs it. It is here, after the bar's zones, because it reads their hover: the bar's icons only boil under the pointer.
-    let need_clock = (fr_wv > 0 and fm > 0.5) or (cy_on > 0.01) or bar_hit.hover > 0.01 or adk_hot > 0.5 or (cdk_hot > 0.5 and cdk_tiles) or wsh.1.$screen > 0.01 or wsh.2.$screen > 0.01 or wsh.3.$screen > 0.01 or wsh.4.$screen > 0.01 or wsh.5.$screen > 0.01 or wsh.6.$screen > 0.01 or wsh.7.$screen > 0.01 or wsh.8.$screen > 0.01 or wsh.9.$screen > 0.01 or wsh.10.$screen > 0.01 or set_hit.hover > 0.01 or sr_hit.hover > 0.01 or ctl_hit.hover > 0.01 or ov_btn.hover > 0.01 or bp.prev.hover > 0.01 or bp.play.hover > 0.01 or bp.next.hover > 0.01 or vm_prev.hover > 0.01 or vm_play.hover > 0.01 or vm_next.hover > 0.01 or ds > 0.01 or dl > 0.01 or dk > 0.01 or hm_hot > 0.5 or ((wifi_scanning or bt_scanning or bt_working or caf_on or pw_d0 or pw_d1 or pw_d2 or pw_d3 or pw_d4) and dk > 0.01) or (do > 0.01 and (osd_kind == vol or osd_kind == note or nt_urgent)) or (set_pgd > 0.01 and disp.h > set.h) or time - pw_b0 < 1.5 or time - pw_b1 < 1.5 or time - pw_b2 < 1.5 or time - pw_b3 < 1.5 or time - pw_b4 < 1.5 or rec_on or (dsh_rise > 0.01 and (dsh_rise < 0.995 or dsh_under > 0.002 or media.playing or dsh_hv > 0.5)) or (mf.vis > 0.01 and (media.playing or mf_hv > 0.01)) or ahc.wet > 0.5
+    let need_clock = (fr_wv > 0 and fm > 0.5) or (cy_on > 0.01) or bar_hit.hover > 0.01 or adk_hot > 0.5 or (cdk_hot > 0.5 and cdk_tiles) or wsh.1.$screen > 0.01 or wsh.2.$screen > 0.01 or wsh.3.$screen > 0.01 or wsh.4.$screen > 0.01 or wsh.5.$screen > 0.01 or wsh.6.$screen > 0.01 or wsh.7.$screen > 0.01 or wsh.8.$screen > 0.01 or wsh.9.$screen > 0.01 or wsh.10.$screen > 0.01 or set_hit.hover > 0.01 or sr_hit.hover > 0.01 or ctl_hit.hover > 0.01 or ov_btn.hover > 0.01 or bp.prev.hover > 0.01 or bp.play.hover > 0.01 or bp.next.hover > 0.01 or vm_prev.hover > 0.01 or vm_play.hover > 0.01 or vm_next.hover > 0.01 or ds > 0.01 or dl > 0.01 or dk > 0.01 or hm_hot > 0.5 or ((wifi_scanning or bt_scanning or bt_working or caf_on or pw_d0 or pw_d1 or pw_d2 or pw_d3 or pw_d4) and dk > 0.01) or (do > 0.01 and (osd_kind == vol or osd_kind == note or nt_urgent)) or (set_pgd > 0.01 and disp.h > set.h) or time - pw_b0 < 1.5 or time - pw_b1 < 1.5 or time - pw_b2 < 1.5 or time - pw_b3 < 1.5 or time - pw_b4 < 1.5 or rec_on or (dsh_rise > 0.01 and (dsh_rise < 0.995 or dsh_under > 0.002 or media.playing or dsh_hv > 0.5)) or (mf.vis > 0.01 and (media.playing or mf_hv > 0.01)) or ahc.wet > 0.5 or ahc_run
     spin time by if(need_clock, 1, 0)
 
 
