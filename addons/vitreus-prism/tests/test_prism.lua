@@ -17,6 +17,7 @@ local function read(path) local f = io.open(path, "r"); if not f then return nil
 
 -- the fake Pleamar: `run` records the commands, `after` queues the timers, `on` keeps the handlers
 cmds, timers, handlers, state = {}, {}, {}, {}
+PRESETS = {}                -- config keys a config already defines through its own includes
 ENV = {}
 function run(cmd, args, cb)
     cmds[#cmds+1] = cmd .. " " .. table.concat(args or {}, " ")
@@ -25,7 +26,9 @@ function run(cmd, args, cb)
     elseif cmd == "cat" then out, code = read(args[1]) or "", read(args[1]) and 0 or 1
     elseif cmd == "cp" then os.execute("cp '" .. args[1] .. "' '" .. args[2] .. "'"); code = 0
     elseif cmd == "umbriel" and args[1] == "--version" then out, code = "umbriel 1.1.0", 0
-    elseif cmd == "umbriel" and args[1] == "config" and args[2] == "get" then out, code = state[args[3]] or "", state[args[3]] and 0 or 1
+    elseif cmd == "umbriel" and args[1] == "config" and args[2] == "get" then
+        local v = state[args[3]] or PRESETS[args[3]]
+        out, code = v or "", v and 0 or 1
     elseif cmd == "umbriel" and args[1] == "config" and args[2] == "set" then state[args[3]] = args[4]; code = 0
     elseif cmd == "umbriel" and args[1] == "config" and args[2] == "unset" then state[args[3]] = nil; code = 0
     elseif cmd == "umbriel" and args[1] == "config" and args[2] == "validate" then code = (ENV.FAKE_VALIDATE_FAIL or os.getenv("FAKE_VALIDATE_FAIL")) and 1 or 0
@@ -102,6 +105,50 @@ write(CFG, "[include]\nfiles = ['shaders/vitreus-window/prism-presets.toml', 'ba
 load(); drive()
 handlers["fact:prism_off"](true); drive()
 check("S2 removes a single-quoted include", (read(CFG) or "") == "[include]\nfiles = ['base.toml']\n", read(CFG))
+
+-- 2d. the config already defines every preset through its own includes (the old per-theme
+-- effect.toml files): the combined include is refused as duplicate, the old config stays
+-- untouched, and the add-on still becomes active and follows the theme
+local function offered_presets()
+    local p, name = {}, nil
+    for line in assets.bodies[assets.presets]:gmatch("[^\n]+") do
+        local n = line:match('^%s*%[effects%.preset%."([^"]+)"%]%s*$')
+        if n then
+            name = n
+        else
+            local k = name and line:match('^%s*kind%s*=%s*"([^"]+)"%s*$')
+            if k then p["effects.preset." .. name .. ".kind"] = k; name = nil end
+        end
+    end
+    return p
+end
+ENV.FAKE_VALIDATE_FAIL = "1"
+write(HOME .. "/.local/share/pleamar/vitreus/iris.json", '{"theme":"cyber","look":10}')
+write(CFG, '[include]\nfiles = [\n  "shaders/vitreus-window/uwu/effect.toml",\n  "shaders/vitreus-window/cyber/effect.toml",\n]\n')
+PRESETS = offered_presets()
+local old = read(CFG)
+load(); drive()
+check("S2d the old config is left untouched", read(CFG) == old, read(CFG))
+check("S2d no include line is added", not (read(CFG) or ""):find("prism-presets.toml", 1, true))
+check("S2d the add-on is active and sets the border", state["effects.border"] == '"vitreus-cyber-border"', state["effects.border"])
+handlers["fact:prism_off"](true); drive()
+check("S2d switch-off leaves the old includes alone", read(CFG) == old, read(CFG))
+check("S2d switch-off unsets its own effects", state["effects.border"] == nil and state["effects.cursor"] == nil)
+ENV.FAKE_VALIDATE_FAIL = nil
+PRESETS = {}
+
+-- 2e. only some of the presets exist: the add-on does not pretend to be ready
+ENV.FAKE_VALIDATE_FAIL = "1"
+write(CFG, '[include]\nfiles = [\n  "shaders/vitreus-window/uwu/effect.toml",\n]\n')
+local partial_cfg = read(CFG)
+local all_presets = offered_presets()
+PRESETS = {}
+for k, v in pairs(all_presets) do if k:find("vitreus-uwu-", 1, true) then PRESETS[k] = v end end
+load(); drive()
+check("S2e a partial set leaves the config untouched", read(CFG) == partial_cfg, read(CFG))
+check("S2e a partial set does not set effects", state["effects.border"] == nil and state["effects.cursor"] == nil)
+ENV.FAKE_VALIDATE_FAIL = nil
+PRESETS = {}
 
 print(failed == 0 and "all ok" or (failed .. " failed"))
 os.exit(failed == 0 and 0 or 1)

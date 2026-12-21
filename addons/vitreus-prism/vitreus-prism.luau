@@ -7,7 +7,9 @@
 --     that file once to [include] files in ~/.config/umbriel/config.toml. The previous
 --     config is copied into this add-on's data folder (config.toml.before-prism) and
 --     `umbriel config validate` decides: if the edited config would not load, the old one
---     is put back byte for byte;
+--     is put back byte for byte. When the untouched config already defines every preset
+--     through its own includes (the old per-theme effect.toml files), the add-on uses
+--     those instead and stays active;
 --   * syncs Umbriel's effects with the active theme's shape (`look` in iris.json): the
 --     border follows Retro, UwU, Cyber, Proxy and Paper, and UwU also gets the cursor.
 --     On a shape without a preset (Glass, Milkbox, Doodle) its own vitreus-* values are
@@ -192,13 +194,51 @@ local function replace_config(updated, backup, temp, done)
     end)
 end
 
+-- The presets prism-presets.toml defines, in order, as `{ name, kind }` (border, overlay, cursor).
+local function defined_presets()
+    local out, name = {}, nil
+    for line in tostring(assets.bodies[assets.presets] or ""):gmatch("[^\n]+") do
+        local n = line:match('^%s*%[effects%.preset%."([^"]+)"%]%s*$')
+        if n then
+            name = n
+        else
+            local k = name and line:match('^%s*kind%s*=%s*"([^"]+)"%s*$')
+            if k then out[#out + 1] = { name = name, kind = k }; name = nil end
+        end
+    end
+    return out
+end
+
+-- Whether the config already provides every preset this add-on needs, through its own
+-- includes (a config that included the per-theme effect.toml files by hand). Adding
+-- prism-presets.toml to such a config duplicates the names and validation refuses it; the
+-- presets are there all the same, so the add-on can run without its own include line.
+local function presets_present(done)
+    local wanted = defined_presets()
+    if #wanted == 0 then done(false); return end
+    local i = 0
+    local function next_check()
+        i = i + 1
+        local w = wanted[i]
+        if not w then done(true); return end
+        run("umbriel", { "config", "get", "effects.preset." .. w.name .. ".kind" }, function(out, code)
+            local got = code == 0 and tostring(out or ""):gsub("^%s+", ""):gsub("%s+$", "") or ""
+            if got == w.kind then next_check() else done(false) end
+        end)
+    end
+    next_check()
+end
+
 local function ensure_include(done)
     run("cat", { CONFIG_FILE }, function(content, code)
         if code ~= 0 or content == nil then done(false); return end
         if content:find(PRESETS_NAME, 1, true) then done(true); return end
         local updated = insert_include(content)
         if not updated then done(false); return end
-        replace_config(updated, "config.toml.before-prism", "config.toml.new", done)
+        replace_config(updated, "config.toml.before-prism", "config.toml.new", function(ok)
+            if ok then done(true); return end
+            presets_present(done)
+        end)
     end)
 end
 
