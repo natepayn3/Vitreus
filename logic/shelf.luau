@@ -202,7 +202,7 @@ return function(with_dirs)
             end)
         elseif kd == "img" and what == 3 then
             text.shelf_busy = tr("Reading the text…")
-            run("tesseract", { it.path, "-", "--psm", "3" }, function(out, c)
+            run("vitreus-ocr", { "read", it.path }, function(out, c)
                 local t = ((out or ""):gsub("\f", ""):gsub("^%s+", ""):gsub("%s+$", ""))
                 if c ~= 0 or t == "" then done(tr("No text found")); return end
                 add({ name = (t:gsub("%s+", " ")):sub(1, 40), path = t, tag = "TXT" })

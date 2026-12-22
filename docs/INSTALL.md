@@ -44,7 +44,7 @@ The packages `install.sh` installs (from pacman; `iris-colors` and `mpvpaper` co
 | `python-pillow` | the terminal greeting's picture (`vitfetch`) |
 | `fastfetch` | the terminal greeting's system lines |
 | `pipewire-audio`, `sound-theme-freedesktop` | notification sounds |
-| `tesseract`, `tesseract-data-eng` | the text of a screenshot, and Snap's Copy text and Redact private info |
+| `tesseract`, `tesseract-data-eng` | the text of a screenshot, and Snap's Copy text and Redact private info. English; for other languages add their data (`tesseract-data-spa`, `tesseract-data-deu`…; Debian: `tesseract-ocr-spa`) and choose them in Settings > Display |
 
 ---
 

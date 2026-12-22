@@ -9755,6 +9755,7 @@ end
         { "Settings: Pleamar-WM", "open", open_settings("pg_wm"), "pleamar wm umbriel window manager gaps layout columns rows grid leader floating free rain snow weather pointer mouse touchpad speed natural scroll tap idle screen off keybinds session corners border round radius" },
         { "Settings: About", "open", open_settings("pg_about"), "version info credits vitreus pleamar" },
         { "Settings: System monitor", "open", open_settings("pg_sys"), "cpu gpu ram memory disk network temperature fan processes task manager performance usage" },
+        { "Settings: Text in pictures", "open", open_settings("pg_disp"), "ocr language languages tesseract read recognise text image screenshot translate" },
         { "Settings: Notifications", "open", open_settings("pg_nt"), "alerts do not disturb dnd sounds rules apps banner mute" },
         { "Settings: Bar", "open", open_settings("pg_bar"), "panel widgets order clock tray media title items layout island frame top left position" },
         { "Settings: Lock screen", "open", open_settings("pg_lock"), "lockscreen lock password mask blur clock date format media player shapes dots asterisks symbols special palette colours colors example live test glyphs vibrant neon pastel monochrome security idle" },
@@ -10582,6 +10583,9 @@ require("logic/zen")(with_dirs)
 
 -- which graphics card draws the shell (Settings > Display): see logic/gpu.luau
 require("logic/gpu")(with_dirs)
+
+-- the languages pictures are read in (Settings > Display): see logic/ocr.luau
+require("logic/ocr")()
 
 -- panels from a key, on the focused monitor: see logic/panel_monitor.luau
 snd_hook = {}   -- filled by the panel sound below (the key bind sets desk_open from the logic, which fires no fact handler)
@@ -12872,9 +12876,9 @@ do
         if i == 0 then
             exec_on_desktop("xdg-open " .. quote(path))
         elseif i == 1 then
-            exec_on_desktop("tesseract " .. quote(path) .. " stdout 2>/dev/null | wl-copy && notify-send -a Vitreus 'Text copied' 'The text of the screenshot is on the clipboard.'")
+            exec_on_desktop('"$HOME/.config/pleamar/shells/vitreus/bin/vitreus-ocr" read ' .. quote(path) .. " 2>/dev/null | wl-copy && notify-send -a Vitreus 'Text copied' 'The text of the screenshot is on the clipboard.'")
         elseif i == 2 then
-            run("tesseract", { path, "stdout" }, function(out)
+            run("vitreus-ocr", { "read", path }, function(out)
                 if type(out) == "string" and out:match("%S") then ask_attach_from(tr("Screenshot text"), out) end
             end)
         elseif i == 3 then

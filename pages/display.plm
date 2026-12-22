@@ -319,6 +319,49 @@ part Display {
                 on press bar_fps_hit.$f { emit bar_pick_fps(bfv) }
             }
 
+            //  ── Card six: the languages pictures are read in (bin/vitreus-ocr, logic/ocr.luau) ──
+            //  Automatic is the session's language with English; pressing a language chooses by hand, from what was being read.
+            let otop = ftop + 92 * pu
+            let oh = disp.oh * pu
+            let ocy = otop + oh / 2
+            let ory = otop + 31 * pu
+            body { color: mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k); opacity: (obs) * (1 - dd_k); border: 2.4 * pu * dd_k, ink; shadow: 0, 2 * pu, 7 * pu, 40% * (1 - dd_k), #000000; show: obs > 0.004; box { at: spx + 219 * pw, ocy; size: 438 * pw, oh; corner: 14 * pu } }
+            DdCard(spx + 219 * pw, ocy, 438 * pw, oh, 412.5, mix(mix(obsidian, ink, (veil) * 1.6), dd_cream, dd_k), (obs) * dd_k, pu) { show: dd_k > 0.004 and (obs > 0.004) }      // Doodle: the hand-drawn card
+            box { at: spx + 219 * pw, ocy; size: 438 * pw, oh; corner: 14 * pu; color: obsidian; opacity: card_fill * (1 - obs) }      // the card's deeper backing (see `card_fill`)
+            box { at: spx + 219 * pw, ocy; size: 438 * pw, oh; corner: 14 * pu; color: ink; opacity: (veil) * (1 - obs) }
+            box { at: spx + 219 * pw, ocy; size: 438 * pw, oh; corner: 14 * pu; stroke: 1 * pu; color: ink; opacity: hair * (1 - dd_k) }
+            group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(otop - 13 * pu + 0.5); text "TEXT IN PICTURES" { at: floor(spx + 14 * pw + 0.5), floor(otop - 13 * pu + 0.5); anchor: left center; size: 16; weight: 700; color: faint; family: "Space Grotesk" } }
+            group {
+                show: not ocr_there
+                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(ory + 0.5); text "Install tesseract to copy the text out of pictures" { at: floor(spx + 14 * pw + 0.5), floor(ory + 0.5); anchor: left center; size: 15; width: (410 * pw) / rs; lines: 1; color: faint; family: "Space Grotesk" } }
+            }
+            group {
+                show: ocr_there
+                measure ldr_ocr
+                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(ory - 6.5 * pu + 0.5); text "Read in my language" { at: floor(spx + 14 * pw + 0.5), floor(ory - 6.5 * pu + 0.5); measure: ldr_ocr; anchor: left center; size: 17; weight: 600; color: ink; family: "Space Grotesk" } }
+                measure ldh_ocr
+                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(ory + 7.5 * pu + 0.5); text ocr_now { at: floor(spx + 14 * pw + 0.5), floor(ory + 7.5 * pu + 0.5); measure: ldh_ocr; anchor: left center; size: 13.5; width: (340 * pw) / rs; tight: true; lines: 1; color: faint; family: "Space Grotesk" } }
+                PLeader(spx + 14 * pw + max(ldr_ocr.width, ldh_ocr.width) * rs + 8 * pu, spx + 424 * pw - 46 * du, ory, ocr_hit.hover, pu)
+                SettingsSwitch(spx + 424 * pw, ory, ocr_pill, ocr_hit.pressed, ocr_hit.hover, mint)
+                zone box ocr_hit { at: spx + 424 * pw - 19 * du, ory; size: 44 * du, 28 * du; cursor: pointer; label: "Read in my language"; active: ory - disp.off > sby and ory - disp.off < sby + set.h * pu }
+                on press ocr_hit { emit ocr_auto_toggle }
+                repeat i in 0..24 {
+                    let olw = (410 * pw - 16 * pu) / 3
+                    let olx = spx + 14 * pw + olw / 2 + mod(i, 3) * (olw + 8 * pu)
+                    let oly = otop + (75 + floor(i / 3) * 32) * pu
+                    group {
+                        show: ocr_l.$i.has
+                        box { at: olx, oly; size: olw, 24 * pu; corner: (12 * pu) * (1 - 0.85 * dd_k); color: if(ocr_l.$i.lit, mint, ink); opacity: if(ocr_l.$i.lit, 22%, 6%) + 8% * ocr_lh.$i.hover }
+                        PPillOutline(olx, oly, olw, 24 * pu, 12 * pu, ocr_lh.$i.hover, if(ocr_l.$i.lit, 1, 0.5), pu)
+                        group { scale: rs; pivot: floor(olx + 0.5), floor(oly + 0.5); text ocr_l.$i.name { at: floor(olx + 0.5), floor(oly + 0.5); anchor: center; align: center; size: 14.5; weight: 600; width: (olw - 14 * pu) / rs; lines: 1; color: if(ocr_l.$i.lit, mint, ink); family: "Space Grotesk" } }
+                        zone box ocr_lh.$i { at: olx, oly; size: olw, 26 * pu; corner: 13 * pu; cursor: pointer; active: ocr_l.$i.has and oly - disp.off > sby and oly - disp.off < sby + set.h * pu }
+                        on press ocr_lh.$i { emit ocr_pick(i) }
+                    }
+                }
+                let ony = otop + oh - 18 * pu
+                group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(ony + 0.5); text "For another language, install its package: {ocr_pkg} is French" { at: floor(spx + 14 * pw + 0.5), floor(ony + 0.5); anchor: left center; size: 13.5; width: (410 * pw) / rs; lines: 1; color: faint; family: "Space Grotesk" } }
+            }
+
             //  ── The resolution dropdown, drawn last so its rows win the press over everything under it ──
             zone box disp_res_catch { at: spx + 219 * pw, disp.dc; size: 438 * pw, disp.dh; active: (disp_res_open) and disp.dc - disp.off > sby and disp.dc - disp.off < sby + set.h * pu }
             on press disp_res_catch { disp_res_open = false }

@@ -87,7 +87,7 @@ scene Vitreus {
     //  moving paints nothing, so a cap only ever slowed what was moving (the notches, the drawers, the bar's hovers each needed an exemption from the old 12 a second).
     surface { size: full, full; anchor: bar_anchor; margin: 0; level: top, overlay while panel == launch or panel == settings or panel == volume or panel == notif; reserve: 62 while bar_anchor == top and not bar_frame and bar_size > 0.995 and bar_size < 1.005 and not bar_ah; rate: 480, 120 while bar_fps == 120 and not (media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) and not sky.calm, 60 while ((media.playing and (fw_on or (bar_beat and panel == none and lm < 0.5 and sg < 0.5))) or bar_fps == 60) and not sky.calm, 30 while sky.calm; screens: each max 1; open: sb > 0.5 or bar_others; keyboard: on_demand while (panel != none and panel != volume and panel != notif) or wp_picker_open or ov_open or pk_open or desk_kb or (desk_open and ws_empty) or (((cdk_hot > 0.5 and cdk_ga > 0.5) or cdk_down > 0.5) and ws_empty) or dash_open or (axf_on and ax_open) or ph_any > 0 }
     permissions { services: "say:*", "files", "files.write", "files.remove", "auth", "clock", "clock.seconds", "thumbnails", "thumbnails.*", "audio", "audio.*", "window", "window.activate", "media", "media.*", "workspaces", "workspaces.focus", "brightness", "brightness.*", "battery", "network", "network.*", "bluetooth", "bluetooth.*", "apps", "tray", "tray.*", "notifications", "notifications.*"
-                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "locale", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "cmp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-palettes", "vitreus-zen", "vitreus-wallhaven", "vitreus-wallscan", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-xfer", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "tesseract", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail", "vitreus-umbriel" }
+                  run: "timeout 15 pw-play", "git", "fc-list", "fc-match", "pleamar", "fuser", "ps", "pleamar-update", "locale", "cava", "playerctl", "curl", "notify-send", "which", "pgrep", "pkill", "systemctl", "hyprctl", "umbriel", "socat", "printenv", "awww", "iris", "cp", "cmp", "ls", "xdg-user-dir", "mv", "gio", "niri", "magick", "grim", "mkdir", "bluetoothctl", "nmcli", "busctl", "chmod", "wl-copy", "find", "vitreus-term", "vitreus-themes", "vitreus-palettes", "vitreus-zen", "vitreus-wallhaven", "vitreus-wallscan", "claude", "ollama", "codex", "pacman", "checkupdates", "paru", "yay", "gemini", "cliphist", "stat", "file", "vitreus-clipimg", "grep", "pactl", "sed", "setsid", "powerprofilesctl", "loginctl", "vitreus-polkit-agent", "vitreus-sysmon", "vitreus-xfer", "vitreus-nettraf", "vitreus-watch", "vitreus-addons", "vitreus-sync-addons", "vitreus-eq", "vitreus-keep", "vitreus-inhibit", "pw-play", "ffmpeg", "vitreus-ocr", "cat", "date", "udevadm", "vitreus-battery", "vitreus-greeter", "test", "wl-paste", "ffprobe", "nordvpn", "vitreus-vpn-split", "yt-dlp", "wlr-randr", "vitreus-calsync", "vitreus-lyrics", "vitreus-mail", "vitreus-umbriel" }
 
     model wifi_nets max 16 { ssid: text; strength: number; secure: bool; known: bool; active: bool; band: number; bands: text; bandw: number; chan: number; rate: number; sec: text; busy: number }
     model bat_devs max 6 { name: text; level: number }
@@ -1077,6 +1077,21 @@ scene Vitreus {
     fact gpu_has = false            // the machine has more than one graphics card (logic/gpu.luau): Settings > Display offers the choice
     fact gpu_dis = false            // the shell is drawn on the discrete one
     text gpu_note = ""
+    //  Settings > Display > "Text in pictures": the languages of bin/vitreus-ocr (logic/ocr.luau), a place for each one installed.
+    fact ocr_there = true
+    fact ocr_auto = true
+    fact ocr_n = 0
+    text ocr_now = ""
+    text ocr_pkg = ""
+    repeat i in 0..24 {
+        fact ocr_l.$i.has = false
+        fact ocr_l.$i.lit = false
+        text ocr_l.$i.name = ""
+    }
+    event ocr_refresh ->
+    event ocr_auto_toggle ->
+    event ocr_pick ->
+    on change set_page while set_page == pg_disp { emit ocr_refresh }
     event gpu_toggle ->
     fact disp_trial = 0             // seconds left of a change on trial; 0 for none
     fact disp_grab_i = 0
@@ -2269,6 +2284,7 @@ scene Vitreus {
     prop trn = 0 ~calm                // how many tray icons the bar holds, smoothly: the bar widens with it
     prop disp_auto_pill = 0 ~pop
     prop gpu_pill = 0 ~pop
+    prop ocr_pill = 0 ~pop
     prop snd_pill = 0 ~pop
     prop pal_keep_pill = 0 ~pop
     prop tpw_pill = 0 ~pop           // Settings > Theme > Pin wallpaper's switch
@@ -3485,6 +3501,7 @@ scene Vitreus {
     follow ni_k0 = if(ni_single, 1, 0)
     follow disp_auto_pill = if(disp_auto, 1, 0)
     follow gpu_pill = if(gpu_dis, 1, 0)
+    follow ocr_pill = if(ocr_auto, 1, 0)
     follow snd_pill = if(snd_on, 1, 0)
     follow pal_keep_pill = if(pal_keep, 1, 0)
     follow tpw_pill = if(tpw_on, 1, 0)
@@ -7305,7 +7322,8 @@ scene Vitreus {
     //  How tall the settings page in view is (unscaled): Wallpaper, Glass, Display.
     //  The Display page: its cards down to the profiles one, which is as tall as its rows (none: a line).
     let disp.prows = max(24, disp_pn_s * 30)
-    let disp.h = 662 - if(wm_umb, 72, 0) + disp.prows + 138 + if(gpu_has, 92, 0) + 60
+    let disp.oh = if(ocr_there, 92 + 32 * ceil(ocr_n / 3), 62)      // the languages card
+    let disp.h = 662 - if(wm_umb, 72, 0) + disp.prows + 138 + if(gpu_has, 92, 0) + 92 + disp.oh
     //  The System monitor page: the storage card has a row for each drive and the temperature card one for each sensor, and what is under
     //  them slides up as they shrink (see the page, which is generated: sm.ds and sm.dt are how much each has given back).
     //  The sidebar, top to bottom: LOOK (Wallpaper, Theme, Glass), SHELL (Bar, Widgets, Add-ons, Notifications, Lock screen), SCREEN (Display, Night mode, Idle, Greeter) and SYSTEM

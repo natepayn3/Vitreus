@@ -519,14 +519,14 @@ local function toast(msg, ms)
 end
 
 -- ── The text in the picture ──────────────────────────────────────────────────────────────────────────────────────
--- tesseract reads the picked part of the picture (not the marks), twice the size and in greys, which reads small screen text much better.
+-- tesseract (bin/vitreus-ocr, in the languages of Settings > Display) reads the picked part of the picture (not the marks), twice the size and in greys, which reads small screen text much better.
 -- `how` is "" for the text, "tsv" for every word with its box (in those doubled pixels).
 local function read_text(how, fn)
     local k, cx, cy = view()
     local geo = string.format("%dx%d+%d+%d", math.max(1, math.floor(fact.sw * k + 0.5)), math.max(1, math.floor(fact.sh * k + 0.5)),
         math.floor(cx + 0.5), math.floor(cy + 0.5))
     toast("Reading the text…")
-    run("sh", { "-c", 'magick "$1" -crop "$2" +repage -colorspace Gray -resize 200% png:- | tesseract stdin stdout $3 2> /dev/null',
+    run("sh", { "-c", 'magick "$1" -crop "$2" +repage -colorspace Gray -resize 200% png:- | "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/bin/vitreus-ocr" read - $3 2> /dev/null',
         "sh", dir .. "/shot.png", geo, how }, function(out, code)
         fact.busy = 0
         fact.toast_on = false

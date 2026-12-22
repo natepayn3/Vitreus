@@ -1,0 +1,108 @@
+#!/bin/sh
+# vitreus-ocr: the text in a picture, read by tesseract in the person's languages. Everything in Vitreus that reads a picture asks here (the screenshot
+# card, Snap, the clipboard and the shelf), so they cannot disagree about the language.
+#
+#   vitreus-ocr read FILE [tsv]    the text (or, with tsv, every word with its box); FILE `-` is the picture on the standard input
+#   vitreus-ocr list               what is there: `mode auto` or `mode chosen`, then a line a language, `CODE<tab>NAME<tab>1 or 0` (read in it or not)
+#   vitreus-ocr set auto           the session's language, and English beside it (what it does until something is chosen)
+#   vitreus-ocr set spa+eng        these ones, the first being the main one
+#   vitreus-ocr toggle CODE        one more, or one less (from automatic, it starts with what automatic reads; the last one is never taken away)
+#
+# The choice is one line in the shell's data folder (`ocr-languages`). A language is only read where its data is installed (Arch: tesseract-data-spa, Debian:
+# tesseract-ocr-spa); one that is chosen and not there is passed over. More languages at once are slower and guess worse, which is why it is not simply all.
+# Exit: tesseract's own; 127 without tesseract.
+f="${XDG_DATA_HOME:-$HOME/.local/share}/pleamar/vitreus/ocr-languages"
+command -v tesseract > /dev/null 2>&1 || { echo "vitreus-ocr: tesseract is not installed" >&2; exit 127; }
+# (osd is how a page is turned, equ is sums: neither is a language)
+installed=$(tesseract --list-langs 2> /dev/null | grep -E '^[A-Za-z][A-Za-z_]*$' | grep -v -x -E 'osd|equ')
+has() { printf '%s\n' "$installed" | grep -q -x -F -- "$1"; }
+
+# The session's language as tesseract calls it (es_ES.UTF-8: spa). Nothing for one it does not have.
+of_session() {
+    l=$("$(dirname "$(readlink -f "$0")")/vitreus-lang" 2> /dev/null)
+    for v in "$l" "${LC_ALL:-}" "${LC_MESSAGES:-}" "${LANG:-}"; do
+        case "$v" in "" | C | C.* | POSIX) ;; *) l=$v; break ;; esac
+    done
+    l=${l%%[.@]*}
+    case "$l" in
+        zh_TW* | zh_HK* | zh_MO*) echo chi_tra; return ;;
+        zh*) echo chi_sim; return ;;
+        sr*) echo srp; return ;;
+    esac
+    case "${l%%_*}" in
+        af) echo afr ;; am) echo amh ;; ar) echo ara ;; as) echo asm ;; az) echo aze ;; be) echo bel ;; bg) echo bul ;; bn) echo ben ;; bs) echo bos ;; br) echo bre ;;
+        ca) echo cat ;; cs) echo ces ;; cy) echo cym ;; da) echo dan ;; de) echo deu ;; el) echo ell ;; en) echo eng ;; eo) echo epo ;; es) echo spa ;; et) echo est ;;
+        eu) echo eus ;; fa) echo fas ;; fi) echo fin ;; fil | tl) echo fil ;; fo) echo fao ;; fr) echo fra ;; fy) echo fry ;; ga) echo gle ;; gd) echo gla ;; gl) echo glg ;;
+        gu) echo guj ;; he | iw) echo heb ;; hi) echo hin ;; hr) echo hrv ;; hu) echo hun ;; hy) echo hye ;; id) echo ind ;; is) echo isl ;; it) echo ita ;; ja) echo jpn ;;
+        ka) echo kat ;; kk) echo kaz ;; km) echo khm ;; kn) echo kan ;; ko) echo kor ;; ky) echo kir ;; lb) echo ltz ;; lo) echo lao ;; lt) echo lit ;; lv) echo lav ;;
+        mi) echo mri ;; mk) echo mkd ;; ml) echo mal ;; mn) echo mon ;; mr) echo mar ;; ms) echo msa ;; mt) echo mlt ;; my) echo mya ;; nb | nn | no) echo nor ;; ne) echo nep ;;
+        nl) echo nld ;; oc) echo oci ;; or) echo ori ;; pa) echo pan ;; pl) echo pol ;; ps) echo pus ;; pt) echo por ;; ro) echo ron ;; ru) echo rus ;; sd) echo snd ;; si) echo sin ;;
+        sk) echo slk ;; sl) echo slv ;; sq) echo sqi ;; sv) echo swe ;; sw) echo swa ;; ta) echo tam ;; te) echo tel ;; tg) echo tgk ;; th) echo tha ;; tr) echo tur ;; tt) echo tat ;;
+        ug) echo uig ;; uk) echo ukr ;; ur) echo urd ;; uz) echo uzb ;; vi) echo vie ;; yi) echo yid ;; yo) echo yor ;;
+    esac
+}
+
+chosen=""
+[ -r "$f" ] && chosen=$(head -n 1 "$f" | tr -cd 'A-Za-z_+')
+[ "$chosen" = auto ] && chosen=""
+# only what is installed, each once, in the order given
+keep() {
+    out=""
+    for c in $(printf '%s' "$1" | tr '+' ' '); do
+        has "$c" || continue
+        case "+$out+" in *"+$c+"*) ;; *) out="${out:+$out+}$c" ;; esac
+    done
+    printf '%s' "$out"
+}
+use=$(keep "$chosen")
+mode=chosen
+if [ -z "$use" ]; then
+    mode=auto
+    use=$(keep "$(of_session)+eng")
+    [ -n "$use" ] || use=$(printf '%s\n' "$installed" | head -n 1)
+fi
+
+name_of() {
+    case "$1" in
+        afr) echo Afrikaans ;; amh) echo Amharic ;; ara) echo Arabic ;; aze) echo Azerbaijani ;; bel) echo Belarusian ;; ben) echo Bengali ;; bul) echo Bulgarian ;; bos) echo Bosnian ;; cat) echo Catalan ;;
+        ces) echo Czech ;; chi_sim) echo "Chinese (simplified)" ;; chi_sim_vert) echo "Chinese (simplified, vertical)" ;; chi_tra) echo "Chinese (traditional)" ;; chi_tra_vert) echo "Chinese (traditional, vertical)" ;;
+        cym) echo Welsh ;; dan) echo Danish ;; deu) echo German ;; ell) echo Greek ;; eng) echo English ;; epo) echo Esperanto ;; est) echo Estonian ;; eus) echo Basque ;; fas) echo Persian ;; fil) echo Filipino ;;
+        fin) echo Finnish ;; fra) echo French ;; gle) echo Irish ;; glg) echo Galician ;; guj) echo Gujarati ;; heb) echo Hebrew ;; hin) echo Hindi ;; hrv) echo Croatian ;; hun) echo Hungarian ;; hye) echo Armenian ;;
+        ind) echo Indonesian ;; isl) echo Icelandic ;; ita) echo Italian ;; jpn) echo Japanese ;; jpn_vert) echo "Japanese (vertical)" ;; kan) echo Kannada ;; kat) echo Georgian ;; kaz) echo Kazakh ;; khm) echo Khmer ;;
+        kor) echo Korean ;; lat) echo Latin ;; lav) echo Latvian ;; lit) echo Lithuanian ;; mal) echo Malayalam ;; mar) echo Marathi ;; mkd) echo Macedonian ;; mon) echo Mongolian ;; msa) echo Malay ;; mya) echo Burmese ;;
+        nep) echo Nepali ;; nld) echo Dutch ;; nor) echo Norwegian ;; pan) echo Punjabi ;; pol) echo Polish ;; por) echo Portuguese ;; ron) echo Romanian ;; rus) echo Russian ;; sin) echo Sinhala ;; slk) echo Slovak ;;
+        slv) echo Slovenian ;; spa) echo Spanish ;; sqi) echo Albanian ;; srp) echo Serbian ;; swa) echo Swahili ;; swe) echo Swedish ;; tam) echo Tamil ;; tel) echo Telugu ;; tha) echo Thai ;; tur) echo Turkish ;;
+        ukr) echo Ukrainian ;; urd) echo Urdu ;; uzb) echo Uzbek ;; vie) echo Vietnamese ;; *) echo "$1" ;;
+    esac
+}
+write() { mkdir -p "$(dirname "$f")" && printf '%s\n' "$1" > "$f.new" && mv "$f.new" "$f"; }
+
+case "${1:-}" in
+    read)
+        [ -n "${2:-}" ] || { echo "vitreus-ocr: read what?" >&2; exit 2; }
+        set -- "$2" "${3:-}"
+        [ "$1" = - ] && set -- stdin "$2"
+        # (Chinese and Japanese are written without spaces, and tesseract puts one between the letters unless told to keep those of the picture)
+        case "$use" in *chi_* | *jpn*) set -- "$@" -c preserve_interword_spaces=1 ;; esac
+        in=$1; how=$2; shift 2
+        exec tesseract "$in" stdout ${use:+-l "$use"} --psm 3 "$@" ${how:+"$how"} ;;
+    list)
+        echo "mode $mode"
+        for c in $installed; do
+            case "+$use+" in *"+$c+"*) on=1 ;; *) on=0 ;; esac
+            printf '%s\t%s\t%s\n' "$c" "$(name_of "$c")" "$on"
+        done ;;
+    set)
+        case "${2:-}" in
+            auto) write auto ;;
+            *) new=$(keep "${2:-}"); [ -n "$new" ] || { echo "vitreus-ocr: none of «${2:-}» is installed" >&2; exit 1; }; write "$new" ;;
+        esac ;;
+    toggle)
+        has "${2:-}" || { echo "vitreus-ocr: «${2:-}» is not installed" >&2; exit 1; }
+        case "+$use+" in
+            "+$2+") exit 0 ;;
+            *"+$2+"*) write "$(printf '%s\n' "$use" | tr '+' '\n' | grep -v -x -F -- "$2" | paste -s -d + -)" ;;
+            *) write "$use+$2" ;;
+        esac ;;
+    *) sed -n '2,/^# Exit/s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac

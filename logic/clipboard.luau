@@ -282,7 +282,7 @@ return function(with_dirs)
         if r.image then
             if what ~= 6 then return end
             local function ocr(file)
-                run("tesseract", { file, "-", "--psm", "3" }, function(out, c)
+                run("vitreus-ocr", { "read", file }, function(out, c)
                     local t = ((out or ""):gsub("\f", ""):gsub("^%s+", ""):gsub("%s+$", ""))
                     if c ~= 0 or t == "" then msg("No text found"); return end
                     run("wl-copy", {}, function() msg("Text copied") end, { input = t, output = false })
