@@ -201,6 +201,15 @@ healthy() {        # $1: boot | restart
         [ -n "$(ask "get bar_anchor")" ] && { up=$i; break; }
     done
     [ -n "$up" ] || fail "$2 · the shell did not answer in ${BOOT_WAIT} s"
+    # A desktop widget that is off leaves after 20 s (desktopclock/widget_place.luau): they are switched on, so that what is checked is running.
+    for b in desktopclock desktopsysmon; do
+        on=""
+        for _ in $(seq 1 15); do
+            [ -n "$(say_to "$b" "get shown")" ] && { say_to "$b" "fact shown true" > /dev/null; on=1; break; }
+            sleep 1
+        done
+        [ -n "$on" ] || fail "$2 · $b did not answer when it started"
+    done
     sleep "$SETTLE"
     kill -0 "$pid" 2> /dev/null || fail "$2 · the compositor ended while settling"
     [ -n "$(ask "get bar_anchor")" ] || fail "$2 · the shell stopped answering after it started"

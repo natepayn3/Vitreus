@@ -198,12 +198,15 @@ return function(w)
     -- editor's tiles, which all come through Vitreus.
     local quiet_until = 0
     local due = 0
-    local function changed()
+    local changed
+    changed = function()
         due = due + 1
         local mine = due
         after(3000, function()
             local id = last
-            if mine ~= due or not id or not pins[id] or os.time() < quiet_until then return end
+            if mine ~= due or not id or not pins[id] then return end
+            -- (looked at again once those seconds are over: a widget turned off in them leaves a while later, and could not be asked any more)
+            if os.time() < quiet_until then changed() return end
             snapshot(pins[id], function(snap) if last == id and pins[id] and not same(snap, pins[id]) then pins[id] = snap; save(); show() end end)
         end)
     end

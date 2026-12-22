@@ -1,9 +1,27 @@
 -- Settings > Widgets: first the desktop clock, then (below) the desktop system monitor. The desktop clock is a scene of its own (desktopclock/) and keeps its settings in its own desktopclock.json: this page asks it for
 -- them when it opens (`pleamar --say desktopclock "get ..."`) and tells it each change (`fact`), and it saves them. `ck_ok` is false when it does not
--- answer, which is when it is not running; the switch then starts it.
+-- answer, which is when it is not running; the switch then starts it. A widget that is off is not running (it leaves after a while: desktopclock/widget_place.luau):
+-- the page then reads what it saved, and a setting changed meanwhile starts it, to keep it.
 return function()
     local SIZES = { 70, 100, 140, 190 }
     local function say(cmd, fn) run("pleamar", { "--say", "desktopclock", cmd }, fn or function() end) end
+    -- A widget's scene, started if it is not running, and told `cmds` once it answers.
+    local function start_and_say(scene, cmds)
+        exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/' .. scene .. "/" .. scene .. '.plm"')
+        scene_say_when_up(scene, cmds)
+    end
+    -- A setting: told to the widget, which saves it.
+    local function set(scene, cmd)
+        run("pleamar", { "--say", scene, cmd }, function(_, code) if code ~= 0 then start_and_say(scene, { cmd }) end end)
+    end
+    -- What a widget that does not answer has saved, when it was left off; nil otherwise (it should be running, or never has been).
+    local function saved_off(scene, fn)
+        run("sh", { "-c", 'cat "${XDG_DATA_HOME:-$HOME/.local/share}/pleamar/' .. scene .. "/" .. scene .. '.json"' }, function(out, code)
+            local ok, t = pcall(json.decode, out or "")
+            fn(code == 0 and ok and type(t) == "table" and t.shown == false and t or nil)
+        end)
+    end
+    local function mon_of(t) return type(t.monitor) == "string" and t.monitor:match("^[%w%._%-]+$") or "" end
     local function trim(s) return ((s or ""):gsub("%s+$", "")) end
     -- Which monitor shows the clock and the system monitor: their chips (the same names as the visualiser's, `cv_m.N.name`) light the one they are on.
     local cv_names = {}
@@ -20,7 +38,18 @@ return function()
     local function refresh()
         say_many("desktopclock", { "get shown", "get sty", "get px", "get d0", "get d1", "get d2", "get d3", "get h12", "get mon_name",
                                    "get ck_tm", "get ck_ap", "get ck_wd", "get ck_wdl", "get ck_dt", "get ck_dts", "get ck_dtl" }, function(r)
-            if not r then fact.ck_ok = false return end
+            if not r then
+                saved_off("desktopclock", function(t)
+                    fact.ck_ok = t ~= nil
+                    if not t then return end
+                    fact.ck_on = false
+                    if type(t.style) == "number" then fact.ck_sty = t.style end
+                    if type(t.size) == "number" then fact.ck_px = t.size end
+                    if type(t.use_12_hour) == "boolean" then fact.ck_12h = t.use_12_hour end
+                    ck_pref = mon_of(t); show_wd_mons()
+                end)
+                return
+            end
             ck_pref = trim(r[9]):match("^[%w%._%-]+$") and trim(r[9]) or ""; show_wd_mons()
             fact.ck_ok = true
             fact.ck_on = trim(r[1]):match("true") ~= nil
@@ -38,7 +67,16 @@ return function()
     local function say_sy(cmd, fn) run("pleamar", { "--say", "desktopsysmon", cmd }, fn or function() end) end
     local function refresh_sy()
         say_many("desktopsysmon", { "get shown", "get cli", "get where", "get mon_name" }, function(r)
-            if not r then fact.sy_ok = false return end
+            if not r then
+                saved_off("desktopsysmon", function(t)
+                    fact.sy_ok = t ~= nil
+                    if not t then return end
+                    fact.sy_on = false
+                    if type(t.clarity) == "number" then fact.sy_cl = t.clarity end
+                    sy_pref = mon_of(t); show_wd_mons()
+                end)
+                return
+            end
             sy_pref = trim(r[4]):match("^[%w%._%-]+$") and trim(r[4]) or ""; show_wd_mons()
             fact.sy_ok = true
             fact.sy_on = trim(r[1]):match("true") ~= nil
@@ -49,7 +87,16 @@ return function()
     local function say_su(cmd, fn) run("pleamar", { "--say", "desktopsun", cmd }, fn or function() end) end
     local function refresh_su()
         say_many("desktopsun", { "get shown", "get cli", "get where", "get mon_name" }, function(r)
-            if not r then fact.su_ok = false return end
+            if not r then
+                saved_off("desktopsun", function(t)
+                    fact.su_ok = t ~= nil
+                    if not t then return end
+                    fact.su_on = false
+                    if type(t.clarity) == "number" then fact.su_cl = t.clarity end
+                    su_pref = mon_of(t); show_wd_mons()
+                end)
+                return
+            end
             su_pref = trim(r[4]):match("^[%w%._%-]+$") and trim(r[4]) or ""; show_wd_mons()
             fact.su_ok = true
             fact.su_on = trim(r[1]):match("true") ~= nil
@@ -101,9 +148,9 @@ return function()
         -- clock on top of the first whenever the page had not read the first yet (a reload, a page left open).
         say("fact shown " .. tostring(b), function(_, code)
             if code ~= 0 and b then
-                exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopclock/desktopclock.plm"')
                 -- (told to show, as the system monitor is: a clock saved as hidden started hidden, and the switch flipped back off)
-                after(2500, function() say("fact shown true"); refresh() end)
+                start_and_say("desktopclock", { "fact shown true" })
+                after(3000, refresh)
             else
                 refresh()
             end
@@ -113,18 +160,18 @@ return function()
         on(event, function(i)
             local v = math.max(0, math.min(hi, math.floor(i + 0.5)))
             fact[key] = v
-            say("fact " .. remote .. " " .. v)
+            set("desktopclock", "fact " .. remote .. " " .. v)
         end)
     end
     pick("ck_sty_set", "ck_sty", "sty", 4)
     on("ck_12h_set", function(i)
         local b = i >= 0.5
         fact.ck_12h = b
-        say("fact h12 " .. tostring(b))
+        set("desktopclock", "fact h12 " .. tostring(b))
     end)
     on("ck_size_set", function(i)
         local v = SIZES[math.floor(i + 0.5) + 1]
-        if v then fact.ck_px = v; say("fact px " .. v) end
+        if v then fact.ck_px = v; set("desktopclock", "fact px " .. v) end
     end)
 
     on("sy_toggle", function()
@@ -132,8 +179,8 @@ return function()
         fact.sy_on = b
         say_sy("fact shown " .. tostring(b), function(_, code)
             if code ~= 0 and b then
-                exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopsysmon/desktopsysmon.plm"')
-                after(2500, function() say_sy("fact shown true"); refresh_sy() end)
+                start_and_say("desktopsysmon", { "fact shown true" })
+                after(3000, refresh_sy)
             else
                 refresh_sy()
             end
@@ -142,22 +189,21 @@ return function()
     on("sy_cl_set", function(i)
         local v = math.max(0, math.min(2, math.floor(i + 0.5)))
         fact.sy_cl = v
-        say_sy("fact cli " .. v)
+        set("desktopsysmon", "fact cli " .. v)
     end)
 
     on("ck_mon_set", function(i)
         local n = cv_names[math.floor(i + 0.5)]
         if not n then return end
         ck_pref = n; show_wd_mons()
-        say("text mon_name " .. n)
+        set("desktopclock", "text mon_name " .. n)
     end)
     on("su_toggle", function()
         local b = not fact.su_on
         fact.su_on = b
         say_su("fact shown " .. tostring(b), function(_, code)
             if code ~= 0 and b then
-                exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopsun/desktopsun.plm"')
-                scene_say_when_up("desktopsun", { "fact shown true" })       -- (asked until it answers, not after a fixed wait)
+                start_and_say("desktopsun", { "fact shown true" })
                 after(3000, refresh_su)
             else
                 refresh_su()
@@ -167,18 +213,18 @@ return function()
     on("su_cl_set", function(i)
         local v = math.max(0, math.min(2, math.floor(i + 0.5)))
         fact.su_cl = v
-        say_su("fact cli " .. v)
+        set("desktopsun", "fact cli " .. v)
     end)
     on("su_mon_set", function(i)
         local n = cv_names[math.floor(i + 0.5)]
         if not n then return end
         su_pref = n; show_wd_mons()
-        say_su("text mon_name " .. n)
+        set("desktopsun", "text mon_name " .. n)
     end)
     on("sy_mon_set", function(i)
         local n = cv_names[math.floor(i + 0.5)]
         if not n then return end
         sy_pref = n; show_wd_mons()
-        say_sy("text mon_name " .. n)
+        set("desktopsysmon", "text mon_name " .. n)
     end)
 end

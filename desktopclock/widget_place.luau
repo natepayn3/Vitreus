@@ -21,6 +21,8 @@ return function(w)
     local cfg, save = w.cfg, w.save
     local mons = {}                 -- { name, x, y, w, h } (all but the name nil when only the name is known), in the compositor's order: slot k is mons[k + 1]
 
+    local asked_mon = nil           -- a monitor asked for before the monitors were known (said to a widget that had just been started)
+
     local function find(name)
         for i, m in ipairs(mons) do if m.name == name then return m, i end end
         return nil
@@ -107,6 +109,8 @@ return function(w)
             while #list > 4 do table.remove(list) end
             if #list == 0 then return end
             mons = list
+            if asked_mon and find(asked_mon) then cfg.monitor = asked_mon; save() end
+            asked_mon = nil
             place()
         end)
     end
@@ -187,6 +191,25 @@ return function(w)
     on("fact:edit", visibility)
     after(2000, visibility)         -- (`shown` is set by the logic when it starts, which fires nothing)
 
+    -- Hidden, and not in Edit mode, for a while: it leaves, its keeper first or the keeper would start it again. A widget that is off drew nothing and
+    -- cost ~100 MB all the same. Whatever turns it on starts it again (Settings > Widgets, the launcher, the desktop editor, a theme's pinned widgets), and
+    -- so does a setting changed on Settings > Widgets while it is off (it is started to keep it, and leaves again). The brackets keep the pattern
+    -- from matching the `sh` that runs it.
+    local LEAVE_MS = 20000
+    local leave_n = 0
+    local function leave_check()
+        leave_n = leave_n + 1
+        local mine = leave_n
+        after(LEAVE_MS, function()
+            if mine ~= leave_n or shown() or editing() then return end
+            local n = w.scene
+            run("sh", { "-c", "pkill -f 'vitreus-keep .*/" .. n:sub(1, -2) .. "[" .. n:sub(-1) .. "]/" .. n .. "[.]plm'; pleamar --say " .. n .. " quit" }, function() end)
+        end)
+    end
+    on("fact:shown", leave_check)
+    on("fact:edit", leave_check)
+    leave_check()                   -- (started with the desktop while it is off)
+
     -- Let go on another monitor (the scene sets `hk`): that one is its own now. A widget without its monitor, shown on the first in Edit mode and put
     -- somewhere there, takes that one too.
     on("fact:hk", function(v)
@@ -248,6 +271,7 @@ return function(w)
     -- Settings > Widgets, or a theme's pinned widgets: "show it on this monitor", by name. One that is not plugged in is not taken: it stays where it
     -- is, and says so (the text goes back).
     on("text:mon_name", function(t)
+        if not mons[1] then asked_mon = t return end
         if find(t) then
             cfg.monitor = t
             save()

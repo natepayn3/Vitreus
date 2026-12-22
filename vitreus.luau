@@ -9668,7 +9668,7 @@ end
     end
 
     -- A card on the desktop with its own scene: asked how it is, started if it is not running, and shown or put away. (The desktop editor, desktopedit/, says
-    -- these over `pleamar --say`; the clock is already running, as it starts with the desktop.)
+    -- these over `pleamar --say`; a widget that is off is not running, see desktopclock/widget_place.luau.)
     local function toggle_scene(name, dir)
         run("pleamar", { "--say", name, "get shown" }, function(out, code)
             if code ~= 0 then
@@ -9774,24 +9774,8 @@ end
         { "Settings: Widgets", "open", open_settings("pg_clock"), "widgets clock system monitor sun clock world map sunrise sunset audio visualiser visualizer cava desktop clock glass digits time wallpaper layout inline stacked staggered hero position corner size weight tint 12 24 hour" },
         { "Settings: Network", "open", open_settings("pg_vpn"), "network ethernet wired cable wifi connection ip address router gateway dns name servers static dhcp manual traffic speed vpn wireguard openvpn nordvpn split tunnel skip bypass exclude exempt sites apps" },
         { "Settings: Weather location", "open", open_settings("pg_vpn"), "weather forecast location city zip code place celsius fahrenheit units vpn calendar temperature" },
-        { "Desktop clock: toggle", "action", function()
-            run("pleamar", { "--say", "desktopclock", "get shown" }, function(out)
-                local on = (out or ""):match("true") ~= nil
-                run("pleamar", { "--say", "desktopclock", "fact shown " .. (on and "false" or "true") }, function() end)
-            end)
-        end, "clock desktop glass digits time wallpaper show hide on off" },
-        { "Desktop system monitor: toggle", "action", function()
-            -- A card on the desktop (desktopsysmon/) with its own scene: asked how it is, and started if it is not running.
-            run("pleamar", { "--say", "desktopsysmon", "get shown" }, function(out, code)
-                if code ~= 0 then
-                    exec_on_desktop('vitreus-keep "${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/shells/vitreus/desktopsysmon/desktopsysmon.plm"')
-                    after(2500, function() run("pleamar", { "--say", "desktopsysmon", "fact shown true" }, function() end) end)
-                    return
-                end
-                local on = (out or ""):match("true") ~= nil
-                run("pleamar", { "--say", "desktopsysmon", "fact shown " .. (on and "false" or "true") }, function() end)
-            end)
-        end, "system monitor desktop widget card cpu memory gpu network show hide on off" },
+        { "Desktop clock: toggle", "action", function() toggle_scene("desktopclock", "desktopclock") end, "clock desktop glass digits time wallpaper show hide on off" },
+        { "Desktop system monitor: toggle", "action", function() toggle_scene("desktopsysmon", "desktopsysmon") end, "system monitor desktop widget card cpu memory gpu network show hide on off" },
         { "Desktop sun clock: toggle", "action", function()
             -- The Sun Clock card (desktopsun/), its own scene: started if it is not running, as the system monitor is.
             run("pleamar", { "--say", "desktopsun", "get shown" }, function(out, code)
