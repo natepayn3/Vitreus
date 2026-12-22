@@ -6087,10 +6087,13 @@ every(1000, function()
         wp_next = os.time() + wp_mins * 60
     elseif os.time() >= wp_next then
         -- Not while the session is locked: each change re-runs Iris and rewrites palette.plm, and the lock screen and pleamar-wm's scene
-        -- reload for it (300 times in one night's lock). Asked again a minute later; a lock screen that does not answer counts as unlocked.
+        -- reload for it (300 times in one night's lock). Asked again a minute later. Only a plain "false" lets it change: with the
+        -- monitors off the lock screen's render sleeps and it answers "? the render does not answer", which once counted as unlocked
+        -- (900 reloads over a weekend's lock). No answer at all (no lock screen running) still changes.
         wp_next = os.time() + 60
         run("pleamar", { "--say", "lockscreen", "get locked" }, function(locked)
-            if tostring(locked):match("true") then return end
+            local a = tostring(locked or ""):match("^%s*(.-)%s*$")
+            if a ~= "false" and a ~= "" then return end
             wp_next = os.time() + wp_mins * 60
             local f = wp_random_pick(true)
             -- by the chosen transition (Settings > Wallpaper > Transition), from the middle of each screen

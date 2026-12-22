@@ -472,6 +472,10 @@ scene Lockscreen {
         //  typed straight away instead of after a click (`focus` also has the compositor lend the keyboard
         //  to this surface). On `lock.held`, not on `locked`: the surface does not exist before that.
         on change lock.held while lock.held { focus password }
+        //  …and again whenever the compositor hands this surface the keyboard: a lock surface made anew while still locked (the
+        //  monitors woke and came back, the lock moved to another one and back) gets it, and `lock.held` never changed, so the
+        //  rule above did not run again and what was typed went nowhere until a click on the bar.
+        on focus { focus password }
         on press bar_hit { focus password }
         on press clr_z { emit clear }
         on press go_z { emit tryauth }
