@@ -1,5 +1,5 @@
 #!/bin/sh
-# Opens a picture in View, Vitreus's picture viewer (view/view.plm): `vitreus-view FILE` (or a folder: its first picture), or a video, or a web link to one
+# Opens a picture in View, Vitreus's picture viewer (view/view.plm): `vitreus-view FILE` (or a folder: its first picture), or a PDF, or a video, or a web link to one
 # (`vitreus-view https://...`: played in View's player), or a song or any other sound (played in View's player too: its cover if it has one in it,
 # else its sound drawn as it plays). Each call opens a window of its own.
 #
@@ -172,6 +172,7 @@ fi
 if [ ! -f "$scene" ] || ! command -v pleamar > /dev/null 2>&1; then
     [ -n "${VITREUS_VIEW_FALLBACK:-}" ] && exit 1
     export VITREUS_VIEW_FALLBACK=1
+    case $p in *.[pP][dD][fF]) for v in papers evince okular zathura atril mupdf; do command -v "$v" > /dev/null 2>&1 && exec "$v" "$p"; done ;; esac
     for v in loupe eog gwenview ristretto imv feh; do command -v "$v" > /dev/null 2>&1 && exec "$v" "$p"; done
     case $(xdg-mime query default image/png 2> /dev/null) in vitreus-view.desktop) exit 1 ;; esac
     exec xdg-open "$p"

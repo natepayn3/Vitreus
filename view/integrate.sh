@@ -1,9 +1,10 @@
 #!/bin/sh
-# integrate.sh [--set | --no-set] [--remove]: puts View (vitreus-view) among the desktop's programs, and, when asked, makes it what opens pictures, videos and music.
+# integrate.sh [--set | --no-set] [--set-pdf] [--remove]: puts View (vitreus-view) among the desktop's programs, and, when asked, makes it what opens pictures, videos and music.
 #   always      the icon (~/.local/share/icons/hicolor/scalable/apps/vitreus-view.svg) and the entry (~/.local/share/applications/vitreus-view.desktop, with the path of
 #               this copy in its Exec: the programs that start it do not have ~/.local/bin on their PATH). It says which pictures, videos and sounds it opens (MimeType), so «Open with»
 #               lists it; what opens them by default is left alone
 #   --set       also make it the default for every kind of picture, video and sound it lists (xdg-mime, in ~/.config/mimeapps.list)
+#   --set-pdf   also make it what opens PDFs (asked apart: many people have a reader they like, so --set leaves PDFs alone)
 #   --no-set    only the icon and the entry (the same as no option)
 #   --remove    take all of it away, and put back what opened each kind of picture before
 # What opened each kind before is kept in ~/.local/share/pleamar/vitreus/view-previous-handlers, one line a kind, the first time it is changed: «<type> <entry>» when the
@@ -16,11 +17,13 @@ conf=${XDG_CONFIG_HOME:-$HOME/.config}
 state=$data/pleamar/vitreus
 mimeapps=$conf/mimeapps.list
 mode=no
+pdf=no
 action=install
 for a in "$@"; do
     case "$a" in
         --set|--yes|-y) mode=yes ;;
         --no-set) mode=no ;;
+        --set-pdf) pdf=yes ;;
         --remove) action=remove ;;
         *) echo "integrate.sh: I do not know $a" >&2; exit 1 ;;
     esac
@@ -64,6 +67,7 @@ if [ "$action" = remove ]; then
 fi
 
 before=$(xdg-mime query default image/png 2> /dev/null || true)      # read before the entry is there, which the desktop's order could pick
+before_pdf=$(xdg-mime query default application/pdf 2> /dev/null || true)
 mkdir -p "$(dirname "$icon")" "$(dirname "$entry")"
 cp "$here/vitreus-view.svg" "$icon"
 # The path is quoted in the entry only when it has to be (a space in the home gave a command that ran nothing): xdg-open, outside a desktop it knows, takes
@@ -74,11 +78,17 @@ bin_esc=$(printf '%s' "$bin" | sed 's/[\\&|]/\\&/g')
 sed "s|@BIN@|$bin_esc|" "$here/vitreus-view.desktop" > "$entry"
 refresh_caches
 say "View has its icon and its entry ($entry)"
+# With no reader chosen by the person, the desktop picks one from the entries, and now it could pick View: what opened PDFs until now is written down as the choice,
+# so that only --set-pdf changes it.
+if [ "$pdf" = no ] && [ -n "$before_pdf" ] && [ "$before_pdf" != vitreus-view.desktop ] && [ "$(xdg-mime query default application/pdf 2> /dev/null)" = vitreus-view.desktop ]; then
+    xdg-mime default "$before_pdf" application/pdf
+fi
 
-[ "$mode" = yes ] || { say "left as it was: pictures, videos and music still open in what they opened in (PNG: ${before:-nothing in particular})"; exit 0; }
+[ "$mode" = yes ] || [ "$pdf" = yes ] || { say "left as it was: pictures, videos and music still open in what they opened in (PNG: ${before:-nothing in particular})"; exit 0; }
 
 mkdir -p "$state"
 for t in $types; do
+    case $t in application/pdf) [ "$pdf" = yes ] || continue ;; *) [ "$mode" = yes ] || continue ;; esac
     had=$(explicit "$t")
     [ "$had" = vitreus-view.desktop ] && continue
     if ! awk -v t="$t" '$1 == t { f = 1 } END { exit !f }' "$prev" 2> /dev/null; then
@@ -86,4 +96,6 @@ for t in $types; do
     fi
     xdg-mime default vitreus-view.desktop "$t"
 done
+[ "$pdf" = yes ] && say "PDFs open in View; integrate.sh --remove puts back what opened them"
+[ "$mode" = yes ] || exit 0
 say "pictures, videos and music open in View (PNG opened in ${before:-nothing in particular}); integrate.sh --remove puts that back"

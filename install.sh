@@ -31,7 +31,7 @@
 #                                      vitreus-mail, new mail in the Notifications tab, built with cargo when it is there, and off until an account is added;
 #                                      vitreus-wallscan, which reads the wallpapers for the picker, built with cargo too: without it ImageMagick does)
 #   5c. Files, as a program            (its icon and entry in ~/.local/share; asked: the file manager for folders and «Show in folder», files/integrate.sh)
-#   5d. View, as a program             (its icon and entry in ~/.local/share; asked: what opens pictures, videos and music, view/integrate.sh)
+#   5d. View, as a program             (its icon and entry in ~/.local/share; asked: what opens pictures, videos and music, and what opens PDFs, view/integrate.sh)
 #   5e. Peek Run, the game          (a program of its own, from its own repository: its newest release is fetched and built with cargo into ~/.local/bin, with its icon and entry)
 #   6. its Hyprland key binds         (hypr_vitreus.lua linked into ~/.config/hypr, and loaded from hyprland.lua, which also starts the
 #                                      shell (pleamar --autostart); a hyprland.lua not written yet is made from Hyprland's stock one)
@@ -128,7 +128,7 @@ pacman_pkgs="$pacman_pkgs openssl libsecret"
 pacman_pkgs="$pacman_pkgs alsa-lib"
 apt_pkgs="$apt_pkgs libasound2-dev libudev-dev"
 apt_pkgs="$apt_pkgs libssl-dev libsecret-tools"
-# Files: USB drives are mounted and ejected with udisksctl, PDF previews are pdftoppm's (poppler), "Connect…" mounts network places through gvfs
+# Files: USB drives are mounted and ejected with udisksctl, PDF previews and View's PDF pages are pdftoppm's (poppler), "Connect…" mounts network places through gvfs
 # (gvfs-smb for Windows shares). Debian also needs bsdtar for archives, and mpv for View's video links (on Arch both come with other packages).
 pacman_pkgs="$pacman_pkgs udisks2 poppler gvfs gvfs-smb"
 apt_pkgs="$apt_pkgs udisks2 poppler-utils gvfs-backends libarchive-tools mpv"
@@ -1178,6 +1178,7 @@ if [ -x "$dest/bin/vitreus-clipimg" ] || $dry; then
     if [ -f "$dest/view/integrate.sh" ]; then
         view_flag=--no-set
         if ! $trial && ! $refresh && ask "make View what opens pictures, videos and music?"; then view_flag=--set; fi
+        if ! $trial && ! $refresh && ask "make View what opens PDFs?"; then view_flag="$view_flag --set-pdf"; fi
         run sh "$dest/view/integrate.sh" $view_flag || warn "could not: run  sh $dest/view/integrate.sh  yourself"
     fi
     # Vetris, the game, among the desktop's programs: its icon and its entry, so the launcher lists it (vetris/integrate.sh; --uninstall takes them away).

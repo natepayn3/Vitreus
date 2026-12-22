@@ -5,6 +5,8 @@
 -- pleamar reads PNG, JPEG, GIF, WebP and BMP itself; anything else (HEIC, AVIF, JPEG XL, TIFF, ICO, PSD...), and a photo whose camera wrote that it was
 -- held turned (EXIF orientation), is first made into a PNG in the runtime folder ($XDG_RUNTIME_DIR/vitreus-view/<pleamar's pid>), which is gone with the session.
 --
+-- A PDF is read a page at a time (pdf.luau): it is opened by its own name, and is not listed among a folder's pictures.
+--
 -- The look is asked of Vitreus (`get look_v`, as Files does) when View starts and each time its window gets the keyboard, so a theme changed meanwhile is
 -- taken up; $VIEW_LOOK (0 Glass, 1 Retro, 2 UwU, 3 Cyber, 4 Doodle) names one instead, to see them all without Vitreus.
 
@@ -13,6 +15,8 @@ local PICTURES = { "png", "jpg", "jpeg", "jpe", "jfif", "gif", "webp", "bmp", "s
 -- Videos are listed with the pictures: what is drawn of one is its first picture (a frame from a few seconds in, made with ffmpeg into the runtime folder),
 -- and it plays in View's player (bin/vitreus-view hands it to mpv, with the others of its folder after it).
 local VIDEOS = { "mp4", "m4v", "mkv", "webm", "mov", "avi", "wmv", "flv", "mpg", "mpeg", "m2ts", "mts", "ts", "ogv", "3gp", "3g2", "vob", "divx", "f4v" }
+-- A PDF is a document of its own, not one of the folder's pictures: the arrows turn its pages (pdf.luau).
+local pdf
 local IS_VIDEO = {}
 for _, e in ipairs(VIDEOS) do IS_VIDEO[e] = true end
 -- Orientations that mean the picture is stored turned a quarter (its width and height swap once it is the right way up).
@@ -85,9 +89,14 @@ local function nothing(why, hint, sad, label, where)
     fact.has_hint = (hint or "") ~= ""
     text.browse = label or "Open image or video"
     st.browse = where
+    fact.need_pw = false
 end
 
-local function current() return st.names[st.i] and (st.dir .. "/" .. st.names[st.i]) or nil end
+local function current()
+    local d = pdf and (pdf.path() or st.locked)
+    if d then return d end
+    return st.names[st.i] and (st.dir .. "/" .. st.names[st.i]) or nil
+end
 local function path_at(i) return st.names[i] and (st.dir .. "/" .. st.names[i]) or nil end
 
 -- The line under the name: which of how many, then `rest` (its size in pixels, how big the file is, its format).
@@ -282,6 +291,8 @@ on("vloaded", function()
 end)
 
 show = function(i)
+    pdf.close()
+    st.locked = nil
     -- going on from a video playing here to another video: that one plays too, as a playlist would
     if fact.inplay and #st.names > 0 then
         local n = #st.names
@@ -389,6 +400,23 @@ local function open(path)
         end
         if pick == "" then pick = nil end
         st.hidden = pick ~= nil and pick:sub(1, 1) == "."
+        if pick and ext_of(pick) == "pdf" then
+            stop_video()
+            fact.playing = false
+            pdf.close()
+            st.dir = dir
+            st.names = { pick }
+            st.i = 1
+            st.meta = {}
+            local full = (dir == "/" and "" or dir) .. "/" .. pick
+            fact.has_name = true
+            text.name = pick
+            text.sub = ""
+            if st.tmp then run("sh", { "-c", 'printf "%s" "$2" > "$1/current"', "sh", st.tmp, full }, function() end) end
+            pdf.open(full, st.page_again)
+            st.page_again = nil
+            return
+        end
         list(dir, pick, function(at)
             if pick and not at then
                 -- not a picture by its name (a file with no extension, say): shown by itself, if ImageMagick can read it
@@ -400,10 +428,19 @@ local function open(path)
     end)
 end
 
+pdf = require("pdf")({ st = st, say = say, human = human, trim = trim, nothing = nothing, fill_info = function() fill_info() end })
+
 -- ── what the scene says ──
 on("nav", function(d)
     d = tonumber(d) or 1
     if #st.names == 0 then return end
+    if fact.is_doc then
+        if d == -2 then pdf.go(1) elseif d == 2 then pdf.go(fact.count)
+        elseif fact.playing and fact.idx >= fact.count then fact.playing = false       -- the slideshow ends with the document
+        else pdf.go(fact.idx + d) end
+        return
+    end
+    if st.locked then return end
     if d == -2 then show(1) elseif d == 2 then show(#st.names) else show(st.i + d) end
 end)
 
@@ -430,7 +467,7 @@ end)
 -- Edit: Snap opens the picture to draw on, as the Capture window's recent screenshots do (SNAP_FILE, the whole-screen layout), on the monitor that has
 -- the pointer's focus, in the shell's typeface (View's own font setup, which bin/vitreus-view took from the shell, goes on to it). The path goes in as an argument, never into the script.
 on("do_edit", function()
-    local path = current()
+    local path = fact.is_doc and pdf.page_file() or current()
     if not path then return end
     local script = 'v="${VIEW_SHELL:-$HOME/.config/pleamar/shells/vitreus}"; p="$v/snap/snap.plm"; [ -f "$p" ] || exit 3; '
         .. 'pgrep -f "pleamar --scene $p" > /dev/null && exit 4; '
@@ -497,6 +534,8 @@ on("do_copy", function()
         end, { output = false })
         return
     end
+    if fact.is_doc then path = pdf.page_file() end
+    if not path then return end
     local script = 'case "$1" in *.png|*.PNG) wl-copy -t image/png < "$1" ;; *) magick "$1[0]" -auto-orient png:- | wl-copy -t image/png ;; esac'
     run("sh", { "-c", script, "sh", path }, function(_, code)
         if code == 0 then say("Copied") else say("It could not be copied") end
@@ -806,6 +845,17 @@ fill_info = function()
     local m = path and st.meta[path]
     if not path then model.info = {} fact.info_n = 0 return end
     local i = st.i
+    if fact.is_doc then
+        local rows = {}
+        local function add(k, v) if v and v ~= "" then rows[#rows + 1] = { k = k, v = cut(v, 44) } end end
+        add("Name", st.names[i])
+        local folder = st.dir or ""
+        if st.home and st.home ~= "" and (folder == st.home or folder:sub(1, #st.home + 1) == st.home .. "/") then folder = "~" .. folder:sub(#st.home + 1) end
+        if #folder > 44 then folder = "…" .. folder:sub(-43) end
+        add("Folder", folder)
+        pdf.info(add, function() model.info = rows fact.info_n = #rows end)
+        return
+    end
     if m and m.video then fill_video_info(path, m, i) return end
     local fmt = '%m|%w|%h|%[colorspace]|%z|%n|%[EXIF:Make]|%[EXIF:Model]|%[EXIF:LensModel]|%[EXIF:DateTimeOriginal]|%[EXIF:ExposureTime]|%[EXIF:FNumber]|%[EXIF:PhotographicSensitivity]|%[EXIF:ISOSpeedRatings]|%[EXIF:FocalLength]\\n'
     -- (the frame count is not asked of a video: magick decodes every frame of one to count them, -ping or not, and a 15 s 1080p clip
@@ -857,6 +907,7 @@ fill_info = function()
     end)
 end
 on("do_info", function()
+    if not fact.is_doc and ext_of(current() or "") == "pdf" then return end      -- a document that is not open (locked, damaged) says nothing of itself
     fact.info_on = not fact.info_on
     if fact.info_on then fill_info() end
 end)
@@ -939,6 +990,7 @@ on("focused", function()
     ask_full()
     ask_theme()
     ask_round()
+    if fact.is_doc or ext_of(current() or "") == "pdf" then pdf.check() return end
     -- The picture shown, changed meanwhile (the Edit button, another editor): read again. (The comment above `prepare` said so; nothing did.)
     local path = st.dir and st.names[st.i] and current() or nil
     local m = path and st.meta[path]
@@ -982,10 +1034,12 @@ ask_round()
 -- which reloads View and starts this logic again. The picture shown is kept there (`current`), and a reload opens it rather than the one View started with.
 -- (the folders of View windows that have closed go first: each window left its own behind, copies and all, until logout)
 run("sh", { "-c", 'for o in "${XDG_RUNTIME_DIR:-/tmp}"/vitreus-view/*/; do p=$(basename "$o"); case $p in *[!0-9]*) continue ;; esac; [ -d "/proc/$p" ] || rm -rf -- "$o"; done; '
-    .. 'd="${XDG_RUNTIME_DIR:-/tmp}/vitreus-view/$PPID"; mkdir -p "$d" && chmod 700 "$d" && echo "$d" && { cat "$d/current" 2> /dev/null; true; }' }, function(out, code)
-    local d, cur = (out or ""):match("^([^\n]*)\n?(.*)$")
+    .. 'd="${XDG_RUNTIME_DIR:-/tmp}/vitreus-view/$PPID"; mkdir -p "$d" && chmod 700 "$d" && echo "$d" && { cat "$d/page" 2> /dev/null; echo; cat "$d/current" 2> /dev/null; true; }' }, function(out, code)
+    local d, page, cur = (out or ""):match("^([^\n]*)\n?([^\n]*)\n?(.*)$")
+    st.page_again = tonumber(page or "")          -- (a document's page, for the same reload)
     if code == 0 and d and d ~= "" then st.tmp = d end
     cur = trim(cur)
+    if ext_of(cur) ~= "pdf" then st.page_again = nil end
     if cur ~= "" then open(cur) return end
     run("printenv", { "VIEW_START" }, function(o, c)
         local p = trim(o)
