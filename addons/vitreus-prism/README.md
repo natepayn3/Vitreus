@@ -53,7 +53,10 @@ the UwU twinkle and Cyber's digital-rain overlay, and an overlay follows its bor
 `animated = false` froze the rain at its first frame. Proxy, Retro and Paper remain static
 (`animated = false`); their shaders do not read `umbriel_time`, so Umbriel does not request
 frames for them. On modest iGPUs, leave Vitreus Prism off or pick a static shape (Proxy, Retro
-or Paper).
+or Paper). You can also cap the animated effects with `max_fps` under `[effects]` in
+Umbriel's config (for example `max_fps = 30`): by default they follow the monitor's refresh
+rate, so a cap keeps the animation at a lower cost. It is a global setting, so it is best
+left to the user rather than set by Prism.
 
 On Umbriel the shell's own `cursortrail` scene is not started under the UwU theme any more
 (`vitreus.luau`: it relied on `cursor.x`, which Pleamar only knows on Hyprland and pleamar-wm);

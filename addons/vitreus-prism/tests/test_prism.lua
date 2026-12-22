@@ -1,7 +1,8 @@
--- Regression tests for the Vitreus Prism add-on (addons/vitreus-prism/vitreus-prism.luau).
--- Run with: lua5.4 addons/vitreus-prism/tests/test_prism.lua   (from the repository root)
+-- Regression tests for the Vitreus Prism add-on (vitreus-prism.luau).
+-- Run with: lua5.4 tests/test_prism.lua   (from the repository root)
 -- Covers: review point 1 (nothing outside Umbriel), 2 (undo on switch-off), 5 (shape by `look`).
-local here = "addons/vitreus-prism/vitreus-prism.luau"
+local base = (arg and arg[0] or ""):match("^(.*)/tests/[^/]+$") or "."
+local here = base .. "/vitreus-prism.luau"
 local root = os.tmpname(); os.remove(root); os.execute("mkdir -p '" .. root .. "'")
 local HOME, DATA = root .. "/home", root .. "/data"
 local CFG = HOME .. "/.config/umbriel/config.toml"
@@ -43,8 +44,8 @@ sys = {
     ask = function(kind, name) if kind == "env" then return ENV[name] or os.getenv(name) end if kind == "files.folder" then return DATA end end,
     call = function(kind, name, body) if kind == "files.write" then write(DATA .. "/" .. name, body); return true end end,
 }
-package.path = "addons/vitreus-prism/?.lua;" .. package.path
-package.preload["assets"] = function() return dofile("addons/vitreus-prism/assets.luau") end
+package.path = base .. "/?.lua;" .. package.path
+package.preload["assets"] = function() return dofile(base .. "/assets.luau") end
 local assets = require("assets")
 local function load()
     cmds, timers, handlers, state = {}, {}, {}, {}
