@@ -20,7 +20,8 @@ import "../lang/view.plm"            // its words in every language there is (la
 //  pill's last button, T) puts the picture or the video on the TV (a Chromecast) with catt, and lit, stops it.
 //
 //  PDFs are read here too, a page at a time (pdf.luau, with poppler): the arrows turn the pages, the wheel moves the page and turns it at its end, Ctrl and the
-//  wheel zoom, keypad 1 fits its width, G goes to a page. A locked one asks for its password under Peek.
+//  wheel zoom, keypad 1 fits its width, G goes to a page. Dragging over its words chooses them (a double click, one word; Ctrl+A, the page's) and Ctrl+C
+//  copies them; Ctrl+F finds. A locked one asks for its password under Peek.
 //
 //  Open it with   bin/vitreus-view FILE   (what the desktop runs for pictures once View is the default: view/integrate.sh --set).
 
@@ -83,6 +84,29 @@ scene View {
     event doc_jump ->
     event doc_unlock ->
     event jump
+    //  Its words (pdftext.luau): those chosen with the mouse (`sel`, a box a line) and those found (`hits`, `now` the one gone to), in the page's own pixels.
+    model sel max 256 { x: number; y: number; w: number; h: number }
+    model hits max 256 { x: number; y: number; w: number; h: number; now: bool }
+    fact has_sel = false
+    fact over_text = false           // the pointer is on a word
+    fact selecting = false           // the press was on a word: dragging chooses, instead of moving the page
+    fact far = false                 // it has been dragged somewhere: it was no click
+    fact finding = false             // the field to find in is open
+    fact find_n = 0                  // how many were found, and which one is shown
+    fact find_i = 0
+    fact find_state = 0              // 1 the document is being read, 2 it has no words (a scan), 3 not found
+    text find_in = ""
+    event doc_over(x, y) ->          // where the pointer is on the page, a press there, and where it is dragged to
+    event doc_press(x, y) ->
+    event doc_drag(x, y) ->
+    fact look_x = 0                  // the logic's: this place of the page goes to the middle of the window
+    fact look_y = 0
+    event doc_look
+    event doc_all ->
+    event sel_clear ->
+    event do_copy_text ->
+    event find
+    event find_step ->
     event vseek ->                   // a click on the timeline, or the drag let go: the second it goes to
     event vscrub ->                  // the timeline dragged: where it is now (the logic seeks there a few times a second)
     event vtoggle ->
@@ -433,6 +457,9 @@ scene View {
                 line { from: x, y; to: x + ws * 5.5, y; width: 2.2; color: ink; show: g == 21 and not zoomed }
                 path { at: x + ws * 6, y; stroke: 2.2; color: ink; show: g == 21 and not zoomed; move -ws * 3.5, -3.5; line 0, 0; line -ws * 3.5, 3.5 }
             }
+            //  22 find: a lens
+            ellipse { at: x - 2, y - 2; radius: 6.5; stroke: 2.2; color: ink; show: g == 22 }
+            line { from: x + 2.8, y + 2.8; to: x + 8, y + 8; width: 2.6; color: ink; show: g == 22 }
             //  18 full screen: four corners pointing out
             repeat c in 0..4 {
                 let fx_ = if(mod(c, 2) == 0, -1, 1)
@@ -632,6 +659,13 @@ scene View {
         clip box { at: px, py; size: dw, dh; corner: if(look == 2 and not big, 14, 0) }
         image was { at: px - dw / 2, py - dh / 2; size: dw, dh; show: is_doc }
         image pic { at: px - dw / 2, py - dh / 2; size: dw, dh }
+        //  a document's words, found and chosen: as a highlighter's ink, so the letters stay black
+        group {
+            show: is_doc and (hits.count > 0 or sel.count > 0)
+            mode: multiply
+            for m in hits { box { from: px - dw / 2 + m.x * k - 1, py - dh / 2 + m.y * k; size: m.w * k + 2, m.h * k; corner: 2; color: if(m.now, #ffab40, #ffe680) } }
+            for m in sel { box { from: px - dw / 2 + m.x * k, py - dh / 2 + m.y * k; size: m.w * k, m.h * k; color: #a9cfff } }
+        }
         group {
             show: inplay
             image mov { at: px - dw / 2, py - dh / 2; size: dw, dh }
@@ -799,7 +833,7 @@ scene View {
 
     // ── the picture's own zone: zoom, move, a double click ──
     //  Written before everything that floats over it, so the buttons win their presses (the last zone declared gets them).
-    zone box stage { from: 0, 0; size: W, H; cursor: if(lim.x > 0 or lim.y > 0, if(held, grabbing, grab), default); label: "Picture"; role: region }
+    zone box stage { from: 0, 0; size: W, H; cursor: if(is_doc and (selecting or (over_text and not held)), text, if(lim.x > 0 or lim.y > 0, if(held, grabbing, grab), default)); label: "Picture"; role: region }
     //  a document: the wheel moves its page up and down (and sideways), and at the page's end turns it
     let dstep = 90
     on scroll stage while has and is_doc and key.ctrl == 0 {
@@ -812,11 +846,25 @@ scene View {
         oy = clamp((oy - (pointer.y - cy)) * clamp(z * pow(1.2, wheel), 1, zmax) / z + (pointer.y - cy), -max(0, (rh * fk * clamp(z * pow(1.2, wheel), 1, zmax) - AH) / 2), max(0, (rh * fk * clamp(z * pow(1.2, wheel), 1, zmax) - AH) / 2))
         z = clamp(z * pow(1.2, wheel), 1, zmax)
     }
-    on press stage { bx = ox; by = oy; held = true }
-    on drag stage { ox = clamp(bx + drag.dx, -lim.x, lim.x); oy = clamp(by + drag.dy, -lim.y, lim.y) }
+    //  where the pointer is on a document's page, in the page's own pixels, whichever way up it is turned
+    let pgu = (pointer.x - px) / k
+    let pgv = (pointer.y - py) / k
+    let r4 = mod(rot, 4)
+    let pgx = iw / 2 + pick(r4, pgu, pgv, -pgu, -pgv)
+    let pgy = ih / 2 + pick(r4, pgv, -pgu, -pgv, pgu)
+    on change pointer.x while is_doc and has and not held { emit doc_over(x: pgx, y: pgy) }
+    on change pointer.y while is_doc and has and not held { emit doc_over(x: pgx, y: pgy) }
+    on press stage { bx = ox; by = oy; held = true; far = false; selecting = false }
+    on press stage while is_doc and has { emit doc_press(x: pgx, y: pgy) }
+    on press stage while finding { blur }
+    on drag stage while not selecting { ox = clamp(bx + drag.dx, -lim.x, lim.x); oy = clamp(by + drag.dy, -lim.y, lim.y) }
+    //  (the logic says it was on a word a moment after the press: what the page moved meanwhile is undone)
+    on change selecting while selecting and held { ox = bx; oy = by }
+    on drag stage while selecting and (far or abs(drag.dx) + abs(drag.dy) > 4) { far = true; emit doc_drag(x: pgx, y: pgy) }
     on release stage {
         held = false
-        emit tap(if(abs(ox - bx) + abs(oy - by) < 3, 1, 0))
+        emit tap(if(abs(ox - bx) + abs(oy - by) < 3 and not far, 1, 0))
+        selecting = false
     }
     //  Peek's zone and the button (declared after the stage, so these presses are theirs)
     follow pet = pk_cat.hover
@@ -863,6 +911,11 @@ scene View {
     //  a document's new page keeps the zoom and starts at its top (at its bottom, going back up); another document starts whole
     on change doc_gen { oy = if(doc_low, -lim.y, lim.y); ox = clamp(ox, -lim.x, lim.x); held = false }
     on doc_fresh { z = 1; ox = 0; oy = 0; rot = 0; held = false; jumping = false }
+    //  a word found: the page moved so that it is in the middle, as far as the page goes (after the rule above: a page turned for it starts there)
+    on doc_look {
+        ox = clamp(-pick(r4, look_x - iw / 2, ih / 2 - look_y, iw / 2 - look_x, look_y - ih / 2) * fk * z, -lim.x, lim.x)
+        oy = clamp(-pick(r4, look_y - ih / 2, look_x - iw / 2, ih / 2 - look_y, iw / 2 - look_x) * fk * z, -lim.y, lim.y)
+    }
     //  how big it is on the screen: told to the logic when it has stayed so for a moment, and with each page
     let dneed = fk * z * dpr
     on change doc_gen while is_doc { emit doc_need(dneed) }
@@ -880,7 +933,9 @@ scene View {
             Mat(ax - 24, cy - 24, 48, 48, 24, 6.5 + side, 1)
             path { at: ax, cy; stroke: 3; color: ink; move -sg * 4, -9; line sg * 5, 0; line -sg * 4, 9 }
         }
-        zone box edge { from: if(side == 0, 0, W - 110), top; size: 110, AH; cursor: pointer; label: pick(side + if(is_doc, 2, 0), "Previous picture", "Next picture", "Previous page", "Next page"); active: count > 1 }
+        //  (narrower over a page wider than the window, whose words are under them)
+        let ew = if(is_doc and big, 64, 110)
+        zone box edge { from: if(side == 0, 0, W - ew), top; size: ew, AH; cursor: pointer; label: pick(side + if(is_doc, 2, 0), "Previous picture", "Next picture", "Previous page", "Next page"); active: count > 1 }
         on press edge { emit nav(sg) }
     }
 
@@ -952,7 +1007,7 @@ scene View {
     }
 
     // ── the pill: the same as the keys, as buttons ──
-    let pw = 728
+    let pw = if(is_doc and not inplay, 772, 728)
     let pbx = cx - pw / 2
     let pby = H - 70
     let by_ = pby + 26
@@ -1137,12 +1192,13 @@ scene View {
         Tb(db + 368, by_, 37, 5, "Turn left", turn, -1, if(has, 1, 0))
         Tb(db + 412, by_, 38, 6, "Turn right", turn, 1, if(has, 1, 0))
         box { at: db + 434, by_; size: 1, 24; color: ink; opacity: 22% }
-        Tb(db + 456, by_, 39, 7, "Draw on this page in Snap", do_edit, 0, if(has, 1, 0))
-        Tb(db + 500, by_, 40, 9, "Copy this page as a picture", do_copy, 0, if(has, 1, 0))
-        Tb(db + 544, by_, 41, 8, "Show in Files", do_reveal, 0, 1)
-        Tb(db + 588, by_, 42, 18, "Full screen", do_full, 0, 1)
-        Tb(db + 632, by_, 43, 12, "Details", do_info, 0, 1, if(info_on, 1, 0))
-        Tb(db + 676, by_, 44, 10, "Move to the trash", do_trash, 0, 1)
+        Tb(db + 456, by_, 45, 22, "Find in the document", find, 0, if(has, 1, 0), if(finding, 1, 0))
+        Tb(db + 500, by_, 39, 7, "Draw on this page in Snap", do_edit, 0, if(has, 1, 0))
+        Tb(db + 544, by_, 40, 9, "Copy this page as a picture", do_copy, 0, if(has, 1, 0))
+        Tb(db + 588, by_, 41, 8, "Show in Files", do_reveal, 0, 1)
+        Tb(db + 632, by_, 42, 18, "Full screen", do_full, 0, 1)
+        Tb(db + 676, by_, 43, 12, "Details", do_info, 0, 1, if(info_on, 1, 0))
+        Tb(db + 720, by_, 44, 10, "Move to the trash", do_trash, 0, 1)
         Tip(31, db, pby - 22, "Previous page  ←")
         Tip(32, db + 70, pby - 22, "Go to page  G")
         Tip(33, db + 140, pby - 22, "Next page  →")
@@ -1151,15 +1207,46 @@ scene View {
         Tip(36, db + 324, pby - 22, if(zoomed, "The whole page  keypad 0", "Fit its width  keypad 1"))
         Tip(37, db + 368, pby - 22, "Turn left  Shift+R")
         Tip(38, db + 412, pby - 22, "Turn right  R")
-        Tip(39, db + 456, pby - 22, "Draw on this page in Snap  E")
-        Tip(40, db + 500, pby - 22, "Copy this page as a picture  Ctrl+C")
-        Tip(41, db + 544, pby - 22, "Show in Files")
-        Tip(42, db + 588, pby - 22, "Full screen  F")
-        Tip(43, db + 632, pby - 22, "Details  I")
-        Tip(44, db + 676, pby - 22, "Move to the trash  Delete")
+        Tip(45, db + 456, pby - 22, "Find  Ctrl+F")
+        Tip(39, db + 500, pby - 22, "Draw on this page in Snap  E")
+        Tip(40, db + 544, pby - 22, "Copy this page as a picture  Ctrl+C")
+        Tip(41, db + 588, pby - 22, "Show in Files")
+        Tip(42, db + 632, pby - 22, "Full screen  F")
+        Tip(43, db + 676, pby - 22, "Details  I")
+        Tip(44, db + 720, pby - 22, "Move to the trash  Delete")
     }
     on jump while is_doc { page_in = ""; jumping = true; focus page_in }
     on submit page_in { emit doc_jump; jumping = false; blur }
+
+    // ── finding in a document: a field at the top right, how many there are, and the one before and after ──
+    prop fdk = 0 ~quick
+    follow fdk = if(finding and is_doc, 1, 0)
+    let fdw = 384
+    let fdx = W - 62 - fdw
+    zone box fd_card { from: fdx, 12; size: fdw, 44; active: finding and is_doc; label: "Find"; role: region }
+    zone box fd_field { from: fdx + 8, 16; size: 178, 36; cursor: text; active: finding and is_doc; label: "Find in the document" }
+    on press fd_field { focus find_in }
+    group {
+        opacity: fdk
+        show: fdk > 0.01
+        move: 0, -8 * (1 - fdk)
+        Mat(fdx, 12, fdw, 44, 16, 8.5, 1)
+        input find_in { at: fdx + 18, 26; width: 164; size: 14; weight: 600; color: ink; family: "Space Grotesk"; placeholder: "Find"; label: "Find in the document" }
+        text "{find_i} / {find_n}" { at: fdx + 250, 34; anchor: right center; size: 12.5; weight: 700; color: ink; opacity: 70%; family: "Space Grotesk"; show: find_state == 0 and find_n > 0 }
+        text pick(max(find_state - 1, 0), "Reading…", "No text", "None") { at: fdx + 250, 34; anchor: right center; size: 12.5; weight: 700; color: ink; opacity: 70%; family: "Space Grotesk"; show: find_state > 0 }
+        Tb(fdx + 278, 34, 46, 0, "The one before", find_step, -1, if(find_n > 0, 1, 0))
+        Tb(fdx + 318, 34, 47, 1, "The next one", find_step, 1, if(find_n > 0, 1, 0))
+        line { from: fdx + 353, 29; to: fdx + 363, 39; width: 2; color: ink; opacity: 60% + 40% * fd_x.hover }
+        line { from: fdx + 363, 29; to: fdx + 353, 39; width: 2; color: ink; opacity: 60% + 40% * fd_x.hover }
+        zone box fd_x { at: fdx + 358, 34; size: 32, 32; corner: 16; cursor: pointer; label: "Close finding"; role: button; active: finding and is_doc }
+        on press fd_x { finding = false; blur }
+        Tip(46, fdx + 278, 76, "The one before  Shift+F3")
+        Tip(47, fdx + 318, 76, "The next one  Enter")
+    }
+    on find while is_doc { finding = true; info_on = false; jumping = false; focus find_in }
+    on submit find_in { emit find_step(1) }
+    on change info_on while info_on { finding = false }
+    on change is_doc while not is_doc { finding = false }
 
     // ── Cast's list: which TV to play it on, over the pill by the Cast button. A press anywhere else closes it. ──
     prop cpk = 0 ~quick
@@ -1237,6 +1324,12 @@ scene View {
     on key Down while is_doc and oy <= 1 - lim.y { emit nav(1) }
     on key space while is_doc and oy > 1 - lim.y { oy = clamp(oy - AH * 0.9, -lim.y, lim.y) }
     on key space while is_doc and oy <= 1 - lim.y { emit nav(1) }
+    on key Ctrl+f while is_doc { emit find }
+    on key slash while is_doc { emit find }
+    on key F3 while is_doc and find_n > 0 { emit find_step(1) }
+    on key Shift+F3 while is_doc and find_n > 0 { emit find_step(-1) }
+    on key F3 while is_doc and not finding { emit find }
+    on key Ctrl+a while is_doc { emit doc_all }
     on key g while is_doc { emit jump }
     on key Ctrl+g while is_doc { emit jump }
     on key Page_Up { emit nav(-1) }
@@ -1258,7 +1351,8 @@ scene View {
     on key r while has { emit turn(1) }
     on key R while has { emit turn(-1) }
     on key e while has and not is_video { emit do_edit }
-    on key Ctrl+c while has { emit do_copy }
+    on key Ctrl+c while has and not has_sel { emit do_copy }
+    on key Ctrl+c while has and has_sel { emit do_copy_text }      // the words chosen in a document
     on key w while has and not is_video and not is_doc { emit do_wall }
     on key Return while has and is_video { emit do_play }
     on key t while (has and not is_doc) or casting { emit do_cast }
@@ -1269,10 +1363,12 @@ scene View {
     on key F11 { emit do_full }
     //  Escape first stops the slideshow, then closes the details, then View
     on key Escape while jumping { jumping = false; blur }
+    on key Escape while finding and not jumping { finding = false; blur }
+    on key Escape while has_sel and not finding and not jumping { emit sel_clear }
     on key Escape while cast_pick { cast_pick = false }
-    on key Escape while playing and not cast_pick and not jumping { playing = false }
-    on key Escape while info_on and not playing and not cast_pick and not jumping { emit do_info }
-    on key Escape while not playing and not info_on and not cast_pick and not jumping { quit }
+    on key Escape while playing and not cast_pick and not jumping and not finding and not has_sel { playing = false }
+    on key Escape while info_on and not playing and not cast_pick and not jumping and not finding and not has_sel { emit do_info }
+    on key Escape while not playing and not info_on and not cast_pick and not jumping and not finding and not has_sel { quit }
     on key q { quit }
     on bye { quit }
 }

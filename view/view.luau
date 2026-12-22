@@ -5,7 +5,7 @@
 -- pleamar reads PNG, JPEG, GIF, WebP and BMP itself; anything else (HEIC, AVIF, JPEG XL, TIFF, ICO, PSD...), and a photo whose camera wrote that it was
 -- held turned (EXIF orientation), is first made into a PNG in the runtime folder ($XDG_RUNTIME_DIR/vitreus-view/<pleamar's pid>), which is gone with the session.
 --
--- A PDF is read a page at a time (pdf.luau): it is opened by its own name, and is not listed among a folder's pictures.
+-- A PDF is read a page at a time (pdf.luau; its words, to copy and to find, pdftext.luau): it is opened by its own name, and is not listed among a folder's pictures.
 --
 -- The look is asked of Vitreus (`get look_v`, as Files does) when View starts and each time its window gets the keyboard, so a theme changed meanwhile is
 -- taken up; $VIEW_LOOK (0 Glass, 1 Retro, 2 UwU, 3 Cyber, 4 Doodle) names one instead, to see them all without Vitreus.
@@ -429,6 +429,7 @@ local function open(path)
 end
 
 pdf = require("pdf")({ st = st, say = say, human = human, trim = trim, nothing = nothing, fill_info = function() fill_info() end })
+local words = require("pdftext")({ st = st, say = say, trim = trim }, pdf)      -- its words: chosen, copied, found
 
 -- ── what the scene says ──
 on("nav", function(d)
@@ -449,6 +450,7 @@ on("tap", function(still)
     if tonumber(still) ~= 1 then st.tap_at = false return end
     if st.tap_at then
         st.tap_at = false
+        if fact.is_doc and words.double() then return end      -- (on a word: it is chosen)
         emit("dbl")
         return
     end
@@ -520,6 +522,7 @@ end)
 local vrep = {}
 pcall(sys.watch, "video", function(r) if type(r) == "table" then vrep = r end end)
 -- Copy: the picture itself to the clipboard, as a PNG (what every program can paste); a PNG goes as it is. A video: the frame at the playhead.
+on("do_copy_text", function() words.copy() end)
 on("do_copy", function()
     local path = current()
     if not path then return end

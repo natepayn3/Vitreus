@@ -19,6 +19,11 @@ return function(h)
     local NEAR = 2600       -- and a neighbour's, which may never be looked at
 
     function P.path() return doc and doc.path or nil end
+    function P.shown() return doc and doc.shown or nil end
+    function P.password() return doc and doc.pw or "" end
+    -- its words are pdftext.luau's, which is told of each page shown and of the document closed
+    local words = nil
+    function P.hook(t) words = t end
     -- the page shown, as a picture's file (for Snap and for Copy)
     function P.page_file()
         local f = doc and doc.files[doc.shown or 0]
@@ -68,6 +73,7 @@ return function(h)
         text.msg = ""
         fact.ready = true
         fact.doc_gen = shown
+        if words then words.page_shown(p) end
     end
 
     local pump
@@ -77,12 +83,13 @@ return function(h)
         local s = d.sizes[p]
         d.made = d.made + 1
         local base = string.format("%s/pdf%d-%d", st.tmp, d.id, d.made)
-        local hgt = math.max(1, math.floor(w * s.h / s.w + 0.5))
+        -- (as a resolution: given a width and a height, pdftoppm swaps them for a page the file has on its side, and it came out squashed)
+        local dpi = string.format("%.4f", 96 * w / s.w)
         -- (the fastest compression: these files live a moment, in memory; an older pdftoppm does not know the word, and draws without it)
-        local script = 'f=$1; p=$2; w=$3; g=$4; b=$5; pw=$6; '
-            .. 'set -- -f "$p" -l "$p" -singlefile -cropbox -png -scale-to-x "$w" -scale-to-y "$g"; [ -n "$pw" ] && set -- "$@" -upw "$pw"; '
+        local script = 'export LC_ALL=C; f=$1; p=$2; r=$3; b=$4; pw=$5; '
+            .. 'set -- -f "$p" -l "$p" -singlefile -cropbox -png -r "$r"; [ -n "$pw" ] && set -- "$@" -upw "$pw"; '
             .. 'pdftoppm -pngcompression 1 "$@" "$f" "$b" 2> /dev/null; [ -s "$b.png" ] || pdftoppm "$@" "$f" "$b" 2> /dev/null; [ -s "$b.png" ]'
-        run("sh", { "-c", script, "sh", d.path, tostring(p), tostring(w), tostring(hgt), base, d.pw or "" }, function(_, code)
+        run("sh", { "-c", script, "sh", d.path, tostring(p), dpi, base, d.pw or "" }, function(_, code)
             busy = false
             if doc ~= d then drop({ base .. ".png" }) pump() return end
             if code ~= 0 then
@@ -154,6 +161,7 @@ return function(h)
         local gone = {}
         for _, f in pairs(doc.files) do gone[#gone + 1] = f.file end
         doc = nil
+        if words then words.closed() end
         drop(gone)
         fact.is_doc = false
         fact.need_pw = false
@@ -225,6 +233,7 @@ return function(h)
             text.pw_in = ""
             note()
             fact.is_doc = true
+            if keep and words then words.page_shown(doc.page, true) end
             fact.count = n
             fact.idx = doc.page
             fact.has_name = true
