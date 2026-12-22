@@ -150,5 +150,18 @@ check("S2e a partial set does not set effects", state["effects.border"] == nil a
 ENV.FAKE_VALIDATE_FAIL = nil
 PRESETS = {}
 
+-- 2f. the border clocks: UwU and Cyber animate their border and overlay; the other
+-- three shaders do not read umbriel_time, so they stay static and request no frames
+local function border_setting(name, key)
+    local body = assets.bodies[assets.presets]
+    local s = body:find('[effects.preset."' .. name .. '"]', 1, true)
+    if not s then return nil end
+    local e = body:find('\n[effects.preset.', s + 1, true) or (#body + 1)
+    local block = body:sub(s, e - 1)
+    return block:match(key .. '%s*=%s*"([^"]+)"') or block:match(key .. '%s*=%s*(%a+)')
+end
+check("S2f UwU and Cyber borders animate", border_setting("vitreus-uwu-border", "animated") == "true" and border_setting("vitreus-cyber-border", "animated") == "true")
+check("S2f Proxy, Retro and Paper borders stay static", border_setting("vitreus-proxy-border", "animated") == "false" and border_setting("vitreus-retro-border", "animated") == "false" and border_setting("vitreus-paper-border", "animated") == "false")
+
 print(failed == 0 and "all ok" or (failed .. " failed"))
 os.exit(failed == 0 and 0 or 1)

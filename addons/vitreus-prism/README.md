@@ -48,8 +48,12 @@ only unsets its own `vitreus-*` values, leaving any other value (one you chose y
 The border overrides are Umbriel runtime settings like the theme pages use; the shell's own
 palette picks the colours of the shaders (`palette = true`), and the border/overlay pairs keep
 the settings each theme's preset was tuned with (UwU `padding = 48`, Proxy 24, Retro 32, Cyber
-32, Paper 28). All five borders are **static** by default (`animated = false`), so they stay
-quiet on modest iGPUs.
+32, Paper 28). UwU and Cyber are **animated** (`animated = true`): their border clock drives
+the UwU twinkle and Cyber's digital-rain overlay, and an overlay follows its border's clock, so
+`animated = false` froze the rain at its first frame. Proxy, Retro and Paper remain static
+(`animated = false`); their shaders do not read `umbriel_time`, so Umbriel does not request
+frames for them. On modest iGPUs, leave Vitreus Prism off or pick a static shape (Proxy, Retro
+or Paper).
 
 On Umbriel the shell's own `cursortrail` scene is not started under the UwU theme any more
 (`vitreus.luau`: it relied on `cursor.x`, which Pleamar only knows on Hyprland and pleamar-wm);
