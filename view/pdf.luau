@@ -18,12 +18,37 @@ return function(h)
     local LONGEST = 4800    -- the longest side a page is drawn at: past it the card scales it
     local NEAR = 2600       -- and a neighbour's, which may never be looked at
 
+    local function drop(files)
+        if #files > 0 then run("sh", { "-c", 'rm -f -- "$@"', "sh", table.unpack(files) }, function() end) end
+    end
+
+    local pump
     function P.path() return doc and doc.path or nil end
     function P.shown() return doc and doc.shown or nil end
     function P.password() return doc and doc.pw or "" end
     -- its words are pdftext.luau's, which is told of each page shown and of the document closed
     local words = nil
     function P.hook(t) words = t end
+    -- and its marks pdfmark.luau's: a copy of the document with them in it is drawn in its place (nil: the document itself). `pages`: those that changed,
+    -- which are drawn anew. It hands back the number of this copy, which `page_drawn` says again once a page has been drawn from it.
+    local marks = nil
+    function P.marks(m) marks = m end
+    function P.marked(file, pages)
+        local d = doc
+        if not d then return 0 end
+        local old = d.marked
+        d.marked = file
+        d.ver = d.ver + 1
+        for p in pairs(pages) do d.since[p] = d.ver d.bad[p] = nil end
+        if old then after(4000, function() drop({ old }) end) end        -- (a page may still be being drawn from it)
+        pump()
+        return d.ver
+    end
+    -- how the file itself turns the page shown
+    function P.turn()
+        local s = doc and doc.sizes[doc.shown or 0]
+        return s and s.turn or 0
+    end
     -- the page shown, as a picture's file (for Snap and for Copy)
     function P.page_file()
         local f = doc and doc.files[doc.shown or 0]
@@ -38,10 +63,6 @@ return function(h)
     -- the page, kept in the runtime folder: a new theme reloads View, which then opens the document where it was
     local function note()
         if doc and st.tmp then run("sh", { "-c", 'printf "%s" "$2" > "$1/page"', "sh", st.tmp, tostring(doc.page) }, function() end) end
-    end
-
-    local function drop(files)
-        if #files > 0 then run("sh", { "-c", 'rm -f -- "$@"', "sh", table.unpack(files) }, function() end) end
     end
 
     -- how wide a page is drawn, in real pixels: as wide as it is on the screen (all pages at the zoom of the one shown)
@@ -61,6 +82,7 @@ return function(h)
             fact.iw = doc.sizes[p].w
             fact.ih = doc.sizes[p].h
             if text.src ~= f.src then text.under = text.src; text.src = f.src end
+            if marks then marks.page_drawn(p, f.ver) end
             return
         end
         doc.shown = p
@@ -74,13 +96,14 @@ return function(h)
         fact.ready = true
         fact.doc_gen = shown
         if words then words.page_shown(p) end
+        if marks then marks.page_shown() marks.page_drawn(p, f.ver) end
     end
 
-    local pump
     local function draw(p, w)
         busy = true
         local d = doc
         local s = d.sizes[p]
+        local ver, from = d.ver, d.marked or d.path
         d.made = d.made + 1
         local base = string.format("%s/pdf%d-%d", st.tmp, d.id, d.made)
         -- (as a resolution: given a width and a height, pdftoppm swaps them for a page the file has on its side, and it came out squashed)
@@ -89,7 +112,7 @@ return function(h)
         local script = 'export LC_ALL=C; f=$1; p=$2; r=$3; b=$4; pw=$5; '
             .. 'set -- -f "$p" -l "$p" -singlefile -cropbox -png -r "$r"; [ -n "$pw" ] && set -- "$@" -upw "$pw"; '
             .. 'pdftoppm -pngcompression 1 "$@" "$f" "$b" 2> /dev/null; [ -s "$b.png" ] || pdftoppm "$@" "$f" "$b" 2> /dev/null; [ -s "$b.png" ]'
-        run("sh", { "-c", script, "sh", d.path, tostring(p), dpi, base, d.pw or "" }, function(_, code)
+        run("sh", { "-c", script, "sh", from, tostring(p), dpi, base, d.pw or "" }, function(_, code)
             busy = false
             if doc ~= d then drop({ base .. ".png" }) pump() return end
             if code ~= 0 then
@@ -100,7 +123,7 @@ return function(h)
                 end
             else
                 local old = d.files[p]
-                d.files[p] = { file = base .. ".png", src = base .. ".png?1", w = w }
+                d.files[p] = { file = base .. ".png", src = base .. ".png?1", w = w, ver = ver }
                 if p == d.page then commit(p) end
                 -- (the one it replaces is on the screen until the new one has been read)
                 if old then after(1500, function() drop({ old.file }) end) end
@@ -115,6 +138,7 @@ return function(h)
         local function wants(q, most)
             if q < 1 or q > doc.n or doc.bad[q] then return nil end
             local f, w = doc.files[q], width_of(q, most)
+            if f and f.ver < (doc.since[q] or 0) then return w end        -- (marked since)
             if f and math.abs(f.w - w) <= 1 then return nil end
             -- (a neighbour drawn already, bigger than a neighbour has to be, is left)
             if f and most == NEAR and f.w > w then return nil end
@@ -160,6 +184,7 @@ return function(h)
         if not doc then return end
         local gone = {}
         for _, f in pairs(doc.files) do gone[#gone + 1] = f.file end
+        if doc.marked then gone[#gone + 1] = doc.marked end
         doc = nil
         if words then words.closed() end
         drop(gone)
@@ -190,7 +215,8 @@ return function(h)
             end
             for p, r in out:gmatch("Page%s+(%d+) rot:%s+(%d+)") do
                 local s = sizes[tonumber(p)]
-                if s and tonumber(r) % 180 == 90 then s.w, s.h = s.h, s.w end
+                if s then s.turn = tonumber(r) % 360 end
+                if s and s.turn % 180 == 90 then s.w, s.h = s.h, s.w end
             end
             if code ~= 0 or not n or n < 1 or not sizes[1] or sizes[1].w <= 0 or sizes[1].h <= 0 then
                 if o.again then return end
@@ -221,7 +247,7 @@ return function(h)
             P.close()
             fact.is_video = false
             doc = {
-                path = path, id = id, n = n, sizes = sizes, files = {}, bad = {}, made = 0, pw = o.pw, mtime = mtime,
+                path = path, id = id, n = n, sizes = sizes, files = {}, bad = {}, made = 0, ver = 0, since = {}, pw = o.pw, mtime = mtime,
                 page = math.max(1, math.min(n, page or 1)),
                 -- until the scene has said how wide the page is on the screen: about a window's height
                 scale = keep and old.scale or 900 * math.max(fact.dpr or 1, 1) / sizes[1].h,
@@ -242,6 +268,7 @@ return function(h)
             text.sub = P.line()
             if fact.info_on then h.fill_info() end
             pump()
+            if marks then marks.opened(path) end
         end)
     end
 

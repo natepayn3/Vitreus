@@ -107,6 +107,34 @@ scene View {
     event do_copy_text ->
     event find
     event find_step ->
+    //  Marking a document up (pdfmark.luau): the tool (0 highlighter, 1 a line under, 2 a line through, 3 pen, 4 text, 5 note, 6 rubber), its colour (the
+    //  highlighter's own, and the pen's), how thick or big. The marks themselves are in the page as it is drawn; `pen` is only the line being drawn.
+    fact marking = false
+    fact mk_tool = 0
+    fact mk_tone_w = 0
+    fact mk_tone_p = 3
+    fact mk_size = 1
+    fact mk_past = 0                 // there is something to take back
+    fact marks_n = 0                 // how many are not saved yet
+    fact mk_typing = 0               // a text (1) or a note (2) is being written, for this place of the page
+    fact mk_x = 0
+    fact mk_y = 0
+    text mk_in = ""
+    fact mk_reading = false          // the pointer is on a note: what it says
+    text mk_note = ""
+    model pen max 1024 { x0: number; y0: number; x1: number; y1: number; w: number; c: number }
+    event mark_up
+    event mk_pick
+    event mk_tint
+    event mk_thick
+    event mk_write
+    event mk_words ->
+    event mk_press(x, y) ->
+    event mk_drag(x, y) ->
+    event mk_up ->
+    event mk_written ->
+    event mk_undo ->
+    event mk_save ->
     event vseek ->                   // a click on the timeline, or the drag let go: the second it goes to
     event vscrub ->                  // the timeline dragged: where it is now (the logic seeks there a few times a second)
     event vtoggle ->
@@ -230,8 +258,10 @@ scene View {
     //  without Hyprland to ask (`wr` -1), the theme's: squarer on Retro, Cyber and Doodle
     let wc = if(wr >= 0, wr, 22 * pick(look, 1, 0.32, 1, 0.27, 0.15))
     let fs = vfull and inplay                                // a video, full screen: all of it is the video's
+    prop mkk = 0 ~quick
+    follow mkk = if(marking and is_doc, 1, 0)
     let top = if(fs, 0, 60)                                  // the name's chip over the picture, and the pill under it
-    let bot = if(fs, 0, 88)
+    let bot = if(fs, 0, 88) + if(is_doc, 54 * mkk, 0)           // (and the marking tools over the pill)
     let AW = W - if(fs, 0, 32)                               // the room the picture is fitted into
     let AH = H - top - bot
     let cx = W / 2
@@ -360,6 +390,7 @@ scene View {
     }
 
     //  A button of the pill: `g` is its picture (below), `n` its place for the tooltip, and it says `ev(arg)` when pressed; `en` greys it out.
+    let mk_ink_w = pick(mk_tone_w, #ffd84d, #8fe08a, #4a90e2, #e0483e, #b0b0b0)      // the highlighter's colour, on its button
     component Tb(x: number, y: number, n: number, g: number, lbl: text, ev: event, arg: number, en: number, sel: number = 0) {
         prop hv = 0 ~quick
         follow hv = tz.hover
@@ -370,6 +401,24 @@ scene View {
             //  0 the one before, 1 the one after
             path { at: x, y; stroke: 2.6; color: ink; show: g == 0; move 4, -8; line -4, 0; line 4, 8 }
             path { at: x, y; stroke: 2.6; color: ink; show: g == 1; move -4, -8; line 4, 0; line -4, 8 }
+            //  23 marking up: a pen over the line it leaves. 24 to 26 the highlighter, a line under, a line through: a letter with each
+            path { at: x, y; stroke: 2.2; color: ink; show: g == 23 or g == 27; move -7, 6; line -5, 0; line 4, -9; line 8, -5; line -1, 4; close }
+            line { from: x + 1, y + 8; to: x + 9, y + 8; width: 2.2; color: ink; show: g == 23 }
+            box { at: x, y + 1; size: 22, 13; corner: 3; color: mk_ink_w; opacity: 75%; show: g == 24 }
+            text "A" { at: x, y; anchor: center; size: 17; weight: 700; color: if(g == 24, #1c1c1c, ink); family: "Space Grotesk"; show: g >= 24 and g <= 26 }
+            line { from: x - 8, y + 10; to: x + 8, y + 10; width: 2.4; color: ink; show: g == 25 }
+            line { from: x - 9, y + 1; to: x + 9, y + 1; width: 2.2; color: ink; show: g == 26 }
+            //  28 text, 29 a note, 30 the rubber, 31 take the last one back, 32 save
+            text "T" { at: x, y; anchor: center; size: 19; weight: 700; color: ink; family: "Space Grotesk"; show: g == 28 }
+            path { at: x, y; stroke: 2.2; color: ink; show: g == 29; move -8, -8; line 8, -8; line 8, 2; line 2, 8; line -8, 8; close }
+            path { at: x, y; stroke: 2.2; color: ink; show: g == 29; move 8, 2; line 2, 2; line 2, 8 }
+            path { at: x, y; stroke: 2.2; color: ink; show: g == 30; move -8, 2; line 1, -8; line 8, -1; line -1, 8; line -3, 8; close }
+            line { from: x - 4, y - 3; to: x + 3, y + 4; width: 2.2; color: ink; show: g == 30 }
+            path { at: x, y; stroke: 2.4; color: ink; show: g == 31; move -7, -3; line 3, -3; curve 8, 2 via 8, -3; curve 3, 7 via 8, 7; line -3, 7 }
+            path { at: x, y; stroke: 2.4; color: ink; show: g == 31; move -3, -7; line -7, -3; line -3, 1 }
+            path { at: x, y; stroke: 2.4; color: ink; show: g == 32; move 0, -8; line 0, 4 }
+            path { at: x, y; stroke: 2.4; color: ink; show: g == 32; move -5, -1; line 0, 4; line 5, -1 }
+            path { at: x, y; stroke: 2.4; color: ink; show: g == 32; move -8, 4; line -8, 8; line 8, 8; line 8, 4 }
             //  2 zoom out, 3 zoom in: a lens with a minus or a plus in it
             ellipse { at: x - 2, y - 2; radius: 6.5; stroke: 2.2; color: ink; show: g == 2 or g == 3 }
             line { from: x + 2.8, y + 2.8; to: x + 8, y + 8; width: 2.6; color: ink; show: g == 2 or g == 3 }
@@ -666,6 +715,8 @@ scene View {
             for m in hits { box { from: px - dw / 2 + m.x * k - 1, py - dh / 2 + m.y * k; size: m.w * k + 2, m.h * k; corner: 2; color: if(m.now, #ffab40, #ffe680) } }
             for m in sel { box { from: px - dw / 2 + m.x * k, py - dh / 2 + m.y * k; size: m.w * k, m.h * k; color: #a9cfff } }
         }
+        //  the pen's line, until the page has it
+        for s in pen { line { from: px - dw / 2 + s.x0 * k, py - dh / 2 + s.y0 * k; to: px - dw / 2 + s.x1 * k, py - dh / 2 + s.y1 * k; width: s.w * k; color: pick(s.c, #ffd84d, #8fe08a, #4a90e2, #e0483e, #1c1c1c) } }
         group {
             show: inplay
             image mov { at: px - dw / 2, py - dh / 2; size: dw, dh }
@@ -833,7 +884,7 @@ scene View {
 
     // ── the picture's own zone: zoom, move, a double click ──
     //  Written before everything that floats over it, so the buttons win their presses (the last zone declared gets them).
-    zone box stage { from: 0, 0; size: W, H; cursor: if(is_doc and (selecting or (over_text and not held)), text, if(lim.x > 0 or lim.y > 0, if(held, grabbing, grab), default)); label: "Picture"; role: region }
+    zone box stage { from: 0, 0; size: W, H; cursor: if(is_doc and marking and mk_tool > 2, crosshair, if(is_doc and (selecting or (over_text and not held)), text, if(lim.x > 0 or lim.y > 0, if(held, grabbing, grab), default))); label: "Picture"; role: region }
     //  a document: the wheel moves its page up and down (and sideways), and at the page's end turns it
     let dstep = 90
     on scroll stage while has and is_doc and key.ctrl == 0 {
@@ -855,13 +906,20 @@ scene View {
     on change pointer.x while is_doc and has and not held { emit doc_over(x: pgx, y: pgy) }
     on change pointer.y while is_doc and has and not held { emit doc_over(x: pgx, y: pgy) }
     on press stage { bx = ox; by = oy; held = true; far = false; selecting = false }
-    on press stage while is_doc and has { emit doc_press(x: pgx, y: pgy) }
+    //  (marking up with a tool that is put on the page: the press is the tool's, and the page stays where it is)
+    let own = is_doc and has and marking and mk_tool > 2
+    on press stage while is_doc and has and not own { emit doc_press(x: pgx, y: pgy) }
+    on press stage while own { emit mk_press(x: pgx, y: pgy) }
+    on drag stage while own and mk_tool == 3 { emit mk_drag(x: pgx, y: pgy) }
+    on release stage while own { emit mk_up }
+    on release stage while is_doc and marking and mk_tool < 3 and selecting and far { emit mk_words(mk_tool) }
     on press stage while finding { blur }
-    on drag stage while not selecting { ox = clamp(bx + drag.dx, -lim.x, lim.x); oy = clamp(by + drag.dy, -lim.y, lim.y) }
+    on drag stage while not selecting and not own { ox = clamp(bx + drag.dx, -lim.x, lim.x); oy = clamp(by + drag.dy, -lim.y, lim.y) }
     //  (the logic says it was on a word a moment after the press: what the page moved meanwhile is undone)
     on change selecting while selecting and held { ox = bx; oy = by }
     on drag stage while selecting and (far or abs(drag.dx) + abs(drag.dy) > 4) { far = true; emit doc_drag(x: pgx, y: pgy) }
-    on release stage {
+    on release stage while own { held = false }
+    on release stage while not own {
         held = false
         emit tap(if(abs(ox - bx) + abs(oy - by) < 3 and not far, 1, 0))
         selecting = false
@@ -1169,6 +1227,92 @@ scene View {
         Tip(27, vb + 536, pby - 22, if(casting, "Stop playing on the TV  T", "Play on the TV  T"))
     }
 
+    // ── marking a document up: the tools, over the pill. What they do is in the page at once; it is written in a file only by «Save a copy» ──
+    let mw = 660
+    let mx = cx - mw / 2 + 28
+    let my_ = pby - 34
+    let mk_words_tool = if(mk_tool == 0 or mk_tool == 5, 1, 0)        // (a note is on the highlighter's paper; a line is the pen's)
+    let mk_tone = if(mk_words_tool, mk_tone_w, mk_tone_p)
+    group {
+        opacity: mkk
+        show: mkk > 0.01
+        move: 0, 10 * (1 - mkk)
+        zone box mk_card { from: cx - mw / 2, my_ - 24; size: mw, 48; active: marking and is_doc; label: "Marking up"; role: region }
+        Mat(cx - mw / 2, my_ - 24, mw, 48, 18, 9.5, 1)
+        repeat i in 0..7 {
+            Tb(mx + i * 42, my_, 50 + i, 24 + i, pick(i, "Highlight", "Underline", "Strike through", "Draw or sign", "Write on the page", "Leave a note", "Rub out a mark"), mk_pick, i, 1, if(mk_tool == i, 1, 0))
+        }
+        box { at: mx + 277, my_; size: 1, 24; color: ink; opacity: 22% }
+        repeat c in 0..5 {
+            ellipse { at: mx + 300 + c * 28, my_; radius: 8.5 + 1.5 * mk_dot.$c.hover; color: pick(c, #ffd84d, #8fe08a, #4a90e2, #e0483e, #1c1c1c); opacity: if(mk_tool == 6, 35%, 100%) }
+            ellipse { at: mx + 300 + c * 28, my_; radius: 12.5; stroke: 2; color: ink; opacity: if(mk_tone == c and mk_tool < 6, 100%, 0) }
+            zone box mk_dot.$c { at: mx + 300 + c * 28, my_; size: 28, 38; cursor: pointer; active: marking and is_doc and mk_tool < 6; label: pick(c, "Yellow", "Green", "Blue", "Red", "Black"); role: button }
+            on press mk_dot.$c { emit mk_tint(c) }
+        }
+        //  how thick the pen is, or how big the letters are
+        let mz_on = if(mk_tool == 3 or mk_tool == 4, 1, 0)
+        box { at: mx + 446, my_; size: 38, 38; corner: pick(look, 13, 4, 13, 3, 2); color: mint; opacity: 24% * mk_sz.hover * mz_on }
+        ellipse { at: mx + 446, my_; radius: pick(mk_size, 2.5, 5, 8); color: ink; opacity: if(mz_on, 100%, 35%) }
+        zone box mk_sz { at: mx + 446, my_; size: 38, 38; cursor: pointer; active: marking and is_doc and mz_on > 0.5; label: "Thickness"; role: button }
+        on press mk_sz { emit mk_thick }
+        on hover mk_sz for 450ms { tip = 57 }
+        on leave mk_sz { tip = 0 }
+        box { at: mx + 471, my_; size: 1, 24; color: ink; opacity: 22% }
+        Tb(mx + 496, my_, 58, 31, "Take the last one back", mk_undo, 0, if(mk_past > 0, 1, 0))
+        //  save: with its word, as it is the one that writes a file
+        box { at: mx + 568, my_; size: 88, 34; corner: pick(look, 12, 4, 12, 3, 2); color: mix(mint, minthi, mk_sv.hover); opacity: if(marks_n > 0, 100%, 30%) }
+        text "Save copy" { at: mx + 568, my_; anchor: center; size: 13; weight: 700; color: onmint; family: "Space Grotesk"; opacity: if(marks_n > 0, 100%, 60%) }
+        zone box mk_sv { at: mx + 568, my_; size: 88, 38; cursor: pointer; active: marking and is_doc and marks_n > 0; label: "Save a marked copy"; role: button }
+        on press mk_sv { emit mk_save }
+        on hover mk_sv for 450ms { tip = 59 }
+        on leave mk_sv { tip = 0 }
+        repeat i in 0..7 { Tip(50 + i, mx + i * 42, my_ - 44, pick(i, "Highlight  H", "Underline  U", "Strike through  X", "Draw or sign  P", "Write on the page  T", "Leave a note  N", "Rub out a mark  D")) }
+        Tip(57, mx + 446, my_ - 44, "Thickness")
+        Tip(58, mx + 496, my_ - 44, "Take the last one back  Ctrl+Z")
+        Tip(59, mx + 568, my_ - 44, "A new file beside this one  Ctrl+S")
+    }
+    on mark_up while is_doc and has { toggle marking }
+    on change marking while not marking { mk_typing = 0; blur }
+    on change is_doc while not is_doc { marking = false }
+    on mk_pick(i) { mk_tool = i; mk_typing = 0 }
+    //  words already chosen take the mark at once
+    on mk_pick(i) while has_sel and i < 3 { emit mk_words(i) }
+    on mark_up while is_doc and has and has_sel and not marking and mk_tool < 3 { emit mk_words(mk_tool) }
+    on mk_tint(c) while mk_words_tool > 0.5 { mk_tone_w = c }
+    on mk_tint(c) while mk_words_tool < 0.5 { mk_tone_p = c }
+    on mk_thick { mk_size = mod(mk_size + 1, 3) }
+
+    //  a note's words, by the pointer
+    measure mkn
+    prop nrk = 0 ~quick
+    follow nrk = if(mk_reading and mk_typing == 0, 1, 0)
+    group {
+        opacity: nrk
+        show: nrk > 0.01 and is_doc
+        let nrw = mkn.width + 32
+        let nrx = clamp(pointer.x + 18, 12, W - nrw - 12)
+        let nry = clamp(pointer.y + 18, 12, H - mkn.height - 120)
+        Mat(nrx, nry, nrw, mkn.height + 24, 14, 11.5, 1)
+        text mk_note { at: nrx + 16, nry + 12; size: 14; weight: 500; color: ink; width: 280; lines: 12; tight: true; family: "Space Grotesk"; measure: mkn }
+    }
+
+    //  what is written on the page: a field at the place pressed (Enter puts it there, Escape does not)
+    let mkX = mk_x - iw / 2
+    let mkY = mk_y - ih / 2
+    let mku = px + pick(r4, mkX, -mkY, -mkX, mkY) * k
+    let mkv = py + pick(r4, mkY, mkX, -mkY, -mkX) * k
+    let mkfx = clamp(mku - 12, 12, W - 312)
+    let mkfy = clamp(mkv, 40, H - 150)
+    group {
+        show: mk_typing > 0
+        zone box mk_field { from: mkfx, mkfy - 22; size: 300, 44; cursor: text; active: mk_typing > 0; label: if(mk_typing == 2, "Note", "Text") }
+        Mat(mkfx, mkfy - 22, 300, 44, 14, 10.5, 1)
+        input mk_in { at: mkfx + 14, mkfy - 9; width: 270; size: 15; weight: 600; color: ink; family: "Space Grotesk"; placeholder: "Write, then Enter"; label: "What to write" }
+    }
+    on press mk_field { focus mk_in }
+    on mk_write { focus mk_in }
+    on submit mk_in { emit mk_written; blur }
+
     //  A document's own buttons: its pages (the number pressed is a field: the page to go to), its zoom, which way up, and what is done with a page or the file.
     let db = b0 - 4
     group {
@@ -1193,7 +1337,7 @@ scene View {
         Tb(db + 412, by_, 38, 6, "Turn right", turn, 1, if(has, 1, 0))
         box { at: db + 434, by_; size: 1, 24; color: ink; opacity: 22% }
         Tb(db + 456, by_, 45, 22, "Find in the document", find, 0, if(has, 1, 0), if(finding, 1, 0))
-        Tb(db + 500, by_, 39, 7, "Draw on this page in Snap", do_edit, 0, if(has, 1, 0))
+        Tb(db + 500, by_, 39, 23, "Mark it up", mark_up, 0, if(has, 1, 0), if(marking, 1, 0))
         Tb(db + 544, by_, 40, 9, "Copy this page as a picture", do_copy, 0, if(has, 1, 0))
         Tb(db + 588, by_, 41, 8, "Show in Files", do_reveal, 0, 1)
         Tb(db + 632, by_, 42, 18, "Full screen", do_full, 0, 1)
@@ -1208,7 +1352,7 @@ scene View {
         Tip(37, db + 368, pby - 22, "Turn left  Shift+R")
         Tip(38, db + 412, pby - 22, "Turn right  R")
         Tip(45, db + 456, pby - 22, "Find  Ctrl+F")
-        Tip(39, db + 500, pby - 22, "Draw on this page in Snap  E")
+        Tip(39, db + 500, pby - 22, "Mark it up  M")
         Tip(40, db + 544, pby - 22, "Copy this page as a picture  Ctrl+C")
         Tip(41, db + 588, pby - 22, "Show in Files")
         Tip(42, db + 632, pby - 22, "Full screen  F")
@@ -1296,7 +1440,7 @@ scene View {
         opacity: toast_k
         show: toast_k > 0.01
         //  (over the video's timeline too, while one plays here)
-        move: 0, 10 * (1 - toast_k) - if(inplay, 76, 0)
+        move: 0, 10 * (1 - toast_k) - if(inplay, 76, 0) - 54 * mkk
         Mat(cx - tt.width / 2 - 18, pby - 62, tt.width + 36, 34, 17, 5.5, 1)
         text toast { at: cx, pby - 45; anchor: center; size: 13; weight: 700; color: ink; family: "Space Grotesk"; measure: tt }
     }
@@ -1330,6 +1474,17 @@ scene View {
     on key Shift+F3 while is_doc and find_n > 0 { emit find_step(-1) }
     on key F3 while is_doc and not finding { emit find }
     on key Ctrl+a while is_doc { emit doc_all }
+    //  marking up: M opens and shuts the tools, each has its letter while they are out
+    on key m while is_doc { emit mark_up }
+    on key Ctrl+z while is_doc and mk_past > 0 { emit mk_undo }
+    on key Ctrl+s while is_doc and marks_n > 0 { emit mk_save }
+    on key h while is_doc and marking { emit mk_pick(0) }
+    on key u while is_doc and marking { emit mk_pick(1) }
+    on key x while is_doc and marking { emit mk_pick(2) }
+    on key p while is_doc and marking { emit mk_pick(3) }
+    on key t while is_doc and marking { emit mk_pick(4) }
+    on key n while is_doc and marking { emit mk_pick(5) }
+    on key d while is_doc and marking { emit mk_pick(6) }
     on key g while is_doc { emit jump }
     on key Ctrl+g while is_doc { emit jump }
     on key Page_Up { emit nav(-1) }
@@ -1364,11 +1519,13 @@ scene View {
     //  Escape first stops the slideshow, then closes the details, then View
     on key Escape while jumping { jumping = false; blur }
     on key Escape while finding and not jumping { finding = false; blur }
-    on key Escape while has_sel and not finding and not jumping { emit sel_clear }
+    on key Escape while mk_typing > 0 { mk_typing = 0; blur }
+    on key Escape while has_sel and not finding and not jumping and mk_typing == 0 { emit sel_clear }
+    on key Escape while marking and mk_typing == 0 and not finding and not jumping and not has_sel { marking = false }
     on key Escape while cast_pick { cast_pick = false }
-    on key Escape while playing and not cast_pick and not jumping and not finding and not has_sel { playing = false }
-    on key Escape while info_on and not playing and not cast_pick and not jumping and not finding and not has_sel { emit do_info }
-    on key Escape while not playing and not info_on and not cast_pick and not jumping and not finding and not has_sel { quit }
+    on key Escape while playing and not cast_pick and not marking and not jumping and not finding and not has_sel { playing = false }
+    on key Escape while info_on and not playing and not marking and not cast_pick and not jumping and not finding and not has_sel { emit do_info }
+    on key Escape while not playing and not info_on and not marking and not cast_pick and not jumping and not finding and not has_sel { quit }
     on key q { quit }
     on bye { quit }
 }

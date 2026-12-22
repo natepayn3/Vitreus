@@ -203,6 +203,14 @@ return function(h, pdf)
     end)
     on("sel_clear", clear)
 
+    -- the boxes of the words chosen, which are then let go (they become a mark: pdfmark.luau)
+    function T.take()
+        local rows = {}
+        for i, r in ipairs(model.sel) do rows[i] = { x = r.x, y = r.y, w = r.w, h = r.h } end
+        clear()
+        return rows
+    end
+
     -- the words chosen, as they are read: a space between two, a line's end where one ends
     function T.copy()
         if not page or not from then return false end

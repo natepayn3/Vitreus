@@ -430,6 +430,12 @@ end
 
 pdf = require("pdf")({ st = st, say = say, human = human, trim = trim, nothing = nothing, fill_info = function() fill_info() end })
 local words = require("pdftext")({ st = st, say = say, trim = trim }, pdf)      -- its words: chosen, copied, found
+local marking = require("pdfmark")({ st = st, say = say, trim = trim, base_of = base_of, open_copy = function(path, page, pw)
+    st.names = { base_of(path) }
+    text.name = st.names[1]
+    if st.tmp then run("sh", { "-c", 'printf "%s" "$2" > "$1/current"', "sh", st.tmp, path }, function() end) end
+    pdf.open(path, page, { pw = pw ~= "" and pw or nil })
+end }, pdf, words)                                                                -- and its marks
 
 -- ── what the scene says ──
 on("nav", function(d)
@@ -450,7 +456,7 @@ on("tap", function(still)
     if tonumber(still) ~= 1 then st.tap_at = false return end
     if st.tap_at then
         st.tap_at = false
-        if fact.is_doc and words.double() then return end      -- (on a word: it is chosen)
+        if fact.is_doc and words.double() then if fact.marking then marking.words() end return end      -- (on a word: it is chosen)
         emit("dbl")
         return
     end

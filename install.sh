@@ -128,10 +128,10 @@ pacman_pkgs="$pacman_pkgs openssl libsecret"
 pacman_pkgs="$pacman_pkgs alsa-lib"
 apt_pkgs="$apt_pkgs libasound2-dev libudev-dev"
 apt_pkgs="$apt_pkgs libssl-dev libsecret-tools"
-# Files: USB drives are mounted and ejected with udisksctl, PDF previews and View's PDF pages are pdftoppm's (poppler), "Connect…" mounts network places through gvfs
+# Files: USB drives are mounted and ejected with udisksctl, PDF previews and View's PDF pages are pdftoppm's (poppler) and its marks on them poppler-glib's, "Connect…" mounts network places through gvfs
 # (gvfs-smb for Windows shares). Debian also needs bsdtar for archives, and mpv for View's video links (on Arch both come with other packages).
-pacman_pkgs="$pacman_pkgs udisks2 poppler gvfs gvfs-smb"
-apt_pkgs="$apt_pkgs udisks2 poppler-utils gvfs-backends libarchive-tools mpv"
+pacman_pkgs="$pacman_pkgs udisks2 poppler poppler-glib python-gobject python-cairo gvfs gvfs-smb"
+apt_pkgs="$apt_pkgs udisks2 poppler-utils gir1.2-poppler-0.18 python3-gi python3-gi-cairo python3-cairo gvfs-backends libarchive-tools mpv"
 # A share's password, with "Remember the password", is kept in the keyring (the Secret Service, where gvfs looks before it asks). Whatever
 # already gives one is kept (KWallet, KeePassXC, GNOME Keyring...): gnome-keyring is only added on a machine where nothing does.
 if ! grep -qsl '^Name=org\.freedesktop\.secrets' /usr/share/dbus-1/services/*.service && ! { command -v pacman > /dev/null 2>&1 && pacman -Qq gnome-keyring kwallet kwallet5 keepassxc oo7-daemon 2> /dev/null | grep -q .; }; then
