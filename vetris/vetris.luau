@@ -2,12 +2,14 @@
 --
 -- A well ten wide and twenty deep; pieces of four squares fall into it, one at a time, drawn from a bag of the seven shapes (each comes once before
 -- any comes again). A full row goes; rows gone at once are worth more, and so is clearing with piece after piece (a run). Every ten rows is a level,
--- and each level falls faster, with no last one: it ends when a new piece has no room.
+-- and each level falls faster, with no last one: it ends when a new piece has no room. A game starts at the level chosen before it (1 to 15), and each
+-- of those has a best score of its own: higher levels are worth more, so they are not compared.
 --
 -- The look and the glass are asked of Vitreus when it starts and each time its window gets the keyboard (`get look_v`, as Files and View do);
 -- $VETRIS_LOOK names a look instead (0 Glass, 1 Retro, 2 UwU, 3 Cyber, 4 Milk, 5 Paper, 6 Doodle), to see them all without changing the theme.
 
 local COLS, ROWS = 10, 20
+local TOP_START = 15        -- the highest level a game can start at
 local TITLE, PLAY, PAUSED, OVER = 0, 1, 2, 3
 
 -- The seven shapes: the side of the square each turns in, and its four cells as it is born.
@@ -35,7 +37,7 @@ local st = {
     queue = {},          -- the kinds to come
     kind = 0, cells = {}, x = 0, y = 0,
     hold = 0, hold_used = false,
-    score = 0, lines = 0, level = 1, best = 0, run = 0, last_big = false,
+    score = 0, lines = 0, level = 1, run = 0, last_big = false,
     fall = 0,            -- seconds towards the next row
     resting = 0,         -- seconds it has lain on something
     resets = 0,          -- how many times a move put that wait back
@@ -46,7 +48,10 @@ local st = {
     look = 0, look_fixed = false,
     muted = false,
     grid = true,         -- the well shows its cells' lines
-    speedup = true,      -- each level falls faster (off: every level falls as the first does)
+    start = 1,           -- the level the next game starts at, and the one this game did
+    from = 1,
+    bests = {},          -- the best score from each of them
+    speedup = true,      -- each level falls faster (off: every level falls as the one it started at)
     gen = 0,             -- goes up with every game: a timer of an older one does nothing
     test = nil,          -- $VETRIS_TEST (see new_game)
 }
@@ -93,9 +98,11 @@ end
 
 local function show_stats()
     text.score = commas(st.score)
+    local waiting = st.state == TITLE or st.state == OVER
     text.level = tostring(st.level)
     text.lines = tostring(st.lines)
-    text.best = commas(math.max(st.best, st.score))
+    -- (waiting for a game: the best from the level chosen for it)
+    text.best = commas(waiting and (st.bests[st.start] or 0) or math.max(st.bests[st.from] or 0, st.score))
 end
 
 local function fits(cells, x, y)
@@ -158,18 +165,20 @@ local function fill_queue()
 end
 
 local function save()
-    pcall(sys.call, "files.write", "vetris.json", { best = st.best, speedup = st.speedup, grid = st.grid })
+    local bests = {}
+    for l, b in pairs(st.bests) do bests[tostring(l)] = b end
+    pcall(sys.call, "files.write", "vetris.json", { best = st.bests[1] or 0, bests = bests, start = st.start, speedup = st.speedup, grid = st.grid })
 end
 local function save_best()
-    if st.score > st.best then
-        st.best = st.score
+    if st.score > (st.bests[st.from] or 0) then
+        st.bests[st.from] = st.score
         save()
     end
 end
 
 local function game_over()
     set_state(OVER)
-    fact.newbest = st.score > st.best and st.score > 0
+    fact.newbest = st.score > (st.bests[st.from] or 0)
     text.final = commas(st.score) .. " points · level " .. st.level
     save_best()
     show_stats()
@@ -205,10 +214,10 @@ local function next_piece()
     spawn(kind)
 end
 
-local function level_of(lines) return math.floor(lines / 10) + 1 end
+local function level_of(lines) return st.from + math.floor(lines / 10) end
 -- Seconds a row: a little under one at first, a twentieth by level 13, and past level 20 the piece is at the bottom at once.
 local function fall_time()
-    local l = st.speedup and (st.level - 1) or 0
+    local l = (st.speedup and st.level or st.from) - 1
     return math.max((0.8 - l * 0.007), 0.05) ^ l
 end
 
@@ -367,7 +376,8 @@ local function new_game()
     end
     st.bag, st.queue = {}, {}
     st.hold, st.hold_used = 0, false
-    st.score, st.lines, st.level, st.run, st.last_big = 0, 0, 1, 0, false
+    st.from = st.start
+    st.score, st.lines, st.level, st.run, st.last_big = 0, 0, st.from, 0, false
     st.clearing = false
     st.das_dir, st.das_t = 0, 0
     fact.danger = false
@@ -382,8 +392,8 @@ local function new_game()
         for r = 4, ROWS do for c = 1, COLS do st.board[r][c] = ((c + r) % 5 == 0) and 0 or (1 + (r * 3 + c) % 7) end end
     end
     show_board()
-    show_stats()
     set_state(PLAY)
+    show_stats()
     snd.start()
     next_piece()
 end
@@ -415,6 +425,20 @@ local function toggle_speed()
 end
 on("speed_toggle", toggle_speed)
 
+-- The level the next game starts at, chosen while none is being played.
+local function step_start(d)
+    if st.state ~= TITLE and st.state ~= OVER then return end
+    local to = math.max(1, math.min(TOP_START, st.start + (tonumber(d) or 0)))
+    if to == st.start then return end
+    st.start = to
+    fact.startl = to
+    if st.state == TITLE then st.level = to end
+    snd.move()
+    show_stats()
+    save()
+end
+on("start_step", step_start)
+
 local function toggle_grid()
     st.grid = not st.grid
     fact.grid = st.grid
@@ -433,6 +457,10 @@ on("key_down", function(name)
     if k == "p" or k == "Escape" then
         if st.state == PLAY then pause() elseif st.state == PAUSED then go() end
         return
+    end
+    if st.state == TITLE or st.state == OVER then
+        if k == "Left" or k == "a" then step_start(-1) return end
+        if k == "Right" or k == "d" then step_start(1) return end
     end
     if st.state ~= PLAY or st.clearing then
         if st.state ~= PLAY and k == "space" and st.state ~= OVER then go() end
@@ -534,7 +562,16 @@ on("focus", ask_theme)
 math.randomseed(os.time())
 do
     local ok, saved = pcall(sys.ask, "files.read", "vetris.json", "json")
-    if ok and type(saved) == "table" and type(saved.best) == "number" then st.best = saved.best end
+    if ok and type(saved) == "table" and type(saved.best) == "number" and saved.best > 0 then st.bests[1] = saved.best end
+    if ok and type(saved) == "table" and type(saved.bests) == "table" then
+        for l = 1, TOP_START do
+            local b = saved.bests[tostring(l)]
+            if type(b) == "number" then st.bests[l] = math.max(b, st.bests[l] or 0) end
+        end
+    end
+    if ok and type(saved) == "table" and type(saved.start) == "number" then st.start = math.max(1, math.min(TOP_START, math.floor(saved.start))) end
+    st.level = st.start
+    fact.startl = st.start
     if ok and type(saved) == "table" and saved.speedup == false then st.speedup = false end
     fact.speedup = st.speedup
     if ok and type(saved) == "table" and saved.grid == false then st.grid = false end
