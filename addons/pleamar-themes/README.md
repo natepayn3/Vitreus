@@ -2,7 +2,8 @@
 
 A Vitreus add-on that turns the shell's palette into theme files for the rest of
 the desktop: kitty, KDE, Qt 5/6, btop, Neovim, strata, opencode, oh-my-posh,
-fastfetch, umbriel, Pywalfox (Firefox), GIMP, Steam and Zen's CSS.
+fastfetch, umbriel, Ghostty, Discord (Vencord, Vesktop and the like), Pywalfox
+(Firefox), GIMP, Steam and Zen's CSS.
 
 *Built with an AI assistant, on how [Noctalia](https://github.com/noctalia-dev/noctalia-shell)
 turns a palette into app themes; supervised by XimoCP.*
@@ -57,7 +58,9 @@ Switching an app off means two different things, and it is worth knowing which:
   switching one off gives it back (the copy at `<file>.pleamar-orig` goes back
   where it was). A file you edited after the add-on took it over is left alone,
   and the note under the panel says so.
-- **The other eleven** read a file the add-on owns by name and points at, so
+- **Ghostty** gets a file of its own that goes away when it is switched off, so
+  its windows go back to the colours they had.
+- **The others** read a file the add-on owns by name and points at, so
   there is nothing to give back: switching one off stops writing it, keeps its
   last colours, and switching it on again resumes.
 
@@ -85,9 +88,11 @@ A forced **Dark** is the palette turned over, not a grey: its darkest role
 becomes the background (same hue) and its lightest the text, with the accents
 untouched.
 
-**GIMP, Steam, Pywalfox and GTK start off.** The first three take over a file
-the person may have set up themselves; GTK is off because Vitreus already paints
-GTK unless you switched its built-in skin off.
+**GIMP, Steam, Pywalfox, GTK and Ghostty start off.** The first three take over a
+file the person may have set up themselves; GTK is off because Vitreus already
+paints GTK unless you switched its built-in skin off; Ghostty is off because
+Vitreus's own Ghostty settings read the file as soon as it exists, and a terminal
+should not change colour before you ask it to.
 
 ### The pill in the corner, and the room it takes
 
@@ -106,6 +111,8 @@ reload by themselves.
 | App | File it writes | Set it up once | Live |
 | --- | --- | --- | --- |
 | kitty | `~/.config/kitty/themes/pleamar.conf` | `include themes/pleamar.conf` in `kitty.conf`; for live colours also `allow_remote_control socket-only` | Yes, through `kitty @ set-colors`: a running window changes at once (it goes quiet if kitty has no remote control, and a new window still reads the file) |
+| Ghostty | `~/.config/ghostty/themes/pleamar` | nothing with Vitreus's terminal look; otherwise `config-file = ?themes/pleamar` in `~/.config/ghostty/config` | Yes: it is asked over D-Bus (`busctl`) to read its files again, and is never started by it |
+| Discord | `<mod>/themes/pleamar.theme.css`, for each of Vencord, Equicord, Vesktop, Equibop and BetterDiscord that is installed (Vencord and Vesktop from Flatpak too) | Discord itself takes no themes, only these mods do: turn **Pleamar** on in the mod's Themes page | Yes, in the ones that watch their themes folder (Vencord and its relatives do) |
 | Neovim | `~/.config/nvim/lua/pleamar.lua` | install [base16-colorscheme](https://github.com/RRethy/base16-nvim) and call `require("pleamar").setup()` | No: `:lua require("pleamar").setup()`, or send Neovim `SIGUSR1` |
 | btop | `~/.config/btop/themes/pleamar.theme` | `color_theme = "pleamar"` in `btop.conf` | No: btop reads its theme when it starts, `SIGUSR1` only reloads its config |
 | fastfetch | `~/.config/fastfetch/themes/pleamar.jsonc` | nothing: fastfetch draws with the terminal's colours; load the file with `--load-config` only if you want the logo colours | Yes, through the terminal |
@@ -154,8 +161,8 @@ add-on writes over it:
 ```
 
 **Restore originals** in the panel puts each copy back, removes a file the
-add-on created where there was no original, and switches GIMP, Steam and
-Pywalfox off so the next palette change does not write over what it just put
+add-on created where there was no original (Ghostty's is always one of those),
+and switches GIMP, Steam, Pywalfox and Ghostty off so the next palette change does not write over what it just put
 back. A file you edited after the add-on took it over is left alone, and the
 note under the panel says so. The copy is taken again every time the add-on
 writes over a file that is not its own: if pywal (or you) writes `colors.json`
@@ -245,8 +252,9 @@ file is the same text.
 - services: `files`, `files.write` (settings in the data folder), `env` (HOME and
   the XDG folders).
 - `run`: `mkdir`, `cp`, `mv`, `cat`, `rm` (atomic writes and restoring
-  originals), `ls` (finding GIMP, Steam and Zen), `date` (the hour, for Auto),
-  `awww` (the wallpaper path for Pywalfox) and `pywalfox` (its light/dark
+  originals), `ls` (finding GIMP, Steam, Zen and Discord's mods), `date` (the hour, for Auto),
+  `busctl` (asking a running Ghostty to read its colours again), `awww` (the
+  wallpaper path for Pywalfox) and `pywalfox` (its light/dark
   switch).
 
 ## Tests

@@ -66,6 +66,7 @@ sys = {
 local listings = {
     [xdg .. "/GIMP"] = "3.2\n",
     [home .. "/.steam/steam/steamui/skins"] = "Material-Theme\n",
+    [xdg .. "/vesktop"] = "settings\nthemes\n",
     [home .. "/.zen"] = "work.default\n",
     [home .. "/.zen/work.default"] = "prefs.js\nchrome\n",
 }
@@ -95,6 +96,9 @@ run = function(program, args, cb)
         out = "image: /tmp/wall.jpg\n"
     elseif program == "kitty" then
         write(root .. "/kitty-reload", args[3] .. " " .. args[4] .. "\n")
+        code = 0
+    elseif program == "busctl" then
+        write(root .. "/ghostty-reload", table.concat(args, " ") .. "\n")
         code = 0
     elseif program == "pkill" then
         code = 0
@@ -136,6 +140,10 @@ check("gtk no longer written", read(xdg .. "/gtk-3.0/pleamar.css") == nil)
 check("zen chrome written", (read(home .. "/.zen/work.default/chrome/userChrome.css") or ""):find("pleamar-theme-engine", 1, true) ~= nil)
 check("zen content written", (read(home .. "/.zen/work.default/chrome/userContent.css") or ""):find("pleamar-theme-engine", 1, true) ~= nil)
 check("no noctalia path", read(cache .. "/noctalia/zen-browser/pleamar-userChrome.css") == nil)
+-- Discord: only the mods that are installed (here Vesktop) get the theme.
+check("vesktop written", (read(xdg .. "/vesktop/themes/pleamar.theme.css") or ""):find("pleamar-theme-engine", 1, true) ~= nil)
+check("no theme for a mod that is not there", read(xdg .. "/Vencord/themes/pleamar.theme.css") == nil)
+check("ghostty starts off", read(xdg .. "/ghostty/themes/pleamar") == nil and read(root .. "/ghostty-reload") == nil)
 check("settings written", store["settings.json"] ~= nil and store["settings.json"].apps.gimp == false)
 check("gimp fact off", fact.app_gimp == 0)
 check("kitty fact on", fact.app_kitty == 1)
@@ -172,6 +180,15 @@ handlers["fact:app_kitty"](1)
 check("kitty told to reload after a write",
     (read(root .. "/kitty-reload") or ""):find("--all .*kitty/themes/pleamar.conf") ~= nil)
 handlers["fact:app_kitty"](0)    -- off again: the Zen case below needs a switch that turns on
+
+-- Ghostty: told to read its files again after a write, never started by it; off takes the colours away again.
+handlers["fact:app_ghostty"](1)
+check("ghostty written", (read(xdg .. "/ghostty/themes/pleamar") or ""):find("\npalette = 15=#%x%x%x%x%x%x\n") ~= nil)
+check("ghostty told to reload", (read(root .. "/ghostty-reload") or ""):find("%-%-auto%-start=no .*reload%-config") ~= nil)
+os.execute("rm -f " .. shq(root .. "/ghostty-reload"))
+handlers["fact:app_ghostty"](0)
+check("ghostty off: the file goes", read(xdg .. "/ghostty/themes/pleamar") == nil)
+check("ghostty off: told to reload", read(root .. "/ghostty-reload") ~= nil)
 
 -- Two Zen profiles: the one `profiles.ini` marks Default=1 is written to, not the first folder listed.
 listings[home .. "/.zen"] = "work.default\npersonal.default\n"

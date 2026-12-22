@@ -10,6 +10,7 @@
 -- `reload` names the program that makes the app re-read the file, when there is one.
 return {
     { id = "kitty", app = "kitty", input = "kitty/pleamar", file = "templates/kitty/pleamar.conf", output = "$XDG_CONFIG_HOME/kitty/themes/pleamar.conf", marker = "# pleamar-theme-engine", reload = "kitty" },
+    { id = "ghostty", app = "ghostty", input = "ghostty/pleamar", file = "templates/ghostty/pleamar", output = "$XDG_CONFIG_HOME/ghostty/themes/pleamar", marker = "# pleamar-theme-engine", takeover = true, reload = "ghostty" },
     { id = "strata", app = "strata", input = "strata/pleamar", file = "templates/strata/pleamar.toml", output = "$XDG_CONFIG_HOME/strata/themes/pleamar.toml", marker = "# pleamar-theme-engine" },
     { id = "neovim", app = "neovim", input = "neovim/pleamar", file = "templates/neovim/pleamar.lua", output = "$XDG_CONFIG_HOME/nvim/lua/pleamar.lua", marker = "-- pleamar-theme-engine" },
     { id = "btop", app = "btop", input = "btop/pleamar", file = "templates/btop/pleamar.theme", output = "$XDG_CONFIG_HOME/btop/themes/pleamar.theme", marker = "# pleamar-theme-engine" },
@@ -26,4 +27,11 @@ return {
     { id = "gtk3", app = "gtk", input = "gtk/pleamar", file = "templates/gtk/pleamar.css", output = "$XDG_CONFIG_HOME/gtk-3.0/pleamar.css", marker = "/* pleamar-theme-engine */" },
     { id = "gtk4", app = "gtk", input = "gtk/pleamar", file = "templates/gtk/pleamar.css", output = "$XDG_CONFIG_HOME/gtk-4.0/pleamar.css", marker = "/* pleamar-theme-engine */" },
     { id = "pywalfox", app = "pywalfox", input = "pywalfox/pleamar", file = "templates/pywalfox/pleamar.json", output = "$XDG_CACHE_HOME/wal/colors.json", marker = "pleamar-theme-engine", takeover = true, reload = "pywalfox" },
+    { id = "discord_vencord", app = "discord", input = "discord/pleamar", file = "templates/discord/pleamar.theme.css", output = "{{discord_vencord}}/themes/pleamar.theme.css", detect = "discord_vencord", marker = "/* pleamar-theme-engine */" },
+    { id = "discord_vencord_flatpak", app = "discord", input = "discord/pleamar", file = "templates/discord/pleamar.theme.css", output = "{{discord_vencord_flatpak}}/themes/pleamar.theme.css", detect = "discord_vencord_flatpak", marker = "/* pleamar-theme-engine */" },
+    { id = "discord_equicord", app = "discord", input = "discord/pleamar", file = "templates/discord/pleamar.theme.css", output = "{{discord_equicord}}/themes/pleamar.theme.css", detect = "discord_equicord", marker = "/* pleamar-theme-engine */" },
+    { id = "discord_vesktop", app = "discord", input = "discord/pleamar", file = "templates/discord/pleamar.theme.css", output = "{{discord_vesktop}}/themes/pleamar.theme.css", detect = "discord_vesktop", marker = "/* pleamar-theme-engine */" },
+    { id = "discord_vesktop_flatpak", app = "discord", input = "discord/pleamar", file = "templates/discord/pleamar.theme.css", output = "{{discord_vesktop_flatpak}}/themes/pleamar.theme.css", detect = "discord_vesktop_flatpak", marker = "/* pleamar-theme-engine */" },
+    { id = "discord_equibop", app = "discord", input = "discord/pleamar", file = "templates/discord/pleamar.theme.css", output = "{{discord_equibop}}/themes/pleamar.theme.css", detect = "discord_equibop", marker = "/* pleamar-theme-engine */" },
+    { id = "discord_betterdiscord", app = "discord", input = "discord/pleamar", file = "templates/discord/pleamar.theme.css", output = "{{discord_betterdiscord}}/themes/pleamar.theme.css", detect = "discord_betterdiscord", marker = "/* pleamar-theme-engine */" },
 }

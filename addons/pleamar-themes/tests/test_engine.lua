@@ -254,6 +254,20 @@ eq("btop's page is the tint",
 eq("kitty's page is the tint",
     rendered("kitty/pleamar"):match("background #(%x%x%x%x%x%x)"), "d6d0bd")
 
+eq("ghostty's page is the tint",
+    rendered("ghostty/pleamar"):match("background = #(%x%x%x%x%x%x)"), "d6d0bd")
+eq("discord's page is the tint",
+    rendered("discord/pleamar"):match("background%-base%-lowest: #(%x%x%x%x%x%x)"), "d6d0bd")
+do  -- every line of its block is a colour CSS can read (the engine's own alpha filter writes "r,g,b,a", which is not)
+    local bad = nil
+    for name, value in rendered("discord/pleamar"):gmatch("%-%-([%w%-]+): ([^\n]*);\n") do
+        if not value:match("^#%x%x%x%x%x%x$") and not value:match("^color%-mix%(in srgb, #%x%x%x%x%x%x[ ,].*%)$") then bad = name end
+    end
+    eq("discord's colours are all CSS colours", bad, nil)
+end
+eq("nothing is left unfilled in discord's", rendered("discord/pleamar"):find("{{", 1, true), nil)
+eq("nothing is left unfilled in ghostty's", rendered("ghostty/pleamar"):find("{{", 1, true), nil)
+
 if failures > 0 then
     print(string.format("%d failure(s)", failures))
     os.exit(1)

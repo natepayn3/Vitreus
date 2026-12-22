@@ -27,20 +27,22 @@ scene PleamarThemes {
         "Steam"                                    = "Steam"
         "Pywalfox"                                 = "Pywalfox"
         "GTK 3/4"                                  = "GTK 3/4"
+        "Ghostty"                                  = "Ghostty"
+        "Discord"                                  = "Discord"
         //  The picker's four ways, and the two pills above the lists.
         "Theme"                                    = "Tema"
         "Auto"                                     = "Auto"                          // the same word in Spanish
         "Light"                                    = "Claro"
         "Dark"                                     = "Oscuro"
         "Restore"                                  = "Restaurar"
-        "GIMP, Steam, Pywalfox and GTK start off." = "GIMP, Steam, Pywalfox y GTK empiezan desactivados."
+        "GIMP, Steam, Pywalfox, GTK and Ghostty start off." = "GIMP, Steam, Pywalfox, GTK y Ghostty empiezan desactivados."
     }
 
     surface { size: full, full; anchor: top_left; margin: 0; level: top, overlay while slot_open; screens: each max 2; open: shown > 0.5; keyboard: exclusive while slot_open }
 
     permissions {
         services: "files", "files.write", "env"
-        run: "mkdir", "cp", "mv", "cat", "rm", "ls", "date", "awww", "pywalfox", "kitty", "pleamar"
+        run: "mkdir", "cp", "mv", "cat", "rm", "ls", "date", "awww", "pywalfox", "kitty", "busctl", "pleamar"
     }
 
     fact pal_ink_r = 0.9608
@@ -112,9 +114,11 @@ scene PleamarThemes {
     fact app_steam = 0
     fact app_pywalfox = 0
     fact app_gtk = 0
+    fact app_discord = 1
+    fact app_ghostty = 0
     fact mode_k = 0
     fact wk_on = false                                    // the walk is on: the surface asks for the keyboard only then
-    text notice = "GIMP, Steam, Pywalfox and GTK start off."
+    text notice = "GIMP, Steam, Pywalfox, GTK and Ghostty start off."
     event restore_originals ->
     event close_me ->
 
@@ -158,7 +162,7 @@ scene PleamarThemes {
     let left = slx - slot_w / 2
     let top = sly - slot_h / 2
     let colw = (slot_w - 10 * u) / 2
-    let rh = clamp((slot_h - 72 * u) / 7, 26 * u, 48 * u)
+    let rh = clamp((slot_h - 72 * u) / 8, 26 * u, 48 * u)
     let rx = left + colw + 10 * u
 
     group {
@@ -187,6 +191,7 @@ scene PleamarThemes {
             let y4 = y3 + rh
             let y5 = y4 + rh
             let y6 = y5 + rh
+            let y7 = y6 + rh
 
 
             //  ── left column ──
@@ -246,6 +251,14 @@ scene PleamarThemes {
             zone box r6 { from: left, y6; size: colw, rh; corner: 9 * u; cursor: pointer; label: "strata"; active: here > 0.5 and y6 < top + slot_h - 4 * u }
             on press r6 { app_strata = 1 - app_strata }
 
+            let h14 = if(app_ghostty > 0.5 or r14.hover > 0.5, 1, 0)
+            box { from: left, y7 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r14.hover * shown }
+            PRound(x: left + 2.4 * u, y: y7 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 18, wd: 1.5 * u, c: mix(p_faint, mint, app_ghostty), a: (0.45 + 0.4 * app_ghostty) * shown, f: h14 * fr)
+            PSwitch(sx: left + colw - 28 * u, sy: y7 + rh / 2, on: app_ghostty, av: shown, s: 6, f: h14 * fr)
+            text "Ghostty" { at: left + 14 * u, y7 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_ghostty); opacity: shown; family: "Space Grotesk" }
+            zone box r14 { from: left, y7; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Ghostty"; active: here > 0.5 and y7 < top + slot_h - 4 * u }
+            on press r14 { app_ghostty = 1 - app_ghostty }
+
 
             //  ── right column ──
             let h7 = if(app_umbriel > 0.5 or r7.hover > 0.5, 1, 0)
@@ -303,6 +316,14 @@ scene PleamarThemes {
             text "GTK 3/4" { at: rx + 14 * u, y6 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_gtk); opacity: shown; family: "Space Grotesk" }
             zone box r13 { from: rx, y6; size: colw, rh; corner: 9 * u; cursor: pointer; label: "GTK 3/4"; active: here > 0.5 and y6 < top + slot_h - 4 * u }
             on press r13 { app_gtk = 1 - app_gtk }
+
+            let h15 = if(app_discord > 0.5 or r15.hover > 0.5, 1, 0)
+            box { from: rx, y7 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r15.hover * shown }
+            PRound(x: rx + 2.4 * u, y: y7 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 26, wd: 1.5 * u, c: mix(p_faint, mint, app_discord), a: (0.45 + 0.4 * app_discord) * shown, f: h15 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y7 + rh / 2, on: app_discord, av: shown, s: 6, f: h15 * fr)
+            text "Discord" { at: rx + 14 * u, y7 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_discord); opacity: shown; family: "Space Grotesk" }
+            zone box r15 { from: rx, y7; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Discord"; active: here > 0.5 and y7 < top + slot_h - 4 * u }
+            on press r15 { app_discord = 1 - app_discord }
 
         }
 

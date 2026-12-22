@@ -29,6 +29,33 @@ selection_foreground {{colors.on_surface_variant.default.hex}}
 active_border_color {{colors.primary.default.hex}}
 inactive_border_color {{colors.outline_variant.default.hex}}
 ]==],
+    ["ghostty/pleamar"] = [==[
+# pleamar-theme-engine
+palette = 0={{colors.terminal_normal_black.default.hex}}
+palette = 1={{colors.terminal_normal_red.default.hex}}
+palette = 2={{colors.terminal_normal_green.default.hex}}
+palette = 3={{colors.terminal_normal_yellow.default.hex}}
+palette = 4={{colors.terminal_normal_blue.default.hex}}
+palette = 5={{colors.terminal_normal_magenta.default.hex}}
+palette = 6={{colors.terminal_normal_cyan.default.hex}}
+palette = 7={{colors.terminal_normal_white.default.hex}}
+palette = 8={{colors.terminal_bright_black.default.hex}}
+palette = 9={{colors.terminal_bright_red.default.hex}}
+palette = 10={{colors.terminal_bright_green.default.hex}}
+palette = 11={{colors.terminal_bright_yellow.default.hex}}
+palette = 12={{colors.terminal_bright_blue.default.hex}}
+palette = 13={{colors.terminal_bright_magenta.default.hex}}
+palette = 14={{colors.terminal_bright_cyan.default.hex}}
+palette = 15={{colors.terminal_bright_white.default.hex}}
+
+background = {{colors.background.default.hex}}
+foreground = {{colors.on_surface.default.hex}}
+cursor-color = {{colors.primary.default.hex}}
+cursor-text = {{colors.on_primary.default.hex}}
+selection-background = {{colors.surface_container_highest.default.hex}}
+selection-foreground = {{colors.on_surface_variant.default.hex}}
+split-divider-color = {{colors.outline_variant.default.hex}}
+]==],
     ["strata/pleamar"] = [==[
 # pleamar-theme-engine
 name = "Pleamar"
@@ -2128,6 +2155,965 @@ button:checked, row:selected, .suggested-action {
     "color14": "{{colors.wal_foreground.default.hex}}",
     "color15": "{{colors.wal_foreground.default.hex}}"
   }
+}
+]==],
+    ["discord/pleamar"] = [==[
+/**
+ * @name Pleamar
+ * @description The colours of your Vitreus theme.
+ * @author XimoCP
+ */
+/* pleamar-theme-engine */
+
+/* Only colours: Discord keeps its own fonts, sizes and layout. A profile with its own colours keeps them. */
+.theme-dark:not(.custom-user-profile-theme),
+.theme-light:not(.custom-user-profile-theme) {
+    /* windows, side lists, chat */
+    --background-base-lowest: {{colors.background.default.hex}};
+    --background-base-lower: {{colors.background.default.hex}};
+    --background-base-low: {{colors.background.default.hex}};
+    --background-primary: {{colors.background.default.hex}};
+    --background-tertiary: {{colors.background.default.hex}};
+    --background-secondary: {{colors.background.default.hex}};
+    --background-secondary-alt: {{colors.background.default.hex}};
+    --chat-background-default: {{colors.background.default.hex}};
+    --modal-background: {{colors.background.default.hex}};
+    --modal-footer-background: {{colors.background.default.hex}};
+    --app-frame-background: {{colors.background.default.hex}};
+    --bg-surface-overlay-tmp: {{colors.background.default.hex}};
+    --background-surface-high: {{colors.surface_container.default.hex}};
+    --background-surface-higher: {{colors.surface_container.default.hex}};
+    --background-surface-highest: {{colors.surface_container.default.hex}};
+    --background-floating: {{colors.surface_container.default.hex}};
+    --bg-surface-raised: {{colors.surface_container.default.hex}};
+    --background-code: {{colors.surface_container.default.hex}};
+    --card-background-default: {{colors.surface_container.default.hex}};
+    --channeltextarea-background: {{colors.surface_container.default.hex}};
+    --input-background-default: {{colors.surface_container.default.hex}};
+    --user-profile-overlay-background: {{colors.surface_container.default.hex}};
+    --user-profile-toolbar-background: {{colors.surface_container.default.hex}};
+
+    /* text and icons */
+    --text-default: {{colors.on_surface.default.hex}};
+    --text-strong: {{colors.on_surface.default.hex}};
+    --text-normal: {{colors.on_surface.default.hex}};
+    --header-primary: {{colors.on_surface.default.hex}};
+    --interactive-text-active: {{colors.on_surface.default.hex}};
+    --interactive-text-hover: {{colors.on_surface.default.hex}};
+    --interactive-icon-active: {{colors.on_surface.default.hex}};
+    --interactive-icon-hover: {{colors.on_surface.default.hex}};
+    --input-text-default: {{colors.on_surface.default.hex}};
+    --icon-strong: {{colors.on_surface.default.hex}};
+    --control-secondary-text-default: {{colors.on_surface.default.hex}};
+    --control-secondary-text-hover: {{colors.on_surface.default.hex}};
+    --control-secondary-text-active: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-default: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-hover: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-active: {{colors.on_surface.default.hex}};
+    --text-muted: {{colors.on_surface_variant.default.hex}};
+    --text-subtle: {{colors.on_surface_variant.default.hex}};
+    --header-secondary: {{colors.on_surface_variant.default.hex}};
+    --interactive-text-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-icon-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-normal: {{colors.on_surface_variant.default.hex}};
+    --channels-default: {{colors.on_surface_variant.default.hex}};
+    --channel-icon: {{colors.on_surface_variant.default.hex}};
+    --icon-default: {{colors.on_surface_variant.default.hex}};
+    --icon-muted: {{colors.on_surface_variant.default.hex}};
+    --icon-subtle: {{colors.on_surface_variant.default.hex}};
+    --channel-text-area-placeholder: {{colors.on_surface_variant.default.hex}};
+    --input-placeholder-text-default: {{colors.on_surface_variant.default.hex}};
+    --input-icon-default: {{colors.on_surface_variant.default.hex}};
+    --control-icon-only-icon-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-muted: {{colors.outline.default.hex}};
+
+    /* lines */
+    --border-subtle: {{colors.outline_variant.default.hex}};
+    --border-muted: {{colors.outline_variant.default.hex}};
+    --border-normal: {{colors.outline_variant.default.hex}};
+    --border-strong: {{colors.outline_variant.default.hex}};
+    --app-frame-border: {{colors.outline_variant.default.hex}};
+    --input-border-default: {{colors.outline_variant.default.hex}};
+    --user-profile-border: {{colors.outline_variant.default.hex}};
+    --user-profile-toolbar-border: {{colors.outline_variant.default.hex}};
+    --scrollbar-auto-thumb: {{colors.outline_variant.default.hex}};
+    --scrollbar-thin-thumb: {{colors.outline_variant.default.hex}};
+
+    /* the accent */
+    --brand-260: {{colors.primary.default.hex}};
+    --brand-360: {{colors.primary.default.hex}};
+    --brand-500: {{colors.primary.default.hex}};
+    --background-brand: {{colors.primary.default.hex}};
+    --text-brand: {{colors.primary.default.hex}};
+    --text-link: {{colors.primary.default.hex}};
+    --mention-foreground: {{colors.primary.default.hex}};
+    --input-border-active: {{colors.primary.default.hex}};
+    --control-brand-foreground: {{colors.primary.default.hex}};
+    --control-brand-foreground-new: {{colors.primary.default.hex}};
+    --control-primary-background-default: {{colors.primary.default.hex}};
+    --checkbox-background-selected-default: {{colors.primary.default.hex}};
+    --radio-background-selected-default: {{colors.primary.default.hex}};
+    --badge-background-default: {{colors.primary.default.hex}};
+    --control-primary-text-default: {{colors.on_primary.default.hex}};
+    --control-primary-text-hover: {{colors.on_primary.default.hex}};
+    --control-primary-text-active: {{colors.on_primary.default.hex}};
+    --control-primary-icon-default: {{colors.on_primary.default.hex}};
+    --control-primary-icon-hover: {{colors.on_primary.default.hex}};
+    --control-primary-icon-active: {{colors.on_primary.default.hex}};
+    --badge-text-default: {{colors.on_primary.default.hex}};
+
+    /* buttons that are not the main one */
+    --control-secondary-background-default: {{colors.surface_container_high.default.hex}};
+    --checkbox-background-default: {{colors.surface_container_high.default.hex}};
+    --radio-background-default: {{colors.surface_container_high.default.hex}};
+    --control-secondary-background-hover: {{colors.surface_container_highest.default.hex}};
+    --control-secondary-background-active: {{colors.surface_container_highest.default.hex}};
+
+    /* warnings */
+    --red-400: {{colors.error.default.hex}};
+    --status-danger: {{colors.error.default.hex}};
+    --text-feedback-critical: {{colors.error.default.hex}};
+    --icon-feedback-critical: {{colors.error.default.hex}};
+    --control-critical-secondary-text-default: {{colors.error.default.hex}};
+
+    /* washes: what is under the pointer, chosen, or naming you */
+    --background-mod-subtle: color-mix(in srgb, {{colors.on_surface.default.hex}} 5%, transparent);
+    --background-mod-muted: color-mix(in srgb, {{colors.on_surface.default.hex}} 5%, transparent);
+    --background-mod-normal: color-mix(in srgb, {{colors.on_surface.default.hex}} 9%, transparent);
+    --background-mod-strong: color-mix(in srgb, {{colors.on_surface.default.hex}} 14%, transparent);
+    --interactive-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 6%, transparent);
+    --interactive-background-selected: color-mix(in srgb, {{colors.on_surface.default.hex}} 11%, transparent);
+    --interactive-background-active: color-mix(in srgb, {{colors.on_surface.default.hex}} 11%, transparent);
+    --control-icon-only-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 8%, transparent);
+    --message-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 4%, transparent);
+    --message-mentioned-background-default: color-mix(in srgb, {{colors.primary.default.hex}} 12%, transparent);
+    --message-mentioned-background-hover: color-mix(in srgb, {{colors.primary.default.hex}} 17%, transparent);
+    --mention-background: color-mix(in srgb, {{colors.primary.default.hex}} 16%, transparent);
+    --message-reacted-background-default: color-mix(in srgb, {{colors.primary.default.hex}} 20%, transparent);
+    --control-primary-background-hover: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 12%);
+    --control-primary-background-active: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 20%);
+}
+]==],
+    ["discord/pleamar"] = [==[
+/**
+ * @name Pleamar
+ * @description The colours of your Vitreus theme.
+ * @author XimoCP
+ */
+/* pleamar-theme-engine */
+
+/* Only colours: Discord keeps its own fonts, sizes and layout. A profile with its own colours keeps them. */
+.theme-dark:not(.custom-user-profile-theme),
+.theme-light:not(.custom-user-profile-theme) {
+    /* windows, side lists, chat */
+    --background-base-lowest: {{colors.background.default.hex}};
+    --background-base-lower: {{colors.background.default.hex}};
+    --background-base-low: {{colors.background.default.hex}};
+    --background-primary: {{colors.background.default.hex}};
+    --background-tertiary: {{colors.background.default.hex}};
+    --background-secondary: {{colors.background.default.hex}};
+    --background-secondary-alt: {{colors.background.default.hex}};
+    --chat-background-default: {{colors.background.default.hex}};
+    --modal-background: {{colors.background.default.hex}};
+    --modal-footer-background: {{colors.background.default.hex}};
+    --app-frame-background: {{colors.background.default.hex}};
+    --bg-surface-overlay-tmp: {{colors.background.default.hex}};
+    --background-surface-high: {{colors.surface_container.default.hex}};
+    --background-surface-higher: {{colors.surface_container.default.hex}};
+    --background-surface-highest: {{colors.surface_container.default.hex}};
+    --background-floating: {{colors.surface_container.default.hex}};
+    --bg-surface-raised: {{colors.surface_container.default.hex}};
+    --background-code: {{colors.surface_container.default.hex}};
+    --card-background-default: {{colors.surface_container.default.hex}};
+    --channeltextarea-background: {{colors.surface_container.default.hex}};
+    --input-background-default: {{colors.surface_container.default.hex}};
+    --user-profile-overlay-background: {{colors.surface_container.default.hex}};
+    --user-profile-toolbar-background: {{colors.surface_container.default.hex}};
+
+    /* text and icons */
+    --text-default: {{colors.on_surface.default.hex}};
+    --text-strong: {{colors.on_surface.default.hex}};
+    --text-normal: {{colors.on_surface.default.hex}};
+    --header-primary: {{colors.on_surface.default.hex}};
+    --interactive-text-active: {{colors.on_surface.default.hex}};
+    --interactive-text-hover: {{colors.on_surface.default.hex}};
+    --interactive-icon-active: {{colors.on_surface.default.hex}};
+    --interactive-icon-hover: {{colors.on_surface.default.hex}};
+    --input-text-default: {{colors.on_surface.default.hex}};
+    --icon-strong: {{colors.on_surface.default.hex}};
+    --control-secondary-text-default: {{colors.on_surface.default.hex}};
+    --control-secondary-text-hover: {{colors.on_surface.default.hex}};
+    --control-secondary-text-active: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-default: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-hover: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-active: {{colors.on_surface.default.hex}};
+    --text-muted: {{colors.on_surface_variant.default.hex}};
+    --text-subtle: {{colors.on_surface_variant.default.hex}};
+    --header-secondary: {{colors.on_surface_variant.default.hex}};
+    --interactive-text-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-icon-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-normal: {{colors.on_surface_variant.default.hex}};
+    --channels-default: {{colors.on_surface_variant.default.hex}};
+    --channel-icon: {{colors.on_surface_variant.default.hex}};
+    --icon-default: {{colors.on_surface_variant.default.hex}};
+    --icon-muted: {{colors.on_surface_variant.default.hex}};
+    --icon-subtle: {{colors.on_surface_variant.default.hex}};
+    --channel-text-area-placeholder: {{colors.on_surface_variant.default.hex}};
+    --input-placeholder-text-default: {{colors.on_surface_variant.default.hex}};
+    --input-icon-default: {{colors.on_surface_variant.default.hex}};
+    --control-icon-only-icon-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-muted: {{colors.outline.default.hex}};
+
+    /* lines */
+    --border-subtle: {{colors.outline_variant.default.hex}};
+    --border-muted: {{colors.outline_variant.default.hex}};
+    --border-normal: {{colors.outline_variant.default.hex}};
+    --border-strong: {{colors.outline_variant.default.hex}};
+    --app-frame-border: {{colors.outline_variant.default.hex}};
+    --input-border-default: {{colors.outline_variant.default.hex}};
+    --user-profile-border: {{colors.outline_variant.default.hex}};
+    --user-profile-toolbar-border: {{colors.outline_variant.default.hex}};
+    --scrollbar-auto-thumb: {{colors.outline_variant.default.hex}};
+    --scrollbar-thin-thumb: {{colors.outline_variant.default.hex}};
+
+    /* the accent */
+    --brand-260: {{colors.primary.default.hex}};
+    --brand-360: {{colors.primary.default.hex}};
+    --brand-500: {{colors.primary.default.hex}};
+    --background-brand: {{colors.primary.default.hex}};
+    --text-brand: {{colors.primary.default.hex}};
+    --text-link: {{colors.primary.default.hex}};
+    --mention-foreground: {{colors.primary.default.hex}};
+    --input-border-active: {{colors.primary.default.hex}};
+    --control-brand-foreground: {{colors.primary.default.hex}};
+    --control-brand-foreground-new: {{colors.primary.default.hex}};
+    --control-primary-background-default: {{colors.primary.default.hex}};
+    --checkbox-background-selected-default: {{colors.primary.default.hex}};
+    --radio-background-selected-default: {{colors.primary.default.hex}};
+    --badge-background-default: {{colors.primary.default.hex}};
+    --control-primary-text-default: {{colors.on_primary.default.hex}};
+    --control-primary-text-hover: {{colors.on_primary.default.hex}};
+    --control-primary-text-active: {{colors.on_primary.default.hex}};
+    --control-primary-icon-default: {{colors.on_primary.default.hex}};
+    --control-primary-icon-hover: {{colors.on_primary.default.hex}};
+    --control-primary-icon-active: {{colors.on_primary.default.hex}};
+    --badge-text-default: {{colors.on_primary.default.hex}};
+
+    /* buttons that are not the main one */
+    --control-secondary-background-default: {{colors.surface_container_high.default.hex}};
+    --checkbox-background-default: {{colors.surface_container_high.default.hex}};
+    --radio-background-default: {{colors.surface_container_high.default.hex}};
+    --control-secondary-background-hover: {{colors.surface_container_highest.default.hex}};
+    --control-secondary-background-active: {{colors.surface_container_highest.default.hex}};
+
+    /* warnings */
+    --red-400: {{colors.error.default.hex}};
+    --status-danger: {{colors.error.default.hex}};
+    --text-feedback-critical: {{colors.error.default.hex}};
+    --icon-feedback-critical: {{colors.error.default.hex}};
+    --control-critical-secondary-text-default: {{colors.error.default.hex}};
+
+    /* washes: what is under the pointer, chosen, or naming you */
+    --background-mod-subtle: color-mix(in srgb, {{colors.on_surface.default.hex}} 5%, transparent);
+    --background-mod-muted: color-mix(in srgb, {{colors.on_surface.default.hex}} 5%, transparent);
+    --background-mod-normal: color-mix(in srgb, {{colors.on_surface.default.hex}} 9%, transparent);
+    --background-mod-strong: color-mix(in srgb, {{colors.on_surface.default.hex}} 14%, transparent);
+    --interactive-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 6%, transparent);
+    --interactive-background-selected: color-mix(in srgb, {{colors.on_surface.default.hex}} 11%, transparent);
+    --interactive-background-active: color-mix(in srgb, {{colors.on_surface.default.hex}} 11%, transparent);
+    --control-icon-only-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 8%, transparent);
+    --message-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 4%, transparent);
+    --message-mentioned-background-default: color-mix(in srgb, {{colors.primary.default.hex}} 12%, transparent);
+    --message-mentioned-background-hover: color-mix(in srgb, {{colors.primary.default.hex}} 17%, transparent);
+    --mention-background: color-mix(in srgb, {{colors.primary.default.hex}} 16%, transparent);
+    --message-reacted-background-default: color-mix(in srgb, {{colors.primary.default.hex}} 20%, transparent);
+    --control-primary-background-hover: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 12%);
+    --control-primary-background-active: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 20%);
+}
+]==],
+    ["discord/pleamar"] = [==[
+/**
+ * @name Pleamar
+ * @description The colours of your Vitreus theme.
+ * @author XimoCP
+ */
+/* pleamar-theme-engine */
+
+/* Only colours: Discord keeps its own fonts, sizes and layout. A profile with its own colours keeps them. */
+.theme-dark:not(.custom-user-profile-theme),
+.theme-light:not(.custom-user-profile-theme) {
+    /* windows, side lists, chat */
+    --background-base-lowest: {{colors.background.default.hex}};
+    --background-base-lower: {{colors.background.default.hex}};
+    --background-base-low: {{colors.background.default.hex}};
+    --background-primary: {{colors.background.default.hex}};
+    --background-tertiary: {{colors.background.default.hex}};
+    --background-secondary: {{colors.background.default.hex}};
+    --background-secondary-alt: {{colors.background.default.hex}};
+    --chat-background-default: {{colors.background.default.hex}};
+    --modal-background: {{colors.background.default.hex}};
+    --modal-footer-background: {{colors.background.default.hex}};
+    --app-frame-background: {{colors.background.default.hex}};
+    --bg-surface-overlay-tmp: {{colors.background.default.hex}};
+    --background-surface-high: {{colors.surface_container.default.hex}};
+    --background-surface-higher: {{colors.surface_container.default.hex}};
+    --background-surface-highest: {{colors.surface_container.default.hex}};
+    --background-floating: {{colors.surface_container.default.hex}};
+    --bg-surface-raised: {{colors.surface_container.default.hex}};
+    --background-code: {{colors.surface_container.default.hex}};
+    --card-background-default: {{colors.surface_container.default.hex}};
+    --channeltextarea-background: {{colors.surface_container.default.hex}};
+    --input-background-default: {{colors.surface_container.default.hex}};
+    --user-profile-overlay-background: {{colors.surface_container.default.hex}};
+    --user-profile-toolbar-background: {{colors.surface_container.default.hex}};
+
+    /* text and icons */
+    --text-default: {{colors.on_surface.default.hex}};
+    --text-strong: {{colors.on_surface.default.hex}};
+    --text-normal: {{colors.on_surface.default.hex}};
+    --header-primary: {{colors.on_surface.default.hex}};
+    --interactive-text-active: {{colors.on_surface.default.hex}};
+    --interactive-text-hover: {{colors.on_surface.default.hex}};
+    --interactive-icon-active: {{colors.on_surface.default.hex}};
+    --interactive-icon-hover: {{colors.on_surface.default.hex}};
+    --input-text-default: {{colors.on_surface.default.hex}};
+    --icon-strong: {{colors.on_surface.default.hex}};
+    --control-secondary-text-default: {{colors.on_surface.default.hex}};
+    --control-secondary-text-hover: {{colors.on_surface.default.hex}};
+    --control-secondary-text-active: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-default: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-hover: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-active: {{colors.on_surface.default.hex}};
+    --text-muted: {{colors.on_surface_variant.default.hex}};
+    --text-subtle: {{colors.on_surface_variant.default.hex}};
+    --header-secondary: {{colors.on_surface_variant.default.hex}};
+    --interactive-text-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-icon-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-normal: {{colors.on_surface_variant.default.hex}};
+    --channels-default: {{colors.on_surface_variant.default.hex}};
+    --channel-icon: {{colors.on_surface_variant.default.hex}};
+    --icon-default: {{colors.on_surface_variant.default.hex}};
+    --icon-muted: {{colors.on_surface_variant.default.hex}};
+    --icon-subtle: {{colors.on_surface_variant.default.hex}};
+    --channel-text-area-placeholder: {{colors.on_surface_variant.default.hex}};
+    --input-placeholder-text-default: {{colors.on_surface_variant.default.hex}};
+    --input-icon-default: {{colors.on_surface_variant.default.hex}};
+    --control-icon-only-icon-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-muted: {{colors.outline.default.hex}};
+
+    /* lines */
+    --border-subtle: {{colors.outline_variant.default.hex}};
+    --border-muted: {{colors.outline_variant.default.hex}};
+    --border-normal: {{colors.outline_variant.default.hex}};
+    --border-strong: {{colors.outline_variant.default.hex}};
+    --app-frame-border: {{colors.outline_variant.default.hex}};
+    --input-border-default: {{colors.outline_variant.default.hex}};
+    --user-profile-border: {{colors.outline_variant.default.hex}};
+    --user-profile-toolbar-border: {{colors.outline_variant.default.hex}};
+    --scrollbar-auto-thumb: {{colors.outline_variant.default.hex}};
+    --scrollbar-thin-thumb: {{colors.outline_variant.default.hex}};
+
+    /* the accent */
+    --brand-260: {{colors.primary.default.hex}};
+    --brand-360: {{colors.primary.default.hex}};
+    --brand-500: {{colors.primary.default.hex}};
+    --background-brand: {{colors.primary.default.hex}};
+    --text-brand: {{colors.primary.default.hex}};
+    --text-link: {{colors.primary.default.hex}};
+    --mention-foreground: {{colors.primary.default.hex}};
+    --input-border-active: {{colors.primary.default.hex}};
+    --control-brand-foreground: {{colors.primary.default.hex}};
+    --control-brand-foreground-new: {{colors.primary.default.hex}};
+    --control-primary-background-default: {{colors.primary.default.hex}};
+    --checkbox-background-selected-default: {{colors.primary.default.hex}};
+    --radio-background-selected-default: {{colors.primary.default.hex}};
+    --badge-background-default: {{colors.primary.default.hex}};
+    --control-primary-text-default: {{colors.on_primary.default.hex}};
+    --control-primary-text-hover: {{colors.on_primary.default.hex}};
+    --control-primary-text-active: {{colors.on_primary.default.hex}};
+    --control-primary-icon-default: {{colors.on_primary.default.hex}};
+    --control-primary-icon-hover: {{colors.on_primary.default.hex}};
+    --control-primary-icon-active: {{colors.on_primary.default.hex}};
+    --badge-text-default: {{colors.on_primary.default.hex}};
+
+    /* buttons that are not the main one */
+    --control-secondary-background-default: {{colors.surface_container_high.default.hex}};
+    --checkbox-background-default: {{colors.surface_container_high.default.hex}};
+    --radio-background-default: {{colors.surface_container_high.default.hex}};
+    --control-secondary-background-hover: {{colors.surface_container_highest.default.hex}};
+    --control-secondary-background-active: {{colors.surface_container_highest.default.hex}};
+
+    /* warnings */
+    --red-400: {{colors.error.default.hex}};
+    --status-danger: {{colors.error.default.hex}};
+    --text-feedback-critical: {{colors.error.default.hex}};
+    --icon-feedback-critical: {{colors.error.default.hex}};
+    --control-critical-secondary-text-default: {{colors.error.default.hex}};
+
+    /* washes: what is under the pointer, chosen, or naming you */
+    --background-mod-subtle: color-mix(in srgb, {{colors.on_surface.default.hex}} 5%, transparent);
+    --background-mod-muted: color-mix(in srgb, {{colors.on_surface.default.hex}} 5%, transparent);
+    --background-mod-normal: color-mix(in srgb, {{colors.on_surface.default.hex}} 9%, transparent);
+    --background-mod-strong: color-mix(in srgb, {{colors.on_surface.default.hex}} 14%, transparent);
+    --interactive-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 6%, transparent);
+    --interactive-background-selected: color-mix(in srgb, {{colors.on_surface.default.hex}} 11%, transparent);
+    --interactive-background-active: color-mix(in srgb, {{colors.on_surface.default.hex}} 11%, transparent);
+    --control-icon-only-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 8%, transparent);
+    --message-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 4%, transparent);
+    --message-mentioned-background-default: color-mix(in srgb, {{colors.primary.default.hex}} 12%, transparent);
+    --message-mentioned-background-hover: color-mix(in srgb, {{colors.primary.default.hex}} 17%, transparent);
+    --mention-background: color-mix(in srgb, {{colors.primary.default.hex}} 16%, transparent);
+    --message-reacted-background-default: color-mix(in srgb, {{colors.primary.default.hex}} 20%, transparent);
+    --control-primary-background-hover: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 12%);
+    --control-primary-background-active: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 20%);
+}
+]==],
+    ["discord/pleamar"] = [==[
+/**
+ * @name Pleamar
+ * @description The colours of your Vitreus theme.
+ * @author XimoCP
+ */
+/* pleamar-theme-engine */
+
+/* Only colours: Discord keeps its own fonts, sizes and layout. A profile with its own colours keeps them. */
+.theme-dark:not(.custom-user-profile-theme),
+.theme-light:not(.custom-user-profile-theme) {
+    /* windows, side lists, chat */
+    --background-base-lowest: {{colors.background.default.hex}};
+    --background-base-lower: {{colors.background.default.hex}};
+    --background-base-low: {{colors.background.default.hex}};
+    --background-primary: {{colors.background.default.hex}};
+    --background-tertiary: {{colors.background.default.hex}};
+    --background-secondary: {{colors.background.default.hex}};
+    --background-secondary-alt: {{colors.background.default.hex}};
+    --chat-background-default: {{colors.background.default.hex}};
+    --modal-background: {{colors.background.default.hex}};
+    --modal-footer-background: {{colors.background.default.hex}};
+    --app-frame-background: {{colors.background.default.hex}};
+    --bg-surface-overlay-tmp: {{colors.background.default.hex}};
+    --background-surface-high: {{colors.surface_container.default.hex}};
+    --background-surface-higher: {{colors.surface_container.default.hex}};
+    --background-surface-highest: {{colors.surface_container.default.hex}};
+    --background-floating: {{colors.surface_container.default.hex}};
+    --bg-surface-raised: {{colors.surface_container.default.hex}};
+    --background-code: {{colors.surface_container.default.hex}};
+    --card-background-default: {{colors.surface_container.default.hex}};
+    --channeltextarea-background: {{colors.surface_container.default.hex}};
+    --input-background-default: {{colors.surface_container.default.hex}};
+    --user-profile-overlay-background: {{colors.surface_container.default.hex}};
+    --user-profile-toolbar-background: {{colors.surface_container.default.hex}};
+
+    /* text and icons */
+    --text-default: {{colors.on_surface.default.hex}};
+    --text-strong: {{colors.on_surface.default.hex}};
+    --text-normal: {{colors.on_surface.default.hex}};
+    --header-primary: {{colors.on_surface.default.hex}};
+    --interactive-text-active: {{colors.on_surface.default.hex}};
+    --interactive-text-hover: {{colors.on_surface.default.hex}};
+    --interactive-icon-active: {{colors.on_surface.default.hex}};
+    --interactive-icon-hover: {{colors.on_surface.default.hex}};
+    --input-text-default: {{colors.on_surface.default.hex}};
+    --icon-strong: {{colors.on_surface.default.hex}};
+    --control-secondary-text-default: {{colors.on_surface.default.hex}};
+    --control-secondary-text-hover: {{colors.on_surface.default.hex}};
+    --control-secondary-text-active: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-default: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-hover: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-active: {{colors.on_surface.default.hex}};
+    --text-muted: {{colors.on_surface_variant.default.hex}};
+    --text-subtle: {{colors.on_surface_variant.default.hex}};
+    --header-secondary: {{colors.on_surface_variant.default.hex}};
+    --interactive-text-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-icon-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-normal: {{colors.on_surface_variant.default.hex}};
+    --channels-default: {{colors.on_surface_variant.default.hex}};
+    --channel-icon: {{colors.on_surface_variant.default.hex}};
+    --icon-default: {{colors.on_surface_variant.default.hex}};
+    --icon-muted: {{colors.on_surface_variant.default.hex}};
+    --icon-subtle: {{colors.on_surface_variant.default.hex}};
+    --channel-text-area-placeholder: {{colors.on_surface_variant.default.hex}};
+    --input-placeholder-text-default: {{colors.on_surface_variant.default.hex}};
+    --input-icon-default: {{colors.on_surface_variant.default.hex}};
+    --control-icon-only-icon-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-muted: {{colors.outline.default.hex}};
+
+    /* lines */
+    --border-subtle: {{colors.outline_variant.default.hex}};
+    --border-muted: {{colors.outline_variant.default.hex}};
+    --border-normal: {{colors.outline_variant.default.hex}};
+    --border-strong: {{colors.outline_variant.default.hex}};
+    --app-frame-border: {{colors.outline_variant.default.hex}};
+    --input-border-default: {{colors.outline_variant.default.hex}};
+    --user-profile-border: {{colors.outline_variant.default.hex}};
+    --user-profile-toolbar-border: {{colors.outline_variant.default.hex}};
+    --scrollbar-auto-thumb: {{colors.outline_variant.default.hex}};
+    --scrollbar-thin-thumb: {{colors.outline_variant.default.hex}};
+
+    /* the accent */
+    --brand-260: {{colors.primary.default.hex}};
+    --brand-360: {{colors.primary.default.hex}};
+    --brand-500: {{colors.primary.default.hex}};
+    --background-brand: {{colors.primary.default.hex}};
+    --text-brand: {{colors.primary.default.hex}};
+    --text-link: {{colors.primary.default.hex}};
+    --mention-foreground: {{colors.primary.default.hex}};
+    --input-border-active: {{colors.primary.default.hex}};
+    --control-brand-foreground: {{colors.primary.default.hex}};
+    --control-brand-foreground-new: {{colors.primary.default.hex}};
+    --control-primary-background-default: {{colors.primary.default.hex}};
+    --checkbox-background-selected-default: {{colors.primary.default.hex}};
+    --radio-background-selected-default: {{colors.primary.default.hex}};
+    --badge-background-default: {{colors.primary.default.hex}};
+    --control-primary-text-default: {{colors.on_primary.default.hex}};
+    --control-primary-text-hover: {{colors.on_primary.default.hex}};
+    --control-primary-text-active: {{colors.on_primary.default.hex}};
+    --control-primary-icon-default: {{colors.on_primary.default.hex}};
+    --control-primary-icon-hover: {{colors.on_primary.default.hex}};
+    --control-primary-icon-active: {{colors.on_primary.default.hex}};
+    --badge-text-default: {{colors.on_primary.default.hex}};
+
+    /* buttons that are not the main one */
+    --control-secondary-background-default: {{colors.surface_container_high.default.hex}};
+    --checkbox-background-default: {{colors.surface_container_high.default.hex}};
+    --radio-background-default: {{colors.surface_container_high.default.hex}};
+    --control-secondary-background-hover: {{colors.surface_container_highest.default.hex}};
+    --control-secondary-background-active: {{colors.surface_container_highest.default.hex}};
+
+    /* warnings */
+    --red-400: {{colors.error.default.hex}};
+    --status-danger: {{colors.error.default.hex}};
+    --text-feedback-critical: {{colors.error.default.hex}};
+    --icon-feedback-critical: {{colors.error.default.hex}};
+    --control-critical-secondary-text-default: {{colors.error.default.hex}};
+
+    /* washes: what is under the pointer, chosen, or naming you */
+    --background-mod-subtle: color-mix(in srgb, {{colors.on_surface.default.hex}} 5%, transparent);
+    --background-mod-muted: color-mix(in srgb, {{colors.on_surface.default.hex}} 5%, transparent);
+    --background-mod-normal: color-mix(in srgb, {{colors.on_surface.default.hex}} 9%, transparent);
+    --background-mod-strong: color-mix(in srgb, {{colors.on_surface.default.hex}} 14%, transparent);
+    --interactive-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 6%, transparent);
+    --interactive-background-selected: color-mix(in srgb, {{colors.on_surface.default.hex}} 11%, transparent);
+    --interactive-background-active: color-mix(in srgb, {{colors.on_surface.default.hex}} 11%, transparent);
+    --control-icon-only-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 8%, transparent);
+    --message-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 4%, transparent);
+    --message-mentioned-background-default: color-mix(in srgb, {{colors.primary.default.hex}} 12%, transparent);
+    --message-mentioned-background-hover: color-mix(in srgb, {{colors.primary.default.hex}} 17%, transparent);
+    --mention-background: color-mix(in srgb, {{colors.primary.default.hex}} 16%, transparent);
+    --message-reacted-background-default: color-mix(in srgb, {{colors.primary.default.hex}} 20%, transparent);
+    --control-primary-background-hover: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 12%);
+    --control-primary-background-active: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 20%);
+}
+]==],
+    ["discord/pleamar"] = [==[
+/**
+ * @name Pleamar
+ * @description The colours of your Vitreus theme.
+ * @author XimoCP
+ */
+/* pleamar-theme-engine */
+
+/* Only colours: Discord keeps its own fonts, sizes and layout. A profile with its own colours keeps them. */
+.theme-dark:not(.custom-user-profile-theme),
+.theme-light:not(.custom-user-profile-theme) {
+    /* windows, side lists, chat */
+    --background-base-lowest: {{colors.background.default.hex}};
+    --background-base-lower: {{colors.background.default.hex}};
+    --background-base-low: {{colors.background.default.hex}};
+    --background-primary: {{colors.background.default.hex}};
+    --background-tertiary: {{colors.background.default.hex}};
+    --background-secondary: {{colors.background.default.hex}};
+    --background-secondary-alt: {{colors.background.default.hex}};
+    --chat-background-default: {{colors.background.default.hex}};
+    --modal-background: {{colors.background.default.hex}};
+    --modal-footer-background: {{colors.background.default.hex}};
+    --app-frame-background: {{colors.background.default.hex}};
+    --bg-surface-overlay-tmp: {{colors.background.default.hex}};
+    --background-surface-high: {{colors.surface_container.default.hex}};
+    --background-surface-higher: {{colors.surface_container.default.hex}};
+    --background-surface-highest: {{colors.surface_container.default.hex}};
+    --background-floating: {{colors.surface_container.default.hex}};
+    --bg-surface-raised: {{colors.surface_container.default.hex}};
+    --background-code: {{colors.surface_container.default.hex}};
+    --card-background-default: {{colors.surface_container.default.hex}};
+    --channeltextarea-background: {{colors.surface_container.default.hex}};
+    --input-background-default: {{colors.surface_container.default.hex}};
+    --user-profile-overlay-background: {{colors.surface_container.default.hex}};
+    --user-profile-toolbar-background: {{colors.surface_container.default.hex}};
+
+    /* text and icons */
+    --text-default: {{colors.on_surface.default.hex}};
+    --text-strong: {{colors.on_surface.default.hex}};
+    --text-normal: {{colors.on_surface.default.hex}};
+    --header-primary: {{colors.on_surface.default.hex}};
+    --interactive-text-active: {{colors.on_surface.default.hex}};
+    --interactive-text-hover: {{colors.on_surface.default.hex}};
+    --interactive-icon-active: {{colors.on_surface.default.hex}};
+    --interactive-icon-hover: {{colors.on_surface.default.hex}};
+    --input-text-default: {{colors.on_surface.default.hex}};
+    --icon-strong: {{colors.on_surface.default.hex}};
+    --control-secondary-text-default: {{colors.on_surface.default.hex}};
+    --control-secondary-text-hover: {{colors.on_surface.default.hex}};
+    --control-secondary-text-active: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-default: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-hover: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-active: {{colors.on_surface.default.hex}};
+    --text-muted: {{colors.on_surface_variant.default.hex}};
+    --text-subtle: {{colors.on_surface_variant.default.hex}};
+    --header-secondary: {{colors.on_surface_variant.default.hex}};
+    --interactive-text-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-icon-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-normal: {{colors.on_surface_variant.default.hex}};
+    --channels-default: {{colors.on_surface_variant.default.hex}};
+    --channel-icon: {{colors.on_surface_variant.default.hex}};
+    --icon-default: {{colors.on_surface_variant.default.hex}};
+    --icon-muted: {{colors.on_surface_variant.default.hex}};
+    --icon-subtle: {{colors.on_surface_variant.default.hex}};
+    --channel-text-area-placeholder: {{colors.on_surface_variant.default.hex}};
+    --input-placeholder-text-default: {{colors.on_surface_variant.default.hex}};
+    --input-icon-default: {{colors.on_surface_variant.default.hex}};
+    --control-icon-only-icon-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-muted: {{colors.outline.default.hex}};
+
+    /* lines */
+    --border-subtle: {{colors.outline_variant.default.hex}};
+    --border-muted: {{colors.outline_variant.default.hex}};
+    --border-normal: {{colors.outline_variant.default.hex}};
+    --border-strong: {{colors.outline_variant.default.hex}};
+    --app-frame-border: {{colors.outline_variant.default.hex}};
+    --input-border-default: {{colors.outline_variant.default.hex}};
+    --user-profile-border: {{colors.outline_variant.default.hex}};
+    --user-profile-toolbar-border: {{colors.outline_variant.default.hex}};
+    --scrollbar-auto-thumb: {{colors.outline_variant.default.hex}};
+    --scrollbar-thin-thumb: {{colors.outline_variant.default.hex}};
+
+    /* the accent */
+    --brand-260: {{colors.primary.default.hex}};
+    --brand-360: {{colors.primary.default.hex}};
+    --brand-500: {{colors.primary.default.hex}};
+    --background-brand: {{colors.primary.default.hex}};
+    --text-brand: {{colors.primary.default.hex}};
+    --text-link: {{colors.primary.default.hex}};
+    --mention-foreground: {{colors.primary.default.hex}};
+    --input-border-active: {{colors.primary.default.hex}};
+    --control-brand-foreground: {{colors.primary.default.hex}};
+    --control-brand-foreground-new: {{colors.primary.default.hex}};
+    --control-primary-background-default: {{colors.primary.default.hex}};
+    --checkbox-background-selected-default: {{colors.primary.default.hex}};
+    --radio-background-selected-default: {{colors.primary.default.hex}};
+    --badge-background-default: {{colors.primary.default.hex}};
+    --control-primary-text-default: {{colors.on_primary.default.hex}};
+    --control-primary-text-hover: {{colors.on_primary.default.hex}};
+    --control-primary-text-active: {{colors.on_primary.default.hex}};
+    --control-primary-icon-default: {{colors.on_primary.default.hex}};
+    --control-primary-icon-hover: {{colors.on_primary.default.hex}};
+    --control-primary-icon-active: {{colors.on_primary.default.hex}};
+    --badge-text-default: {{colors.on_primary.default.hex}};
+
+    /* buttons that are not the main one */
+    --control-secondary-background-default: {{colors.surface_container_high.default.hex}};
+    --checkbox-background-default: {{colors.surface_container_high.default.hex}};
+    --radio-background-default: {{colors.surface_container_high.default.hex}};
+    --control-secondary-background-hover: {{colors.surface_container_highest.default.hex}};
+    --control-secondary-background-active: {{colors.surface_container_highest.default.hex}};
+
+    /* warnings */
+    --red-400: {{colors.error.default.hex}};
+    --status-danger: {{colors.error.default.hex}};
+    --text-feedback-critical: {{colors.error.default.hex}};
+    --icon-feedback-critical: {{colors.error.default.hex}};
+    --control-critical-secondary-text-default: {{colors.error.default.hex}};
+
+    /* washes: what is under the pointer, chosen, or naming you */
+    --background-mod-subtle: color-mix(in srgb, {{colors.on_surface.default.hex}} 5%, transparent);
+    --background-mod-muted: color-mix(in srgb, {{colors.on_surface.default.hex}} 5%, transparent);
+    --background-mod-normal: color-mix(in srgb, {{colors.on_surface.default.hex}} 9%, transparent);
+    --background-mod-strong: color-mix(in srgb, {{colors.on_surface.default.hex}} 14%, transparent);
+    --interactive-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 6%, transparent);
+    --interactive-background-selected: color-mix(in srgb, {{colors.on_surface.default.hex}} 11%, transparent);
+    --interactive-background-active: color-mix(in srgb, {{colors.on_surface.default.hex}} 11%, transparent);
+    --control-icon-only-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 8%, transparent);
+    --message-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 4%, transparent);
+    --message-mentioned-background-default: color-mix(in srgb, {{colors.primary.default.hex}} 12%, transparent);
+    --message-mentioned-background-hover: color-mix(in srgb, {{colors.primary.default.hex}} 17%, transparent);
+    --mention-background: color-mix(in srgb, {{colors.primary.default.hex}} 16%, transparent);
+    --message-reacted-background-default: color-mix(in srgb, {{colors.primary.default.hex}} 20%, transparent);
+    --control-primary-background-hover: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 12%);
+    --control-primary-background-active: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 20%);
+}
+]==],
+    ["discord/pleamar"] = [==[
+/**
+ * @name Pleamar
+ * @description The colours of your Vitreus theme.
+ * @author XimoCP
+ */
+/* pleamar-theme-engine */
+
+/* Only colours: Discord keeps its own fonts, sizes and layout. A profile with its own colours keeps them. */
+.theme-dark:not(.custom-user-profile-theme),
+.theme-light:not(.custom-user-profile-theme) {
+    /* windows, side lists, chat */
+    --background-base-lowest: {{colors.background.default.hex}};
+    --background-base-lower: {{colors.background.default.hex}};
+    --background-base-low: {{colors.background.default.hex}};
+    --background-primary: {{colors.background.default.hex}};
+    --background-tertiary: {{colors.background.default.hex}};
+    --background-secondary: {{colors.background.default.hex}};
+    --background-secondary-alt: {{colors.background.default.hex}};
+    --chat-background-default: {{colors.background.default.hex}};
+    --modal-background: {{colors.background.default.hex}};
+    --modal-footer-background: {{colors.background.default.hex}};
+    --app-frame-background: {{colors.background.default.hex}};
+    --bg-surface-overlay-tmp: {{colors.background.default.hex}};
+    --background-surface-high: {{colors.surface_container.default.hex}};
+    --background-surface-higher: {{colors.surface_container.default.hex}};
+    --background-surface-highest: {{colors.surface_container.default.hex}};
+    --background-floating: {{colors.surface_container.default.hex}};
+    --bg-surface-raised: {{colors.surface_container.default.hex}};
+    --background-code: {{colors.surface_container.default.hex}};
+    --card-background-default: {{colors.surface_container.default.hex}};
+    --channeltextarea-background: {{colors.surface_container.default.hex}};
+    --input-background-default: {{colors.surface_container.default.hex}};
+    --user-profile-overlay-background: {{colors.surface_container.default.hex}};
+    --user-profile-toolbar-background: {{colors.surface_container.default.hex}};
+
+    /* text and icons */
+    --text-default: {{colors.on_surface.default.hex}};
+    --text-strong: {{colors.on_surface.default.hex}};
+    --text-normal: {{colors.on_surface.default.hex}};
+    --header-primary: {{colors.on_surface.default.hex}};
+    --interactive-text-active: {{colors.on_surface.default.hex}};
+    --interactive-text-hover: {{colors.on_surface.default.hex}};
+    --interactive-icon-active: {{colors.on_surface.default.hex}};
+    --interactive-icon-hover: {{colors.on_surface.default.hex}};
+    --input-text-default: {{colors.on_surface.default.hex}};
+    --icon-strong: {{colors.on_surface.default.hex}};
+    --control-secondary-text-default: {{colors.on_surface.default.hex}};
+    --control-secondary-text-hover: {{colors.on_surface.default.hex}};
+    --control-secondary-text-active: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-default: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-hover: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-active: {{colors.on_surface.default.hex}};
+    --text-muted: {{colors.on_surface_variant.default.hex}};
+    --text-subtle: {{colors.on_surface_variant.default.hex}};
+    --header-secondary: {{colors.on_surface_variant.default.hex}};
+    --interactive-text-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-icon-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-normal: {{colors.on_surface_variant.default.hex}};
+    --channels-default: {{colors.on_surface_variant.default.hex}};
+    --channel-icon: {{colors.on_surface_variant.default.hex}};
+    --icon-default: {{colors.on_surface_variant.default.hex}};
+    --icon-muted: {{colors.on_surface_variant.default.hex}};
+    --icon-subtle: {{colors.on_surface_variant.default.hex}};
+    --channel-text-area-placeholder: {{colors.on_surface_variant.default.hex}};
+    --input-placeholder-text-default: {{colors.on_surface_variant.default.hex}};
+    --input-icon-default: {{colors.on_surface_variant.default.hex}};
+    --control-icon-only-icon-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-muted: {{colors.outline.default.hex}};
+
+    /* lines */
+    --border-subtle: {{colors.outline_variant.default.hex}};
+    --border-muted: {{colors.outline_variant.default.hex}};
+    --border-normal: {{colors.outline_variant.default.hex}};
+    --border-strong: {{colors.outline_variant.default.hex}};
+    --app-frame-border: {{colors.outline_variant.default.hex}};
+    --input-border-default: {{colors.outline_variant.default.hex}};
+    --user-profile-border: {{colors.outline_variant.default.hex}};
+    --user-profile-toolbar-border: {{colors.outline_variant.default.hex}};
+    --scrollbar-auto-thumb: {{colors.outline_variant.default.hex}};
+    --scrollbar-thin-thumb: {{colors.outline_variant.default.hex}};
+
+    /* the accent */
+    --brand-260: {{colors.primary.default.hex}};
+    --brand-360: {{colors.primary.default.hex}};
+    --brand-500: {{colors.primary.default.hex}};
+    --background-brand: {{colors.primary.default.hex}};
+    --text-brand: {{colors.primary.default.hex}};
+    --text-link: {{colors.primary.default.hex}};
+    --mention-foreground: {{colors.primary.default.hex}};
+    --input-border-active: {{colors.primary.default.hex}};
+    --control-brand-foreground: {{colors.primary.default.hex}};
+    --control-brand-foreground-new: {{colors.primary.default.hex}};
+    --control-primary-background-default: {{colors.primary.default.hex}};
+    --checkbox-background-selected-default: {{colors.primary.default.hex}};
+    --radio-background-selected-default: {{colors.primary.default.hex}};
+    --badge-background-default: {{colors.primary.default.hex}};
+    --control-primary-text-default: {{colors.on_primary.default.hex}};
+    --control-primary-text-hover: {{colors.on_primary.default.hex}};
+    --control-primary-text-active: {{colors.on_primary.default.hex}};
+    --control-primary-icon-default: {{colors.on_primary.default.hex}};
+    --control-primary-icon-hover: {{colors.on_primary.default.hex}};
+    --control-primary-icon-active: {{colors.on_primary.default.hex}};
+    --badge-text-default: {{colors.on_primary.default.hex}};
+
+    /* buttons that are not the main one */
+    --control-secondary-background-default: {{colors.surface_container_high.default.hex}};
+    --checkbox-background-default: {{colors.surface_container_high.default.hex}};
+    --radio-background-default: {{colors.surface_container_high.default.hex}};
+    --control-secondary-background-hover: {{colors.surface_container_highest.default.hex}};
+    --control-secondary-background-active: {{colors.surface_container_highest.default.hex}};
+
+    /* warnings */
+    --red-400: {{colors.error.default.hex}};
+    --status-danger: {{colors.error.default.hex}};
+    --text-feedback-critical: {{colors.error.default.hex}};
+    --icon-feedback-critical: {{colors.error.default.hex}};
+    --control-critical-secondary-text-default: {{colors.error.default.hex}};
+
+    /* washes: what is under the pointer, chosen, or naming you */
+    --background-mod-subtle: color-mix(in srgb, {{colors.on_surface.default.hex}} 5%, transparent);
+    --background-mod-muted: color-mix(in srgb, {{colors.on_surface.default.hex}} 5%, transparent);
+    --background-mod-normal: color-mix(in srgb, {{colors.on_surface.default.hex}} 9%, transparent);
+    --background-mod-strong: color-mix(in srgb, {{colors.on_surface.default.hex}} 14%, transparent);
+    --interactive-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 6%, transparent);
+    --interactive-background-selected: color-mix(in srgb, {{colors.on_surface.default.hex}} 11%, transparent);
+    --interactive-background-active: color-mix(in srgb, {{colors.on_surface.default.hex}} 11%, transparent);
+    --control-icon-only-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 8%, transparent);
+    --message-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 4%, transparent);
+    --message-mentioned-background-default: color-mix(in srgb, {{colors.primary.default.hex}} 12%, transparent);
+    --message-mentioned-background-hover: color-mix(in srgb, {{colors.primary.default.hex}} 17%, transparent);
+    --mention-background: color-mix(in srgb, {{colors.primary.default.hex}} 16%, transparent);
+    --message-reacted-background-default: color-mix(in srgb, {{colors.primary.default.hex}} 20%, transparent);
+    --control-primary-background-hover: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 12%);
+    --control-primary-background-active: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 20%);
+}
+]==],
+    ["discord/pleamar"] = [==[
+/**
+ * @name Pleamar
+ * @description The colours of your Vitreus theme.
+ * @author XimoCP
+ */
+/* pleamar-theme-engine */
+
+/* Only colours: Discord keeps its own fonts, sizes and layout. A profile with its own colours keeps them. */
+.theme-dark:not(.custom-user-profile-theme),
+.theme-light:not(.custom-user-profile-theme) {
+    /* windows, side lists, chat */
+    --background-base-lowest: {{colors.background.default.hex}};
+    --background-base-lower: {{colors.background.default.hex}};
+    --background-base-low: {{colors.background.default.hex}};
+    --background-primary: {{colors.background.default.hex}};
+    --background-tertiary: {{colors.background.default.hex}};
+    --background-secondary: {{colors.background.default.hex}};
+    --background-secondary-alt: {{colors.background.default.hex}};
+    --chat-background-default: {{colors.background.default.hex}};
+    --modal-background: {{colors.background.default.hex}};
+    --modal-footer-background: {{colors.background.default.hex}};
+    --app-frame-background: {{colors.background.default.hex}};
+    --bg-surface-overlay-tmp: {{colors.background.default.hex}};
+    --background-surface-high: {{colors.surface_container.default.hex}};
+    --background-surface-higher: {{colors.surface_container.default.hex}};
+    --background-surface-highest: {{colors.surface_container.default.hex}};
+    --background-floating: {{colors.surface_container.default.hex}};
+    --bg-surface-raised: {{colors.surface_container.default.hex}};
+    --background-code: {{colors.surface_container.default.hex}};
+    --card-background-default: {{colors.surface_container.default.hex}};
+    --channeltextarea-background: {{colors.surface_container.default.hex}};
+    --input-background-default: {{colors.surface_container.default.hex}};
+    --user-profile-overlay-background: {{colors.surface_container.default.hex}};
+    --user-profile-toolbar-background: {{colors.surface_container.default.hex}};
+
+    /* text and icons */
+    --text-default: {{colors.on_surface.default.hex}};
+    --text-strong: {{colors.on_surface.default.hex}};
+    --text-normal: {{colors.on_surface.default.hex}};
+    --header-primary: {{colors.on_surface.default.hex}};
+    --interactive-text-active: {{colors.on_surface.default.hex}};
+    --interactive-text-hover: {{colors.on_surface.default.hex}};
+    --interactive-icon-active: {{colors.on_surface.default.hex}};
+    --interactive-icon-hover: {{colors.on_surface.default.hex}};
+    --input-text-default: {{colors.on_surface.default.hex}};
+    --icon-strong: {{colors.on_surface.default.hex}};
+    --control-secondary-text-default: {{colors.on_surface.default.hex}};
+    --control-secondary-text-hover: {{colors.on_surface.default.hex}};
+    --control-secondary-text-active: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-default: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-hover: {{colors.on_surface.default.hex}};
+    --control-secondary-icon-active: {{colors.on_surface.default.hex}};
+    --text-muted: {{colors.on_surface_variant.default.hex}};
+    --text-subtle: {{colors.on_surface_variant.default.hex}};
+    --header-secondary: {{colors.on_surface_variant.default.hex}};
+    --interactive-text-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-icon-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-normal: {{colors.on_surface_variant.default.hex}};
+    --channels-default: {{colors.on_surface_variant.default.hex}};
+    --channel-icon: {{colors.on_surface_variant.default.hex}};
+    --icon-default: {{colors.on_surface_variant.default.hex}};
+    --icon-muted: {{colors.on_surface_variant.default.hex}};
+    --icon-subtle: {{colors.on_surface_variant.default.hex}};
+    --channel-text-area-placeholder: {{colors.on_surface_variant.default.hex}};
+    --input-placeholder-text-default: {{colors.on_surface_variant.default.hex}};
+    --input-icon-default: {{colors.on_surface_variant.default.hex}};
+    --control-icon-only-icon-default: {{colors.on_surface_variant.default.hex}};
+    --interactive-muted: {{colors.outline.default.hex}};
+
+    /* lines */
+    --border-subtle: {{colors.outline_variant.default.hex}};
+    --border-muted: {{colors.outline_variant.default.hex}};
+    --border-normal: {{colors.outline_variant.default.hex}};
+    --border-strong: {{colors.outline_variant.default.hex}};
+    --app-frame-border: {{colors.outline_variant.default.hex}};
+    --input-border-default: {{colors.outline_variant.default.hex}};
+    --user-profile-border: {{colors.outline_variant.default.hex}};
+    --user-profile-toolbar-border: {{colors.outline_variant.default.hex}};
+    --scrollbar-auto-thumb: {{colors.outline_variant.default.hex}};
+    --scrollbar-thin-thumb: {{colors.outline_variant.default.hex}};
+
+    /* the accent */
+    --brand-260: {{colors.primary.default.hex}};
+    --brand-360: {{colors.primary.default.hex}};
+    --brand-500: {{colors.primary.default.hex}};
+    --background-brand: {{colors.primary.default.hex}};
+    --text-brand: {{colors.primary.default.hex}};
+    --text-link: {{colors.primary.default.hex}};
+    --mention-foreground: {{colors.primary.default.hex}};
+    --input-border-active: {{colors.primary.default.hex}};
+    --control-brand-foreground: {{colors.primary.default.hex}};
+    --control-brand-foreground-new: {{colors.primary.default.hex}};
+    --control-primary-background-default: {{colors.primary.default.hex}};
+    --checkbox-background-selected-default: {{colors.primary.default.hex}};
+    --radio-background-selected-default: {{colors.primary.default.hex}};
+    --badge-background-default: {{colors.primary.default.hex}};
+    --control-primary-text-default: {{colors.on_primary.default.hex}};
+    --control-primary-text-hover: {{colors.on_primary.default.hex}};
+    --control-primary-text-active: {{colors.on_primary.default.hex}};
+    --control-primary-icon-default: {{colors.on_primary.default.hex}};
+    --control-primary-icon-hover: {{colors.on_primary.default.hex}};
+    --control-primary-icon-active: {{colors.on_primary.default.hex}};
+    --badge-text-default: {{colors.on_primary.default.hex}};
+
+    /* buttons that are not the main one */
+    --control-secondary-background-default: {{colors.surface_container_high.default.hex}};
+    --checkbox-background-default: {{colors.surface_container_high.default.hex}};
+    --radio-background-default: {{colors.surface_container_high.default.hex}};
+    --control-secondary-background-hover: {{colors.surface_container_highest.default.hex}};
+    --control-secondary-background-active: {{colors.surface_container_highest.default.hex}};
+
+    /* warnings */
+    --red-400: {{colors.error.default.hex}};
+    --status-danger: {{colors.error.default.hex}};
+    --text-feedback-critical: {{colors.error.default.hex}};
+    --icon-feedback-critical: {{colors.error.default.hex}};
+    --control-critical-secondary-text-default: {{colors.error.default.hex}};
+
+    /* washes: what is under the pointer, chosen, or naming you */
+    --background-mod-subtle: color-mix(in srgb, {{colors.on_surface.default.hex}} 5%, transparent);
+    --background-mod-muted: color-mix(in srgb, {{colors.on_surface.default.hex}} 5%, transparent);
+    --background-mod-normal: color-mix(in srgb, {{colors.on_surface.default.hex}} 9%, transparent);
+    --background-mod-strong: color-mix(in srgb, {{colors.on_surface.default.hex}} 14%, transparent);
+    --interactive-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 6%, transparent);
+    --interactive-background-selected: color-mix(in srgb, {{colors.on_surface.default.hex}} 11%, transparent);
+    --interactive-background-active: color-mix(in srgb, {{colors.on_surface.default.hex}} 11%, transparent);
+    --control-icon-only-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 8%, transparent);
+    --message-background-hover: color-mix(in srgb, {{colors.on_surface.default.hex}} 4%, transparent);
+    --message-mentioned-background-default: color-mix(in srgb, {{colors.primary.default.hex}} 12%, transparent);
+    --message-mentioned-background-hover: color-mix(in srgb, {{colors.primary.default.hex}} 17%, transparent);
+    --mention-background: color-mix(in srgb, {{colors.primary.default.hex}} 16%, transparent);
+    --message-reacted-background-default: color-mix(in srgb, {{colors.primary.default.hex}} 20%, transparent);
+    --control-primary-background-hover: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 12%);
+    --control-primary-background-active: color-mix(in srgb, {{colors.primary.default.hex}}, {{colors.on_primary.default.hex}} 20%);
 }
 ]==],
 }

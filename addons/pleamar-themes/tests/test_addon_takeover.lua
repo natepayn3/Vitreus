@@ -97,6 +97,8 @@ run = function(program, args, cb)
         out = "image: /tmp/wall.jpg\n"
     elseif program == "kitty" then
         code = 0
+    elseif program == "busctl" then
+        code = 0
     elseif program == "pkill" then
         code = 0
     else
