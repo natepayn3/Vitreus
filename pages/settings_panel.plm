@@ -100,8 +100,6 @@ part SettingsPanel {
         ellipse { at: pcx + 336.75 * pu, hy; radius: 13 * pu; color: ink; opacity: 5% + 10% * set_x.hover }
         line { from: pcx + 332.25 * pu, hy - 4.5 * pu; to: pcx + 341.25 * pu, hy + 4.5 * pu; width: 1.5 * pu; color: ink; opacity: 60% + 40% * set_x.hover }
         line { from: pcx + 341.25 * pu, hy - 4.5 * pu; to: pcx + 332.25 * pu, hy + 4.5 * pu; width: 1.5 * pu; color: ink; opacity: 60% + 40% * set_x.hover }
-        zone box set_x { at: pcx + 336.75 * pu, hy; size: 28 * pu, 28 * pu; corner: 14 * pu; cursor: pointer }
-        on press set_x { panel = none }
 
         //  Sidebar: the sections, grouped. One so far.
         //  Obsidian: the sidebar is a solid plate a step lighter than the shell, with a small tight shadow, in place of the veil.
@@ -545,6 +543,9 @@ part SettingsPanel {
         on press set_scroll_menu { scroll_pick = 0 }
         zone box set_scroll_page { at: spx + 442 * pw, sby + 12 * pu; size: 18 * pu, 18 * pu; corner: 3 * pu; cursor: pointer; label: "Scroll the page"; active: panel == settings }
         on press set_scroll_page { scroll_pick = 1 }
+        //  The X of the header, after every page: a press goes to the zone declared last, and a page that has been scrolled can reach up here (its `clip` does not cut its zones).
+        zone box set_x { at: pcx + 336.75 * pu, hy; size: 28 * pu, 28 * pu; corner: 14 * pu; cursor: pointer }
+        on press set_x { panel = none }
         on key Tab while panel == settings and not kb_cap and not font_dd_open { scroll_pick = if(scroll_pick == 0, 1, 0) }
     }
 }

@@ -17,7 +17,9 @@ part Addons {
                 move: 0, -ad.off
                 group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 16 * pu + 0.5); text "Turn on the ones you want · drag a card to reorder the dock" { at: floor(spx + 14 * pw + 0.5), floor(sby + 16 * pu + 0.5); anchor: left center; size: 13.5; color: faint; width: (420 * pw) / rs; lines: 1; family: "Space Grotesk" } }
                 group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + 70 * pu + 0.5); show: addons.count == 0; text "No add-ons yet" { at: floor(spx + 14 * pw + 0.5), floor(sby + 70 * pu + 0.5); anchor: left center; size: 17; weight: 700; color: faint; family: "Space Grotesk" } }
-                zone box adr_area { from: spx - 8 * pw, sby + 26 * pu; size: 454 * pw, (addons.count * 80 + 20) * pu; active: addons.count > 1 }
+                //  Only what shows of the page: a `clip` cuts what is painted and not what is pressed, so a zone as tall as the list went up over the header with the scroll, and
+                //  took the presses of the X. It stays put (`ad.off` undoes the group's move), and a drag that began in it goes on outside.
+                zone box adr_area { from: spx - 8 * pw, sby + ad.off; size: 454 * pw, set.h * pu; active: addons.count > 1 }
                 on drag adr_area while adr_drag >= 0 { adr_py = (pointer.y - sby + ad.off) / pu; emit adr_move }
                 on release adr_area while adr_drag >= 0 { emit adr_drop }
                 //  Drag a card to move it: the add-on pill follows the order of the cards. The card being dragged follows the pointer and is drawn last (pass 1); the others glide to the slots the logic gives them
@@ -38,7 +40,10 @@ part Addons {
                     group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (adt + 38) * pu + 0.5); text addons.$i.desc { at: floor(spx + 14 * pw + 0.5), floor(sby + (adt + 38) * pu + 0.5); anchor: left center; size: 14; width: (350 * pw) / rs; lines: 1; color: faint; family: "Space Grotesk" } }
                     group { scale: rs; pivot: floor(spx + 14 * pw + 0.5), floor(sby + (adt + 54) * pu + 0.5); text addons.$i.by { at: floor(spx + 14 * pw + 0.5), floor(sby + (adt + 54) * pu + 0.5); anchor: left center; size: 12.5; width: (350 * pw) / rs; lines: 1; color: mix(faint, mint, if(addons.$i.need, 1, 0)); opacity: 65% + 30% * if(addons.$i.need, 1, 0); family: "Space Grotesk" } }
                     SettingsSwitch(spx + 424 * pw, sby + adc * pu, ad_pill.$i, ad_hit.$pass.$i.pressed, ad_hit.$pass.$i.hover, mint)
-                        zone box adr_card.$pass.$i { at: spx + 219 * pw, sby + adc * pu; size: 438 * pw, 72 * pu; corner: 14 * pu; cursor: if(adr_drag == i, grabbing, grab); active: addons.count > 1 and (sby + adc * pu) - ad.off > sby and (sby + adc * pu) - ad.off < sby + set.h * pu; label: "Drag to reorder this add-on" }
+                        //  The part of the card that shows, for the same reason.
+                        let adzt = max(adt * pu, ad.off)
+                        let adzb = min((adt + 72) * pu, ad.off + set.h * pu)
+                        zone box adr_card.$pass.$i { from: spx, sby + adzt; size: 438 * pw, max(0, adzb - adzt); corner: 14 * pu; cursor: if(adr_drag == i, grabbing, grab); active: addons.count > 1 and adzb > adzt; label: "Drag to reorder this add-on" }
                         on press adr_card.$pass.$i { adr_py = (pointer.y - sby + ad.off) / pu; adr_gy = adr_py - (36 + adry.$i * 80); adr_drag = i; emit adr_grab }
                         on release adr_card.$pass.$i { emit adr_drop }
                         zone box ad_hit.$pass.$i { at: spx + 424 * pw - 19 * du, sby + adc * pu; size: 44 * du, 28 * du; cursor: pointer; active: (sby + adc * pu) - ad.off > sby and (sby + adc * pu) - ad.off < sby + set.h * pu; label: "Add-on" }
