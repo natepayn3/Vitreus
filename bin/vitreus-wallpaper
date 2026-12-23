@@ -353,7 +353,7 @@ def cmd_img(args: list[str]) -> int:
         st = read_state()
         if (st.get("kind") == "video" and st.get("player") == "skwd"
                 and st.get("display") == path
-                and skwd_video_alive(st.get("source") or "")):
+                and skwd_video_alive(st.get("source") or st.get("path") or "")):
             return 0
         kill_mpvpaper()
         rc, msg = skwd_apply(path, "static", ms)
@@ -527,7 +527,8 @@ def cmd_sound(args: list[str]) -> int:
         return 0
     if st.get("player") == "mpvpaper" or (engine() == "awww" and st.get("player") != "skwd"):
         if not is_url(st.get("path") or ""):
-            return 0
+            print("vitreus-wallpaper: sound is only available for video links", file=sys.stderr)
+            return 1
         sock = st.get("socket") or ""
         if sock and mpvpaper_send(sock, {"command": ["set_property", "mute", "false" if on else "true"]}):
             with Lock():

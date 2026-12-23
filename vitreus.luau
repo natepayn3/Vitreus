@@ -4511,11 +4511,8 @@ end
 function wpv.play_video(f)
     run("vitreus-wallpaper", wpv.args(f), function() end)
 end
-function wpv.settle(f, keep_running)
+function wpv.settle(f)
     local was = wpv.cur
-    -- `wpv.keep`: the picker's cards are already playing this video as a try; it is kept running, not started again from the top
-    if wpv.keep and wpv.keep == f then keep_running = true end
-    wpv.keep = nil
     wpv.cur = wpv.is(f) and f or nil
     fact.st_feed = wpv.url(wpv.cur)        -- (the picker's field shows the speaker only while a link plays)
     wpv_save()
@@ -5229,7 +5226,7 @@ every(10000, function()
                 if wpv.tries_of ~= u then wpv.tries_of, wpv.tries = u, 0 end
                 wpv.tries = wpv.tries + 1
                 if wpv.tries > 5 then wpv.stuck = u return end
-                wpv.settle(u, true)
+                wpv.settle(u)
             end)
         elseif code == 0 then
             wpv.tries = 0
@@ -5252,7 +5249,7 @@ with_dirs(function(d)
             -- Not found: at login that is nearly always the network not being up yet, so the link is kept, and the watch above (which starts a
             -- link whose player is not running) asks again every 30 s; it is the one that drops a link really gone (`wpv.failed`).
             if not src then if wpv.url(f) then wpv.cur = f; fact.st_feed = true end check_wallpaper() return end
-            wpv.settle(f, true)
+            wpv.settle(f)
             iris_last_wp = nil                       -- awww's poster was taken for the wallpaper before this was known
             check_wallpaper()
         end)
@@ -11562,7 +11559,6 @@ require("logic/keybinds")()
                     end)
                 end)
             elseif target then
-                if C.vid and C.vid == target then wpv.keep = target end      -- the try playing now is the one kept: it goes on playing
                 C.vid = nil
                 wp_apply(target, { "--transition-type", "fade", "--transition-duration", "0.35", "--transition-fps", "60" }, done, nil, false)
             else
@@ -11788,7 +11784,6 @@ require("logic/keybinds")()
         wpv.early[u] = function()
             if C.st ~= mine then return end
             early = true
-            wpv.keep = u
             wpv.play_video(u)
         end
         wpv.src(u, function(src)
@@ -11797,7 +11792,7 @@ require("logic/keybinds")()
             C.st = C.st + 1
             if not src then
                 -- (found but no frame: the player started early goes, and the wallpaper there was plays again)
-                if early then wpv.keep = nil; wpv.settle(wpv.cur, false) end
+                if early then wpv.settle(wpv.cur) end
                 text.st_url = ""                 -- (the field empties: a dead link is not left in it)
                 text.st_status = tr("No video at that link (offline, private, or not a video)")
                 local gone = C.st
