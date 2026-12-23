@@ -7704,7 +7704,7 @@ scene Vitreus {
     //  against the right edge, like the desk; its icons are drawn where the mirror image falls. Sized as the docks are (`ms.u` is `dbu`, which comes later).
     //  `ms.o` is how far the desk stands aside for it, so the strip stays beside the desk's screen (attached, the desk's glass reaches over it, and the two are one piece).
     //  It is hidden until it is called: a press on the right tab (the Frame layouts; hovering only brings the tab out, as the other notches do), SUPER + D or the Island's myPad
-    //  button. Each of them pins it (`ms_pin`): it stays out until the right tab's three dots (left on the frame beside it), the key or the button put it away (or while one of its panels is open on this monitor).
+    //  button. Each of them pins it (`ms_pin`): it stays out until the chevron between its icons and the screen's edge (`ms_close`, pages/desk_strip.plm), the key or the button put it away (or while one of its panels is open on this monitor). The right tab is away while it is out.
     fact ms_pin = false                                       // brought out by the right tab, SUPER + D (logic/panel_monitor.luau) or the Island's myPad button, on the monitor `panel_scr`
     prop ms_ga.0 = 0 ~calm
     prop ms_ga.1 = 0 ~calm
@@ -7712,15 +7712,17 @@ scene Vitreus {
     prop ms_ga.3 = 0 ~calm
     //  `ms.free`: its open panel has been pulled away from it (as `desk_det`, written later): the panel then stands on its own, and the strip can be put away without it.
     let ms.free = if(desk_strip and (abs(desk_gx) + abs(desk_gy) > 0.5 or desk_gs < 0.999), 1, 0)
-    follow ms_ga.$screen = if(desk_strip and (ms_pin or (desk_open and ms.free < 0.5)) and panel_scr == screen.index, 1, 0)
+    let ms.want = desk_strip and (ms_pin or (desk_open and ms.free < 0.5)) and panel_scr == screen.index
+    follow ms_ga.$screen = if(ms.want, 1, 0)
     let ms.g = pick(screen.index, ms_ga.0, ms_ga.1, ms_ga.2, ms_ga.3) * sb
     let ms.u = 1.32 * (40 * bu - lf.t * fm) / 34             // the docks' unit (`dbu`), about a third bigger: the strip is the way into its tools, so it is larger than a dock (the right tab on its edge keeps its own size)
     let ms.p = 30 * ms.u                                       // from one icon to the next
-    let ms.t = 34 * ms.u                                       // how thick the pill is
+    let ms.e = 10 * ms.u                                       // the margin between the icons and the screen's edge, where the chevron that puts it away is
+    let ms.t = 34 * ms.u + ms.e                                // how thick the pill is
     let ms.r = 12 * ms.u                                       // how far it reaches into the frame (or off the screen, with no frame), so the two are one piece
     let ms.L = dk_n * ms.p + 8 * ms.u
     let ms.xe = screen.width - th.r * fm                       // the frame's inner edge
-    let ms.cx = ms.xe - ms.t / 2                               // the icons' line
+    let ms.cx = ms.xe - ms.e - 17 * ms.u                       // the icons' line
     let ms.cy = ncy
     //  A panel pulled away (`ms.free`) keeps the strip's room as it was when it was pulled (out: a panel can only be pulled from the strip while it is out), so its place is its own
     //  and it does not move as the strip comes and goes.
@@ -7824,10 +7826,6 @@ scene Vitreus {
     //  While a tab is out, its zones reach from the screen's edge to well past its tip (`nt_far` out of the frame) and past its ends (`nt_len`):
     //  the hover keeps it out and a press anywhere there opens its panel, so a pointer that overshoots the dots, either way, still lands on it.
     let nt_far = nt_d + 12 * cu
-    //  While the myPad strip is out the right tab rides out with it, on the strip's open edge (`nt_so`: how far out of the frame that edge is), so it stays in sight.
-    let nt_so = ms.t * ms.g
-    //  With the strip out, the right tab's hover zone stops just inside the strip's open edge (`nt_se`: how far in from the screen's edge it stops), clear of the icons.
-    let nt_se = if(ms.g > 0.3, th.r + nt_so - 2 * cu, 0)
     let nt_len = nt_w + 24 * cu
     //  (Each hover zone is a sliver of the edge until its tab starts coming out, and then the whole tab and that much more.)
     zone box ntz_t { at: mix(ncx, screen.width - ncx, rt), yo + (lf.t + if(nt_vis_t.$screen > 0.02, nt_far, 6 * cu)) / 2; size: nt_len, (lf.t + if(nt_vis_t.$screen > 0.02, nt_far, 6 * cu)); active: sb > 0.5 and lm > 0.5 }
@@ -8254,8 +8252,8 @@ scene Vitreus {
     on change dz.det < 0.05 while dz.det < 0.05 and desk_open { desk_ry = ncy + doy; impulse dbounce -200; impulse wobble -120; dprip: 0 ~16ms; dprip: 1 ~510ms after 30ms }
     on change dz0 < 0.06 while dz0 < 0.06 and not desk_open and fm > 0.5 { dprip: 0 ~16ms; dprip: 1 ~510ms after 30ms }
     follow desk_sel = desk_tab
-    zone box ntz_r { at: mix(screen.width - nt_se - (th.r + nt_so - nt_se + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)) / 2, nt_se + (th.r + nt_so - nt_se + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: (th.r + nt_so - nt_se + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)), nt_len; active: sb > 0.5 and fm > 0.5 and (not desk_open or ms.free > 0.5) }
-    zone box ntn_r { at: mix(screen.width - (th.r + nt_so + nt_far) / 2, (th.r + nt_so + nt_far) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: th.r + nt_so + nt_far, nt_len; cursor: pointer; active: fm > 0.5 and (nt_vis_r.$screen > 0.1 or ph_arm > 0) and (not desk_open or ms.free > 0.5) and not (desk_strip and ms.g > 0.3) }
+    zone box ntz_r { at: mix(screen.width - (th.r + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)) / 2, (th.r + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: (th.r + if(nt_vis_r.$screen > 0.02, nt_far, 6 * cu)), nt_len; active: sb > 0.5 and fm > 0.5 and (not desk_open or ms.free > 0.5) and ms.g < 0.3 }
+    zone box ntn_r { at: mix(screen.width - (th.r + nt_far) / 2, (th.r + nt_far) / 2, rt), mix(ncy, yo + vb - ncy, bt); size: th.r + nt_far, nt_len; cursor: pointer; active: fm > 0.5 and (nt_vis_r.$screen > 0.1 or ph_arm > 0) and (not desk_open or ms.free > 0.5) and not (desk_strip and ms.g > 0.3) }
     prop nt_vis_r.0 = 0 ~calm
     prop nt_vis_r.1 = 0 ~calm
     prop nt_vis_r.2 = 0 ~calm
@@ -8268,8 +8266,8 @@ scene Vitreus {
     prop nt_hold_r.1 = 0 ~238ms
     prop nt_hold_r.2 = 0 ~238ms
     prop nt_hold_r.3 = 0 ~238ms
-    follow nt_hold_r.$screen = if(max(ntz_r.hover, max(ntn_r.hover, ms_close.hover)) > 0.5, 1, 0)
-    follow nt_vis_r.$screen = if(not desk_open or ms.free > 0.5, if(nt_hold_r.$screen > 0.3 or ((ph_ok > 0 or ph_arm > 0) and fm > 0.5), 1, 0), 0)       // with the myPad strip out it rests tucked into the strip's open edge (the dots just inside it, clear of the icons) and comes out on hover, as from the frame (in while a panel stands beside the strip, where the tab would be under it)
+    follow nt_hold_r.$screen = if(max(ntz_r.hover, ntn_r.hover) > 0.5, 1, 0)
+    follow nt_vis_r.$screen = if((not desk_open or ms.free > 0.5) and not ms.want, if(nt_hold_r.$screen > 0.3 or ((ph_ok > 0 or ph_arm > 0) and fm > 0.5), 1, 0), 0)       // (away while the myPad strip is out, or a panel stands where the tab would be)
     on press ntn_r while not desk_strip { panel_scr = screen.index; desk_tab = desk_start; desk_open = true }
     on press ntn_r while desk_strip { panel_scr = screen.index; ms_pin = true }      // with the myPad strip the press brings out the strip, pinned, as SUPER + D does
     //  The focus timer (see the Focus section of vitreus.luau).
@@ -9679,14 +9677,11 @@ scene Vitreus {
             }
         }
         //  The right tab's three dots (stacked, since the tab is on the side). They fade as the desk comes out over them, but not for a strip panel pulled away (`ms.free`):
-        //  that one is elsewhere, and the tab still brings out the strip. While the myPad strip is out they ride out on its tab, on the strip's open edge, and a press on them
-        //  puts it away (`ms_close`, pages/desk_strip.plm).
+        //  that one is elsewhere, and the tab still brings out the strip. While the myPad strip is out they are gone, with their tab.
         group {
             show: fm > 0.35 and sb > 0.5
-            //  Tucked into the myPad strip's edge they sit nearer it than they do on the frame (`nt_po` further out), so they stay clear of the icons.
-            let nt_po = (th.r / 2 - 1.8 * cu) * ms.g * (1 - nt_vis_r.$screen)
             repeat i in 0..3 {
-                ellipse { at: mix(screen.width - th.r / 2 - nt_so - nt_po - (th.r + nt_d) / 2 * nt_vis_r.$screen, th.r / 2 + nt_so + nt_po + (th.r + nt_d) / 2 * nt_vis_r.$screen, rt), mix(ncy, yo + vb - ncy, bt) + (i - 1) * 6.5 * cu; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * max(ntn_r.hover, ms_close.hover)) * (1 - clamp(dz0, 0, 1) * (1 - ms.free)) }
+                ellipse { at: mix(screen.width - th.r / 2 - (th.r + nt_d) / 2 * nt_vis_r.$screen, th.r / 2 + (th.r + nt_d) / 2 * nt_vis_r.$screen, rt), mix(ncy, yo + vb - ncy, bt) + (i - 1) * 6.5 * cu; radius: 1.6 * cu; color: ink; opacity: (35% + 55% * ntn_r.hover) * (1 - clamp(dz0, 0, 1) * (1 - ms.free)) * (1 - clamp(ms.g * 2, 0, 1)) }
             }
         }
     include "pages/desk.plm"
