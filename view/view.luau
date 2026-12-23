@@ -404,6 +404,7 @@ local function open(path)
             stop_video()
             fact.playing = false
             pdf.close()
+            st.locked = nil
             st.dir = dir
             st.names = { pick }
             st.i = 1

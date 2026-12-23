@@ -17,6 +17,7 @@ return function(h, pdf)
     local hits, at = {}, 0     -- what was found: { page, nth on that page }, and which one is shown
     local asked = 0            -- goes up with every thing looked for
     local reading = false
+    local reads = 0            -- which reading of the document is the one waited for
 
     -- ── words as they are compared: small letters, without accents ──
     local FOLD = {}
@@ -275,9 +276,10 @@ return function(h, pdf)
         fact.find_state = 1
         local script = 'f=$1; pw=$2; set -- -bbox-layout -cropbox; [ -n "$pw" ] && set -- "$@" -upw "$pw"; '
             .. "nice pdftotext \"$@\" \"$f\" - 2> /dev/null | sed -n 's/^ *<word [^>]*>\\(.*\\)<\\/word>$/\\1/p; s/^ *<page .*/<p>/p'"
-        local mine = asked
+        reads = reads + 1
+        local mine = reads
         run("sh", { "-c", script, "sh", path, pdf.password() }, function(out)
-            if pdf.path() ~= path or not reading then return end
+            if mine ~= reads or pdf.path() ~= path or not reading then return end
             reading = false
             local pages, any = {}, false
             local words

@@ -181,6 +181,7 @@ return function(h)
     end
 
     function P.close()
+        ids = ids + 1          -- (one still being opened is let go too: it came up over the picture opened after it)
         if not doc then return end
         local gone = {}
         for _, f in pairs(doc.files) do gone[#gone + 1] = f.file end
@@ -221,6 +222,7 @@ return function(h)
             if code ~= 0 or not n or n < 1 or not sizes[1] or sizes[1].w <= 0 or sizes[1].h <= 0 then
                 if o.again then return end
                 P.close()
+                st.locked = nil        -- (a locked one asked for before this: the trash and Show in Files took that one instead)
                 text.sub = ""
                 if out:find("Incorrect password", 1, true) then
                     h.nothing("This document is locked", "Write its password to read it", false, "Show it in Files", path)
@@ -243,7 +245,8 @@ return function(h)
             end
             local size, mtime = out:match("@stat (%d+) (%d+)")
             local old = doc
-            local keep = o.again and old and old.shown and fact.ready
+            if o.again and old then page = old.page end                -- (turned meanwhile)
+            local keep = o.again and old and old.shown == old.page and fact.ready
             P.close()
             fact.is_video = false
             doc = {

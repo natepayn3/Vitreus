@@ -21,7 +21,7 @@ return function(h, pdf, words)
     local busy, again = false, false
     local made = 0
     local dirty = {}                         -- the pages whose marks changed since the copy shown was made
-    local fresh = nil                        -- the mark just made: the one to give up if it cannot be written
+    local good = {}                          -- the marks known to go in (written once, or kept from another day): the others are given up if they cannot be written
 
     local past = {}                          -- the marks as they were before each change, for taking it back: { list, page }
     local theirs = {}                        -- the notes the document came with: { page, box, text }
@@ -90,20 +90,35 @@ return function(h, pdf, words)
                 return
             end
             if code ~= 0 then
-                again = false
-                if fresh and marks[#marks] == fresh then
-                    table.remove(marks)
-                    table.remove(past)
-                    fact.marks_n = #marks
+                for p in pairs(pages) do dirty[p] = true end
+                -- the newest of those tried that never went in is given up, and what is left is tried again
+                local bad
+                for i = #marks, 1, -1 do
+                    if with[marks[i]] and not good[marks[i]] then bad = table.remove(marks, i) break end
+                end
+                if bad then
+                    local before
+                    for i, was in ipairs(past) do
+                        local k = table.find(was[1], bad)
+                        if k then table.remove(was[1], k) before = before or i - 1 end
+                    end
+                    before = before or #past
+                    if before > 0 then table.remove(past, before) end
+                    local left = {}
+                    for _, l in ipairs(live) do if l.mark ~= bad then left[#left + 1] = l end end
+                    live = left
                     store()
                 end
-                fresh = nil
-                live = {}
+                fact.marks_n = #marks
+                fact.mk_past = #past + #marks
                 draw_live()
                 say(WHY[code] or "That mark could not be written")
+                local more = again
+                again = false
+                if bad or more then apply() end
                 return
             end
-            if fresh and with[fresh] then fresh = nil end
+            good = with
             local ver = pdf.marked(target, pages)
             for _, l in ipairs(live) do if with[l.mark] and not l.ver then l.ver = ver end end
             if again then again = false apply() end
@@ -133,7 +148,6 @@ return function(h, pdf, words)
         remember(m.page)
         marks[#marks + 1] = m
         dirty[m.page] = true
-        fresh = m
         fact.marks_n = #marks
         store()
         apply()
@@ -147,6 +161,7 @@ return function(h, pdf, words)
         live = {}
         if path == p then draw_live() fact.marks_n = #marks if #marks > 0 then M.all_dirty() apply() end return end
         path, marks = p, {}
+        good, dirty = {}, {}
         fact.marks_n = 0
         theirs = {}
         past = {}
@@ -162,6 +177,7 @@ return function(h, pdf, words)
             local ok, j = pcall(json.decode, out)
             if not ok or type(j) ~= "table" or type(j.marks) ~= "table" or #j.marks == 0 then return end
             marks = j.marks
+            for _, m in ipairs(marks) do good[m] = true end
             M.all_dirty()
             say("Your marks are back, not saved yet")
             apply()
@@ -298,7 +314,6 @@ return function(h, pdf, words)
         elseif #marks > 0 then page = table.remove(marks).page         -- (marks of another day: the last one first)
         else return end
         dirty[page] = true
-        fresh = nil
         local has = {}
         for _, m in ipairs(marks) do has[m] = true end
         local left = {}
@@ -317,7 +332,12 @@ return function(h, pdf, words)
         if saving or not path then return end
         if #marks == 0 then say("There is nothing marked to save") return end
         saving = true
-        local of, page, n = path, pdf.shown(), #marks
+        local of, page, was = path, pdf.shown(), table.clone(marks)
+        local function same()
+            if #marks ~= #was then return false end
+            for i, m in ipairs(marks) do if m ~= was[i] then return false end end
+            return true
+        end
         local script = PY .. 'd=$(dirname -- "$1"); b=$(basename -- "$1"); b=${b%.*}; b=$(printf %s "$b" | sed -E "s/ marked( [0-9]+)?$//"); t="$d/$b marked.pdf"; k=2; '
             .. 'while [ -e "$t" ]; do t="$d/$b marked $k.pdf"; k=$((k + 1)); done; [ -w "$d" ] || exit 7; python3 "$v" "$1" "$t"; c=$?; [ $c = 0 ] && printf %s "$t"; exit $c'
         run("sh", { "-c", script, "sh", path }, function(out, code)
@@ -327,7 +347,7 @@ return function(h, pdf, words)
                 return
             end
             local copy = out or ""
-            if path ~= of or #marks ~= n then say("Saved as " .. h.base_of(copy)) return end      -- (marked meanwhile: those are not in it)
+            if path ~= of or not same() then say("Saved as " .. h.base_of(copy)) return end      -- (marked meanwhile: those are not in it)
             local pw = pdf.password()
             marks = {}
             fact.marks_n = 0

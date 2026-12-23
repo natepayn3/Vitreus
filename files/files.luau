@@ -4508,7 +4508,7 @@ function F.remember_login(uri, creds)
     if share then args[#args + 1] = "object"; args[#args + 1] = share end
     if port and port ~= "" then args[#args + 1] = "port"; args[#args + 1] = port end
     run("secret-tool", args, function(out, code)
-        if code ~= 0 then say("Connected, but the password could not be kept: no keyring is running (KWallet, GNOME Keyring or KeePassXC)", 10) end
+        if code ~= 0 then say("Connected, but no keyring to keep the password", 10) end
     end, { input = creds.pw, errors = true })
 end
 
@@ -4521,7 +4521,9 @@ function F.from_kwallet(uri, done)
     host = (host or uri:match("^%a[%w+.-]*://([^/:]+)") or ""):lower()
     local proto = (uri:match("^(%a[%w+.-]*)://") or ""):lower()
     if host == "" then return done(nil) end
-    run("kwallet-query", { "-l", "-f", "Passwords", "kdewallet" }, function(out, code)
+    -- (a minute at most each: with its question left unanswered, or nowhere to be seen, the login dialog never came)
+    local function ask(args, f) run("sh", { "-c", 'exec timeout 60 kwallet-query "$@"', "sh", table.unpack(args) }, f) end
+    ask({ "-l", "-f", "Passwords", "kdewallet" }, function(out, code)
         if code ~= 0 then return done(nil) end
         local keys = {}
         for k in (out or ""):gmatch("[^\n]+") do
@@ -4534,7 +4536,7 @@ function F.from_kwallet(uri, done)
         local function try(i)
             local k = keys[i]
             if not k then return done(nil) end
-            run("kwallet-query", { "-r", k, "-f", "Passwords", "kdewallet" }, function(m, c)
+            ask({ "-r", k, "-f", "Passwords", "kdewallet" }, function(m, c)
                 local ok, map = pcall(json.decode, m or "")
                 if c ~= 0 or not ok or type(map) ~= "table" then return try(i + 1) end
                 local pick
@@ -4569,10 +4571,85 @@ function F.uri_with_user(uri, creds)
     if scheme == "smb://" and creds.domain and creds.domain ~= "" then who = uri_escape(creds.domain) .. ";" .. who end
     return scheme .. who .. "@" .. rest
 end
+-- An address as it is typed, made into one: nas/share, //nas/share and Windows's \\nas\share are all smb://nas/share.
+function F.net_uri(v)
+    local scheme, rest = v:match("^(%a[%w+.-]*):[/\\][/\\]+(.*)$")
+    if not scheme then scheme, rest = "smb", (v:gsub("^[/\\]+", "")) end
+    if not rest:find("@", 1, true) then rest = rest:gsub("\\", "/") end        -- (DOMAIN\user@host keeps its own)
+    scheme = scheme:lower()
+    return (scheme == "cifs" and "smb" or scheme) .. "://" .. rest
+end
+-- The name of a Windows server, as this computer can find it. Samba does not say when a name leads nowhere: it asks for a login, and then fails with
+-- the same "Invalid argument" as a login refused, so every password looked wrong. A bare name (nas) is also looked for as nas.local, and
+-- by Windows's own broadcast. It prints the name (or the address) to use, and exits 4 when there is none.
+F.FINDHOST = [==[
+import re, socket, subprocess, sys
+name = sys.argv[1]
+def known(n):
+    try:
+        return bool(socket.getaddrinfo(n, 445))
+    except (OSError, UnicodeError):
+        return False
+def asked(argv, pattern):
+    try:
+        out = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=6).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(pattern, out, re.M)
+    return m and m.group(1)
+bare = "." not in name
+local = name + ".local" if bare else name
+use = name if known(name) else local if bare and known(local) else None
+if not use and local.lower().endswith(".local"):
+    use = asked(["avahi-resolve-host-name", "-4", "-n", local], r"\s(\d+\.\d+\.\d+\.\d+)\s*$")
+if not use and bare and len(name) <= 15:
+    use = asked(["nmblookup", name], r"^(\d+\.\d+\.\d+\.\d+)\s.*<00>")
+if not use:
+    sys.exit(4)
+print(use)
+]==]
+function F.find_host(uri, done)
+    local who, at, tail = uri:match("^smb://([^/]*@)([^/]*)(.*)$")
+    if not who then who = "" at, tail = uri:match("^smb://([^/]*)(.*)$") end
+    if not at or at == "" or at:sub(1, 1) == "[" then return done(uri) end
+    local host, port = at:match("^([^:]*)(:?%d*)$")
+    if not host then return done(uri) end
+    run("python3", { "-I", "-c", F.FINDHOST, unescape(host) }, function(out, code)
+        if code == 4 then return done(nil, unescape(host)) end
+        local use = trim(out)
+        if code ~= 0 or use == "" or use == unescape(host) then return done(uri) end
+        log("Files: " .. host .. " found as " .. use)
+        done("smb://" .. who .. use .. port .. tail)
+    end)
+end
+-- A server with no share named (smb://nas): gvfs has no folder for it, so its shares are listed and one is chosen, with the same login.
+function F.pick_share(target, mode, creds)
+    local base = target:gsub("/+$", "")
+    run("gio", { "list", "-l", "-a", "standard::display-name,standard::target-uri", base .. "/" }, function(out, code)
+        local rows = {}
+        for l in (out or ""):gmatch("[^\n]+") do
+            local seg = l:match("standard::target%-uri=smb://[^/%s]+/([^/%s]+)")
+            if seg then rows[#rows + 1] = { label = unescape(seg), ic = 8, uri = base .. "/" .. seg } end
+        end
+        local host = F.net_key(base)
+        if code ~= 0 then say("Can't list its shares: try " .. host .. "/share", 10) return end
+        if #rows == 0 then say("No shares to show: try " .. host .. "/share", 10) return end
+        table.sort(rows, function(a, b) return a.label:lower() < b.label:lower() end)
+        say("")
+        F.pick("Shares on " .. host, rows, function(r) F.connect(r.uri, mode, creds) end)
+    end, { env = { LC_ALL = "C.UTF-8" } })
+end
 -- a place on the network: gvfs mounts it, asking for a login when the server wants one, and then it is a folder like any other
 function F.connect(uri, mode, creds)
-    if not uri:find("^%a[%w+.-]*://") then uri = "smb://" .. uri end
-    mode = mode or "try"
+    if not mode then
+        uri = F.net_uri(uri)
+        say("Connecting to " .. uri:gsub("://[^@/]*@", "://") .. "…", 20)
+        F.find_host(uri, function(found, host)
+            if not found then say("Can't find \"" .. host .. "\": try its IP address", 12) return end
+            F.connect(found, "try")
+        end)
+        return
+    end
     local target = mode == "login" and F.uri_with_user(uri, creds) or uri
     say("Connecting to " .. uri:gsub("://[^@/]*@", "://") .. "…", 20)
     local input = creds and (creds.user .. "\n" .. creds.domain .. "\n" .. creds.pw .. "\n") or ""
@@ -4613,11 +4690,13 @@ function F.connect(uri, mode, creds)
             log("Files: connecting to " .. uri .. " failed: " .. ((out or ""):gsub("\n", " · ")))     -- (the whole of what gio said, for the log)
             local share = uri:match("^%a[%w+.-]*://[^/]+/([^/]+)")
             if uri:find("^smb://") and (l:find("not supported", 1, true) or l:find("not mountable", 1, true)) then
-                say("Could not connect: Windows shares need the gvfs-smb package", 10)
+                say("Windows shares need the gvfs-smb package", 10)
             elseif share and l:find("no such file or directory", 1, true) then
-                say("Could not connect: the server has no share called \"" .. share .. "\"", 10)
+                say("The server has no share called \"" .. share .. "\"", 10)
+            elseif l:find("connection abort", 1, true) then
+                say("The server hung up: it may need SMB2 turned on", 12)
             elseif l:find("connection refused", 1, true) then
-                say("Could not connect: the server refused the connection (is file sharing on?)", 10)
+                say("The server refused: is file sharing on?", 10)
             elseif first ~= "" then
                 first = first:gsub("^Failed to mount Windows share: ", "")
                 say("Could not connect: " .. (#first > 90 and (first:sub(1, 89) .. "…") or first), 10)
@@ -4627,20 +4706,29 @@ function F.connect(uri, mode, creds)
             return
         end
         if creds and creds.save and mode == "login" then F.remember_login(target, creds) end
+        local host, share = F.net_key(target)
+        if target:find("^smb://") and not share then F.pick_share(target, mode, creds) return end
         F.keep_net(target)
         F.poll_devices()
-        local host = ((uri:match("://([^/]+)") or ""):gsub("^.*@", ""):gsub(":%d+$", "")):lower()     -- (not the user@ or the :port)
+        -- the folder named inside the share is gone to, not only the share
+        local inside = target:match("^smb://[^/]+/[^/]+(/.+)$") or target:match("^sftp://[^/]+(/.+)$")
+        inside = inside and unescape(inside):gsub("/+$", "") or ""
         -- gvfs's folder for it shows up a little after gio says it is mounted (up to a second or so): look for it a few times
         local function find_it(tries)
             if not (s.runtime and s.runtime ~= "") then return say("Connected") end
             run("find", { s.runtime .. "/gvfs", "-maxdepth", "1", "-mindepth", "1", "-printf", "%f\n" }, function(o)
                 local pick
                 for l in (o or ""):gmatch("[^\n]+") do
-                    if host ~= "" and l:lower():find(host, 1, true) then pick = l end
+                    -- (its server and its share both: with two shares of one server, the other one was opened)
+                    local h = l:match("[:,]server=([^,]+)") or l:match("[:,]host=([^,]+)")
+                    local sh = l:match("[:,]share=([^,]+)")
+                    if h and unescape(h):lower() == host and (not sh or unescape(sh):lower() == share) then pick = l end
                 end
-                if pick then F.go(s.runtime .. "/gvfs/" .. pick)
+                if pick then
+                    local top = s.runtime .. "/gvfs/" .. pick
+                    if inside ~= "" then F.go(top .. inside, nil, nil, function() F.go(top) end) else F.go(top) end
                 elseif tries > 1 then after(400, function() find_it(tries - 1) end)
-                else say("Connected") end
+                else say("Connected, but opening it needs fuse3", 10) end
             end)
         end
         after(300, function() find_it(10) end)
@@ -4650,7 +4738,7 @@ function F.loc_commit(v)
     F.loc_end()
     if v == "" then return end
     if v:sub(1, 1) == "~" then v = s.home .. v:sub(2) end
-    if v:find("^%a[%w+.-]*://") then
+    if v:find("^%a[%w+.-]*://") or v:find("^\\\\") then           -- (\\nas\share too)
         if v:find("^file://") then v = unescape(v:sub(8)) else F.connect(v) return end
     end
     if v:sub(1, 1) ~= "/" then v = join(s.path, v) end
