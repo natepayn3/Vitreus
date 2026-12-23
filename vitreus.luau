@@ -4445,13 +4445,22 @@ function wpv.src(f, fn)
             local e = wpv.early and wpv.early[f]
             if e then wpv.early[f] = nil; e() end
         end
-        local function take(src)
+        local function take(src, attempt)
+            attempt = attempt or 0
             run("ffmpeg", { "-y", "-loglevel", "error", "-rw_timeout", "15000000", "-i", src, "-frames:v", "1", "-vf", "scale=960:-1", "-q:v", "2", p }, function(_, code)
-                if code == 0 then wpv.fresh[f] = os.time() end
-                -- the player starts once the poster is saved: opening the same link at once makes Google's video
-                -- servers answer one of them 403
-                if code == 0 then found() end
-                finish(code == 0)
+                if code == 0 then
+                    wpv.fresh[f] = os.time()
+                    found()
+                    finish(true)
+                    return
+                end
+                -- A video URL just resolved by yt-dlp can answer 403 for the first few seconds
+                -- while Google's edge picks it up: try again for a few seconds before giving up.
+                if attempt < 7 then
+                    after(1000, function() take(src, attempt + 1) end)
+                    return
+                end
+                finish(false)
             end)
         end
         run("mkdir", { "-p", wpv.frames }, function()

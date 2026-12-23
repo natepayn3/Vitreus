@@ -242,7 +242,7 @@ if audio:
             env_extra={"FAKE_APPLY_FAIL": "1"},
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(self.skwd_calls("apply")), 3)
+        self.assertEqual(len(self.skwd_calls("apply")), 4)
         state = self.read_state()
         self.assertEqual(state["player"], "mpvpaper")
         mpv = self.wait_calls_to("mpvpaper")
@@ -282,7 +282,7 @@ if audio:
             env_extra={"FAKE_APPLY_FAIL": "1"},
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(self.skwd_calls("apply")), 3)
+        self.assertEqual(len(self.skwd_calls("apply")), 4)
         stops = [argv for argv in self.skwd_calls() if len(argv) > 1 and argv[1] == "stop"]
         self.assertEqual(len(stops), 1)
         self.assertEqual(len(self.wait_calls_to("mpvpaper")), 1)
