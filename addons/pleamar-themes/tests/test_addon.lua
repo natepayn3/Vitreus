@@ -106,7 +106,7 @@ run = function(program, args, cb)
         code = 0
     elseif program == "pkill" then
         code = 0
-    elseif program == "python3" then
+    elseif program == "bin/pleamar-themes-watch" then
         code = 0
     elseif program == "pleamar" then
         code = 0
@@ -238,8 +238,8 @@ local function called(prog)
     end
     return false
 end
-check("watcher launched at load", called("python3 bin/pleamar-themes-watch --daemon"))
-check("watcher told the palette file", called("python3 bin/pleamar-themes-watch --daemon --scene pleamarthemes.plm --data " .. data .. " --palette "))
+check("watcher launched at load", called("bin/pleamar-themes-watch --daemon"))
+check("watcher told the palette file", called("bin/pleamar-themes-watch --daemon --scene pleamarthemes.plm --data " .. data .. " --palette "))
 check("stop file cleared at load", read(data .. "/watch.stop") == "0")
 handlers["fact:themes_off"](true)
 check("stop fact writes watch.stop", read(data .. "/watch.stop") == "1")

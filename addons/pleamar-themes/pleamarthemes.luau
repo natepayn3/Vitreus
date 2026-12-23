@@ -647,7 +647,7 @@ end
 local function watcher(done)
     -- (stop file 0 first: a watcher left over from a stop finds it and goes)
     pcall(sys.call, "files.write", "watch.stop", "0")
-    run("python3", { "bin/pleamar-themes-watch", "--daemon", "--scene", "pleamarthemes.plm", "--data", DATA, "--palette", SHELL_PALETTE }, function(_, code)
+    run("bin/pleamar-themes-watch", { "--daemon", "--scene", "pleamarthemes.plm", "--data", DATA, "--palette", SHELL_PALETTE }, function(_, code)
         local ok = code == 0
         watch_ok = ok
         done(ok)
