@@ -10,6 +10,7 @@ import os
 import shutil
 import socket
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
@@ -107,9 +108,16 @@ class WatchTest(unittest.TestCase):
         _, reply = self.say(["get themes_off_done"])
         self.assertEqual(reply.strip(), "false")
 
-    def test_unknown_get_answers_empty(self):
+    def test_unknown_get_answers_like_a_scene(self):
         _, reply = self.say(["get something_else"])
-        self.assertEqual(reply, "\n")
+        self.assertEqual(reply.strip(), "? I don't know 'something_else'")
+
+    def test_stop_seen_in_the_same_call_answers_done(self):
+        woke, reply = self.say(["get themes_off_done", "fact themes_off true"])
+        self.assertEqual(woke, [])
+        self.assertTrue(self.w.stopping)
+        # the get came before the fact in the same call, and still learns it is stopping
+        self.assertEqual(reply.strip(), "true")
 
     # ── reading the shell's state ────────────────────────────────────────────
     def test_stop_file(self):
@@ -224,12 +232,57 @@ class WatchTest(unittest.TestCase):
         self.w.wake(lines)
         t.join(6)
         srv.close()
+        if self.w.keeper_proc is not None:
+            self.w.keeper_proc.wait(timeout=2)
         # the open is made a real change: slot_open false goes first, then the shell's lines
         self.assertEqual(got.get("payloads"), [b"fact slot_open false\n",
                                                ("\n".join(lines) + "\n").encode()], got)
         time.sleep(0.1)
         with open(log) as f:
             self.assertIn(self.scene, f.read())
+
+    def test_daemon_reports_whether_a_watcher_is_alive(self):
+        env = dict(os.environ)
+        env["XDG_RUNTIME_DIR"] = self.runtime
+        env["XDG_DATA_HOME"] = os.path.join(self.tmp, "share")
+        os.makedirs(os.path.join(env["XDG_DATA_HOME"], "pleamar"), exist_ok=True)
+        palette = os.path.join(self.tmp, "p.json")
+        with open(palette, "w") as f:
+            f.write("{}")
+        scene = os.path.join(self.tmp, "pleamarthemes.plm")
+        with open(scene, "w") as f:
+            f.write("")
+        cmd = [sys.executable, WATCH, "--daemon", "--scene", scene, "--data", self.data,
+               "--palette", palette, "--state", self.state, "--id", "pleamar-themes"]
+        first = subprocess.run(cmd, env=env, timeout=10)
+        self.assertEqual(first.returncode, 0)                 # this one holds the lock
+        sock = os.path.join(self.runtime, "pleamar", "pleamarthemes.sock")
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and not os.path.exists(sock):
+            time.sleep(0.05)
+        self.assertTrue(os.path.exists(sock), "the daemon did not listen on the scene's socket")
+        second = subprocess.run(cmd, env=env, timeout=10)
+        self.assertEqual(second.returncode, 0)                # another one is alive: says 0 too
+        with open(self.state, "w") as f:
+            json.dump({"enabled": {"other": True}}, f)
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline and os.path.exists(sock):
+            time.sleep(0.05)
+        self.assertFalse(os.path.exists(sock), "the daemon did not leave when the add-on was disabled")
+        # with none running, a fresh --daemon starts one again (the add-on back on)
+        with open(self.state, "w") as f:
+            json.dump({"enabled": {"pleamar-themes": True}}, f)
+        third = subprocess.run(cmd, env=env, timeout=10)
+        self.assertEqual(third.returncode, 0)
+        time.sleep(0.3)
+        self.assertTrue(os.path.exists(sock))
+        # stop it for the tearDown (state disabled makes it leave)
+        with open(self.state, "w") as f:
+            json.dump({"enabled": {}}, f)
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline and os.path.exists(sock):
+            time.sleep(0.05)
+        self.assertFalse(os.path.exists(sock))
 
     def test_deliver_times_out_without_a_scene(self):
         self.w.keeper = "/bin/true"

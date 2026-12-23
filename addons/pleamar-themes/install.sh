@@ -25,6 +25,8 @@ for existing in "$dest"/*; do
     done
     if [ "$keep" = 0 ]; then rm -rf "$existing"; fi
 done
+# The helper folder is owned by the list too: nothing stale stays inside it.
+rm -rf "$dest/bin"
 for file in "${files[@]}"; do
     mkdir -p "$(dirname "$dest/$file")"
     cp "$src/$file" "$dest/$file"

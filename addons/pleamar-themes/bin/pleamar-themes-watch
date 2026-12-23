@@ -40,13 +40,34 @@ SETTLE_AFTER_CONNECT = 0.35   # the scene's first frame comes ~200 ms after its 
 SETTLE_TRANSITION = 0.15
 
 
-def daemonize(log_path):
-    """Detach: double fork, own session, stdio to the log. The parent returns."""
-    if os.fork() > 0:
-        os._exit(0)
+def launch_daemon(log_path, run_child):
+    """Detach: own session, stdio to the log, and a handshake with this parent.
+    `run_child(report)` runs in the child; report("ok") says this watcher took
+    the lock, "exists" that another one already had it (a watcher is alive),
+    "fail" otherwise. Returns the parent's exit code: 0 when a watcher is alive
+    (this one or another), 1 when none is (the caller must not trust a 0 it
+    did not get)."""
+    r, w = os.pipe()
+    pid = os.fork()
+    if pid > 0:
+        os.close(w)
+        data = b""
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            ready, _, _ = select.select([r], [], [], max(0.0, deadline - time.monotonic()))
+            if not ready:
+                break
+            chunk = os.read(r, 64)
+            if not chunk:
+                break
+            data += chunk
+            if b"\n" in data:
+                break
+        os.close(r)
+        word = data.decode("ascii", "replace").strip()
+        return 0 if word in ("ok", "exists") else 1
+    os.close(r)
     os.setsid()
-    if os.fork() > 0:
-        os._exit(0)
     try:
         os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
     except OSError:
@@ -59,6 +80,29 @@ def daemonize(log_path):
     os.dup2(fd, 2)
     if fd > 2:
         os.close(fd)
+    closed = []
+
+    def report(word):
+        if closed:
+            return
+        closed.append(True)
+        try:
+            os.write(w, (word + "\n").encode())
+        except OSError:
+            pass
+        try:
+            os.close(w)
+        except OSError:
+            pass
+
+    try:
+        run_child(report)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+    finally:
+        report("fail")
+    os._exit(0)
 
 
 class Watcher:
@@ -74,7 +118,8 @@ class Watcher:
         self.keeper = keeper or shutil.which("vitreus-keep") or os.path.join(os.path.expanduser("~"), ".local", "bin", "vitreus-keep")
         self.tick = tick
         runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
-        self.sock_dir = os.path.join(runtime, "pleamar")
+        # the folder pleamar --say reaches (PLEAMAR_SOCKETS, or $XDG_RUNTIME_DIR/pleamar)
+        self.sock_dir = os.environ.get("PLEAMAR_SOCKETS") or os.path.join(runtime, "pleamar")
         self.sock_path = os.path.join(self.sock_dir, self.scene_name + ".sock")
         self.stop_file = os.path.join(self.data, "watch.stop")
         self.settings_file = os.path.join(self.data, "settings.json")
@@ -202,28 +247,30 @@ class Watcher:
         except (socket.timeout, OSError):
             pass
         lines = [l.strip() for l in data.decode("utf-8", "replace").splitlines() if l.strip()]
-        replies, want_wake, want_stop = [], False, False
+        want_wake, want_stop = False, False
         for line in lines:
-            if line.startswith("get "):
-                name = line[4:].strip()
-                if name == "themes_off_done":
-                    replies.append("true" if (self.stopping or want_stop) else "false")
-                    if self.stopping or want_stop:
-                        self.stopped_answered = True
-                else:
-                    replies.append("")
-                continue
             if line.startswith("fact themes_off"):
                 parts = line.split()
                 if len(parts) >= 3 and parts[2].lower() in ("true", "1", "yes"):
                     want_stop = True
-                continue
-            if line.startswith("fact pal_"):
+            elif line.startswith("fact pal_"):
                 want_wake = True
             elif line.startswith("fact slot_open"):
                 parts = line.split()
                 if len(parts) >= 3 and parts[2].lower() in ("true", "1"):
                     want_wake = True
+        replies = []
+        for line in lines:
+            if line.startswith("get "):
+                name = line[4:].strip()
+                if name == "themes_off_done":
+                    if self.stopping or want_stop:
+                        replies.append("true")
+                        self.stopped_answered = True
+                    else:
+                        replies.append("false")
+                else:
+                    replies.append("? I don't know '%s'" % name)
         try:
             if replies:
                 conn.sendall(("\n".join(replies) + "\n").encode())
@@ -349,11 +396,11 @@ class Watcher:
         return self.mode == "auto"
 
     # ── the loop ─────────────────────────────────────────────────────────────
-    def run(self):
+    def run(self, ready=None):
         os.makedirs(self.data, exist_ok=True)
         lock = open(self.lock_file, "w")
         got = False
-        for _ in range(10):
+        for _ in range(11):
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 got = True
@@ -361,7 +408,11 @@ class Watcher:
             except OSError:
                 time.sleep(0.2)
         if not got:
+            if ready:
+                ready("exists")             # another watcher holds the lock: one is alive
             return
+        if ready:
+            ready("ok")
         self.palette_sig = self.palette_signature()
         self.read_mode()
         n = 0
@@ -372,6 +423,8 @@ class Watcher:
 
     def loop(self, n):
         while True:
+            if self.keeper_proc is not None and self.keeper_proc.poll() is not None:
+                self.keeper_proc = None     # reaped: no zombies for every wake
             if self.stop_file_set():
                 self.log("watch.stop 1; exiting")
                 break
@@ -436,13 +489,17 @@ def main():
     data = args.data or os.path.join(xdg_data, "pleamar", "pleamarthemes")
     palette = args.palette or os.path.join(xdg_data, "pleamar", "vitreus", "palette.json")
     scene = os.path.abspath(args.scene)
+
+    def make():
+        return Watcher(scene=scene, data=data, palette=palette, state=args.state,
+                       addon_id=args.id, keeper=args.keeper)
+
     if args.daemon:
         os.makedirs(data, exist_ok=True)
-        daemonize(os.path.join(data, "watch.log"))
-    w = Watcher(scene=scene, data=data, palette=palette, state=args.state,
-                addon_id=args.id, keeper=args.keeper)
-    if not args.daemon:
-        os.makedirs(w.data, exist_ok=True)
+        w = make()
+        sys.exit(launch_daemon(os.path.join(data, "watch.log"), lambda report: w.run(ready=report)))
+    w = make()
+    os.makedirs(w.data, exist_ok=True)
     w.run()
 
 

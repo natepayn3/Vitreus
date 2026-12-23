@@ -37,10 +37,12 @@ a small graphics-less watcher (`bin/pleamar-themes-watch`, Python standard
 library only) starts it again when it is needed: the shell opens the panel
 (`slot_open`), the palette changes (a `pal_*` fact or `palette.json`), or Auto
 crosses 07:00 / 19:00. While the scene is down the watcher answers on the
-scene's `pleamar --say` socket, so a panel open starts the scene and replays the
-shell's lines to it. Turning the switch off writes `watch.stop` (the add-on's
-`stop_fact`) and the watcher leaves too. Without `python3` the scene just stays
-running as before; nothing breaks.
+scene's `pleamar --say` socket (`$XDG_RUNTIME_DIR/pleamar`, or `PLEAMAR_SOCKETS`),
+so a panel open starts the scene and replays the shell's lines to it. The scene
+only leaves once the watcher's `--daemon` confirmed a watcher holds the lock
+(it checks again right before leaving, and starts one if it had gone); without
+`python3` the scene simply stays running as before. Turning the switch off
+writes `watch.stop` (the add-on's `stop_fact`) and the watcher leaves too.
 
 ## Install
 
@@ -283,8 +285,8 @@ file is the same text.
   originals), `ls` (finding GIMP, Steam, Zen, Discord's mods and Obsidian's vaults), `date` (the hour, for Auto),
   `busctl` (asking a running Ghostty to read its colours again), `awww` (the
   wallpaper path for Pywalfox), `pywalfox` (its light/dark
-  switch), `pleamar` (asking the shell to shut the panel), `python3` (the
-  on-demand watcher `bin/pleamar-themes-watch`) and `pkill` (stopping this
+  switch), `pleamar` (asking the shell to shut the panel), `python3
+  bin/pleamar-themes-watch` (only the on-demand watcher) and `pkill` (stopping this
   scene's keeper when it leaves on its own).
 
 ## Tests

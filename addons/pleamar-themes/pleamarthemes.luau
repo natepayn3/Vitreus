@@ -625,25 +625,52 @@ end
 -- arrives, it replays the lines to the scene it has just started. It wakes it too
 -- when palette.json changes or Auto crosses 07:00 / 19:00. The shell's switch
 -- going off writes `watch.stop` = 1 (stop_fact) and the watcher leaves.
-local function leave()
-    if leave_started then return end
-    leave_started = true
-    -- The keeper first (Vitreus starts the scene under vitreus-keep), or it starts the scene again.
+--
+-- Watcher's --daemon only exits 0 once a watcher holds the lock (this one or the
+-- one already running), so the code tells "there is one to start us again" from
+-- "python3 is missing or it failed". The scene only leaves when that is true; it
+-- checks again right before leaving (and starts one if it had gone).
+
+-- The keeper first (Vitreus starts the scene under vitreus-keep), or it starts the scene again.
+local function quit_now()
     run("pkill", { "-f", "vitreus-keep .*/pleamarthemes[.]plm" }, function()
-        run("pleamar", { "--say", "pleamarthemes", "quit" }, function() end)
+        run("pleamar", { "--say", "pleamarthemes", "quit" }, function(_, code)
+            if code ~= 0 then
+                -- (the say did not reach the socket: no keeper left and nobody else to stop it)
+                run("pkill", { "-f", "pleamar --scene .*/pleamarthemes[.]plm" }, function() end)
+            end
+        end)
     end)
 end
 
-local function ensure_watcher()
+-- The programs run in the scene's folder (pleamar), so the add-on's own folder is the cwd here.
+local function watcher(done)
     -- (stop file 0 first: a watcher left over from a stop finds it and goes)
     pcall(sys.call, "files.write", "watch.stop", "0")
     run("python3", { "bin/pleamar-themes-watch", "--daemon", "--scene", "pleamarthemes.plm", "--data", DATA, "--palette", SHELL_PALETTE }, function(_, code)
-        if code == 0 then
-            watch_ok = true
-        elseif watch_tries < 2 then
-            -- (one more try soon; without python3 the scene stays up as it always did)
-            watch_tries = watch_tries + 1
-            after(1500, ensure_watcher)
+        local ok = code == 0
+        watch_ok = ok
+        done(ok)
+    end)
+end
+
+local function start_watcher(tries_left)
+    watcher(function(ok)
+        -- (one more try soon; without python3 the scene stays up as it always did)
+        if not ok and tries_left > 0 then after(1500, function() start_watcher(tries_left - 1) end) end
+    end)
+end
+
+local function leave()
+    if leave_started then return end
+    leave_started = true
+    -- Make sure a watcher is there before going: if none is (or python3 is gone), stay up instead.
+    watcher(function(ok)
+        if ok then
+            quit_now()
+        else
+            leave_started = false
+            idle_ticks = 0
         end
     end)
 end
@@ -661,5 +688,5 @@ every(1000, function()
     if idle_ticks >= IDLE_TICKS then leave() end
 end)
 
-ensure_watcher()
+start_watcher(2)
 seed_palette(function() after(800, apply) end)
