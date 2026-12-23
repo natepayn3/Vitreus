@@ -468,13 +468,13 @@ local function apply()
         if mine ~= generation then return end
         local palette = E.Palette.new(raw, forced)
         enqueue(function(next)
-            run("awww", { "query" }, function(out)
+            run("vitreus-wallpaper", { "query" }, function(out)
                 if mine ~= generation then next(); return end
                 local image = out:match("image:%s*(%S+)") or ""
                 --  The wallpaper goes into Pywalfox's theme. Without `awww` (or with nothing set) the template gets
                 --  an empty picture: the theme is written without it and nobody is told, so say it once here.
                 if image == "" and settings["pywalfox"] then
-                    text.notice = "Pywalfox: no wallpaper (awww) — the theme goes without it."
+                    text.notice = "Pywalfox: no wallpaper (no image from the wallpaper engine) — the theme goes without it."
                 end
                 detect(function(found)
                     if mine ~= generation then next(); return end

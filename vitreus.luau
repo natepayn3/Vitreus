@@ -4516,6 +4516,13 @@ function wpv.launch(f)
     return "{ (i=0; while [ $i -lt 100 ]; do case $(printf '%s\\n' " .. msg .. " | socat -t 8 - UNIX-CONNECT:" .. q(wpv.sock)
         .. " 2>/dev/null) in *success*) break;; esac; i=$((i+1)); sleep 0.3; done) > /dev/null 2>&1 & " .. cmd .. "; }"
 end
+function wpv.play_video(f)
+    if wpv.url(f) then
+        exec_on_desktop("pkill -9 -x mpvpaper; " .. wpv.launch(f))
+    else
+        run("vitreus-wallpaper", { "video", f, "--poster", wpv.poster(f) }, function() end)
+    end
+end
 function wpv.settle(f, keep_running)
     local was = wpv.cur
     -- `wpv.keep`: the picker's cards are already playing this video as a try; it is kept running, not started again from the top
@@ -4524,12 +4531,18 @@ function wpv.settle(f, keep_running)
     wpv.cur = wpv.is(f) and f or nil
     fact.st_feed = wpv.url(wpv.cur)        -- (the picker's field shows the speaker only while a link plays)
     wpv_save()
-    local line = "pkill -9 -x mpvpaper"
     if wpv.cur then
-        -- `keep_running`: the shell restarted, and the video it left playing is the one wanted
-        line = (keep_running and "pgrep -x mpvpaper > /dev/null || " or (line .. "; ")) .. wpv.launch(f)
+        if wpv.url(wpv.cur) then
+            -- links stay on mpvpaper: Skwd-paper cannot open URLs yet
+            local line = (keep_running and "pgrep -x mpvpaper > /dev/null || " or "pkill -9 -x mpvpaper; ") .. wpv.launch(f)
+            exec_on_desktop(line)
+        else
+            run("vitreus-wallpaper", { "video", f, "--poster", wpv.poster(f) }, function() end)
+        end
+    else
+        exec_on_desktop("pkill -9 -x mpvpaper")
+        if was and not wpv.url(was) then run("vitreus-wallpaper", { "stop-video" }, function() end) end
     end
-    exec_on_desktop(line)
     -- a feed that is no longer the wallpaper leaves nothing behind: its frames and thumbnails go
     if wpv.url(was) and was ~= wpv.cur and wpv.forget then wpv.forget(was) end
 end
@@ -4575,7 +4588,7 @@ function lens_image(path)
     end)
 end
 local function check_wallpaper()
-    run("awww", { "query" }, function(out, code)
+    run("vitreus-wallpaper", { "query" }, function(out, code)
         -- (not there to ask: in the first minute and a half that is awww-daemon still coming up, and it is asked again, `dirty` kept; later it is let be)
         if code ~= 0 or not out then wph.dirty = os.time() - wph.t0 < 90; return end
         if wp_prev.on then return end
@@ -5211,12 +5224,8 @@ end
 -- A change that could not be looked at yet (`wph.dirty`: the picker is open, an add-on is drawing) and a dissolve that is awaited are
 -- still looked at every six seconds, and without the watcher every look is, as before.
 wph.fed, wph.dirty = false, false
-watchd.conf[#watchd.conf + 1] = "tree wp 1000 ~cache/awww"
-watchd.subs.wp = function(f)
-    wph.fed = f ~= nil
-    if f then wph.dirty = true; check_wallpaper() end
-end
-every(6000, function() if not wph.fed or wph.dirty or wp_pending then check_wallpaper() end end)
+-- The engine adapter is asked every six seconds (no awww cache to watch any more).
+every(6000, check_wallpaper)
 check_wallpaper()
 -- A video link that stopped (the address it was given expired, the stream dropped) is started again from its link, at most every 30 s while it stays
 -- the wallpaper. Not while the picker's cards are trying others (they stop it on purpose).
@@ -5529,8 +5538,12 @@ local function wp_apply(path, how, started, hex, quiet)
         local function show(pic)
             local function by_awww()
                 local args = { "img", pic }
-                for _, a in ipairs(how or { "--transition-type", "fade", "--transition-duration", "0.8" }) do args[#args + 1] = a end
-                run("awww", args, function()
+                if wpv.is(path) then
+                    args[#args + 1] = "--transition-type"; args[#args + 1] = "none"
+                else
+                    for _, a in ipairs(how or { "--transition-type", "fade", "--transition-duration", "0.8" }) do args[#args + 1] = a end
+                end
+                run("vitreus-wallpaper", args, function()
                     if not quiet then wpv.settle(path) end
                     if started then started() end     -- `started`: awww has the picture, the change is under way
                 end)
@@ -6873,7 +6886,7 @@ local function disp_read(done, max_age)
         -- the wallpaper each monitor shows, for the canvas's tiles: only while the Display page is open (the 5-second watch asked for them for
         -- the life of the shell, on every machine, awww or not)
         if not (fact.panel == "settings" and fact.set_page == "pg_disp") then return end
-        run("awww", { "query" }, function(o, c)
+        run("vitreus-wallpaper", { "query" }, function(o, c)
             if c ~= 0 or not o then return end
             local wp = {}
             for line in o:gmatch("[^\n]+") do
@@ -11304,7 +11317,7 @@ require("logic/keybinds")()
                 if t ~= C.tok or not fact.wp_picker_open or not wpv.is(f) then return end
                 C.vid = f
                 wp_prev.stopped = true
-                exec_on_desktop("pkill -9 -x mpvpaper; " .. wpv.launch(f))
+                wpv.play_video(f)
             end, nil, true)
         end)
     end
@@ -11798,7 +11811,7 @@ require("logic/keybinds")()
             if C.st ~= mine then return end
             early = true
             wpv.keep = u
-            exec_on_desktop("pkill -9 -x mpvpaper; " .. wpv.launch(u))
+            wpv.play_video(u)
         end
         wpv.src(u, function(src)
             if wpv.early then wpv.early[u] = nil end

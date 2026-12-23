@@ -542,6 +542,7 @@ if [ "$action" = uninstall ]; then
     if [ -L "$HOME/.local/bin/vitreus-themes" ]; then run rm -f "$HOME/.local/bin/vitreus-themes"; fi
     if [ -L "$HOME/.local/bin/vitreus-palettes" ]; then run rm -f "$HOME/.local/bin/vitreus-palettes"; fi
     if [ -L "$HOME/.local/bin/vitreus-wallhaven" ]; then run rm -f "$HOME/.local/bin/vitreus-wallhaven"; fi
+    if [ -L "$HOME/.local/bin/vitreus-wallpaper" ]; then run rm -f "$HOME/.local/bin/vitreus-wallpaper"; fi
     if [ -L "$HOME/.local/bin/vitreus-edit" ]; then run rm -f "$HOME/.local/bin/vitreus-edit"; fi
     if [ -L "$HOME/.local/bin/vitreus-addons" ]; then run rm -f "$HOME/.local/bin/vitreus-addons"; fi
     if [ -L "$HOME/.local/bin/vitreus-sync-addons" ]; then run rm -f "$HOME/.local/bin/vitreus-sync-addons"; fi
@@ -711,7 +712,8 @@ if $deps; then
     playerctl       cover art
     awww            the wallpaper picker
     qt6-multimedia, qt6-multimedia-ffmpeg  a video behind the login screen (Settings > Greeter); without them it shows the video's first frame
-    mpvpaper (AUR), ffmpeg  video wallpapers (mp4, webm, mov): mpvpaper plays them, ffmpeg takes the frame the rest of the shell reads; ffmpeg also reads the webcam
+    mpvpaper (AUR), ffmpeg  video wallpapers (mp4, webm, mov): mpvpaper plays them (fallback/links), ffmpeg takes the frame the rest of the shell reads; ffmpeg also reads the webcam
+    skwd-paper-v2, skwd-wall-vk, skwd-wall-still (AUR skwd-paper-bin, optional)  Skwd-paper engine: images, videos and transitions through one engine; without it Vitreus uses awww + mpvpaper
     yt-dlp          a video feed as the wallpaper (the link field under the wallpaper picker's cards): it finds the video in a page's link, for
                     ffmpeg's frame and for mpvpaper. A direct m3u8 or rtsp link needs only those two. Debian's package is often too old for
                     sites that change: install it with pipx (pipx install yt-dlp) or take the upstream binary
@@ -1153,6 +1155,7 @@ if [ -x "$dest/bin/vitreus-clipimg" ] || $dry; then
     [ -x "$dest/bin/vitreus-palettes" ] && run ln -sf "$dest/bin/vitreus-palettes" "$HOME/.local/bin/vitreus-palettes"       # ...and the palette files through this one
     [ -x "$dest/bin/vitreus-zen" ] && run ln -sf "$dest/bin/vitreus-zen" "$HOME/.local/bin/vitreus-zen"       # Settings > Theme > Zen Browser: the browser's frame in the palette
     [ -x "$dest/bin/vitreus-wallhaven" ] && run ln -sf "$dest/bin/vitreus-wallhaven" "$HOME/.local/bin/vitreus-wallhaven"       # Settings > Wallpaper > Wallhaven fetches through it
+    [ -x "$dest/bin/vitreus-wallpaper" ] && run ln -sf "$dest/bin/vitreus-wallpaper" "$HOME/.local/bin/vitreus-wallpaper"       # wallpaper engine: skwd-paper when installed, else awww + mpvpaper
     [ -x "$dest/bin/vitreus-edit" ] && run ln -sf "$dest/bin/vitreus-edit" "$HOME/.local/bin/vitreus-edit"             # opens a file in the person's editor (add-ons' settings gears)
     [ -x "$dest/bin/vitreus-addons" ] && run ln -sf "$dest/bin/vitreus-addons" "$HOME/.local/bin/vitreus-addons"       # and the add-ons in ~/.config/pleamar/vitreus-addons (never touched here)
     [ -x "$dest/bin/vitreus-sync-addons" ] && run ln -sf "$dest/bin/vitreus-sync-addons" "$HOME/.local/bin/vitreus-sync-addons"
@@ -1538,10 +1541,16 @@ fi
 # alike. Each is guarded, so one that is already running (yours, or one from hyprland.lua) is not started twice; the guard
 # matches on the process name, because pgrep -f would find the very `sh -c` that runs the line.
 if $do_autostart && $shell_auto; then
+    if [ -f "$autostart" ] && grep -q '^# >>> vitreus (session)' "$autostart" && ! grep -q 'vitreus-wallpaper' "$autostart"; then
+        say "updating the wallpaper daemon line in $autostart"
+        if ! $dry; then
+            sed -i '/^# >>> vitreus (session)/,/^# <<< vitreus/d' "$autostart"
+        fi
+    fi
     if [ -f "$autostart" ] && grep -q '^# >>> vitreus (session)' "$autostart"; then
         say "the daemon lines are already in $autostart"
     else
-        if $dry; then would "add to $autostart: awww-daemon, awww restore, hypridle, wl-paste --watch cliphist store"; else
+        if $dry; then would "add to $autostart: vitreus-wallpaper restore, hypridle, wl-paste --watch cliphist store"; else
             mkdir -p "$(dirname "$autostart")"
             # older versions wrote these as `wm:` lines, which Hyprland never ran: replace them
             if [ -f "$autostart" ] && grep -q '^# >>> vitreus (pleamar-wm)' "$autostart"; then
@@ -1549,8 +1558,7 @@ if $do_autostart && $shell_auto; then
             fi
             {
                 echo "# >>> vitreus (session) (added by its installer; ./install.sh --uninstall takes it out)"
-                for l in "pgrep -x awww-daemon > /dev/null || awww-daemon" \
-                         "sleep 1; awww restore" \
+                for l in "\"$HOME/.local/bin/vitreus-wallpaper\" restore" \
                          "pgrep -x hypridle > /dev/null || hypridle" \
                          "pgrep -x wl-paste > /dev/null || wl-paste --watch cliphist store"; do
                     echo "$l"
@@ -1800,7 +1808,7 @@ fi
 row "pleamar-wm" "log out and choose «pleamar-wm» in the login screen (SDDM: click the session name under the password field)"
 heading "Good to know"
 row "keys (with the binds)" "SUPER + Space launcher, SUPER + SHIFT + Space settings, SUPER + B wallpaper picker, SUPER + L lock (see lockscreen/README.md)"
-row "daemons" "awww, hypridle and the clipboard history start from $autostart (nothing to add to hyprland.lua)"
+row "daemons" "vitreus-wallpaper (skwd-paper or awww), hypridle and the clipboard history start from $autostart (nothing to add to hyprland.lua)"
 row "notifications" "it becomes the desktop's notification server when it starts, and gives that back when it exits"
 row "its settings" "$data/pleamar/vitreus  (iris.json, weather-config.json, ...)"
 row "update later" "run this script again"

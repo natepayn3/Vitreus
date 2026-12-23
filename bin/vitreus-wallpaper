@@ -1,0 +1,434 @@
+#!/usr/bin/env python3
+"""vitreus-wallpaper: the wallpaper engine adapter used by Vitreus.
+
+It keeps the awww/mpvpaper interface Vitreus was built around, but drives
+skwd-paper (skwd-paper-v2 / skwd-wall-vk / skwd-wall-still) when it is
+installed.  Without skwd-paper it falls back to awww + mpvpaper.
+"""
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+MPV_OPTS = "input-terminal=no loop-file=inf panscan=1.0 video-unscaled=no hwdec=auto-safe no-audio"
+
+
+def env_dir(name: str, default: Path) -> Path:
+    v = os.environ.get(name, "")
+    return Path(v) if v else default
+
+
+HOME = Path(os.environ.get("HOME") or os.path.expanduser("~"))
+DATA = env_dir("XDG_DATA_HOME", HOME / ".local/share") / "pleamar/vitreus"
+RUNTIME = env_dir("XDG_RUNTIME_DIR", Path("/tmp"))
+STATE = DATA / "wallpaper-engine.json"
+LOCK = DATA / ".wallpaper-engine.lock"
+SOCK_DIR = RUNTIME / "vitreus-skwd-paper"
+SOCK = SOCK_DIR / "paper.sock"
+
+
+def skwd_bin() -> str | None:
+    return shutil.which("skwd-paper-v2") or shutil.which("skwd-paper")
+
+
+def has_skwd() -> bool:
+    return bool(
+        skwd_bin()
+        and shutil.which("skwd-wall-vk")
+        and shutil.which("skwd-wall-still")
+    )
+
+
+def engine() -> str:
+    override = os.environ.get("VITREUS_WALLPAPER_ENGINE", "").strip().lower()
+    if override == "skwd" and has_skwd():
+        return "skwd"
+    if override == "awww":
+        return "awww"
+    return "skwd" if has_skwd() else "awww"
+
+
+def skwd_env() -> dict[str, str]:
+    env = os.environ.copy()
+    try:
+        SOCK_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(SOCK_DIR, 0o700)
+    except OSError:
+        pass
+    env["SKWD_PAPER_V2_SOCKET"] = str(SOCK)
+    return env
+
+
+def read_state() -> dict:
+    try:
+        data = json.loads(STATE.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_state(state: dict) -> None:
+    DATA.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_name(f".{STATE.name}.{os.getpid()}")
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2))
+    os.replace(tmp, STATE)
+
+
+class Lock:
+    def __enter__(self):
+        DATA.mkdir(parents=True, exist_ok=True)
+        self.f = open(LOCK, "a+")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        try:
+            fcntl.flock(self.f, fcntl.LOCK_UN)
+        finally:
+            self.f.close()
+
+
+def run(cmd: list[str], env: dict | None = None, timeout: float = 45) -> tuple[int, str, str]:
+    try:
+        r = subprocess.run(cmd, env=env or os.environ.copy(), text=True,
+                           capture_output=True, timeout=timeout)
+        return r.returncode, r.stdout, r.stderr
+    except FileNotFoundError:
+        return 127, "", f"{cmd[0]}: not found"
+    except subprocess.TimeoutExpired:
+        return 124, "", f"{cmd[0]}: timed out"
+
+
+def kill_mpvpaper() -> None:
+    subprocess.run(["pkill", "-9", "-x", "mpvpaper"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def start_mpvpaper(path: str) -> int:
+    kill_mpvpaper()
+    try:
+        subprocess.Popen(
+            ["mpvpaper", "-vs", "-o", MPV_OPTS, "*", path],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+        return 0
+    except OSError as e:
+        print(f"vitreus-wallpaper: mpvpaper failed: {e}", file=sys.stderr)
+        return 1
+
+
+def skwd_apply(path: str, kind: str, transition_ms: int = 0) -> tuple[int, str]:
+    binary = skwd_bin()
+    if not binary:
+        return 1, "skwd-paper-v2 not found"
+    path = os.path.abspath(path) if not path.startswith(("http://", "https://")) else path
+    base = [binary, "apply", "*", path, "--kind", kind, "--layer", "background", "--replace-all"]
+    if kind == "video":
+        base += ["--mute", "true"]
+    attempts = []
+    if transition_ms > 0 and kind == "static":
+        attempts.append(base + ["--transition", "--effect", "fade", "--duration-ms", str(int(transition_ms))])
+    attempts.append(base)
+    last = (1, "")
+    for i, cmd in enumerate(attempts):
+        rc, out, err = run(cmd, env=skwd_env())
+        try:
+            parsed = json.loads(out)
+            if rc == 0 and isinstance(parsed, dict) and parsed.get("error") is None:
+                return 0, ""
+            msg = (parsed.get("error") or {}).get("message") if isinstance(parsed, dict) else None
+            last = (rc or 1, msg or err or out)
+        except ValueError:
+            last = (rc, err or out)
+        if i == 0 and transition_ms > 0 and rc != 0:
+            continue
+        break
+    return last
+
+
+def outputs() -> list[dict]:
+    binary = skwd_bin()
+    if not binary:
+        return []
+    rc, out, _ = run([binary, "outputs"], env=skwd_env(), timeout=8)
+    if rc != 0:
+        return []
+    try:
+        data = json.loads(out)
+        return data if isinstance(data, list) else []
+    except ValueError:
+        return []
+
+
+def query_skwd() -> int:
+    st = read_state()
+    if not st:
+        return 0
+    display = st.get("display") or st.get("path") or ""
+    if not display:
+        return 0
+    outs = outputs()
+    for o in outs:
+        name = o.get("name")
+        if not name:
+            continue
+        size = o.get("logical_size") or o.get("size") or [0, 0]
+        scale = o.get("scale", 1)
+        print(f": {name}: {int(size[0])}x{int(size[1])}, scale: {scale}, currently displaying: image: {display}")
+    return 0
+
+
+def transition_from_args(rest: list[str]) -> tuple[str, int]:
+    kind = "fade"
+    dur = 0.8
+    i = 0
+    while i < len(rest):
+        a = rest[i]
+        if a == "--transition-type" and i + 1 < len(rest):
+            kind = rest[i + 1]; i += 2; continue
+        if a == "--transition-duration" and i + 1 < len(rest):
+            try:
+                dur = float(rest[i + 1])
+            except ValueError:
+                pass
+            i += 2; continue
+        i += 1
+    ms = 0 if kind == "none" or dur <= 0 else int(round(dur * 1000))
+    return kind, max(0, min(ms, 10000))
+
+
+def cmd_query() -> int:
+    if engine() == "awww":
+        rc, out, err = run(["awww", "query"])
+        sys.stdout.write(out)
+        sys.stderr.write(err)
+        return rc
+    return query_skwd()
+
+
+def cmd_img(args: list[str]) -> int:
+    if not args:
+        print("vitreus-wallpaper: img needs a path", file=sys.stderr)
+        return 2
+    path = args[0]
+    rest = args[1:]
+    if engine() == "awww":
+        kill_mpvpaper()
+        rc, out, err = run(["awww", "img", path] + rest)
+        sys.stdout.write(out); sys.stderr.write(err)
+        return rc
+    kind, ms = transition_from_args(rest)
+    if not os.path.isabs(path) and not path.startswith(("http://", "https://")):
+        path = os.path.abspath(path)
+    with Lock():
+        kill_mpvpaper()
+        rc, msg = skwd_apply(path, "static", ms)
+        if rc != 0:
+            print(f"vitreus-wallpaper: apply image failed: {msg}", file=sys.stderr)
+            return rc
+        st = read_state()
+        st.update({"kind": "static", "path": path, "display": path, "player": "skwd",
+                   "updated": int(time.time())})
+        st.pop("source", None)
+        write_state(st)
+    return 0
+
+
+def skwd_video_alive(path: str) -> bool:
+    binary = skwd_bin()
+    if not binary:
+        return False
+    rc, out, _ = run([binary, "status"], env=skwd_env(), timeout=8)
+    if rc != 0:
+        return False
+    try:
+        data = json.loads(out)
+        result = data.get("result") if isinstance(data, dict) else None
+        for a in (result or {}).get("assignments", []):
+            src = a.get("source") or {}
+            pid = a.get("pid")
+            if src.get("path") == path and isinstance(pid, int):
+                try:
+                    os.kill(pid, 0)
+                    return True
+                except OSError:
+                    pass
+    except (ValueError, AttributeError):
+        pass
+    return False
+
+
+def cmd_video(args: list[str]) -> int:
+    if not args:
+        print("vitreus-wallpaper: video needs a path", file=sys.stderr)
+        return 2
+    path = args[0]
+    poster = ""
+    i = 1
+    while i < len(args):
+        if args[i] == "--poster" and i + 1 < len(args):
+            poster = args[i + 1]; i += 2; continue
+        i += 1
+    if not os.path.isabs(path):
+        path = os.path.abspath(path)
+    display = poster or path
+    if engine() == "awww":
+        with Lock():
+            start_mpvpaper(path)
+            st = {"kind": "video", "path": path, "display": display, "player": "mpvpaper",
+                  "updated": int(time.time())}
+            write_state(st)
+        return 0
+    with Lock():
+        st = read_state()
+        if (st.get("kind") == "video" and st.get("player") == "skwd"
+                and st.get("path") == path and st.get("display") == display
+                and skwd_video_alive(path)):
+            return 0
+        kill_mpvpaper()
+        rc, msg = skwd_apply(path, "video")
+        if rc != 0:
+            print(f"vitreus-wallpaper: apply video failed: {msg}", file=sys.stderr)
+            return rc
+        st.update({"kind": "video", "path": path, "display": display, "player": "skwd",
+                   "updated": int(time.time())})
+        st.pop("source", None)
+        write_state(st)
+    return 0
+
+
+def cmd_stop_video() -> int:
+    kill_mpvpaper()
+    if engine() == "awww":
+        return 0
+    with Lock():
+        st = read_state()
+        if st.get("kind") != "video":
+            return 0
+        if st.get("player") == "mpvpaper":
+            display = st.get("display") or ""
+            if display and os.path.isfile(display):
+                if engine() == "skwd":
+                    rc, _ = skwd_apply(display, "static")
+                    if rc == 0:
+                        st.update({"kind": "static", "path": display, "display": display,
+                                   "player": "skwd", "updated": int(time.time())})
+                else:
+                    run(["awww", "img", display])
+                    st.update({"kind": "static", "path": display, "display": display,
+                               "player": "awww", "updated": int(time.time())})
+                write_state(st)
+            return 0
+        # Skwd video: put the poster (the last still displayed) back.
+        display = st.get("display") or ""
+        if display and os.path.isfile(display):
+            rc, _ = skwd_apply(display, "static")
+            if rc == 0:
+                st.update({"kind": "static", "path": display, "display": display,
+                           "updated": int(time.time())})
+                write_state(st)
+        else:
+            st.update({"kind": "static", "updated": int(time.time())})
+            write_state(st)
+    return 0
+
+
+def cmd_restore() -> int:
+    eng = engine()
+    if eng == "awww":
+        if subprocess.run(["pgrep", "-x", "awww-daemon"], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL).returncode != 0:
+            try:
+                subprocess.Popen(["awww-daemon"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
+                time.sleep(1.0)
+            except OSError:
+                pass
+        rc, out, err = run(["awww", "restore"])
+        sys.stdout.write(out); sys.stderr.write(err)
+        return rc
+    st = read_state()
+    if not st:
+        # First run after switching from awww: bring back what awww had saved, then hand it to Skwd.
+        if shutil.which("awww"):
+            started = False
+            if subprocess.run(["pgrep", "-x", "awww-daemon"], stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL).returncode != 0:
+                try:
+                    subprocess.Popen(["awww-daemon"], stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     start_new_session=True)
+                    started = True
+                    time.sleep(1.0)
+                except OSError:
+                    pass
+            run(["awww", "restore"], timeout=8)
+            time.sleep(0.4)
+            rc, out, _ = run(["awww", "query"], timeout=4)
+            imported = ""
+            if rc == 0:
+                for line in out.splitlines():
+                    m = line.split("currently displaying: image: ", 1)
+                    if len(m) == 2:
+                        imported = m[1].strip()
+                        break
+            if started or subprocess.run(["pgrep", "-x", "awww-daemon"], stdout=subprocess.DEVNULL,
+                                         stderr=subprocess.DEVNULL).returncode == 0:
+                subprocess.run(["pkill", "-x", "awww-daemon"], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+            if imported and os.path.isfile(imported):
+                with Lock():
+                    if skwd_apply(imported, "static")[0] == 0:
+                        write_state({"kind": "static", "path": imported, "display": imported,
+                                     "player": "skwd", "updated": int(time.time())})
+                        return 0
+        return 0
+    with Lock():
+        kind = st.get("kind")
+        path = st.get("path") or ""
+        if kind == "video" and path and path.startswith(("http://", "https://")):
+            # URL videos are played by mpvpaper in Vitreus, not by the adapter.
+            return 0
+        if kind == "video" and path:
+            rc, _ = skwd_apply(path, "video")
+        elif path:
+            rc, _ = skwd_apply(path, "static")
+        else:
+            return 0
+        if rc == 0:
+            st.setdefault("display", path)
+            st["updated"] = int(time.time())
+            write_state(st)
+            return 0
+    return 1
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("usage: vitreus-wallpaper query|img|video|stop-video|restore", file=sys.stderr)
+        return 2
+    cmd = sys.argv[1]
+    args = sys.argv[2:]
+    if cmd == "query":
+        return cmd_query()
+    if cmd == "img":
+        return cmd_img(args)
+    if cmd == "video":
+        return cmd_video(args)
+    if cmd == "stop-video":
+        return cmd_stop_video()
+    if cmd == "restore":
+        return cmd_restore()
+    print(f"vitreus-wallpaper: unknown command {cmd}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -574,8 +574,8 @@ on("do_wall", function()
     local m = path and st.meta[path]
     if not m or m.bad or m.video then return end
     local function set(pic)
-        run("awww", { "img", pic, "--transition-type", "fade", "--transition-duration", "0.8" }, function(_, code)
-            say(code == 0 and "That is the wallpaper now" or "The wallpaper could not be changed (is awww running?)")
+        run("vitreus-wallpaper", { "img", pic, "--transition-type", "fade", "--transition-duration", "0.8" }, function(_, code)
+            say(code == 0 and "That is the wallpaper now" or "The wallpaper could not be changed (is the wallpaper engine available?)")
         end)
     end
     if not m.copy then set(path) return end

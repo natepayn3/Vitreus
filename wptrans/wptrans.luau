@@ -80,7 +80,7 @@ local para_n, para_path = 0, nil
 local function slot_text(back) return ((fact.pfront == 0) == (back == true)) and "pb_src" or "pa_src" end
 -- The first picture, or one after the parallax was off: the shown one fades out (awww's own wallpaper is under it), and the new one fades in.
 local function para_make(path)
-    run("awww", { "query" }, function(out)
+    run("vitreus-wallpaper", { "query" }, function(out)
         path = path or (out or ""):match("currently displaying: image: ([^\n]+)")
         if not path or home == "" then return end
         if path == para_path and fact.pshow then return end
@@ -137,7 +137,7 @@ local function land(job, fn)
         fact.pt_on = false
         fact.pstage = false
         if switch then
-            run("awww", { "img", job.path, "--transition-type", job.stage == "play" and "none" or "fade" }, function() tell_shell(job) end)
+            run("vitreus-wallpaper", { "img", job.path, "--transition-type", job.stage == "play" and "none" or "fade" }, function() tell_shell(job) end)
         else
             tell_shell(job)
         end
@@ -155,7 +155,7 @@ local function land(job, fn)
         end)
     end
     if switch then
-        run("awww", { "img", job.path, "--transition-type", job.stage == "play" and "none" or "fade" }, gone)
+        run("vitreus-wallpaper", { "img", job.path, "--transition-type", job.stage == "play" and "none" or "fade" }, gone)
     else
         gone()
     end

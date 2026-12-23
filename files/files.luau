@@ -3939,8 +3939,8 @@ end
 function F.set_wallpaper()
     local e = picked_list()[1]
     if not e or e.ik ~= 1 then return end
-    run("awww", { "img", e.path, "--transition-type", "fade", "--transition-duration", "0.8" }, function(_, code)
-        say(code == 0 and "That is the wallpaper now" or "Could not change the wallpaper (is awww running?)", 4)
+    run("vitreus-wallpaper", { "img", e.path, "--transition-type", "fade", "--transition-duration", "0.8" }, function(_, code)
+        say(code == 0 and "That is the wallpaper now" or "Could not change the wallpaper (is the wallpaper engine available?)", 4)
     end)
 end
 

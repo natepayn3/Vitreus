@@ -259,7 +259,7 @@ local function prepare_wallpaper()
     wp_dirty = false
     local dir = home .. "/.cache/pleamar/lockscreen"
     local function done() prep_busy = false end
-    run("awww", { "query" }, function(out)
+    run("vitreus-wallpaper", { "query" }, function(out)
         local line = (out or ""):match("[^\n]+") or ""
         local path = line:match("currently displaying: image: (.-)%s*$")
         local geo = line:match("%d+x%d+")
@@ -318,16 +318,11 @@ on("fact:cfg_blur", function(v)
     made_key = nil                          -- the blurred picture is made again, at the new blur
     prepare_wallpaper()
 end)
--- Every five seconds `awww query` and an `ls` were started to learn that the wallpaper was the same one. With the watcher they are started
--- when it changes, and once a minute for what awww's files do not say (the same file written again); without it, every five seconds.
-pcall(spawn, "vitreus-watch", {}, function()
-    wp_fed, wp_dirty = true, true
-    prepare_wallpaper()
-end, function() wp_fed = false end, { input = "tree wp 1000 ~cache/awww\n" })
+-- The engine adapter is asked every five seconds; a wallpaper change is rare while the lock is up, so this is plenty.
 local wp_ticks = 0
 every(5000, function()
     wp_ticks = wp_ticks + 1
-    if not wp_fed or wp_dirty or wp_ticks % 12 == 0 then prepare_wallpaper() end
+    prepare_wallpaper()
 end)
 after(500, prepare_wallpaper)
 

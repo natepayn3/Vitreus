@@ -94,7 +94,7 @@ run = function(program, args, cb)
         code = 0
     elseif program == "date" then
         out = "05\n"
-    elseif program == "awww" then
+    elseif program == "awww" or program == "vitreus-wallpaper" then
         out = "image: /tmp/wall.jpg\n"
     elseif program == "kitty" then
         write(root .. "/kitty-reload", args[3] .. " " .. args[4] .. "\n")
