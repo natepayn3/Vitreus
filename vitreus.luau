@@ -4346,9 +4346,10 @@ local function run_iris(path, card_only)
 end
 
 -- ── Video wallpapers ─────────────────────────────────────────────────────────────────────────────────
--- A video (mp4, webm, mov) is played by mpvpaper, over awww's wallpaper. awww is given a frame of the video (the poster, taken a second in
--- by ffmpeg and kept in the cache) so that everything which reads "the wallpaper" as a picture still can: Iris, the thumbnails, the colour
--- filter, the hexagon dissolve and the lock screen. What awww says it shows is then mapped back to the video (`wpv.from_poster`).
+-- A video (mp4, webm, mov) or a video link is played by the engine adapter (Skwd-paper, or mpvpaper when Skwd-paper is absent or cannot
+-- open the link). The still engine is given a frame of the video (the poster, taken a second in by ffmpeg and kept in the cache) so that
+-- everything which reads "the wallpaper" as a picture still can: Iris, the thumbnails, the colour filter, the hexagon dissolve and the lock
+-- screen. What the engine says it shows is then mapped back to the video (`wpv.from_poster`).
 wpv = { exts = { mp4 = true, webm = true, mov = true }, frames = nil, dir = nil, cur = nil, next = nil, busy = {} }   -- `dir`: the wallpaper folder
 -- The wallpaper folder's listing: `deep` also walks the folders inside it (Settings > Wallpaper's browser, "Include subfolders"). `pick` is
 -- the browser's switch while it is open: "Use this folder" and "Default" keep it with the folder, closing the browser does not.
@@ -4482,46 +4483,33 @@ local function wpv_save()
     pcall(sys.call, "files.write", "wallpaper-video.json", { path = wpv.cur or "", before = wpv.url(wpv.cur) and wpv.before or "" })
 end
 
--- The wallpaper `f` is now what awww shows: stop the video that was playing, and play `f` if it is one. mpvpaper is stopped with SIGKILL: with `-s` its
--- watcher, while the wallpaper is hidden, ignores SIGTERM and stayed behind, a second one playing. The video is decoded on the card (`hwdec=auto-safe`):
--- a 4K60 one decoded on the CPU took cores while the wallpaper showed.
--- mpvpaper's options for `f`: a file plays silent; a feed has its sound as the speaker under the picker's cards says (`wpv.sound`), and a socket (`wpv.sock`)
--- through which that speaker mutes it or not while it plays.
--- What the player opens for `f`: a link's video as yt-dlp found it a moment ago (and its sound, apart, when the site keeps them apart), or the link itself,
--- which the player looks up through yt-dlp (slower: at login, or a long while after it was found). Found addresses expire, so they are only used fresh.
+-- The wallpaper `f` is now what the engine shows: stop the video that was playing, and play `f` if it is one. The adapter stops mpvpaper with SIGKILL
+-- (with `-s` its watcher, while the wallpaper is hidden, ignores SIGTERM and stayed behind, a second one playing) and uses Skwd-paper, or mpvpaper as
+-- the fallback, for local videos and video links; the video is decoded on the card (`hwdec=auto-safe`).
+-- The arguments for the engine adapter: a file plays silent, a feed's sound follows the picker's speaker (`wpv.sound`).
+-- A link's video and its separate sound are those yt-dlp found a moment ago (found addresses expire, so only fresh ones are used);
+-- when they are not, the adapter resolves the link again.
 function wpv.target(f)
     local d = wpv.direct and wpv.direct[f]
     if d and os.time() - d.t < 120 then return d.v, d.a end
     return f, nil
 end
-function wpv.opts(f)
-    local o = "input-terminal=no loop-file=inf panscan=1.0 video-unscaled=no hwdec=auto-safe"
-    if not wpv.url(f) then return o .. " no-audio" end
-    local v = wpv.target(f)
-    if v == f then o = o .. " ytdl-format=bv*[height<=1080]+ba/b[height<=1080]/b" end
-    o = o .. " mute=" .. (wpv.sound and "no" or "yes")
-    if wpv.sock then o = o .. " input-ipc-server=" .. wpv.sock end
-    return o
-end
--- The command that starts the player on `f` (after `exec`, in a shell line). A site that keeps the sound apart from the picture: the picture starts alone, and
--- the sound is added through the socket once the player answers (`audio-add`). Opened together, the player waited for both, and the picture took twice
--- as long to move (2.7 s against 1.4). (`-t 8`: socat waits for the answer; opening the sound takes over a second, and with socat's half second the answer never
--- came, and the loop added the sound again and again.)
-function wpv.launch(f)
-    local v, a = wpv.target(f)
-    local q = function(x) return "'" .. x:gsub("'", "'\\''") .. "'" end
-    local cmd = "exec mpvpaper -vs -o '" .. wpv.opts(f) .. "' '*' " .. q(v) .. " < /dev/null > /dev/null 2>&1"
-    if not (a and wpv.sock) then return cmd end
-    local msg = q('{"command":["audio-add",' .. string.format("%q", a) .. ',"select"]}')
-    return "{ (i=0; while [ $i -lt 100 ]; do case $(printf '%s\\n' " .. msg .. " | socat -t 8 - UNIX-CONNECT:" .. q(wpv.sock)
-        .. " 2>/dev/null) in *success*) break;; esac; i=$((i+1)); sleep 0.3; done) > /dev/null 2>&1 & " .. cmd .. "; }"
+function wpv.args(f)
+    local link = wpv.url(f)
+    local mute = not (link and wpv.sound)
+    local args = { "video", f, "--poster", wpv.poster(f), "--mute", mute and "true" or "false" }
+    if link and wpv.sock then
+        args[#args + 1] = "--socket"; args[#args + 1] = wpv.sock
+    end
+    if link then
+        local v, a = wpv.target(f)
+        if v ~= f then args[#args + 1] = "--target"; args[#args + 1] = v end
+        if a then args[#args + 1] = "--audio"; args[#args + 1] = a end
+    end
+    return args
 end
 function wpv.play_video(f)
-    if wpv.url(f) then
-        exec_on_desktop("pkill -9 -x mpvpaper; " .. wpv.launch(f))
-    else
-        run("vitreus-wallpaper", { "video", f, "--poster", wpv.poster(f) }, function() end)
-    end
+    run("vitreus-wallpaper", wpv.args(f), function() end)
 end
 function wpv.settle(f, keep_running)
     local was = wpv.cur
@@ -4532,16 +4520,10 @@ function wpv.settle(f, keep_running)
     fact.st_feed = wpv.url(wpv.cur)        -- (the picker's field shows the speaker only while a link plays)
     wpv_save()
     if wpv.cur then
-        if wpv.url(wpv.cur) then
-            -- links stay on mpvpaper: Skwd-paper cannot open URLs yet
-            local line = (keep_running and "pgrep -x mpvpaper > /dev/null || " or "pkill -9 -x mpvpaper; ") .. wpv.launch(f)
-            exec_on_desktop(line)
-        else
-            run("vitreus-wallpaper", { "video", f, "--poster", wpv.poster(f) }, function() end)
-        end
+        run("vitreus-wallpaper", wpv.args(wpv.cur), function() end)
     else
         exec_on_desktop("pkill -9 -x mpvpaper")
-        if was and not wpv.url(was) then run("vitreus-wallpaper", { "stop-video" }, function() end) end
+        if was then run("vitreus-wallpaper", { "stop-video" }, function() end) end
     end
     -- a feed that is no longer the wallpaper leaves nothing behind: its frames and thumbnails go
     if wpv.url(was) and was ~= wpv.cur and wpv.forget then wpv.forget(was) end
@@ -5232,7 +5214,7 @@ check_wallpaper()
 every(10000, function()
     if not wpv.url(wpv.cur) or wp_prev.on or wpv.next or wpv.stuck == wpv.cur then return end
     if os.time() - (wpv.healed or 0) < 30 then return end
-    run("pgrep", { "-x", "mpvpaper" }, function(_, code)
+    run("vitreus-wallpaper", { "alive", wpv.cur }, function(_, code)
         if code ~= 0 and wpv.url(wpv.cur) and not wp_prev.on then
             wpv.healed = os.time()
             local u = wpv.cur
@@ -11776,16 +11758,12 @@ require("logic/keybinds")()
         wpv.sound = not wpv.sound
         fact.st_sound = wpv.sound
         pcall(sys.call, "files.write", "wallpaper-feed.json", { sound = wpv.sound })
-        if wpv.sock and (wpv.url(wpv.cur) or wpv.url(C.vid)) then
-            -- (a feed started before it had a socket, or by an older Vitreus, cannot be told: it is started again with its sound as now asked)
-            run("test", { "-S", wpv.sock }, function(_, code)
-                if code == 0 then
-                    exec_on_desktop("printf '%s\\n' '{\"command\":[\"set_property\",\"mute\"," .. (wpv.sound and "false" or "true") .. "]}' | socat - UNIX-CONNECT:'" .. wpv.sock .. "'")
-                elseif wpv.url(wpv.cur) and not C.vid then
-                    wpv.settle(wpv.cur)
-                end
-            end)
-        end
+        -- (a feed the adapter cannot tell, or one started before it could, is started again with its sound as now asked)
+        run("vitreus-wallpaper", { "sound", wpv.sound and "on" or "off" }, function(_, code)
+            if code ~= 0 and wpv.url(wpv.cur) and not C.vid then
+                wpv.settle(wpv.cur)
+            end
+        end)
     end)
     on("st_play", function()
         C.field_enter = (C.field_enter or 0) + 1

@@ -3,20 +3,30 @@
 
 It keeps the awww/mpvpaper interface Vitreus was built around, but drives
 skwd-paper (skwd-paper-v2 / skwd-wall-vk / skwd-wall-still) when it is
-installed.  Without skwd-paper it falls back to awww + mpvpaper.
+installed for static images, local videos and video URLs.  Without skwd-paper
+it falls back to awww + mpvpaper.
 """
 from __future__ import annotations
 
 import fcntl
 import json
 import os
+import re
 import shutil
+import socket
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 MPV_OPTS = "input-terminal=no loop-file=inf panscan=1.0 video-unscaled=no hwdec=auto-safe no-audio"
+MPV_YTDl_FORMAT = "bv*[height<=1080]+ba/b[height<=1080]/b"
+URL_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
+
+
+def is_url(path: str) -> bool:
+    return isinstance(path, str) and URL_RE.match(path) is not None
 
 
 def env_dir(name: str, default: Path) -> Path:
@@ -109,6 +119,30 @@ def kill_mpvpaper() -> None:
     subprocess.run(["pkill", "-9", "-x", "mpvpaper"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def yt_dlp_resolve(url: str) -> tuple[str | None, str | None, str]:
+    rc, out, err = run(
+        ["yt-dlp", "-g", "-f", MPV_YTDl_FORMAT, "--no-warnings", "--socket-timeout", "15", "--", url],
+        timeout=45,
+    )
+    lines = [line.strip() for line in out.splitlines() if line.strip().startswith(("http://", "https://"))]
+    if rc == 0 and lines:
+        return lines[0], (lines[1] if len(lines) > 1 else None), ""
+    return None, None, err or out or f"yt-dlp exited {rc}"
+
+
+def resolve_media(path: str, target: str | None = None, audio: str | None = None) -> tuple[str | None, str | None, str]:
+    if not is_url(path):
+        return os.path.abspath(path), audio, ""
+    if target:
+        return target, audio, ""
+    if path.startswith(("http://", "https://")) and ".m3u8" not in path:
+        video, found_audio, error = yt_dlp_resolve(path)
+        if not video:
+            return None, None, error
+        return video, audio or found_audio, ""
+    return path, audio, ""
+
+
 def start_mpvpaper(path: str) -> int:
     kill_mpvpaper()
     try:
@@ -123,14 +157,88 @@ def start_mpvpaper(path: str) -> int:
         return 1
 
 
-def skwd_apply(path: str, kind: str, transition_ms: int = 0) -> tuple[int, str]:
+def mpvpaper_send(socket_path: str, payload: dict) -> bool:
+    if not socket_path or not os.path.exists(socket_path):
+        return False
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(8)
+        s.connect(socket_path)
+        s.sendall((json.dumps(payload) + "\n").encode())
+        try:
+            s.recv(4096)
+        except OSError:
+            pass
+        s.close()
+        return True
+    except OSError:
+        return False
+
+
+def mpvpaper_add_audio(socket_path: str, audio: str) -> None:
+    payload = {"command": ["audio-add", audio, "select"]}
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(8)
+            s.connect(socket_path)
+            s.sendall((json.dumps(payload) + "\n").encode())
+            data = s.recv(4096)
+            s.close()
+            if b"success" in data:
+                return
+        except OSError:
+            pass
+        time.sleep(0.3)
+
+
+def start_mpvpaper_url(
+    path: str,
+    target: str | None,
+    audio: str | None,
+    mute: bool,
+    socket_path: str,
+) -> int:
+    kill_mpvpaper()
+    opts = "input-terminal=no loop-file=inf panscan=1.0 video-unscaled=no hwdec=auto-safe"
+    if not target:
+        opts += f" ytdl-format={MPV_YTDl_FORMAT}"
+    opts += " mute=" + ("yes" if mute else "no")
+    if socket_path:
+        opts += f" input-ipc-server={socket_path}"
+    video = target or path
+    try:
+        subprocess.Popen(
+            ["mpvpaper", "-vs", "-o", opts, "*", video],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+    except OSError as e:
+        print(f"vitreus-wallpaper: mpvpaper failed: {e}", file=sys.stderr)
+        return 1
+    if audio and socket_path:
+        threading.Thread(target=mpvpaper_add_audio, args=(socket_path, audio), daemon=True).start()
+    return 0
+
+
+def skwd_apply(
+    path: str,
+    kind: str,
+    transition_ms: int = 0,
+    mute: bool = True,
+    audio: str | None = None,
+) -> tuple[int, str]:
     binary = skwd_bin()
     if not binary:
         return 1, "skwd-paper-v2 not found"
-    path = os.path.abspath(path) if not path.startswith(("http://", "https://")) else path
+    if not is_url(path):
+        path = os.path.abspath(path)
     base = [binary, "apply", "*", path, "--kind", kind, "--layer", "background", "--replace-all"]
     if kind == "video":
-        base += ["--mute", "true"]
+        base += ["--mute", "true" if mute else "false"]
+        if audio:
+            base += ["--audio-source", audio]
     attempts = []
     if transition_ms > 0 and kind == "static":
         attempts.append(base + ["--transition", "--effect", "fade", "--duration-ms", str(int(transition_ms))])
@@ -150,6 +258,21 @@ def skwd_apply(path: str, kind: str, transition_ms: int = 0) -> tuple[int, str]:
             continue
         break
     return last
+
+
+def skwd_audio_mute(mute: bool) -> tuple[int, str]:
+    binary = skwd_bin()
+    if not binary:
+        return 1, "skwd-paper-v2 not found"
+    rc, out, err = run([binary, "audio", "*", "--mute", "true" if mute else "false"], env=skwd_env())
+    if rc == 0:
+        return 0, ""
+    try:
+        parsed = json.loads(out)
+        msg = (parsed.get("error") or {}).get("message") if isinstance(parsed, dict) else None
+    except ValueError:
+        msg = None
+    return rc or 1, msg or err or out
 
 
 def outputs() -> list[dict]:
@@ -224,9 +347,14 @@ def cmd_img(args: list[str]) -> int:
         sys.stdout.write(out); sys.stderr.write(err)
         return rc
     kind, ms = transition_from_args(rest)
-    if not os.path.isabs(path) and not path.startswith(("http://", "https://")):
+    if not is_url(path):
         path = os.path.abspath(path)
     with Lock():
+        st = read_state()
+        if (st.get("kind") == "video" and st.get("player") == "skwd"
+                and st.get("display") == path
+                and skwd_video_alive(st.get("source") or "")):
+            return 0
         kill_mpvpaper()
         rc, msg = skwd_apply(path, "static", ms)
         if rc != 0:
@@ -236,11 +364,13 @@ def cmd_img(args: list[str]) -> int:
         st.update({"kind": "static", "path": path, "display": path, "player": "skwd",
                    "updated": int(time.time())})
         st.pop("source", None)
+        st.pop("audio", None)
+        st.pop("socket", None)
         write_state(st)
     return 0
 
 
-def skwd_video_alive(path: str) -> bool:
+def skwd_video_alive(source: str) -> bool:
     binary = skwd_bin()
     if not binary:
         return False
@@ -253,7 +383,7 @@ def skwd_video_alive(path: str) -> bool:
         for a in (result or {}).get("assignments", []):
             src = a.get("source") or {}
             pid = a.get("pid")
-            if src.get("path") == path and isinstance(pid, int):
+            if src.get("path") == source and isinstance(pid, int):
                 try:
                     os.kill(pid, 0)
                     return True
@@ -268,37 +398,94 @@ def cmd_video(args: list[str]) -> int:
     if not args:
         print("vitreus-wallpaper: video needs a path", file=sys.stderr)
         return 2
-    path = args[0]
+    original = args[0]
     poster = ""
+    target = None
+    audio = None
+    socket_path = ""
+    mute_arg = None
     i = 1
     while i < len(args):
         if args[i] == "--poster" and i + 1 < len(args):
             poster = args[i + 1]; i += 2; continue
+        if args[i] == "--target" and i + 1 < len(args):
+            target = args[i + 1]; i += 2; continue
+        if args[i] == "--audio" and i + 1 < len(args):
+            audio = args[i + 1]; i += 2; continue
+        if args[i] == "--socket" and i + 1 < len(args):
+            socket_path = args[i + 1]; i += 2; continue
+        if args[i] == "--mute" and i + 1 < len(args):
+            mute_arg = args[i + 1].strip().lower() in ("true", "1", "yes", "on"); i += 2; continue
         i += 1
-    if not os.path.isabs(path):
-        path = os.path.abspath(path)
+    url = is_url(original)
+    path = original if url else os.path.abspath(original)
     display = poster or path
+    mute = True if mute_arg is None else mute_arg
     if engine() == "awww":
         with Lock():
-            start_mpvpaper(path)
+            if url:
+                rc = start_mpvpaper_url(path, target, audio, mute, socket_path)
+            else:
+                rc = start_mpvpaper(path)
+            if rc != 0:
+                return rc
             st = {"kind": "video", "path": path, "display": display, "player": "mpvpaper",
-                  "updated": int(time.time())}
+                  "mute": mute, "updated": int(time.time())}
+            if socket_path:
+                st["socket"] = socket_path
             write_state(st)
         return 0
+    source, resolved_audio, error = resolve_media(path, target, audio)
+    if not source:
+        if url:
+            with Lock():
+                rc = start_mpvpaper_url(path, target, audio, mute, socket_path)
+                if rc == 0:
+                    st = {"kind": "video", "path": path, "display": display, "player": "mpvpaper",
+                          "mute": mute, "updated": int(time.time())}
+                    if socket_path:
+                        st["socket"] = socket_path
+                    write_state(st)
+                    return 0
+        print(f"vitreus-wallpaper: could not resolve video {path}: {error}", file=sys.stderr)
+        return 1
     with Lock():
         st = read_state()
         if (st.get("kind") == "video" and st.get("player") == "skwd"
                 and st.get("path") == path and st.get("display") == display
-                and skwd_video_alive(path)):
+                and st.get("source") == source
+                and st.get("audio") == resolved_audio
+                and skwd_video_alive(source)):
+            if st.get("mute", True) != mute:
+                rc, msg = skwd_audio_mute(mute)
+                if rc != 0:
+                    print(f"vitreus-wallpaper: set audio failed: {msg}", file=sys.stderr)
+                    return rc
+                st["mute"] = mute
+                st["updated"] = int(time.time())
+                write_state(st)
             return 0
         kill_mpvpaper()
-        rc, msg = skwd_apply(path, "video")
+        rc, msg = skwd_apply(source, "video", mute=mute, audio=resolved_audio)
         if rc != 0:
+            if url:
+                rc = start_mpvpaper_url(path, target, audio, mute, socket_path)
+                if rc == 0:
+                    st = {"kind": "video", "path": path, "display": display,
+                          "player": "mpvpaper", "mute": mute, "updated": int(time.time())}
+                    if socket_path:
+                        st["socket"] = socket_path
+                    write_state(st)
+                    return 0
             print(f"vitreus-wallpaper: apply video failed: {msg}", file=sys.stderr)
             return rc
         st.update({"kind": "video", "path": path, "display": display, "player": "skwd",
-                   "updated": int(time.time())})
-        st.pop("source", None)
+                   "source": source, "mute": mute, "updated": int(time.time())})
+        st.pop("socket", None)
+        if resolved_audio:
+            st["audio"] = resolved_audio
+        else:
+            st.pop("audio", None)
         write_state(st)
     return 0
 
@@ -311,31 +498,74 @@ def cmd_stop_video() -> int:
         st = read_state()
         if st.get("kind") != "video":
             return 0
-        if st.get("player") == "mpvpaper":
-            display = st.get("display") or ""
-            if display and os.path.isfile(display):
-                if engine() == "skwd":
-                    rc, _ = skwd_apply(display, "static")
-                    if rc == 0:
-                        st.update({"kind": "static", "path": display, "display": display,
-                                   "player": "skwd", "updated": int(time.time())})
-                else:
-                    run(["awww", "img", display])
-                    st.update({"kind": "static", "path": display, "display": display,
-                               "player": "awww", "updated": int(time.time())})
-                write_state(st)
-            return 0
-        # Skwd video: put the poster (the last still displayed) back.
         display = st.get("display") or ""
         if display and os.path.isfile(display):
             rc, _ = skwd_apply(display, "static")
             if rc == 0:
                 st.update({"kind": "static", "path": display, "display": display,
-                           "updated": int(time.time())})
+                           "player": "skwd", "updated": int(time.time())})
+                st.pop("source", None)
+                st.pop("audio", None)
+                st.pop("socket", None)
                 write_state(st)
         else:
             st.update({"kind": "static", "updated": int(time.time())})
+            st.pop("source", None)
+            st.pop("audio", None)
+            st.pop("socket", None)
             write_state(st)
+    return 0
+
+
+def cmd_sound(args: list[str]) -> int:
+    if not args:
+        print("vitreus-wallpaper: sound needs on or off", file=sys.stderr)
+        return 2
+    on = args[0].strip().lower() in ("on", "true", "1", "yes")
+    st = read_state()
+    if not st or st.get("kind") != "video":
+        return 0
+    if st.get("player") == "mpvpaper" or (engine() == "awww" and st.get("player") != "skwd"):
+        if not is_url(st.get("path") or ""):
+            return 0
+        sock = st.get("socket") or ""
+        if sock and mpvpaper_send(sock, {"command": ["set_property", "mute", "false" if on else "true"]}):
+            with Lock():
+                fresh = read_state()
+                if fresh.get("kind") == "video" and fresh.get("player") == "mpvpaper":
+                    fresh["mute"] = not on
+                    fresh["updated"] = int(time.time())
+                    write_state(fresh)
+            return 0
+        return 1
+    with Lock():
+        rc, msg = skwd_audio_mute(not on)
+        if rc != 0:
+            print(f"vitreus-wallpaper: set audio failed: {msg}", file=sys.stderr)
+            return rc
+        st["mute"] = not on
+        st["updated"] = int(time.time())
+        write_state(st)
+    return 0
+
+
+def cmd_alive(args: list[str]) -> int:
+    st = read_state()
+    if not st or st.get("kind") != "video":
+        return 1
+    if args and st.get("path") != args[0]:
+        return 1
+    player = st.get("player")
+    if player == "mpvpaper" or (player != "skwd" and engine() == "awww"):
+        rc = subprocess.run(["pgrep", "-x", "mpvpaper"], stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL).returncode
+        return 0 if rc == 0 else 1
+    source = st.get("source") or st.get("path") or ""
+    return 0 if source and skwd_video_alive(source) else 1
+
+
+def cmd_engine() -> int:
+    print(engine())
     return 0
 
 
@@ -393,17 +623,62 @@ def cmd_restore() -> int:
     with Lock():
         kind = st.get("kind")
         path = st.get("path") or ""
-        if kind == "video" and path and path.startswith(("http://", "https://")):
-            # URL videos are played by mpvpaper in Vitreus, not by the adapter.
-            return 0
         if kind == "video" and path:
-            rc, _ = skwd_apply(path, "video")
-        elif path:
-            rc, _ = skwd_apply(path, "static")
+            if st.get("player") == "mpvpaper":
+                if is_url(path):
+                    rc = start_mpvpaper_url(path, None, None, bool(st.get("mute", True)),
+                                            st.get("socket") or "")
+                else:
+                    rc = start_mpvpaper(path)
+                if rc == 0:
+                    st["updated"] = int(time.time())
+                    write_state(st)
+                    return 0
+                return 1
+            if is_url(path):
+                source, audio, error = resolve_media(path, None, None)
+                if not source:
+                    rc = start_mpvpaper_url(path, None, None, bool(st.get("mute", True)),
+                                            st.get("socket") or "")
+                    if rc == 0:
+                        st["player"] = "mpvpaper"
+                        st["updated"] = int(time.time())
+                        write_state(st)
+                        return 0
+                    print(f"vitreus-wallpaper: could not resolve video {path}: {error}", file=sys.stderr)
+                    return 1
+            else:
+                source = os.path.abspath(path) if not path.startswith("/") else path
+                audio = None
+            mute = bool(st.get("mute", True))
+            rc, msg = skwd_apply(source, "video", mute=mute, audio=audio)
+            if rc == 0:
+                st["source"] = source
+                st["mute"] = mute
+                st.pop("socket", None)
+                if audio:
+                    st["audio"] = audio
+                else:
+                    st.pop("audio", None)
+            elif is_url(path):
+                fallback = start_mpvpaper_url(path, None, None, mute, st.get("socket") or "")
+                if fallback == 0:
+                    rc = 0
+                    st["player"] = "mpvpaper"
+                else:
+                    print(f"vitreus-wallpaper: restore video failed: {msg}", file=sys.stderr)
+            else:
+                print(f"vitreus-wallpaper: restore video failed: {msg}", file=sys.stderr)
+        elif kind == "static" and path:
+            rc, msg = skwd_apply(path, "static")
+            if rc != 0:
+                print(f"vitreus-wallpaper: restore image failed: {msg}", file=sys.stderr)
         else:
             return 0
         if rc == 0:
             st.setdefault("display", path)
+            if st.get("player") == "skwd":
+                st.pop("socket", None)
             st["updated"] = int(time.time())
             write_state(st)
             return 0
@@ -412,7 +687,7 @@ def cmd_restore() -> int:
 
 def main() -> int:
     if len(sys.argv) < 2:
-        print("usage: vitreus-wallpaper query|img|video|stop-video|restore", file=sys.stderr)
+        print("usage: vitreus-wallpaper query|img|video|stop-video|restore|sound|alive|engine", file=sys.stderr)
         return 2
     cmd = sys.argv[1]
     args = sys.argv[2:]
@@ -426,6 +701,12 @@ def main() -> int:
         return cmd_stop_video()
     if cmd == "restore":
         return cmd_restore()
+    if cmd == "sound":
+        return cmd_sound(args)
+    if cmd == "alive":
+        return cmd_alive(args)
+    if cmd == "engine":
+        return cmd_engine()
     print(f"vitreus-wallpaper: unknown command {cmd}", file=sys.stderr)
     return 2
 

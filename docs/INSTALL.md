@@ -18,7 +18,7 @@ The packages `install.sh` installs (from pacman; `iris-colors` and `mpvpaper` co
 | `wlsunset` | Night mode on pleamar-wm and niri |
 | `socat` | sending the palette and other changes to the lock screen and desktop widgets, and Hyprland's events (urgent windows, screen-share light) |
 | `awww` | the wallpaper picker (fallback engine; Skwd-paper is used when `skwd-paper-v2` is installed) |
-| `skwd-paper-v2`, `skwd-wall-vk`, `skwd-wall-still` (AUR `skwd-paper-bin`, optional) | the Skwd-paper wallpaper engine: static images and local videos through one engine; video links and streams keep using `mpvpaper` |
+| `skwd-paper-v2`, `skwd-wall-vk`, `skwd-wall-still` (AUR `skwd-paper-bin`, optional) | the Skwd-paper wallpaper engine: static images, local videos and video links/streams through one engine (links need a Skwd-paper build with FFmpeg network support; otherwise they keep using `mpvpaper`) |
 | `iris-colors` (AUR) | theming from the wallpaper |
 | `mpvpaper` (AUR), `ffmpeg` | video wallpapers, and the webcam (`ffmpeg` reads the camera) |
 | `imagemagick` | wallpaper thumbnails, the launcher's picture previews and the pictures in Files and View |

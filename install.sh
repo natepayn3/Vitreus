@@ -713,7 +713,7 @@ if $deps; then
     awww            the wallpaper picker
     qt6-multimedia, qt6-multimedia-ffmpeg  a video behind the login screen (Settings > Greeter); without them it shows the video's first frame
     mpvpaper (AUR), ffmpeg  video wallpapers (mp4, webm, mov): mpvpaper plays them (fallback/links), ffmpeg takes the frame the rest of the shell reads; ffmpeg also reads the webcam
-    skwd-paper-v2, skwd-wall-vk, skwd-wall-still (AUR skwd-paper-bin, optional)  Skwd-paper engine: images, videos and transitions through one engine; without it Vitreus uses awww + mpvpaper
+    skwd-paper-v2, skwd-wall-vk, skwd-wall-still (AUR skwd-paper-bin, optional)  Skwd-paper engine: images, videos (also links when built with network) and transitions through one engine; without it Vitreus uses awww + mpvpaper
     yt-dlp          a video feed as the wallpaper (the link field under the wallpaper picker's cards): it finds the video in a page's link, for
                     ffmpeg's frame and for mpvpaper. A direct m3u8 or rtsp link needs only those two. Debian's package is often too old for
                     sites that change: install it with pipx (pipx install yt-dlp) or take the upstream binary
