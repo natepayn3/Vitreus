@@ -2,8 +2,8 @@
 
 A Vitreus add-on that turns the shell's palette into theme files for the rest of
 the desktop: kitty, KDE, Qt 5/6, btop, Neovim, strata, opencode, oh-my-posh,
-fastfetch, umbriel, Ghostty, Discord (Vencord, Vesktop and the like), Pywalfox
-(Firefox), GIMP, Steam and Zen's CSS.
+fastfetch, umbriel, Ghostty, Discord (Vencord, Vesktop and the like), Zed,
+Obsidian, Limusic, Pywalfox (Firefox), GIMP, Steam and Zen's CSS.
 
 *Built with an AI assistant, on how [Noctalia](https://github.com/noctalia-dev/noctalia-shell)
 turns a palette into app themes; supervised by XimoCP.*
@@ -60,6 +60,8 @@ Switching an app off means two different things, and it is worth knowing which:
   and the note under the panel says so.
 - **Ghostty** gets a file of its own that goes away when it is switched off, so
   its windows go back to the colours they had.
+- **Obsidian** gets a snippet in each vault, and they go away when it is
+  switched off.
 - **The others** read a file the add-on owns by name and points at, so
   there is nothing to give back: switching one off stops writing it, keeps its
   last colours, and switching it on again resumes.
@@ -88,11 +90,12 @@ A forced **Dark** is the palette turned over, not a grey: its darkest role
 becomes the background (same hue) and its lightest the text, with the accents
 untouched.
 
-**GIMP, Steam, Pywalfox, GTK and Ghostty start off.** The first three take over a
+**GIMP, Steam, Pywalfox, GTK, Ghostty and Obsidian start off.** The first three take over a
 file the person may have set up themselves; GTK is off because Vitreus already
 paints GTK unless you switched its built-in skin off; Ghostty is off because
 Vitreus's own Ghostty settings read the file as soon as it exists, and a terminal
-should not change colour before you ask it to.
+should not change colour before you ask it to; Obsidian is off because its file
+goes inside your vaults, which you may be syncing or keeping in git.
 
 ### The pill in the corner, and the room it takes
 
@@ -113,6 +116,9 @@ reload by themselves.
 | kitty | `~/.config/kitty/themes/pleamar.conf` | `include themes/pleamar.conf` in `kitty.conf`; for live colours also `allow_remote_control socket-only` | Yes, through `kitty @ set-colors`: a running window changes at once (it goes quiet if kitty has no remote control, and a new window still reads the file) |
 | Ghostty | `~/.config/ghostty/themes/pleamar` | nothing with Vitreus's terminal look; otherwise `config-file = ?themes/pleamar` in `~/.config/ghostty/config` | Yes: it is asked over D-Bus (`busctl`) to read its files again, and is never started by it |
 | Discord | `<mod>/themes/pleamar.theme.css`, for each of Vencord, Equicord, Vesktop, Equibop and BetterDiscord that is installed (Vencord and Vesktop from Flatpak too) | Discord itself takes no themes, only these mods do: turn **Pleamar** on in the mod's Themes page | Yes, in the ones that watch their themes folder (Vencord and its relatives do) |
+| Zed | `~/.config/zed/themes/pleamar.json` | pick **Pleamar** in the theme selector (`theme selector: toggle`), or `"theme": "Pleamar"` in `settings.json` | Yes: Zed watches its themes folder |
+| Obsidian | `<vault>/.obsidian/snippets/pleamar.css`, in every vault Obsidian knows (its Flatpak too) | turn **pleamar** on in Settings > Appearance > CSS snippets, once per vault; set its base colour scheme to the same light or dark | Should be: Obsidian watches its snippets; if not, press the reload button beside them |
+| Limusic | `~/.config/limusic/matugen.css` | turn on **Wallpaper palette** in Settings > Appearance, and set its light or dark mode to match. A `matugen.css` of your own (from Matugen, wallust or pywal) is left alone: delete it to use this one | Yes: Limusic watches the file |
 | Neovim | `~/.config/nvim/lua/pleamar.lua` | install [base16-colorscheme](https://github.com/RRethy/base16-nvim) and call `require("pleamar").setup()` | No: `:lua require("pleamar").setup()`, or send Neovim `SIGUSR1` |
 | btop | `~/.config/btop/themes/pleamar.theme` | `color_theme = "pleamar"` in `btop.conf` | No: btop reads its theme when it starts, `SIGUSR1` only reloads its config |
 | fastfetch | `~/.config/fastfetch/themes/pleamar.jsonc` | nothing: fastfetch draws with the terminal's colours; load the file with `--load-config` only if you want the logo colours | Yes, through the terminal |
@@ -161,8 +167,8 @@ add-on writes over it:
 ```
 
 **Restore originals** in the panel puts each copy back, removes a file the
-add-on created where there was no original (Ghostty's is always one of those),
-and switches GIMP, Steam, Pywalfox and Ghostty off so the next palette change does not write over what it just put
+add-on created where there was no original (Ghostty's and Obsidian's always are),
+and switches GIMP, Steam, Pywalfox, Ghostty and Obsidian off so the next palette change does not write over what it just put
 back. A file you edited after the add-on took it over is left alone, and the
 note under the panel says so. The copy is taken again every time the add-on
 writes over a file that is not its own: if pywal (or you) writes `colors.json`
@@ -170,7 +176,7 @@ again, Restore gives back that one, not the one from the first time. The files t
 and colour files — stay where they are: the apps simply stop being written.
 
 Vitreus stops an add-on's scene the moment its switch goes off, so the add-on
-cannot run code at that point: switching the three above off one by one, or the
+cannot run code at that point: switching those off one by one, or the
 button, is what gives the copies back. With the add-on switched off entirely,
 put them back by hand with `mv`.
 
@@ -230,6 +236,15 @@ skin is not what paints your apps — for example if your own `gtk.css` is an
 `@import url("pleamar.css");`. It writes that file, and only that file, with its
 marker; it never touches `gtk.css`.
 
+## Brave, Helium and other Chromium browsers
+
+These have no switch, because they read no theme file: a Chromium theme is an
+extension that has to be loaded by hand and loaded again after every change.
+They can take their colours from GTK instead, which Vitreus already paints:
+choose **Use GTK** in the browser's Settings > Appearance, and restart the
+browser after a theme change. It colours the browser's own frame, tabs and
+toolbar, not the pages.
+
 ## Templates and generated files
 
 Every template lives in `templates/` (the source) and is embedded into
@@ -252,7 +267,7 @@ file is the same text.
 - services: `files`, `files.write` (settings in the data folder), `env` (HOME and
   the XDG folders).
 - `run`: `mkdir`, `cp`, `mv`, `cat`, `rm` (atomic writes and restoring
-  originals), `ls` (finding GIMP, Steam, Zen and Discord's mods), `date` (the hour, for Auto),
+  originals), `ls` (finding GIMP, Steam, Zen, Discord's mods and Obsidian's vaults), `date` (the hour, for Auto),
   `busctl` (asking a running Ghostty to read its colours again), `awww` (the
   wallpaper path for Pywalfox) and `pywalfox` (its light/dark
   switch).

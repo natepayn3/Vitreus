@@ -20,4 +20,7 @@ return {
     { id = "pywalfox", label = "Pywalfox", off = true },
     { id = "gtk", label = "GTK 3/4", off = true },
     { id = "ghostty", label = "Ghostty", off = true },
+    { id = "zed", label = "Zed" },
+    { id = "limusic", label = "Limusic" },
+    { id = "obsidian", label = "Obsidian", off = true },
 }

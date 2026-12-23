@@ -6,7 +6,8 @@
 -- is never touched, unless the entry says `takeover`, and then it is copied to
 -- `<file>.pleamar-orig` before the write; that copy is refreshed every time the
 -- file there is not ours, so Restore gives back the last version that was.
--- `detect` names what has to be found on the machine for the entry to be written.
+-- `detect` names what has to be found on the machine for the entry to be written; when it is a list (the vaults of
+-- Obsidian), the entry is written once for each.
 -- `reload` names the program that makes the app re-read the file, when there is one.
 return {
     { id = "kitty", app = "kitty", input = "kitty/pleamar", file = "templates/kitty/pleamar.conf", output = "$XDG_CONFIG_HOME/kitty/themes/pleamar.conf", marker = "# pleamar-theme-engine", reload = "kitty" },
@@ -34,4 +35,7 @@ return {
     { id = "discord_vesktop_flatpak", app = "discord", input = "discord/pleamar", file = "templates/discord/pleamar.theme.css", output = "{{discord_vesktop_flatpak}}/themes/pleamar.theme.css", detect = "discord_vesktop_flatpak", marker = "/* pleamar-theme-engine */" },
     { id = "discord_equibop", app = "discord", input = "discord/pleamar", file = "templates/discord/pleamar.theme.css", output = "{{discord_equibop}}/themes/pleamar.theme.css", detect = "discord_equibop", marker = "/* pleamar-theme-engine */" },
     { id = "discord_betterdiscord", app = "discord", input = "discord/pleamar", file = "templates/discord/pleamar.theme.css", output = "{{discord_betterdiscord}}/themes/pleamar.theme.css", detect = "discord_betterdiscord", marker = "/* pleamar-theme-engine */" },
+    { id = "zed", app = "zed", input = "zed/pleamar", file = "templates/zed/pleamar.json", output = "$XDG_CONFIG_HOME/zed/themes/pleamar.json", marker = "pleamar-theme-engine" },
+    { id = "limusic", app = "limusic", input = "limusic/pleamar", file = "templates/limusic/pleamar.css", output = "$XDG_CONFIG_HOME/limusic/matugen.css", marker = "/* pleamar-theme-engine */" },
+    { id = "obsidian", app = "obsidian", input = "obsidian/pleamar", file = "templates/obsidian/pleamar.css", output = "{{obsidian_vaults}}/.obsidian/snippets/pleamar.css", detect = "obsidian_vaults", marker = "/* pleamar-theme-engine */", takeover = true },
 }

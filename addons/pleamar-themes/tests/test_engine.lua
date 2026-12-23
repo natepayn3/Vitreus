@@ -266,6 +266,13 @@ do  -- every line of its block is a colour CSS can read (the engine's own alpha 
     eq("discord's colours are all CSS colours", bad, nil)
 end
 eq("nothing is left unfilled in discord's", rendered("discord/pleamar"):find("{{", 1, true), nil)
+for _, name in ipairs({ "zed", "obsidian", "limusic" }) do
+    eq("nothing is left unfilled in " .. name .. "'s", rendered(name .. "/pleamar"):find("{{", 1, true), nil)
+end
+eq("zed's page is the tint", rendered("zed/pleamar"):match('"editor.background": "#(%x%x%x%x%x%x)ff"'), "d6d0bd")
+eq("zed is told which mode it is", rendered("zed/pleamar"):match('"appearance": "(%a+)"'), "light")
+eq("obsidian's page is the tint", rendered("obsidian/pleamar"):match("background%-primary: #(%x%x%x%x%x%x)"), "d6d0bd")
+eq("limusic's page is the tint", rendered("limusic/pleamar"):match("%-%-background: #(%x%x%x%x%x%x)"), "d6d0bd")
 eq("nothing is left unfilled in ghostty's", rendered("ghostty/pleamar"):find("{{", 1, true), nil)
 
 if failures > 0 then

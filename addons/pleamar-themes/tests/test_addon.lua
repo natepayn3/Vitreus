@@ -68,6 +68,8 @@ local listings = {
     [home .. "/.steam/steam/steamui/skins"] = "Material-Theme\n",
     [xdg .. "/vesktop"] = "settings\nthemes\n",
     [home .. "/.zen"] = "work.default\n",
+    [home .. "/My Notes/.obsidian"] = "app.json\n",
+    [home .. "/work/.obsidian"] = "app.json\n",
     [home .. "/.zen/work.default"] = "prefs.js\nchrome\n",
 }
 
@@ -108,6 +110,13 @@ run = function(program, args, cb)
     if cb then cb(out, code) end
 end
 
+-- obsidian.json as the add-on sees it once decoded: two vaults that are there, and one on a drive that is not.
+json = { decode = function(s)
+    if s ~= "vaults\n" then error("not json") end
+    return { vaults = { a = { path = home .. "/My Notes" }, b = { path = home .. "/work" }, c = { path = home .. "/gone" } } }
+end }
+write(xdg .. "/obsidian/obsidian.json", "vaults\n")
+
 local handlers = {}
 on = function(name, fn) handlers[name] = fn end
 after = function(_, fn) fn() end
@@ -143,6 +152,9 @@ check("no noctalia path", read(cache .. "/noctalia/zen-browser/pleamar-userChrom
 -- Discord: only the mods that are installed (here Vesktop) get the theme.
 check("vesktop written", (read(xdg .. "/vesktop/themes/pleamar.theme.css") or ""):find("pleamar-theme-engine", 1, true) ~= nil)
 check("no theme for a mod that is not there", read(xdg .. "/Vencord/themes/pleamar.theme.css") == nil)
+check("zed written", (read(xdg .. "/zed/themes/pleamar.json") or ""):find('"appearance": "dark"', 1, true) ~= nil)
+check("limusic written", (read(xdg .. "/limusic/matugen.css") or ""):find("html.matugen-theme.dark {", 1, true) ~= nil)
+check("obsidian starts off", read(home .. "/work/.obsidian/snippets/pleamar.css") == nil)
 check("ghostty starts off", read(xdg .. "/ghostty/themes/pleamar") == nil and read(root .. "/ghostty-reload") == nil)
 check("settings written", store["settings.json"] ~= nil and store["settings.json"].apps.gimp == false)
 check("gimp fact off", fact.app_gimp == 0)
@@ -189,6 +201,14 @@ os.execute("rm -f " .. shq(root .. "/ghostty-reload"))
 handlers["fact:app_ghostty"](0)
 check("ghostty off: the file goes", read(xdg .. "/ghostty/themes/pleamar") == nil)
 check("ghostty off: told to reload", read(root .. "/ghostty-reload") ~= nil)
+
+-- Obsidian: every vault that is there gets the snippet, one that is not is not made; off takes them away again.
+handlers["fact:app_obsidian"](1)
+local snippet = "/.obsidian/snippets/pleamar.css"
+check("obsidian: both vaults", read(home .. "/My Notes" .. snippet) ~= nil and read(home .. "/work" .. snippet) ~= nil)
+check("obsidian: a vault that is not there is left alone", os.execute("test ! -e " .. shq(home .. "/gone")) and true)
+handlers["fact:app_obsidian"](0)
+check("obsidian off: the snippets go", read(home .. "/My Notes" .. snippet) == nil and read(home .. "/work" .. snippet) == nil)
 
 -- Two Zen profiles: the one `profiles.ini` marks Default=1 is written to, not the first folder listed.
 listings[home .. "/.zen"] = "work.default\npersonal.default\n"

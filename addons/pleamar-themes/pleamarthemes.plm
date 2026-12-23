@@ -29,13 +29,16 @@ scene PleamarThemes {
         "GTK 3/4"                                  = "GTK 3/4"
         "Ghostty"                                  = "Ghostty"
         "Discord"                                  = "Discord"
+        "Zed"                                      = "Zed"
+        "Limusic"                                  = "Limusic"
+        "Obsidian"                                 = "Obsidian"
         //  The picker's four ways, and the two pills above the lists.
         "Theme"                                    = "Tema"
         "Auto"                                     = "Auto"                          // the same word in Spanish
         "Light"                                    = "Claro"
         "Dark"                                     = "Oscuro"
         "Restore"                                  = "Restaurar"
-        "GIMP, Steam, Pywalfox, GTK and Ghostty start off." = "GIMP, Steam, Pywalfox, GTK y Ghostty empiezan desactivados."
+        "GIMP, Steam, Pywalfox, GTK, Ghostty and Obsidian start off." = "GIMP, Steam, Pywalfox, GTK, Ghostty y Obsidian empiezan apagados."
     }
 
     surface { size: full, full; anchor: top_left; margin: 0; level: top, overlay while slot_open; screens: each max 2; open: shown > 0.5; keyboard: exclusive while slot_open }
@@ -116,9 +119,12 @@ scene PleamarThemes {
     fact app_gtk = 0
     fact app_discord = 1
     fact app_ghostty = 0
+    fact app_zed = 1
+    fact app_limusic = 1
+    fact app_obsidian = 0
     fact mode_k = 0
     fact wk_on = false                                    // the walk is on: the surface asks for the keyboard only then
-    text notice = "GIMP, Steam, Pywalfox, GTK and Ghostty start off."
+    text notice = "GIMP, Steam, Pywalfox, GTK, Ghostty and Obsidian start off."
     event restore_originals ->
     event close_me ->
 
@@ -162,7 +168,7 @@ scene PleamarThemes {
     let left = slx - slot_w / 2
     let top = sly - slot_h / 2
     let colw = (slot_w - 10 * u) / 2
-    let rh = clamp((slot_h - 72 * u) / 8, 26 * u, 48 * u)
+    let rh = clamp((slot_h - 72 * u) / 10, 26 * u, 48 * u)
     let rx = left + colw + 10 * u
 
     group {
@@ -192,6 +198,8 @@ scene PleamarThemes {
             let y5 = y4 + rh
             let y6 = y5 + rh
             let y7 = y6 + rh
+            let y8 = y7 + rh
+            let y9 = y8 + rh
 
 
             //  ── left column ──
@@ -259,6 +267,22 @@ scene PleamarThemes {
             zone box r14 { from: left, y7; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Ghostty"; active: here > 0.5 and y7 < top + slot_h - 4 * u }
             on press r14 { app_ghostty = 1 - app_ghostty }
 
+            let h16 = if(app_zed > 0.5 or r16.hover > 0.5, 1, 0)
+            box { from: left, y8 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r16.hover * shown }
+            PRound(x: left + 2.4 * u, y: y8 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 27, wd: 1.5 * u, c: mix(p_faint, mint, app_zed), a: (0.45 + 0.4 * app_zed) * shown, f: h16 * fr)
+            PSwitch(sx: left + colw - 28 * u, sy: y8 + rh / 2, on: app_zed, av: shown, s: 6, f: h16 * fr)
+            text "Zed" { at: left + 14 * u, y8 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_zed); opacity: shown; family: "Space Grotesk" }
+            zone box r16 { from: left, y8; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Zed"; active: here > 0.5 and y8 < top + slot_h - 4 * u }
+            on press r16 { app_zed = 1 - app_zed }
+
+            let h17 = if(app_limusic > 0.5 or r17.hover > 0.5, 1, 0)
+            box { from: left, y9 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r17.hover * shown }
+            PRound(x: left + 2.4 * u, y: y9 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 28, wd: 1.5 * u, c: mix(p_faint, mint, app_limusic), a: (0.45 + 0.4 * app_limusic) * shown, f: h17 * fr)
+            PSwitch(sx: left + colw - 28 * u, sy: y9 + rh / 2, on: app_limusic, av: shown, s: 6, f: h17 * fr)
+            text "Limusic" { at: left + 14 * u, y9 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_limusic); opacity: shown; family: "Space Grotesk" }
+            zone box r17 { from: left, y9; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Limusic"; active: here > 0.5 and y9 < top + slot_h - 4 * u }
+            on press r17 { app_limusic = 1 - app_limusic }
+
 
             //  ── right column ──
             let h7 = if(app_umbriel > 0.5 or r7.hover > 0.5, 1, 0)
@@ -324,6 +348,14 @@ scene PleamarThemes {
             text "Discord" { at: rx + 14 * u, y7 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_discord); opacity: shown; family: "Space Grotesk" }
             zone box r15 { from: rx, y7; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Discord"; active: here > 0.5 and y7 < top + slot_h - 4 * u }
             on press r15 { app_discord = 1 - app_discord }
+
+            let h18 = if(app_obsidian > 0.5 or r18.hover > 0.5, 1, 0)
+            box { from: rx, y8 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r18.hover * shown }
+            PRound(x: rx + 2.4 * u, y: y8 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 29, wd: 1.5 * u, c: mix(p_faint, mint, app_obsidian), a: (0.45 + 0.4 * app_obsidian) * shown, f: h18 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y8 + rh / 2, on: app_obsidian, av: shown, s: 6, f: h18 * fr)
+            text "Obsidian" { at: rx + 14 * u, y8 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_obsidian); opacity: shown; family: "Space Grotesk" }
+            zone box r18 { from: rx, y8; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Obsidian"; active: here > 0.5 and y8 < top + slot_h - 4 * u }
+            on press r18 { app_obsidian = 1 - app_obsidian }
 
         }
 

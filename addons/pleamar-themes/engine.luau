@@ -572,6 +572,7 @@ local function render(text, palette, mode, image)
     text = text:gsub("{{%s*colors%.([%w_]+)%.([%w_]+)%.([%w_]+)%s*}}",
         function(token, token_mode, fmt) return pick(token, token_mode, fmt) end)
     text = text:gsub("{{%s*image%s*}}", image or "")
+    text = text:gsub("{{%s*mode%s*}}", active)      -- "light" or "dark", for the apps that ask which one it is
     return text
 end
 
@@ -631,11 +632,17 @@ function M.plan(catalog, templates, palette, opts)
             local outputs = entry.output
             if type(outputs) == "string" then outputs = { outputs } end
             local paths = {}
+            --  What was found can be several places (Obsidian's vaults): one path for each.
+            local found = entry.detect and detect[entry.detect]
+            local places = type(found) == "table" and found or { false }
             for _, path in ipairs(outputs) do
-                path = path:gsub("{{([%w_]+)}}", function(key)
-                    return type(detect[key]) == "string" and detect[key] or ""
-                end)
-                paths[#paths + 1] = expand_path(path, opts.env, opts.config_dir)
+                for _, place in ipairs(places) do
+                    local filled = path:gsub("{{([%w_]+)}}", function(key)
+                        if place and key == entry.detect then return place end
+                        return type(detect[key]) == "string" and detect[key] or ""
+                    end)
+                    paths[#paths + 1] = expand_path(filled, opts.env, opts.config_dir)
+                end
             end
             out[#out + 1] = {
                 id = entry.id, app = app, outputs = paths, content = content,
