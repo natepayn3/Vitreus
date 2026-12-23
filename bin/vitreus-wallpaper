@@ -260,6 +260,29 @@ def skwd_apply(
     return last
 
 
+def skwd_stop() -> None:
+    binary = skwd_bin()
+    if not binary:
+        return
+    run([binary, "stop"], env=skwd_env(), timeout=8)
+
+
+def skwd_apply_video_retry(
+    path: str,
+    mute: bool,
+    audio: str | None,
+) -> tuple[int, str]:
+    rc, msg = skwd_apply(path, "video", mute=mute, audio=audio)
+    if rc == 0 or not is_url(path):
+        return rc, msg
+    for delay in (1.0, 2.0):
+        time.sleep(delay)
+        rc, msg = skwd_apply(path, "video", mute=mute, audio=audio)
+        if rc == 0:
+            return 0, ""
+    return rc, msg
+
+
 def skwd_audio_mute(mute: bool) -> tuple[int, str]:
     binary = skwd_bin()
     if not binary:
@@ -439,6 +462,9 @@ def cmd_video(args: list[str]) -> int:
     if not source:
         if url:
             with Lock():
+                old = read_state()
+                if old.get("kind") == "video" and old.get("player") == "skwd":
+                    skwd_stop()
                 rc = start_mpvpaper_url(path, target, audio, mute, socket_path)
                 if rc == 0:
                     st = {"kind": "video", "path": path, "display": display, "player": "mpvpaper",
@@ -465,10 +491,13 @@ def cmd_video(args: list[str]) -> int:
                 st["updated"] = int(time.time())
                 write_state(st)
             return 0
+        old_skwd_video = st.get("kind") == "video" and st.get("player") == "skwd"
         kill_mpvpaper()
-        rc, msg = skwd_apply(source, "video", mute=mute, audio=resolved_audio)
+        rc, msg = skwd_apply_video_retry(source, mute, resolved_audio)
         if rc != 0:
             if url:
+                if old_skwd_video:
+                    skwd_stop()
                 rc = start_mpvpaper_url(path, target, audio, mute, socket_path)
                 if rc == 0:
                     st = {"kind": "video", "path": path, "display": display,
@@ -652,7 +681,7 @@ def cmd_restore() -> int:
                 source = os.path.abspath(path) if not path.startswith("/") else path
                 audio = None
             mute = bool(st.get("mute", True))
-            rc, msg = skwd_apply(source, "video", mute=mute, audio=audio)
+            rc, msg = skwd_apply_video_retry(source, mute, audio)
             if rc == 0:
                 st["source"] = source
                 st["mute"] = mute

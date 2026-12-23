@@ -20,6 +20,7 @@ class WallpaperAdapterTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix="vitreus-wallpaper-test-")
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
+        self.root = root
         self.fakebin = root / "bin"
         self.home = root / "home"
         self.data = root / "data"
@@ -46,7 +47,17 @@ if cmd == "status":
     print(json.dumps({"id": 1, "result": {"assignments": assignments}}))
     raise SystemExit(0)
 if cmd == "apply":
-    if os.environ.get("FAKE_APPLY_FAIL"):
+    fail = bool(os.environ.get("FAKE_APPLY_FAIL"))
+    counter = os.environ.get("FAKE_APPLY_COUNTER")
+    if counter:
+        try:
+            count = int(open(counter).read() or "0")
+        except OSError:
+            count = 0
+        count += 1
+        open(counter, "w").write(str(count))
+        fail = count <= int(os.environ.get("FAKE_APPLY_FAIL_TIMES", "0"))
+    if fail:
         print(json.dumps({"error": {"code": "apply_failed", "message": "simulated apply failure"}}))
         raise SystemExit(1)
     print(json.dumps({"id": 1, "result": {"assignments": []}}))
@@ -231,7 +242,7 @@ if audio:
             env_extra={"FAKE_APPLY_FAIL": "1"},
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(self.skwd_calls("apply")), 1)
+        self.assertEqual(len(self.skwd_calls("apply")), 3)
         state = self.read_state()
         self.assertEqual(state["player"], "mpvpaper")
         mpv = self.wait_calls_to("mpvpaper")
@@ -240,6 +251,42 @@ if audio:
         self.assertNotIn("ytdl-format=", options)
         self.assertIn("mute=yes", options)
         self.assertEqual(mpv[0][-1], "https://cdn.example/direct.mp4")
+
+    def test_skwd_apply_retry_recovers_without_mpvpaper(self) -> None:
+        counter = self.root / "apply-count"
+        url = "https://example.com/watch?v=retry"
+        result = self.run_adapter(
+            "video", url, "--poster", str(self.poster), "--mute", "true",
+            "--target", "https://cdn.example/direct.mp4",
+            env_extra={
+                "FAKE_APPLY_COUNTER": str(counter),
+                "FAKE_APPLY_FAIL_TIMES": "1",
+            },
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(counter.read_text(), "2")
+        self.assertEqual(len(self.skwd_calls("apply")), 2)
+        self.assertEqual(self.read_state()["player"], "skwd")
+        self.assertEqual(self.calls_to("mpvpaper"), [])
+
+    def test_fallback_stops_previous_skwd_video(self) -> None:
+        self.write_state(
+            {"kind": "video", "path": "https://example.com/old",
+             "display": str(self.poster), "player": "skwd",
+             "source": "https://cdn.example/old.mp4", "mute": True}
+        )
+        url = "https://example.com/watch?v=fallback-new"
+        result = self.run_adapter(
+            "video", url, "--poster", str(self.poster), "--mute", "true",
+            "--target", "https://cdn.example/new.mp4",
+            env_extra={"FAKE_APPLY_FAIL": "1"},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.skwd_calls("apply")), 3)
+        stops = [argv for argv in self.skwd_calls() if len(argv) > 1 and argv[1] == "stop"]
+        self.assertEqual(len(stops), 1)
+        self.assertEqual(len(self.wait_calls_to("mpvpaper")), 1)
+        self.assertEqual(self.read_state()["player"], "mpvpaper")
 
     def test_sound_controls_skwd_audio_and_state(self) -> None:
         url = "https://example.com/watch?v=sound"

@@ -4440,19 +4440,22 @@ function wpv.src(f, fn)
         -- already a stream (m3u8, rtsp) goes to ffmpeg as it is. Taken again at most once a minute (the gallery, the wallpaper and the restore all ask).
         wpv.fresh = wpv.fresh or {}
         if wpv.fresh[f] and os.time() - wpv.fresh[f] < 60 then finish(true) return end
-        local function take(src)
-            run("ffmpeg", { "-y", "-loglevel", "error", "-rw_timeout", "15000000", "-i", src, "-frames:v", "1", "-vf", "scale=960:-1", "-q:v", "2", p }, function(_, code)
-                if code == 0 then wpv.fresh[f] = os.time() end
-                finish(code == 0)
-            end)
-        end
-        -- `wpv.early[f]`: called as soon as the video is found, before its frame is taken (the link field starts the player then, not a second or two later)
+        -- `wpv.early[f]`: called when the frame is taken (the link field starts the player before the wallpaper change)
         local function found()
             local e = wpv.early and wpv.early[f]
             if e then wpv.early[f] = nil; e() end
         end
+        local function take(src)
+            run("ffmpeg", { "-y", "-loglevel", "error", "-rw_timeout", "15000000", "-i", src, "-frames:v", "1", "-vf", "scale=960:-1", "-q:v", "2", p }, function(_, code)
+                if code == 0 then wpv.fresh[f] = os.time() end
+                -- the player starts once the poster is saved: opening the same link at once makes Google's video
+                -- servers answer one of them 403
+                if code == 0 then found() end
+                finish(code == 0)
+            end)
+        end
         run("mkdir", { "-p", wpv.frames }, function()
-            if f:match("%.m3u8") or not f:match("^https?://") then found(); take(f) return end
+            if f:match("%.m3u8") or not f:match("^https?://") then take(f) return end
             run("yt-dlp", { "-g", "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "--no-warnings", "--socket-timeout", "15", "--", f }, function(out, code)
                 local lines = {}
                 for l in (out or ""):gmatch("[^\n]+") do if l:match("^https?://") then lines[#lines + 1] = l end end
@@ -4460,7 +4463,6 @@ function wpv.src(f, fn)
                 -- what yt-dlp found is kept a moment: the player is given it (`wpv.target`) instead of the page, which it would look up all over again (3 to 4 s)
                 wpv.direct = wpv.direct or {}
                 wpv.direct[f] = { v = lines[1], a = lines[2], t = os.time() }
-                found()
                 take(lines[1])
             end)
         end)
@@ -11778,7 +11780,7 @@ require("logic/keybinds")()
             after(350, tick)
         end
         tick()
-        -- the player starts as soon as the video is found, while its frame is still being taken; the wallpaper change below then leaves it running
+        -- the player starts once the frame is saved, so the poster and the player never open the link at once
         local early = false
         wpv.early = wpv.early or {}
         wpv.early[u] = function()
@@ -11791,7 +11793,7 @@ require("logic/keybinds")()
             if C.st ~= mine then return end
             C.st = C.st + 1
             if not src then
-                -- (found but no frame: the player started early goes, and the wallpaper there was plays again)
+                -- (found but no frame: the player started when the frame was saved goes, and the wallpaper there was plays again)
                 if early then wpv.settle(wpv.cur) end
                 text.st_url = ""                 -- (the field empties: a dead link is not left in it)
                 text.st_status = tr("No video at that link (offline, private, or not a video)")
