@@ -1,5 +1,10 @@
 -- Pleamar Themes: turn Vitreus's palette (pushed as pal_* facts) into app themes.
--- A Vitreus add-on scene, supervised by vitreus-keep: no Python, no daemon.
+-- A Vitreus add-on scene, supervised by vitreus-keep. It only stays up while it
+-- has something to do: after a while with the panel closed and nothing changed,
+-- the scene leaves, and a small graphics-less watcher (bin/pleamar-themes-watch,
+-- Python standard library) starts it again when the shell opens its panel or the
+-- palette changes (see "on demand" at the bottom). Without python3 the scene
+-- stays running as before, as a daemon of its own.
 --
 -- Every write is a takeover of a file, so nothing is written blind:
 --   * a file the add-on wrote carries its marker and is replaced;
@@ -26,6 +31,13 @@ for _, name in ipairs({ "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "X
 end
 local CONFIG = ENV.XDG_CONFIG_HOME or (ENV.HOME .. "/.config")
 local DATA = sys.ask("files.folder") or "."
+
+-- ── on demand ────────────────────────────────────────────────────────────────
+-- The scene leaves after IDLE_TICKS seconds with the panel closed and the queue
+-- empty; the watcher (bottom of this file) starts it again when it is needed.
+local IDLE_TICKS = 20
+local idle_ticks, watch_ok, leave_started, watch_tries = 0, false, false, 0
+local function touch() idle_ticks = 0 end
 
 -- ── the queue: one program at a time, so writes never race ───────────────────
 local queue, busy = {}, false
@@ -460,6 +472,7 @@ end
 local generation = 0
 
 local function apply()
+    touch()
     generation = generation + 1
     local mine = generation
     local raw = build_palette()
@@ -502,6 +515,7 @@ local function apply()
 end
 
 local function schedule()
+    touch()
     generation = generation + 1
     local mine = generation
     after(250, function() if mine == generation then apply() end end)
@@ -538,6 +552,7 @@ end)
 
 for _, app in ipairs(apps) do
     on("fact:app_" .. app.id, function(value)
+        touch()
         local on = value == true or value == 1
         if settings[app.id] == on then return end
         settings[app.id] = on
@@ -575,6 +590,7 @@ on("close_me", function()
 end)
 
 on("restore_originals", function()
+    touch()
     local ids = {}
     for _, app in ipairs(apps) do ids[app.id] = true end
     restore_apps(ids, function(kept, err)
@@ -602,4 +618,48 @@ end)
 for _, role in ipairs(ROLES) do
     on("fact:pal_" .. role .. "_r", schedule)
 end
+
+-- ── on demand: leaving, and the watcher that starts the scene again ──────────
+-- The watcher keeps the scene's `pleamar --say` socket while the scene is down:
+-- when the shell opens the panel (`slot_open`, `slot_mon`...) or a palette fact
+-- arrives, it replays the lines to the scene it has just started. It wakes it too
+-- when palette.json changes or Auto crosses 07:00 / 19:00. The shell's switch
+-- going off writes `watch.stop` = 1 (stop_fact) and the watcher leaves.
+local function leave()
+    if leave_started then return end
+    leave_started = true
+    -- The keeper first (Vitreus starts the scene under vitreus-keep), or it starts the scene again.
+    run("pkill", { "-f", "vitreus-keep .*/pleamarthemes[.]plm" }, function()
+        run("pleamar", { "--say", "pleamarthemes", "quit" }, function() end)
+    end)
+end
+
+local function ensure_watcher()
+    -- (stop file 0 first: a watcher left over from a stop finds it and goes)
+    pcall(sys.call, "files.write", "watch.stop", "0")
+    run("python3", { "bin/pleamar-themes-watch", "--daemon", "--scene", "pleamarthemes.plm", "--data", DATA, "--palette", SHELL_PALETTE }, function(_, code)
+        if code == 0 then
+            watch_ok = true
+        elseif watch_tries < 2 then
+            -- (one more try soon; without python3 the scene stays up as it always did)
+            watch_tries = watch_tries + 1
+            after(1500, ensure_watcher)
+        end
+    end)
+end
+
+on("fact:themes_off", function(value)
+    if value ~= true and value ~= 1 then return end
+    pcall(sys.call, "files.write", "watch.stop", "1")
+    after(900, function() fact.themes_off_done = true end)
+end)
+
+every(1000, function()
+    if leave_started or not watch_ok or fact.slot_open == true then idle_ticks = 0 return end
+    if busy then idle_ticks = 0 return end
+    idle_ticks = idle_ticks + 1
+    if idle_ticks >= IDLE_TICKS then leave() end
+end)
+
+ensure_watcher()
 seed_palette(function() after(800, apply) end)

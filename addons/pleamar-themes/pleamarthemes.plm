@@ -45,7 +45,8 @@ scene PleamarThemes {
 
     permissions {
         services: "files", "files.write", "env"
-        run: "mkdir", "cp", "mv", "cat", "rm", "ls", "date", "awww", "pywalfox", "kitty", "busctl", "pleamar"
+        run: "mkdir", "cp", "mv", "cat", "rm", "ls", "date", "awww", "pywalfox", "kitty", "busctl", "pleamar", "python3", "pkill"
+        //  python3: the small watcher that starts the scene again when it is needed (bin/pleamar-themes-watch); pkill: stopping this scene's keeper when it leaves on its own.
     }
 
     fact pal_ink_r = 0.9608
@@ -84,6 +85,10 @@ scene PleamarThemes {
 
     fact look = 0
     fact slot_open = false
+    //  The shell sets `themes_off` true before stopping the scene when its switch goes off
+    //  (addon.toml's stop_fact); the logic writes watch.stop and sets `themes_off_done`.
+    fact themes_off = false
+    fact themes_off_done = false
     fact slot_sw = 0
     fact slot_sh = 0
     text slot_mon = ""

@@ -37,6 +37,7 @@ for role, hex in pairs(fixture) do
     fact["pal_" .. role .. "_b"] = b
 end
 text = {}
+local calls = {}
 
 local store = {}
 sys = {
@@ -75,6 +76,7 @@ local listings = {
 
 run = function(program, args, cb)
     local out, code = "", 0
+    calls[#calls + 1] = program .. " " .. table.concat(args or {}, " ")
     if program == "mkdir" then
         os.execute("mkdir -p " .. shq(args[2]))
     elseif program == "cp" then
@@ -104,6 +106,10 @@ run = function(program, args, cb)
         code = 0
     elseif program == "pkill" then
         code = 0
+    elseif program == "python3" then
+        code = 0
+    elseif program == "pleamar" then
+        code = 0
     else
         error("unexpected run: " .. tostring(program))
     end
@@ -118,9 +124,10 @@ end }
 write(xdg .. "/obsidian/obsidian.json", "vaults\n")
 
 local handlers = {}
+local every_handlers = {}
 on = function(name, fn) handlers[name] = fn end
 after = function(_, fn) fn() end
-every = function() end
+every = function(ms, fn) every_handlers[ms] = fn end
 require = function(name) return dofile(name .. ".luau") end
 
 -- Foreign files the add-on must not touch without a switch: kitty has no
@@ -222,6 +229,32 @@ handlers["fact:app_kitty"](1)    -- a write cycle: every enabled app is written 
 check("zen writes the default profile profiles.ini names",
     (read(home .. "/.zen/personal.default/chrome/userChrome.css") or ""):find("pleamar-theme-engine", 1, true) ~= nil)
 check("zen skips the first folder", read(home .. "/.zen/work.default/chrome/userChrome.css") == nil)
+
+-- On demand: the watcher is started at load, the stop fact tells it to leave, and the scene
+-- leaves after 20 quiet ticks with the panel closed, not while the panel is open.
+local function called(prog)
+    for _, c in ipairs(calls) do
+        if c:sub(1, #prog) == prog then return true end
+    end
+    return false
+end
+check("watcher launched at load", called("python3 bin/pleamar-themes-watch --daemon"))
+check("watcher told the palette file", called("python3 bin/pleamar-themes-watch --daemon --scene pleamarthemes.plm --data " .. data .. " --palette "))
+check("stop file cleared at load", read(data .. "/watch.stop") == "0")
+handlers["fact:themes_off"](true)
+check("stop fact writes watch.stop", read(data .. "/watch.stop") == "1")
+check("stop fact says it is done", fact.themes_off_done == true)
+local tick = every_handlers[1000]
+check("idle tick registered", tick ~= nil)
+fact.slot_open = true
+for _ = 1, 25 do tick() end
+check("no leave while the panel is open", not called("pkill -f vitreus-keep"))
+fact.slot_open = false
+for _ = 1, 19 do tick() end
+check("no leave before the idle time", not called("pkill -f vitreus-keep"))
+tick()
+check("leaves after 20 quiet ticks", called("pkill -f vitreus-keep .*/pleamarthemes[.]plm"))
+check("asks the scene to quit after the keeper", called("pleamar --say pleamarthemes quit"))
 
 os.execute("rm -rf " .. shq(root))
 if failures > 0 then

@@ -101,6 +101,10 @@ run = function(program, args, cb)
         code = 0
     elseif program == "pkill" then
         code = 0
+    elseif program == "python3" then
+        code = 0
+    elseif program == "pleamar" then
+        code = 0
     else
         error("unexpected run: " .. tostring(program))
     end
