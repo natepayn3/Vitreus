@@ -1278,7 +1278,7 @@ if $deps; then
     wl-clipboard    the launcher copying (wl-copy: results, snippets), and Capture copying a screenshot
     polkit, python-gobject  the authentication dialog (Vitreus asks for your password when something wants admin rights)
     python-pyte, SpaceMono Nerd Font  the Desk's terminal (pyte keeps its screen; the font is Space Grotesk's monospaced sibling)
-    fastfetch, python-pillow  vitfetch, the fetch (bin/vitfetch: fastfetch reads the system, Pillow draws the picture)
+    fastfetch, python-pillow  vitfetch, the fetch (bin/vitfetch: fastfetch reads the system, Pillow draws the picture); View plays, cuts and lists pictures with Pillow too
     pipewire (pw-play), sound-theme-freedesktop  the sounds notifications make
     tesseract       reading the text of a screenshot (Copy text, Ask), on the screenshot card, and in Snap (Copy text, Blur private info)
     grim, slurp     Capture's screenshots (slurp picks the region for a recording; Snap picks a screenshot's)

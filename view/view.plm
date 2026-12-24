@@ -15,6 +15,10 @@ import "../lang/view.plm"            // its words in every language there is (la
 //  Keys: Left / Right (and Page Up / Page Down, Backspace / Space) the one before and after, Home and End the first and the last, + and - zoom, R and Shift+R turn it, E edits it in Snap, Ctrl+C copies it, W makes it the wallpaper, I shows its details, S starts or stops
 //  the slideshow, Delete puts it in the trash, F (or F11) fills the screen, keypad 0 fits and keypad 1 is the real size, Esc stops, closes the details, then View; Q closes.
 //
+//  Along the bottom is a strip of the folder's pictures (G puts it away): the wheel over it goes along, a click opens one. C cuts the picture (and what was cut
+//  or turned is saved, as a copy or over the file); B is what lies behind a see-through one; V puts two side by side, zoomed and moved together; the name,
+//  pressed (F2), is written again. A picture that moves has its own buttons at the top: P holds it, comma and full stop go a frame at a time.
+//
 //  Videos are listed with the pictures: one shows its first picture with a play button on it, and playing it (the button, Enter) hands it to View's
 //  video player (bin/vitreus-view, mpv). With nothing to show, a link pasted under Peek's button (a video's page) opens in that player too. Cast (the
 //  pill's last button, T) puts the picture or the video on the TV (a Chromecast) with catt, and lit, stops it.
@@ -35,13 +39,79 @@ scene View {
     lens = image "~/.cache/pleamar/vitreus/lens.png"
 
     permissions {
-        run: "locale", "sh", "pleamar", "printenv", "magick", "gio", "wl-copy", "hyprctl", "vitreus-files", "notify-send", "awww", "ffmpeg", "ffprobe", "nice"
-        services: "video", "video.*"
+        run: "locale", "sh", "pleamar", "printenv", "magick", "gio", "wl-copy", "hyprctl", "vitreus-files", "notify-send", "awww", "ffmpeg", "ffprobe", "nice", "python3"
+        services: "video", "video.*", "stream"
     }
     //  A video plays here, in the picture's place (pleamar's `video`); `inplay` while one is open. Where pleamar has no `video`, the logic
     //  hands it to View's player (mpv) instead, as before.
     service video as vid { picture: text; loaded: bool; playing: bool; position: number; duration: number; ended: bool; volume: number; muted: bool; looping: bool; speed: number; subtitles: number; subtitle: number; audio_tracks: number }
     fact inplay = false
+    //  A picture that moves (a GIF, an animated WebP or PNG): its frames come from view/moving.py as a live picture (`moving_src` names it) and are drawn
+    //  in place of `pic`, its first frame. It is a picture like the others: no timeline, and the arrows go to the next one. It can be held (`mv_held`),
+    //  gone through a frame at a time (`mv_at` of `mv_n`), and the frame held saved as a picture.
+    text moving_src = ""
+    fact moving = false
+    fact mv_held = false
+    fact mv_n = 0
+    fact mv_at = 0
+    event mv_hold ->
+    event mv_step ->
+    event mv_save ->
+    shader checker = file "checker.wgsl"
+
+    //  The strip along the bottom: the pictures of the folder about the one shown (a window of them: `i` is each one's place in the folder, from 1). The scene
+    //  slides it (`sc`, the one in its middle) and says when it has gone past what the logic gave.
+    model thumbs max 49 { i: number; pic: image 0, 0; name: text; video: bool; pin: bool }
+    fact strip_on = true
+    fact sc = 1
+    fact sb = 0
+    event strip_flip ->
+    event strip_at ->
+    event strip_go ->
+
+    //  What lies behind a see-through picture: 0 the window, 1 a checkerboard, 2 black, 3 white.
+    fact see = false
+    fact back = 0
+    event do_back ->
+
+    //  Cutting: the box kept, in the pixels of the picture as it is turned, its shape (0 free), and the box a drag began from.
+    fact cropping = false
+    fact cr_sel = 0
+    fact cr = 0
+    fact q0x = 0
+    fact q0y = 0
+    fact q1x = 1
+    fact q1y = 1
+    fact s0x = 0
+    fact s0y = 0
+    fact s1x = 1
+    fact s1y = 1
+    fact cgrab = false               // the box is held: the picture stays where it is
+    fact can_over = false            // its file can be written again as it is (else the changed one is a PNG beside it)
+    fact saving = false
+    event crop
+    event crop_shape
+    event keep                       // 0 a copy, 1 over the file
+    event crop_off
+    event save_edit(over, x, y, w, h, t) ->
+
+    //  Its name, written again.
+    fact renaming = false
+    text rename_in = ""
+    text rename_ext = ""
+    event do_rename ->
+    event rename_go                  // the logic's: the field is ready
+    event do_renamed ->
+
+    //  Two side by side: the one shown on the left, the one it is compared with on the right, zoomed and moved as one.
+    fact cmp = false
+    text pin_src = ""
+    text pin_name = ""
+    text pin_sub = ""
+    fact pin_w = 1
+    fact pin_h = 1
+    fact pin_see = false
+    event do_compare ->
     //  The window fills the screen (Hyprland says so to the logic): a video playing here then fills it too, on black, and its controls go
     //  after a moment without the mouse moving (`calm`), and come back with it.
     fact vfull = false
@@ -261,18 +331,32 @@ scene View {
     prop mkk = 0 ~quick
     follow mkk = if(marking and is_doc, 1, 0)
     let top = if(fs, 0, 60)                                  // the name's chip over the picture, and the pill under it
-    let bot = if(fs, 0, 88) + if(is_doc, 54 * mkk, 0)           // (and the marking tools over the pill)
-    let AW = W - if(fs, 0, 32)                               // the room the picture is fitted into
+    //  over the pill: the strip, the tools for cutting (or what to do with a picture that was turned), and a video's film, each with room of its own, so
+    //  none of them is ever over the picture (full screen, a video is the whole of it, and its film comes and goes over it)
+    prop stk = 0 ~quick
+    follow stk = if(strip_on and count > 1 and not is_doc and not inplay and not playing and has_name and H > 460, 1, 0)
+    let turned = mod(rot, 4) != 0 and ready and count > 0 and not is_video and not is_doc and not inplay and not playing
+    prop tdk = 0 ~quick
+    follow tdk = if(cropping or turned, 1, 0)
+    prop fvk = 0 ~quick
+    follow fvk = if(inplay and not fs, 1, 0)
+    prop cmk = 0 ~quick
+    follow cmk = if(cmp, 1, 0)
+    let bot = if(fs, 0, 88) + if(is_doc, 54 * mkk, 0) + 72 * stk + 56 * tdk + 72 * fvk           // (and the marking tools over the pill)
+    let PW = W - if(fs, 0, 32)
+    let AW = PW - (PW / 2 + 8) * cmk                         // the room the picture is fitted into (half of it, beside another)
     let AH = H - top - bot
     let cx = W / 2
+    let pcx = cx - (PW / 4 + 4) * cmk                        // the middle of the picture's room, and of the one beside it
+    let rcx = cx + (PW / 4 + 4) * cmk
     let cy = top + AH / 2
     //  the picture's size as it is turned, how much it is made smaller to fit (never bigger than its real size), and what it is drawn at
     let rw = max(if(mod(rot, 2) == 1, ih, iw), 1)
     let rh = max(if(mod(rot, 2) == 1, iw, ih), 1)
-    //  (a video playing here is made as big as the room, as a player does: a picture never past its real size)
-    let fk = min(min(AW / rw, AH / rh), if(inplay or is_doc, 1000, 1 / dpr))
+    //  (a video playing here is made as big as the room, as a player does, and so are two pictures compared, to be the same size: any other never past its real size)
+    let fk = min(min(AW / rw, AH / rh), if(inplay or is_doc or cmp, 1000, 1 / dpr))
     let k = fk * zk
-    let px = cx + oxk
+    let px = pcx + oxk
     let py = cy + oyk
     //  how far it can be moved: until each edge reaches the room's (nothing, while it fits); the zoom it can have: fitted to 16 times its real size
     let lim.x = max(0, (rw * fk * z - AW) / 2)
@@ -509,6 +593,22 @@ scene View {
             //  22 find: a lens
             ellipse { at: x - 2, y - 2; radius: 6.5; stroke: 2.2; color: ink; show: g == 22 }
             line { from: x + 2.8, y + 2.8; to: x + 8, y + 8; width: 2.6; color: ink; show: g == 22 }
+            //  33 the strip: three pictures in a row, the middle one bigger. 34 what is behind: a checkerboard. 35 cut: two crossed corners. 36 two side by side
+            box { at: x, y; size: 9, 12; corner: 1.5; stroke: 2; color: ink; show: g == 33 }
+            path { at: x, y; stroke: 2; color: ink; show: g == 33; move -8, -4.5; line -8, 4.5 }
+            path { at: x, y; stroke: 2; color: ink; show: g == 33; move 8, -4.5; line 8, 4.5 }
+            box { at: x, y; size: 17, 17; corner: 2.5; stroke: 2; color: ink; show: g == 34 }
+            box { at: x - 3.6, y - 3.6; size: 7, 7; color: ink; show: g == 34 }
+            box { at: x + 3.6, y + 3.6; size: 7, 7; color: ink; show: g == 34 }
+            path { at: x, y; stroke: 2.2; color: ink; show: g == 35; move -5, -9.5; line -5, 5; line 9.5, 5 }
+            path { at: x, y; stroke: 2.2; color: ink; show: g == 35; move -9.5, -5; line 5, -5; line 5, 9.5 }
+            box { at: x - 5.5, y; size: 8, 14; corner: 1.5; stroke: 2; color: ink; show: g == 36 }
+            box { at: x + 5.5, y; size: 8, 14; corner: 1.5; color: ink; show: g == 36 }
+            //  37 a frame back, 38 a frame on: a bar and an arrow
+            path { at: x, y; color: ink; show: g == 37; move 6, -7; line -4, 0; line 6, 7; close }
+            box { at: x - 6, y; size: 2.6, 14; corner: 1; color: ink; show: g == 37 }
+            path { at: x, y; color: ink; show: g == 38; move -6, -7; line 4, 0; line -6, 7; close }
+            box { at: x + 6, y; size: 2.6, 14; corner: 1; color: ink; show: g == 38 }
             //  18 full screen: four corners pointing out
             repeat c in 0..4 {
                 let fx_ = if(mod(c, 2) == 0, -1, 1)
@@ -611,6 +711,70 @@ scene View {
                curve xa + rl + jt * sin(fr * 57 + sd + 2440), t + jt * sin(fr * 64 + sd + 2501) via xa, t }
     }
 
+    //  The shell's picker (one slot of named choices and the thumb that travels to the chosen one) and the outline it is made of, copied from vitreus.plm as they are.
+    component PPillOutline(cx: number, cy: number, w: number, h: number, r0: number, hot: number, o: number, ku: number) {
+        prop a = 0 ~calm
+        follow a = hot
+        let fr = if(a > 0.02, floor(time * 5 * pn_rate), 0)
+        let jt = (0.18 + 0.25 * a) * pn_wob * ku
+        let x0 = cx - w / 2
+        let x1 = cx + w / 2
+        let y0 = cy - h / 2
+        let y1 = cy + h / 2
+        let r = r0 * (1 - 0.85 * dd_k)       // (Doodle: all but sharp, as its cards are)
+        path { at: 0, 0; stroke: 1.3 * ku; color: ink; opacity: 0.6 * o; move x0 + r + jt * sin(fr * 57 + 71000), y0 + jt * sin(fr * 62 + 71060); line x1 - r + jt * sin(fr * 64 + 71100), y0 + jt * sin(fr * 69 + 71160); curve x1 + jt * sin(fr * 71 + 71200), y0 + r + jt * sin(fr * 76 + 71260) via x1 + jt * sin(fr * 72 + 71300), y0 + jt * sin(fr * 77 + 71360); line x1 + jt * sin(fr * 47 + 71400), y1 - r + jt * sin(fr * 52 + 71460); curve x1 - r + jt * sin(fr * 48 + 71500), y1 + jt * sin(fr * 53 + 71560) via x1 + jt * sin(fr * 54 + 71600), y1 + jt * sin(fr * 59 + 71660); line x0 + r + jt * sin(fr * 61 + 71700), y1 + jt * sin(fr * 66 + 71760); curve x0 + jt * sin(fr * 62 + 71800), y1 - r + jt * sin(fr * 67 + 71860) via x0 + jt * sin(fr * 68 + 71900), y1 + jt * sin(fr * 73 + 71960); line x0 + jt * sin(fr * 69 + 72000), y0 + r + jt * sin(fr * 74 + 72060); curve x0 + r + jt * sin(fr * 51 + 72100), y0 + jt * sin(fr * 56 + 72160) via x0 + jt * sin(fr * 58 + 72200), y0 + jt * sin(fr * 63 + 72260); }
+        path { at: 0.35 * ku, 0.28 * ku; stroke: 0.9 * ku; color: ink; opacity: 0.2 * o * pn_echo; move x0 + r + jt * sin(fr * 72 + 72300), y0 + jt * sin(fr * 77 + 72360); line x1 - r + jt * sin(fr * 48 + 72400), y0 + jt * sin(fr * 53 + 72460); curve x1 + jt * sin(fr * 55 + 72500), y0 + r + jt * sin(fr * 60 + 72560) via x1 + jt * sin(fr * 56 + 72600), y0 + jt * sin(fr * 61 + 72660); line x1 + jt * sin(fr * 63 + 72700), y1 - r + jt * sin(fr * 68 + 72760); curve x1 - r + jt * sin(fr * 64 + 72800), y1 + jt * sin(fr * 69 + 72860) via x1 + jt * sin(fr * 70 + 72900), y1 + jt * sin(fr * 75 + 72960); line x0 + r + jt * sin(fr * 46 + 73000), y1 + jt * sin(fr * 51 + 73060); curve x0 + jt * sin(fr * 47 + 73100), y1 - r + jt * sin(fr * 52 + 73160) via x0 + jt * sin(fr * 53 + 73200), y1 + jt * sin(fr * 58 + 73260); line x0 + jt * sin(fr * 54 + 73300), y0 + r + jt * sin(fr * 59 + 73360); curve x0 + r + jt * sin(fr * 73 + 73400), y0 + jt * sin(fr * 78 + 73460) via x0 + jt * sin(fr * 49 + 73500), y0 + jt * sin(fr * 54 + 73560); }
+    }
+    component SetPick(x0: number, y: number, pitch: number, n: number, h: number, sel: number, hot: number, ku: number, nr: number = 1, rp: number = 0, row: number = 0, on: number = 1) {
+        prop ld = 0 ~76ms
+        follow ld = sel
+        prop tl = 0 ~238ms
+        follow tl = sel
+        prop ry = 0 ~136ms
+        follow ry = row
+        let fr = if(hot > 0.02, floor(time * 5 * pn_rate), 0)
+        let jt = (0.18 + 0.25 * hot) * pn_wob * ku * (1 - dd_k)
+        let tw = pitch - 6 * ku                               // the thumb's width at rest
+        let sq = clamp(abs(ld - tl) * 1.6, 0, 1)              // how stretched it is
+        let th = h * (1 - 0.22 * sq)
+        let kl = x0 + min(ld, tl) * pitch - tw / 2
+        let kq = x0 + max(ld, tl) * pitch + tw / 2
+        let ty = y + ry * rp
+        let scx = x0 + (n - 1) * pitch / 2
+        let scy = y + (nr - 1) * rp / 2
+        let sh = h + (nr - 1) * rp + 4 * ku
+        //  The slot.
+        box { at: scx, scy; size: n * pitch, sh; corner: (min(sh / 2, 15 * ku)) * (1 - 0.85 * dd_k); color: ink; opacity: 5% }
+        PPillOutline(scx, scy, n * pitch, sh, min(sh / 2, 15 * ku), hot, 0.62, ku)
+        //  The thumb: the accent, pencil-shaded, in its own outline.
+        box { from: kl, ty - th / 2; size: kq - kl, th; corner: (min(th / 2, 11 * ku)) * (1 - 0.85 * dd_k); color: mint; opacity: 24% * on }
+//  (The shading runs past the right of its box, which cuts it: the shader folds the columns it has left over onto the end, and they showed as a doubled line.)
+        let hm = th * 0.34
+        let hsp = max(2.6 * ku, (kq - kl) / 84)
+        shader pencilhatch { at: kl + hm, ty - th; size: kq - kl - 2 * hm, 2 * th; values: hsp * 0.5, 9000, hsp, th * 0.92, jt, fr, 0.8 * ku, 0; colors: mint; opacity: pn_hatch * (0.2 * on * (1 - dd_k)); show: pn_fill_i == 0 and ((1 - dd_k) * on > 0.002) }
+        shader fillstyle { at: kl, ty - th; size: kq - kl, 2 * th; values: 0.1 * th, kq - kl - 0.1 * th, 0.8 * th, min(th / 2, 11 * ku) - 0.1 * th, pn_fill_i, fr, jt, ku; colors: mint; opacity: pn_hatch * 0.32 * on * (1 - dd_k); show: pn_fill_i > 0 and (1 - dd_k) * on > 0.002 }
+        PPillOutline((kl + kq) / 2, ty, kq - kl, th, min(th / 2, 11 * ku), hot, on, ku)
+    }
+
+    //  A button with its word, `w` wide: `full` 1 is the accent's (the one that does the thing), 0 an outline.
+    component Wb(x: number, y: number, w: number, words: text, ev: event, arg: number, en: number, full: number) {
+        prop hv = 0 ~quick
+        follow hv = wz.hover
+        let on_ = if(en > 0.5, 1, 0.35)
+        box { at: x, y; size: w, 34; corner: pick(look, 12, 4, 12, 3, 2); color: mix(mint, minthi, hv); opacity: on_; show: full > 0.5 }
+        box { at: x, y; size: w, 34; corner: pick(look, 12, 4, 12, 3, 2); color: mint; opacity: 24% * hv * on_; show: full < 0.5 }
+        box { at: x, y; size: w, 34; corner: pick(look, 12, 4, 12, 3, 2); stroke: 1.4; color: ink; opacity: 45% * on_; show: full < 0.5 }
+        text words { at: x, y; anchor: center; size: 13; weight: 700; color: if(full > 0.5, onmint, ink); opacity: on_; family: "Space Grotesk" }
+        zone box wz { at: x, y; size: w, 38; cursor: pointer; active: en > 0.5; label: words; role: button }
+        on press wz { emit ev(arg) }
+    }
+
+    //  What a see-through picture lies on, when it is not the window itself.
+    component Under(x: number, y: number, w: number, h: number, on: number) {
+        box { from: x, y; size: w, h; color: if(back == 3, #ffffff, #000000); show: on > 0.5 and back > 1 }
+        shader checker { at: x, y; size: w, h; values: 12; colors: #ffffff, #cfcfcf; show: on > 0.5 and back == 1 }
+    }
+
     //  A TV in Cast's list: its name, what it is under it, a dot of the accent by the one used last.
     component TvRow(r: record, pick: event) {
         size: 340, 58
@@ -680,7 +844,9 @@ scene View {
     // ── the picture ──
     image pic = from src, 0, 0
     image mov = from vid.picture, 0, 0
+    image anim = from moving_src, 0, 0
     image was = from under, 0, 0
+    image pinned = from pin_src, 0, 0
     //  The neighbours, decoded in advance: drawn at the size they will be shown, inside a clip of one pixel in the corner (under the window's rounding).
     image pa = from pre_a, 0, 0
     image pb = from pre_b, 0, 0
@@ -693,6 +859,10 @@ scene View {
     //  turned: the group turns it.
     let dw = iw * k
     let dh = ih * k
+    let bare = see and back == 0 and not is_doc              // see-through, on nothing: no card under it, no shadow, no frame
+    group {
+        //  (beside another picture, each keeps to its half)
+        clip box { from: 0, 0; size: if(cmp, cx - 3, W), H }
     group {
         pivot: px, py
         rotate: rk * 90deg
@@ -702,12 +872,14 @@ scene View {
         body {
             color: deep
             shadow: pick(look, 0, 5, 5, 0, 4), pick(look, 10, 6, 6, 0, 4), pick(look, 30, 0, 0, 16, 0), pick(look, 50%, 55%, 90%, 45%, 100%), pick(look, #000000, deep, pink_shadow, mint, ink)
-            show: not big
+            show: not big and not bare
             box { at: px, py; size: dw, dh; corner: if(look == 2, 14, 0) }
         }
         clip box { at: px, py; size: dw, dh; corner: if(look == 2 and not big, 14, 0) }
+        Under(px - dw / 2, py - dh / 2, dw, dh, if(see and not is_doc, 1, 0))
         image was { at: px - dw / 2, py - dh / 2; size: dw, dh; show: is_doc }
-        image pic { at: px - dw / 2, py - dh / 2; size: dw, dh }
+        image pic { at: px - dw / 2, py - dh / 2; size: dw, dh; show: not moving }
+        image anim { at: px - dw / 2, py - dh / 2; size: dw, dh; show: moving }
         //  a document's words, found and chosen: as a highlighter's ink, so the letters stay black
         group {
             show: is_doc and (hits.count > 0 or sel.count > 0)
@@ -726,7 +898,7 @@ scene View {
         pivot: px, py
         rotate: rk * 90deg
         opacity: ap
-        show: has and not big
+        show: has and not big and not bare
         box { at: px, py; size: dw, dh; corner: if(look == 2, 14, 0); stroke: pick(look, 0, 2, 3, 1.2, 2.4); color: pick(look, deep, deep, deep, mint, ink); opacity: if(look == 0, 0, 100%) }
         repeat c in 0..2 {
             let tx = if(c == 0, px - dw / 2 + 10, px + dw / 2 - 10)
@@ -739,6 +911,26 @@ scene View {
             }
         }
     }
+    }
+    //  the one beside it: as big as its own half lets it, and then zoomed and moved as the first is
+    let pfk = min(AW / max(pin_w, 1), AH / max(pin_h, 1)) * zk
+    let pnw = pin_w * pfk
+    let pnh = pin_h * pfk
+    let pnx = rcx + oxk
+    group {
+        opacity: cmk
+        show: cmk > 0.01
+        clip box { from: cx + 3, 0; size: W - cx - 3, H }
+        body {
+            color: deep
+            shadow: pick(look, 0, 5, 5, 0, 4), pick(look, 10, 6, 6, 0, 4), pick(look, 30, 0, 0, 16, 0), pick(look, 50%, 55%, 90%, 45%, 100%), pick(look, #000000, deep, pink_shadow, mint, ink)
+            show: not (pin_see and back == 0)
+            box { at: pnx, py; size: pnw, pnh }
+        }
+        Under(pnx - pnw / 2, py - pnh / 2, pnw, pnh, if(pin_see, 1, 0))
+        image pinned { at: pnx - pnw / 2, py - pnh / 2; size: pnw, pnh }
+    }
+    line { from: cx, top; to: cx, top + AH; width: 2; color: ink; opacity: 30% * cmk; show: cmk > 0.01 }
 
     //  nothing to show: an empty folder, a file that is not a picture, or one that could not be read. Peek keeps the window company, big and soft like a
     //  watermark: a picture frame that is a cat, kin to the dashboard's sleeping cat. Ears on its top corners, its paws over the frame's lower edge, a tail
@@ -885,6 +1077,7 @@ scene View {
     // ── the picture's own zone: zoom, move, a double click ──
     //  Written before everything that floats over it, so the buttons win their presses (the last zone declared gets them).
     zone box stage { from: 0, 0; size: W, H; cursor: if(is_doc and marking and mk_tool > 2, crosshair, if(is_doc and (selecting or (over_text and not held)), text, if(lim.x > 0 or lim.y > 0, if(held, grabbing, grab), default))); label: "Picture"; role: region }
+    let zcx = if(cmp and pointer.x > cx, rcx, pcx)           // (beside another picture, the middle of the one the pointer is on)
     //  a document: the wheel moves its page up and down (and sideways), and at the page's end turns it
     let dstep = 90
     on scroll stage while has and is_doc and key.ctrl == 0 {
@@ -893,7 +1086,7 @@ scene View {
     }
     on scroll stage while has and is_doc and key.ctrl == 0 and ((wheel.y < 0 and oy <= 1 - lim.y) or (wheel.y > 0 and oy >= lim.y - 1)) { emit doc_push(wheel.y) }
     on scroll stage while has and (not is_doc or key.ctrl > 0) {
-        ox = clamp((ox - (pointer.x - cx)) * clamp(z * pow(1.2, wheel), 1, zmax) / z + (pointer.x - cx), -max(0, (rw * fk * clamp(z * pow(1.2, wheel), 1, zmax) - AW) / 2), max(0, (rw * fk * clamp(z * pow(1.2, wheel), 1, zmax) - AW) / 2))
+        ox = clamp((ox - (pointer.x - zcx)) * clamp(z * pow(1.2, wheel), 1, zmax) / z + (pointer.x - zcx), -max(0, (rw * fk * clamp(z * pow(1.2, wheel), 1, zmax) - AW) / 2), max(0, (rw * fk * clamp(z * pow(1.2, wheel), 1, zmax) - AW) / 2))
         oy = clamp((oy - (pointer.y - cy)) * clamp(z * pow(1.2, wheel), 1, zmax) / z + (pointer.y - cy), -max(0, (rh * fk * clamp(z * pow(1.2, wheel), 1, zmax) - AH) / 2), max(0, (rh * fk * clamp(z * pow(1.2, wheel), 1, zmax) - AH) / 2))
         z = clamp(z * pow(1.2, wheel), 1, zmax)
     }
@@ -914,7 +1107,7 @@ scene View {
     on release stage while own { emit mk_up }
     on release stage while is_doc and marking and mk_tool < 3 and selecting and far { emit mk_words(mk_tool) }
     on press stage while finding { blur }
-    on drag stage while not selecting and not own { ox = clamp(bx + drag.dx, -lim.x, lim.x); oy = clamp(by + drag.dy, -lim.y, lim.y) }
+    on drag stage while not selecting and not own and not cgrab { ox = clamp(bx + drag.dx, -lim.x, lim.x); oy = clamp(by + drag.dy, -lim.y, lim.y) }
     //  (the logic says it was on a word a moment after the press: what the page moved meanwhile is undone)
     on change selecting while selecting and held { ox = bx; oy = by }
     on drag stage while selecting and (far or abs(drag.dx) + abs(drag.dy) > 4) { far = true; emit doc_drag(x: pgx, y: pgy) }
@@ -957,14 +1150,17 @@ scene View {
     on press vplay { ripple vplay; emit do_play }
     //  a double click: fitted to its real size (twice the size, if that is what it is already), about the pointer; and back
     on dbl while not zoomed {
-        ox = clamp((cx - pointer.x) * (if(real > 1.05, real, 2) - 1), -max(0, (rw * fk * if(real > 1.05, real, 2) - AW) / 2), max(0, (rw * fk * if(real > 1.05, real, 2) - AW) / 2))
+        ox = clamp((zcx - pointer.x) * (if(real > 1.05, real, 2) - 1), -max(0, (rw * fk * if(real > 1.05, real, 2) - AW) / 2), max(0, (rw * fk * if(real > 1.05, real, 2) - AW) / 2))
         oy = clamp((cy - pointer.y) * (if(real > 1.05, real, 2) - 1), -max(0, (rh * fk * if(real > 1.05, real, 2) - AH) / 2), max(0, (rh * fk * if(real > 1.05, real, 2) - AH) / 2))
         z = if(real > 1.05, real, 2)
     }
     on dbl while zoomed { z = 1; ox = 0; oy = 0 }
 
     //  a new picture starts fitted, the right way up
-    on change gen { z = 1; ox = 0; oy = 0; rot = 0; held = false }
+    //  (two compared stay where they were zoomed to, so going through the folder shows the same place of each)
+    on change gen while not cmp { z = 1; ox = 0; oy = 0 }
+    on change gen { rot = 0; held = false; cropping = false; cgrab = false; renaming = false }
+    on change cmp { z = 1; ox = 0; oy = 0; cropping = false }
     on focus { emit focused }
     //  a document's new page keeps the zoom and starts at its top (at its bottom, going back up); another document starts whole
     on change doc_gen { oy = if(doc_low, -lim.y, lim.y); ox = clamp(ox, -lim.x, lim.x); held = false }
@@ -993,12 +1189,13 @@ scene View {
         }
         //  (narrower over a page wider than the window, whose words are under them)
         let ew = if(is_doc and big, 64, 110)
-        zone box edge { from: if(side == 0, 0, W - ew), top; size: ew, AH; cursor: pointer; label: pick(side + if(is_doc, 2, 0), "Previous picture", "Next picture", "Previous page", "Next page"); active: count > 1 }
+        zone box edge { from: if(side == 0, 0, W - ew), top; size: ew, AH; cursor: pointer; label: pick(side + if(is_doc, 2, 0), "Previous picture", "Next picture", "Previous page", "Next page"); active: count > 1 and not cropping }
         on press edge { emit nav(sg) }
     }
 
     // ── the chip, the pill, the details: they make way for the pictures during a slideshow, and come back while the pointer is over the pill ──
-    zone box pillarea { from: cx - 400, H - 96; size: 800, 96; label: "Buttons"; role: region }
+    let pw = if(inplay, 728, if(is_doc, 772, 904))
+    zone box pillarea { from: cx - pw / 2 - 36, H - 96; size: pw + 72, 96; label: "Buttons"; role: region }
     prop ck = 1 ~quick
     follow ck = if((playing and not pillarea.hover) or (fs and calm and not pillarea.hover), 0, 1)
     on idle for 2.5s while fs { calm = true }
@@ -1015,18 +1212,68 @@ scene View {
     // ── the name, at the top left ──
     measure nm
     measure sb
-    let chw = min(max(nm.width, sb.width) + 32, W - 32)
+    let rnw = min(420, W - 96)                              // (while it is written again: a field, and the ending it keeps)
+    measure rx
+    let chw = if(renaming, rnw, min(max(nm.width, sb.width) + 32, if(cmp, cx - 28, W - 32)))
+    zone box nmz { from: 16, 12; size: chw, 44; corner: 16; cursor: text; active: has_name and not saving; label: "Rename"; role: button }
+    on press nmz while not renaming { emit do_rename }
+    on press nmz while renaming { focus rename_in }
+    on hover nmz for 450ms while not renaming { tip = 60 }
+    on leave nmz { tip = 0 }
+    on rename_go { tip = 0; renaming = true; focus rename_in }
+    on submit rename_in while renaming { emit do_renamed; renaming = false; blur }
+    on press stage while renaming { renaming = false; blur }
     group {
         show: has_name
         Mat(16, 12, chw, 44, 16, 2.5, 1)
+        box { from: 16, 12; size: chw, 44; corner: pick(look, 16, 7, 16, 5, 2); color: mint; opacity: if(renaming, 0, 14% * nmz.hover) }
+        group {
+            show: renaming
+            box { from: 24, 18; size: rnw - 16, 32; corner: pick(look, 10, 4, 10, 3, 2); color: ink; opacity: 7% }
+            box { from: 24, 18; size: rnw - 16, 32; corner: pick(look, 10, 4, 10, 3, 2); stroke: 1.4; color: mint }
+            input rename_in { at: 34, 26; width: rnw - 44 - rx.width; size: 14; weight: 700; color: ink; family: "Space Grotesk"; placeholder: "Its name"; label: "Its name" }
+            text rename_ext { at: 16 + rnw - 16, 34; anchor: right center; size: 14; weight: 700; color: ink; opacity: 55%; family: "Space Grotesk"; measure: rx }
+        }
         group {
             show: look == 4
             pivot: 30, 13
             rotate: -7deg
             box { at: 30, 13; size: 46, 14; corner: 1; color: tape; opacity: 78% }
         }
-        text name { at: 32, 25; anchor: left center; size: 13.5; weight: 700; color: ink; family: "Space Grotesk"; measure: nm }
-        text sub { at: 32, 43; anchor: left center; size: 11.5; weight: 500; color: ink; opacity: 62%; family: "Space Grotesk"; measure: sb }
+        text name { at: 32, 25; anchor: left center; size: 13.5; weight: 700; color: ink; family: "Space Grotesk"; measure: nm; show: not renaming }
+        text sub { at: 32, 43; anchor: left center; size: 11.5; weight: 500; color: ink; opacity: 62%; family: "Space Grotesk"; measure: sb; show: not renaming }
+        Tip(60, 16 + chw / 2, 78, "Rename  F2")
+    }
+    //  the name of the one beside it, over its own half
+    measure pnm
+    measure pns
+    group {
+        opacity: cmk
+        show: cmk > 0.01
+        Mat(cx + 12, 12, max(pnm.width, pns.width) + 32, 44, 16, 3.1, 1)
+        text pin_name { at: cx + 28, 25; anchor: left center; size: 13.5; weight: 700; color: ink; family: "Space Grotesk"; width: cx - 130; lines: 1; tight: true; measure: pnm }
+        text pin_sub { at: cx + 28, 43; anchor: left center; size: 11.5; weight: 500; color: ink; opacity: 62%; family: "Space Grotesk"; measure: pns }
+    }
+
+    // ── a picture that moves: held, a frame back or on, and the frame held saved, at the top right (beside the details, when they are open) ──
+    let mcw = 262
+    let mcx = W - 62 - mcw - if(info_on and W > 900, 368, 0)
+    let mcy = 34 + 52 * cmk
+    prop mck = 0 ~quick
+    follow mck = if(moving, 1, 0)
+    group {
+        opacity: mck
+        show: mck > 0.01
+        Mat(mcx, mcy - 22, mcw, 44, 16, 12.5, 1)
+        Tb(mcx + 25, mcy, 61, 37, "A frame back", mv_step, -1, 1)
+        Tb(mcx + 67, mcy, 62, 11, if(mv_held, "Play", "Pause"), mv_hold, 0, 1, if(mv_held, 0, 1))
+        Tb(mcx + 109, mcy, 63, 38, "A frame on", mv_step, 1, 1)
+        text if(mv_held, "{mv_at} / {mv_n}", "{mv_n} frames") { at: mcx + 174, mcy; anchor: center; size: 12.5; weight: 700; color: ink; opacity: 75%; family: "Space Grotesk" }
+        Tb(mcx + mcw - 25, mcy, 64, 32, "Save this frame as a picture", mv_save, 0, if(mv_held, 1, 0))
+        Tip(61, mcx + 25, mcy + 44, "A frame back  ,")
+        Tip(62, mcx + 67, mcy + 44, if(mv_held, "Play  P", "Pause  P"))
+        Tip(63, mcx + 109, mcy + 44, "A frame on  .")
+        Tip(64, mcx + mcw - 80, mcy + 44, "Save this frame as a picture")
     }
 
     // ── the close button, at the top right: Settings' X (a faint ring that darkens under the pointer, a thin cross), at Settings' size on a 1080p screen ──
@@ -1065,7 +1312,7 @@ scene View {
     }
 
     // ── the pill: the same as the keys, as buttons ──
-    let pw = if(is_doc and not inplay, 772, 728)
+    let pks = min(1, (W - 12) / pw)                         // a window narrower than its buttons draws them smaller
     let pbx = cx - pw / 2
     let pby = H - 70
     let by_ = pby + 26
@@ -1127,6 +1374,9 @@ scene View {
     zone box vol { from: vsx - 6, tly - 14; size: vsw + 12, 28; cursor: pointer; active: inplay; label: "Volume"; role: slider }
     on press vol { emit vvol(clamp((pointer.x - vsx) / vsw, 0, 1)) }
     on drag vol { emit vvol(clamp((pointer.x - vsx) / vsw, 0, 1)) }
+    group {
+    pivot: cx, by_
+    scale: pks
     Mat(pbx, pby, pw, 52, 26, 9.5, 1)
     //  UwU's ears at its two ends, Retro's accent tab, Doodle's tape
     repeat side in 0..2 {
@@ -1144,53 +1394,67 @@ scene View {
         rotate: -6deg
         box { at: pbx + 34, pby + 1; size: 60, 16; corner: 1; color: tape; opacity: 78% }
     }
+    }
     event zstep
     event zfit
     event turn
     event play
     group {
         show: not inplay and not is_doc
+        pivot: cx, by_
+        scale: pks
+        let still = if(has and not is_video, 1, 0)
         Tb(b0, by_, 1, 0, "Previous picture", nav, -1, if(count > 1, 1, 0))
         Tb(b0 + 44, by_, 2, 1, "Next picture", nav, 1, if(count > 1, 1, 0))
         Tb(b0 + 88, by_, 3, 11, if(playing, "Stop the slideshow", "Slideshow"), play, 0, if(count > 1, 1, 0), if(playing, 1, 0))
-        box { at: b0 + 110, by_; size: 1, 24; color: ink; opacity: 22% }
-        Tb(b0 + 132, by_, 4, 2, "Zoom out", zstep, -1, if(has and zoomed, 1, 0))
-        text number(fk * zk * dpr * 100, 0, "%") { at: b0 + 180, by_; anchor: center; size: 13; weight: 700; color: ink; opacity: if(has, 100%, 35%); family: "Space Grotesk" }
-        Tb(b0 + 228, by_, 5, 3, "Zoom in", zstep, 1, if(has and z < zmax - 0.01, 1, 0))
-        Tb(b0 + 272, by_, 6, 4, if(zoomed, "Fit to the window", "Real size"), zfit, 0, if(has, 1, 0))
-        box { at: b0 + 294, by_; size: 1, 24; color: ink; opacity: 22% }
-        Tb(b0 + 316, by_, 7, 5, "Turn left", turn, -1, if(has, 1, 0))
-        Tb(b0 + 360, by_, 8, 6, "Turn right", turn, 1, if(has, 1, 0))
+        Tb(b0 + 132, by_, 65, 33, "The folder's pictures", strip_flip, 0, if(count > 1, 1, 0), if(strip_on and count > 1, 1, 0))
+        box { at: b0 + 154, by_; size: 1, 24; color: ink; opacity: 22% }
+        Tb(b0 + 176, by_, 4, 2, "Zoom out", zstep, -1, if(has and zoomed, 1, 0))
+        text number(fk * zk * dpr * 100, 0, "%") { at: b0 + 224, by_; anchor: center; size: 13; weight: 700; color: ink; opacity: if(has, 100%, 35%); family: "Space Grotesk" }
+        Tb(b0 + 272, by_, 5, 3, "Zoom in", zstep, 1, if(has and z < zmax - 0.01, 1, 0))
+        Tb(b0 + 316, by_, 6, 4, if(zoomed, "Fit to the window", "Real size"), zfit, 0, if(has, 1, 0))
+        Tb(b0 + 360, by_, 66, 34, "What is behind it", do_back, 0, if(has and (see or (cmp and pin_see)), 1, 0), if(back > 0 and see, 1, 0))
         box { at: b0 + 382, by_; size: 1, 24; color: ink; opacity: 22% }
-        Tb(b0 + 404, by_, 9, 7, "Draw on it in Snap", do_edit, 0, if(has and not is_video, 1, 0))
-        Tb(b0 + 448, by_, 10, 8, "Show in Files", do_reveal, 0, if(has_name, 1, 0))
-        Tb(b0 + 492, by_, 11, 9, "Copy the picture", do_copy, 0, if(has and not is_video, 1, 0))
-        Tb(b0 + 536, by_, 12, 13, "Make it the wallpaper", do_wall, 0, if(has and not is_video, 1, 0))
-        Tb(b0 + 580, by_, 13, 12, "Details", do_info, 0, if(has_name, 1, 0), if(info_on, 1, 0))
-        Tb(b0 + 624, by_, 14, 10, "Move to the trash", do_trash, 0, if(has_name, 1, 0))
-        Tb(b0 + 668, by_, 15, 14, if(casting, "Stop playing on the TV", "Play on the TV"), do_cast, 0, if(has or casting, 1, 0), if(casting, 1, 0))
+        Tb(b0 + 404, by_, 7, 5, "Turn left", turn, -1, if(has, 1, 0))
+        Tb(b0 + 448, by_, 8, 6, "Turn right", turn, 1, if(has, 1, 0))
+        Tb(b0 + 492, by_, 67, 35, "Crop", crop, 0, if(cmp, 0, still), if(cropping, 1, 0))
+        box { at: b0 + 514, by_; size: 1, 24; color: ink; opacity: 22% }
+        Tb(b0 + 536, by_, 9, 7, "Draw on it in Snap", do_edit, 0, still)
+        Tb(b0 + 580, by_, 10, 8, "Show in Files", do_reveal, 0, if(has_name, 1, 0))
+        Tb(b0 + 624, by_, 11, 9, "Copy the picture", do_copy, 0, still)
+        Tb(b0 + 668, by_, 12, 13, "Make it the wallpaper", do_wall, 0, still)
+        Tb(b0 + 712, by_, 68, 36, "Compare with another", do_compare, 0, if(cmp or (still > 0.5 and count > 1), 1, 0), if(cmp, 1, 0))
+        Tb(b0 + 756, by_, 13, 12, "Details", do_info, 0, if(has_name, 1, 0), if(info_on, 1, 0))
+        Tb(b0 + 800, by_, 14, 10, "Move to the trash", do_trash, 0, if(has_name, 1, 0))
+        Tb(b0 + 844, by_, 15, 14, if(casting, "Stop playing on the TV", "Play on the TV"), do_cast, 0, if(has or casting, 1, 0), if(casting, 1, 0))
 
         Tip(1, b0, pby - 22, "Previous  ←")
         Tip(2, b0 + 44, pby - 22, "Next  →")
         Tip(3, b0 + 88, pby - 22, if(playing, "Stop  S", "Slideshow  S"))
-        Tip(4, b0 + 132, pby - 22, "Zoom out  −")
-        Tip(5, b0 + 228, pby - 22, "Zoom in  +")
-        Tip(6, b0 + 272, pby - 22, if(zoomed, "Fit to the window  keypad 0", "Real size  keypad 1"))
-        Tip(7, b0 + 316, pby - 22, "Turn left  Shift+R")
-        Tip(8, b0 + 360, pby - 22, "Turn right  R")
-        Tip(9, b0 + 404, pby - 22, "Draw on it in Snap  E")
-        Tip(10, b0 + 448, pby - 22, "Show in Files")
-        Tip(11, b0 + 492, pby - 22, "Copy  Ctrl+C")
-        Tip(12, b0 + 536, pby - 22, "Make it the wallpaper  W")
-        Tip(13, b0 + 580, pby - 22, "Details  I")
-        Tip(14, b0 + 624, pby - 22, "Move to the trash  Delete")
-        Tip(15, b0 + 668, pby - 22, if(casting, "Stop playing on the TV  T", "Play on the TV  T"))
+        Tip(65, b0 + 132, pby - 22, "The folder's pictures  G")
+        Tip(4, b0 + 176, pby - 22, "Zoom out  −")
+        Tip(5, b0 + 272, pby - 22, "Zoom in  +")
+        Tip(6, b0 + 316, pby - 22, if(zoomed, "Fit to the window  keypad 0", "Real size  keypad 1"))
+        Tip(66, b0 + 360, pby - 22, "What is behind it  B")
+        Tip(7, b0 + 404, pby - 22, "Turn left  Shift+R")
+        Tip(8, b0 + 448, pby - 22, "Turn right  R")
+        Tip(67, b0 + 492, pby - 22, "Crop  C")
+        Tip(9, b0 + 536, pby - 22, "Draw on it in Snap  E")
+        Tip(10, b0 + 580, pby - 22, "Show in Files")
+        Tip(11, b0 + 624, pby - 22, "Copy  Ctrl+C")
+        Tip(12, b0 + 668, pby - 22, "Make it the wallpaper  W")
+        Tip(68, b0 + 712, pby - 22, if(cmp, "Back to one picture  V", "Compare with another  V"))
+        Tip(13, b0 + 756, pby - 22, "Details  I")
+        Tip(14, b0 + 800, pby - 22, "Move to the trash  Delete")
+        Tip(15, b0 + 844, pby - 22, if(casting, "Stop playing on the TV  T", "Play on the TV  T"))
     }
     //  A video playing here: its own buttons in the pill, in the middle of it (the picture's tools mean nothing to it): the one before, play or pause,
     //  the one after; subtitles, the sound track, how fast, looping; full screen, the details; and its file: Files, a copy of the frame shown, the trash, the TV.
     let vb = b0 + 66
     group {
         show: inplay
+        pivot: cx, by_
+        scale: pks
         Tb(vb, by_, 16, 0, "Previous", nav, -1, if(count > 1, 1, 0))
         Tb(vb + 44, by_, 17, 11, if(vid.playing, "Pause", "Play"), vtoggle, 0, 1, if(vid.playing, 1, 0))
         Tb(vb + 88, by_, 18, 1, "Next", nav, 1, if(count > 1, 1, 0))
@@ -1225,6 +1489,172 @@ scene View {
         Tip(29, vb + 448, pby - 22, "Copy this frame  Ctrl+C")
         Tip(26, vb + 492, pby - 22, "Move to the trash  Delete")
         Tip(27, vb + 536, pby - 22, if(casting, "Stop playing on the TV  T", "Play on the TV  T"))
+    }
+
+    // ── the strip: the folder's pictures, the one shown in the middle. The wheel (or dragging) goes along it, a click opens one ──
+    let sty = pby - 40
+    let stp = 58                                             // from one to the next
+    let stw = min(min(W - 32, 47 * stp), count * stp + 14)
+    let sth_ = (stw - 14) / 2 / stp                          // how many fit either side of the middle
+    let slo = min(sth_ + 0.5, (count + 1) / 2)               // the middle goes no further than this, so the ends stay at the ends
+    let shi = max(count + 0.5 - sth_, (count + 1) / 2)
+    prop sck = 1 ~quick
+    follow sck = clamp(sc, slo, shi)
+    on change idx { sc = idx }
+    on change count { sc = idx }
+    on change round(clamp(sc, slo, shi)) while not is_doc { emit strip_at(round(clamp(sc, slo, shi))) }
+    group {
+        opacity: stk
+        show: stk > 0.01
+        move: 0, 14 * (1 - stk)
+        zone box strip { from: cx - stw / 2, sty - 34; size: stw, 68; active: stk > 0.5; label: "The folder's pictures"; role: region }
+        on scroll strip { sc = clamp(clamp(sc, slo, shi) - (wheel.y + wheel.x) * 2, slo, shi) }
+        on press strip { sb = clamp(sc, slo, shi) }
+        on drag strip { sc = clamp(sb - drag.dx / stp, slo, shi) }
+        Mat(cx - stw / 2, sty - 33, stw, 66, 18, 13.5, 1)
+        group {
+            clip box { from: cx - stw / 2 + 4, sty - 31; size: stw - 8, 62; corner: pick(look, 15, 5, 15, 3, 1) }
+            for r in thumbs key r.i {
+                let tx = cx + (r.i - sck) * stp
+                prop th = 0 ~quick
+                follow th = if(tcell.hover, 1, 0)
+                prop tn = 0 ~quick
+                follow tn = if(r.i == idx, 1, 0)
+                let tz_ = 48 + 2 * th + 4 * tn
+                group {
+                    show: r.i > 0 and abs(tx - cx) < stw / 2 + stp
+                    box { at: tx, sty; size: tz_, tz_; corner: pick(look, 9, 3, 9, 2, 1); color: ink; opacity: 10% }
+                    group {
+                        opacity: 62% + 38% * max(th, tn)
+                        clip box { at: tx, sty; size: tz_, tz_; corner: pick(look, 9, 3, 9, 2, 1) }
+                        image r.pic { at: tx - tz_ / 2, sty - tz_ / 2; size: tz_, tz_; fit: cover }
+                        ellipse { at: tx, sty; radius: 10; color: #000000; opacity: 55%; show: r.video }
+                        path { at: tx + 1, sty; color: #ffffff; show: r.video; move -3.5, -5; line 5, 0; line -3.5, 5; close }
+                    }
+                    box { at: tx, sty; size: tz_ + 2, tz_ + 2; corner: pick(look, 10, 4, 10, 3, 1); stroke: 2.6; color: mint; opacity: tn; show: tn > 0.01 }
+                    box { at: tx, sty; size: tz_ + 2, tz_ + 2; corner: pick(look, 10, 4, 10, 3, 1); stroke: 2; color: ink; show: cmp and r.pin and r.i != idx }
+                }
+                zone box tcell { at: tx, sty; size: stp, 62; cursor: pointer; active: r.i > 0 and stk > 0.5 and abs(tx - cx) < stw / 2 - 8; label: r.name; role: button }
+                on release tcell while abs(drag.dx) < 6 { emit strip_go(r.i) }
+            }
+        }
+    }
+
+    // ── cutting: what is left out is dimmed, the box is carried by its inside and stretched by its corners (and, of a free shape, its sides) ──
+    let cL = px - rw * k / 2
+    let cT = py - rh * k / 2
+    let c0x = cL + q0x * k
+    let c0y = cT + q0y * k
+    let c1x = cL + q1x * k
+    let c1y = cT + q1y * k
+    let cmn = min(min(16, rw), rh)                           // it is never smaller than this
+    let asked = pick(cr_sel, 0, 1, 4 / 3, 3 / 2, 16 / 9)     // the shape chosen, the way the picture lies
+    let shp = if(rh > rw and asked > 0, 1 / max(asked, 0.01), asked)
+    on crop while cropping { cropping = false }
+    on crop while not cropping and has and not is_video and not is_doc and not cmp and not inplay { cropping = true; playing = false; cr_sel = 0; cr = 0; q0x = 0; q0y = 0; q1x = rw; q1y = rh }
+    on turn while cropping { cropping = false }
+    on crop_off { cropping = false }
+    on crop_shape(i) { cr_sel = i }
+    //  a shape chosen: the biggest box of it there is, in the middle
+    on change cr_sel while cropping and cr_sel == 0 { cr = 0 }
+    on change cr_sel while cropping and cr_sel > 0 {
+        cr = shp
+        q0x = (rw - min(rw, rh * shp)) / 2
+        q1x = (rw + min(rw, rh * shp)) / 2
+        q0y = (rh - min(rh, rw / shp)) / 2
+        q1y = (rh + min(rh, rw / shp)) / 2
+    }
+    group {
+        show: cropping
+        box { from: cL, cT; size: rw * k, max(c0y - cT, 0); color: #000000; opacity: 58% }
+        box { from: cL, c1y; size: rw * k, max(cT + rh * k - c1y, 0); color: #000000; opacity: 58% }
+        box { from: cL, c0y; size: max(c0x - cL, 0), max(c1y - c0y, 0); color: #000000; opacity: 58% }
+        box { from: c1x, c0y; size: max(cL + rw * k - c1x, 0), max(c1y - c0y, 0); color: #000000; opacity: 58% }
+        repeat t in 1..3 {
+            line { from: c0x + (c1x - c0x) * t / 3, c0y; to: c0x + (c1x - c0x) * t / 3, c1y; width: 1; color: #ffffff; opacity: if(cgrab, 55%, 22%) }
+            line { from: c0x, c0y + (c1y - c0y) * t / 3; to: c1x, c0y + (c1y - c0y) * t / 3; width: 1; color: #ffffff; opacity: if(cgrab, 55%, 22%) }
+        }
+        //  (white on a dark edge, so they are seen on a pale picture too)
+        box { from: c0x, c0y; size: c1x - c0x, c1y - c0y; stroke: 3.6; color: #000000; opacity: 45% }
+        box { from: c0x, c0y; size: c1x - c0x, c1y - c0y; stroke: 1.6; color: #ffffff }
+        zone box cin { from: c0x, c0y; size: c1x - c0x, c1y - c0y; cursor: if(cgrab, grabbing, grab); active: cropping; label: "The part kept"; role: region }
+        on press cin { cgrab = true; s0x = q0x; s0y = q0y; s1x = q1x; s1y = q1y }
+        on drag cin {
+            q0x = clamp(s0x + drag.dx / k, 0, rw - (s1x - s0x))
+            q1x = clamp(s0x + drag.dx / k, 0, rw - (s1x - s0x)) + s1x - s0x
+            q0y = clamp(s0y + drag.dy / k, 0, rh - (s1y - s0y))
+            q1y = clamp(s0y + drag.dy / k, 0, rh - (s1y - s0y)) + s1y - s0y
+        }
+        on release cin { cgrab = false }
+        //  its sides: left, right, top, bottom
+        repeat e in 0..4 {
+            let ex_ = pick(e, c0x, c1x, (c0x + c1x) / 2, (c0x + c1x) / 2)
+            let ey_ = pick(e, (c0y + c1y) / 2, (c0y + c1y) / 2, c0y, c1y)
+            box { at: ex_, ey_; size: if(e < 2, 8, 29), if(e < 2, 29, 8); corner: 4; color: #000000; opacity: 55%; show: cr == 0 }
+            box { at: ex_, ey_; size: if(e < 2, 5, 26), if(e < 2, 26, 5); corner: 2.5; color: mix(#ffffff, mint, cside.hover); show: cr == 0 }
+            zone box cside { at: ex_, ey_; size: if(e < 2, 18, max(c1x - c0x - 24, 8)), if(e < 2, max(c1y - c0y - 24, 8), 18); cursor: if(e < 2, ew_resize, ns_resize); active: cropping and cr == 0; label: pick(e, "Left side", "Right side", "Top side", "Bottom side") }
+            on press cside { cgrab = true; s0x = q0x; s0y = q0y; s1x = q1x; s1y = q1y }
+            on drag cside while e == 0 { q0x = clamp(s0x + drag.dx / k, 0, q1x - cmn) }
+            on drag cside while e == 1 { q1x = clamp(s1x + drag.dx / k, q0x + cmn, rw) }
+            on drag cside while e == 2 { q0y = clamp(s0y + drag.dy / k, 0, q1y - cmn) }
+            on drag cside while e == 3 { q1y = clamp(s1y + drag.dy / k, q0y + cmn, rh) }
+            on release cside { cgrab = false }
+        }
+        //  its corners. Of a chosen shape: the box is as wide as the pointer asks either way, as far as the picture goes from the corner across
+        repeat c in 0..4 {
+            let hr = if(mod(c, 2) == 1, 1, -1)
+            let hb = if(c > 1, 1, -1)
+            let hx_ = if(hr > 0, c1x, c0x)
+            let hy_ = if(hb > 0, c1y, c0y)
+            let crw = clamp(max(s1x - s0x + hr * drag.dx / k, (s1y - s0y + hb * drag.dy / k) * cr), cmn * max(cr, 1), min(if(hr > 0, rw - s0x, s1x), if(hb > 0, rh - s0y, s1y) * cr))
+            path { at: hx_, hy_; stroke: 8; color: #000000; opacity: 55%; move 0, -hb * 19.5; line 0, 0; line -hr * 19.5, 0 }
+            path { at: hx_, hy_; stroke: 5; color: mix(#ffffff, mint, ccorn.hover); move 0, -hb * 18; line 0, 0; line -hr * 18, 0 }
+            zone box ccorn { at: hx_, hy_; size: 34, 34; cursor: if(hr * hb > 0, nwse_resize, nesw_resize); active: cropping; label: pick(c, "Top left corner", "Top right corner", "Bottom left corner", "Bottom right corner") }
+            on press ccorn { cgrab = true; s0x = q0x; s0y = q0y; s1x = q1x; s1y = q1y }
+            on drag ccorn while cr == 0 and hr < 0 { q0x = clamp(s0x + drag.dx / k, 0, q1x - cmn) }
+            on drag ccorn while cr == 0 and hr > 0 { q1x = clamp(s1x + drag.dx / k, q0x + cmn, rw) }
+            on drag ccorn while cr == 0 and hb < 0 { q0y = clamp(s0y + drag.dy / k, 0, q1y - cmn) }
+            on drag ccorn while cr == 0 and hb > 0 { q1y = clamp(s1y + drag.dy / k, q0y + cmn, rh) }
+            on drag ccorn while cr > 0 and hr < 0 { q0x = s1x - crw }
+            on drag ccorn while cr > 0 and hr > 0 { q1x = s0x + crw }
+            on drag ccorn while cr > 0 and hb < 0 { q0y = s1y - crw / cr }
+            on drag ccorn while cr > 0 and hb > 0 { q1y = s0y + crw / cr }
+            on release ccorn { cgrab = false }
+        }
+    }
+
+    // ── what is done with it: the shapes and the size while it is cut, and saving, which a picture only turned has too ──
+    let tdw = if(cropping, 748, 420)
+    let tds = min(1, (W - 12) / tdw)
+    let tdx = cx - tdw / 2
+    let tdy = pby - 34 - 72 * stk
+    group {
+        opacity: tdk
+        show: tdk > 0.01
+        move: 0, 10 * (1 - tdk)
+        pivot: cx, tdy
+        scale: tds
+        zone box td_card { from: tdx, tdy - 24; size: tdw, 48; active: tdk > 0.5; label: "Save the change"; role: region }
+        Mat(tdx, tdy - 24, tdw, 48, 18, 14.5, 1)
+        group {
+            show: cropping
+            SetPick(tdx + 44, tdy, 60, 5, 30, cr_sel, 0, 1)
+            repeat c in 0..5 {
+                box { at: tdx + 44 + c * 60, tdy; size: 54, 28; corner: pick(look, 11, 4, 11, 3, 2); color: ink; opacity: 7% * cshape.hover }
+                text pick(c, "Free", "1:1", "4:3", "3:2", "16:9") { at: tdx + 44 + c * 60, tdy; anchor: center; size: 13; weight: 700; color: ink; family: "Space Grotesk" }
+                zone box cshape { at: tdx + 44 + c * 60, tdy; size: 58, 38; cursor: pointer; active: cropping; label: pick(c, "Any shape", "Square", "4 by 3", "3 by 2", "16 by 9"); role: button }
+                on press cshape { emit crop_shape(c) }
+            }
+            text "{round(q1x) - round(q0x)} × {round(q1y) - round(q0y)}" { at: tdx + 378, tdy; anchor: center; size: 13.5; weight: 700; color: ink; family: "Space Grotesk" }
+            Wb(tdx + 480, tdy, 84, "Cancel", crop_off, 0, 1, 0)
+        }
+        text if(saving, "Saving…", "Keep it turned?") { at: tdx + 20, tdy; anchor: left center; size: 14; weight: 700; color: ink; family: "Space Grotesk"; show: not cropping }
+        Wb(tdx + tdw - 158, tdy, 112, "Save a copy", keep, 0, if(saving, 0, 1), if(can_over, 0, 1))
+        Wb(tdx + tdw - 52, tdy, 84, "Save", keep, 1, if(can_over and not saving, 1, 0), 1)
+    }
+    on keep(o) while not saving and has and (cropping or turned) and (o == 0 or can_over) {
+        saving = true
+        emit save_edit(over: o, x: if(cropping, round(q0x), 0), y: if(cropping, round(q0y), 0), w: if(cropping, round(q1x) - round(q0x), 0), h: if(cropping, round(q1y) - round(q0y), 0), t: mod(mod(rot, 4) + 4, 4))
     }
 
     // ── marking a document up: the tools, over the pill. What they do is in the page at once; it is written in a file only by «Save a copy» ──
@@ -1317,6 +1747,8 @@ scene View {
     let db = b0 - 4
     group {
         show: is_doc and not inplay
+        pivot: cx, by_
+        scale: pks
         Tb(db, by_, 31, 0, "Previous page", nav, -1, if(idx > 1, 1, 0))
         box { at: db + 70, by_; size: 84, 32; corner: pick(look, 12, 4, 12, 3, 2); color: ink; opacity: if(jumping, 12%, 10% * pgz.hover) }
         box { at: db + 70, by_; size: 84, 32; corner: pick(look, 12, 4, 12, 3, 2); stroke: 1.4; color: mint; opacity: if(jumping, 100%, 0) }
@@ -1397,7 +1829,7 @@ scene View {
     follow cpk = if(cast_pick, 1, 0)
     let cpw = 360
     let cph = 66 + max(tv_n, 1) * 60
-    let cpx = min(b0 + 690 - cpw, W - cpw - 16)
+    let cpx = clamp(b0 + if(inplay, 690, 866) - cpw, 16, W - cpw - 16)
     let cpy = pby - 14 - cph
     zone box cp_away { from: 0, 0; size: W, H; active: cast_pick; label: "Close the list of TVs" }
     on press cp_away { cast_pick = false }
@@ -1440,14 +1872,14 @@ scene View {
         opacity: toast_k
         show: toast_k > 0.01
         //  (over the video's timeline too, while one plays here)
-        move: 0, 10 * (1 - toast_k) - if(inplay, 76, 0) - 54 * mkk
+        move: 0, 10 * (1 - toast_k) - if(inplay, 76, 0) - 54 * mkk - 72 * stk - 56 * tdk
         Mat(cx - tt.width / 2 - 18, pby - 62, tt.width + 36, 34, 17, 5.5, 1)
         text toast { at: cx, pby - 45; anchor: center; size: 13; weight: 700; color: ink; family: "Space Grotesk"; measure: tt }
     }
 
     // ── keys ──
-    on key Left while not inplay { emit nav(-1) }
-    on key Right while not inplay { emit nav(1) }
+    on key Left while not inplay and not cropping { emit nav(-1) }
+    on key Right while not inplay and not cropping { emit nav(1) }
     //  a video playing here: the arrows go through it (Shift: further), Up and Down are how loud, M is the sound, L loops it
     on key Left while inplay { emit vseek(clamp(vid.position - 5, 0, vid.duration)) }
     on key Right while inplay { emit vseek(clamp(vid.position + 5, 0, vid.duration)) }
@@ -1490,7 +1922,7 @@ scene View {
     on key Page_Up { emit nav(-1) }
     on key Page_Down { emit nav(1) }
     on key BackSpace { emit nav(-1) }
-    on key space while not inplay and not is_doc { emit nav(1) }
+    on key space while not inplay and not is_doc and not cropping { emit nav(1) }
     on key space while inplay { emit vtoggle }
     on key Home { emit nav(-2) }
     on key End { emit nav(2) }
@@ -1510,6 +1942,17 @@ scene View {
     on key Ctrl+c while has and has_sel { emit do_copy_text }      // the words chosen in a document
     on key w while has and not is_video and not is_doc { emit do_wall }
     on key Return while has and is_video { emit do_play }
+    on key g while not is_doc and count > 1 { emit strip_flip }
+    on key b while has and (see or (cmp and pin_see)) { emit do_back }
+    on key c while has and not is_video and not is_doc and not inplay { emit crop }
+    on key v while cmp or (has and not is_video and not is_doc and not inplay and count > 1) { emit do_compare }
+    on key F2 while has_name and not renaming { emit do_rename }
+    on key p while moving { emit mv_hold }
+    on key comma while moving { emit mv_step(-1) }
+    on key period while moving { emit mv_step(1) }
+    //  (Enter keeps a copy: the file itself is written over only by its own button, or Ctrl+S)
+    on key Return while cropping { emit keep(0) }
+    on key Ctrl+s while (cropping or turned) and not is_doc { emit keep(1) }
     on key t while (has and not is_doc) or casting { emit do_cast }
     on key i while has_name { emit do_info }
     on key s { emit play }
@@ -1523,9 +1966,12 @@ scene View {
     on key Escape while has_sel and not finding and not jumping and mk_typing == 0 { emit sel_clear }
     on key Escape while marking and mk_typing == 0 and not finding and not jumping and not has_sel { marking = false }
     on key Escape while cast_pick { cast_pick = false }
+    on key Escape while renaming { renaming = false; blur }
+    on key Escape while cropping and not renaming and not cast_pick { cropping = false }
+    on key Escape while cmp and not renaming and not cropping and not cast_pick and not playing and not info_on { emit do_compare }
     on key Escape while playing and not cast_pick and not marking and not jumping and not finding and not has_sel { playing = false }
-    on key Escape while info_on and not playing and not marking and not cast_pick and not jumping and not finding and not has_sel { emit do_info }
-    on key Escape while not playing and not info_on and not marking and not cast_pick and not jumping and not finding and not has_sel { quit }
+    on key Escape while info_on and not renaming and not cropping and not playing and not marking and not cast_pick and not jumping and not finding and not has_sel { emit do_info }
+    on key Escape while not playing and not info_on and not renaming and not cropping and not cmp and not marking and not cast_pick and not jumping and not finding and not has_sel { quit }
     on key q { quit }
     on bye { quit }
 }

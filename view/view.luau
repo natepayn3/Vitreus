@@ -11,6 +11,8 @@
 -- taken up; $VIEW_LOOK (0 Glass, 1 Retro, 2 UwU, 3 Cyber, 4 Doodle) names one instead, to see them all without Vitreus.
 
 local NATIVE = { png = true, jpg = true, jpeg = true, jpe = true, jfif = true, gif = true, webp = true, bmp = true }
+-- Those a changed picture (cut, turned) can be written back as; of any other, View makes a PNG beside it.
+local CAN_OVER = { png = true, jpg = true, jpeg = true, jpe = true, jfif = true, webp = true, gif = true, bmp = true }
 local PICTURES = { "png", "jpg", "jpeg", "jpe", "jfif", "gif", "webp", "bmp", "svg", "tif", "tiff", "avif", "heic", "heif", "jxl", "ico", "tga", "psd", "qoi", "ppm", "pgm", "pnm", "xcf", "dng", "cr2", "nef", "arw" }
 -- Videos are listed with the pictures: what is drawn of one is its first picture (a frame from a few seconds in, made with ffmpeg into the runtime folder),
 -- and it plays in View's player (bin/vitreus-view hands it to mpv, with the others of its folder after it).
@@ -166,8 +168,10 @@ local function prepare(path, done)
         return
     end
     -- the header: width, height, how the camera held it, the format; then how big the file is and when it was last changed
-    run("sh", { "-c", 'magick identify -ping -format "%w %h %[orientation] %m\\n" "$1[0]" 2> /dev/null | head -n 1; stat -c "%s %Y" "$1" 2> /dev/null', "sh", path }, function(out)
-        local w, h, orient, fmt, size, mtime = (out or ""):match("^(%d+) (%d+) (%S*) ?(%S*)\n(%d*) ?(%d*)")
+    run("sh", { "-c", 'magick identify -ping -format "%w %h %[orientation] %m %A\\n" "$1[0]" 2> /dev/null | head -n 1; stat -c "%s %Y" "$1" 2> /dev/null; '
+        .. 'case "$1" in *.[gG][iI][fF]) echo moves ;; *.[wW][eE][bB][pP]) head -c 65536 "$1" | grep -qa ANMF && echo moves ;; *.[pP][nN][gG]) head -c 65536 "$1" | grep -qa acTL && echo moves ;; esac', "sh", path }, function(out)
+        local moves = (out or ""):find("\nmoves") ~= nil
+        local w, h, orient, fmt, alpha, size, mtime = (out or ""):match("^(%d+) (%d+) (%S*) ?(%S*) ?(%S*)\n(%d*) ?(%d*)")
         w, h = tonumber(w), tonumber(h)
         if not w or w == 0 or not h or h == 0 then finish({ bad = true }) return end
         local turned = orient ~= nil and orient ~= "" and orient ~= "Undefined" and orient ~= "TopLeft"
@@ -178,8 +182,14 @@ local function prepare(path, done)
         if fmt and fmt ~= "" then parts[#parts + 1] = fmt end
         local rest = table.concat(parts, "  ·  ")
         local version = (mtime and mtime ~= "") and mtime or "1"
+        -- whether some of it is see-through: its header says only that it could be (most screenshots do), so those are looked at (view/pics.py)
+        local plain = finish
+        local function finish(res)
+            if alpha == "Undefined" or alpha == "False" or alpha == "Off" then if (fmt or "") ~= "GIF" then plain(res) return end end
+            run("python3", { "pics.py", "see", res.file }, function(o) res.see = (o or ""):find("see") ~= nil; plain(res) end)
+        end
         if NATIVE[ext_of(path)] and not turned then
-            finish({ src = path .. "?" .. version, file = path, w = w, h = h, rest = rest })
+            finish({ src = path .. "?" .. version, file = path, w = w, h = h, rest = rest, moves = moves })
             return
         end
         -- a copy pleamar can read
@@ -190,7 +200,7 @@ local function prepare(path, done)
             local cw, ch = (o2 or ""):match("(%d+) (%d+)")
             cw, ch = tonumber(cw), tonumber(ch)
             if c2 ~= 0 or not cw then finish({ bad = true, why = "This picture could not be opened" }) return end
-            finish({ src = out_path .. "?" .. version, file = out_path, copy = true, w = cw, h = ch, rest = rest })
+            finish({ src = out_path .. "?" .. version, file = out_path, copy = true, native = NATIVE[ext_of(path)] or false, w = cw, h = ch, rest = rest })
         end)
     end)
 end
@@ -231,6 +241,171 @@ local function stop_video()
         fact.reel_n = 0
     end
 end
+-- A picture that moves, played by view/moving.py as the live picture `moving` (over a socket in the runtime folder: its output is left for what it says).
+-- Until its first frame is here (and for good, without Pillow or on a pleamar with no `stream`) its still first frame is what is seen.
+local function stop_moving()
+    if not st.moving then return end
+    st.moving = nil
+    fact.moving = false
+    text.moving_src = ""
+    pcall(function() stream.close("moving") end)
+    if st.mover then pcall(write, st.mover) end           -- (its input closed: it ends)
+    st.mover = nil
+end
+local function play_moving(path)
+    stop_moving()
+    if not st.tmp then return end
+    st.moving = path
+    st.mover_n = (st.mover_n or 0) + 1
+    local n = st.mover_n
+    local sock = st.tmp .. "/moving" .. n
+    fact.mv_held = false
+    fact.mv_n = 0
+    fact.mv_at = 0
+    st.mover = spawn("python3", { "moving.py", path, sock }, function(line)
+        if n ~= st.mover_n or not st.moving then return end
+        local word, arg = line:match("^(%S+) ?(.*)$")
+        if word == "ready" then
+            local ok, id = pcall(function() return stream.open("moving", { connect = "unix:" .. sock }) end)
+            if ok and id ~= false then text.moving_src = "stream:moving" else stop_moving() end
+        elseif word == "frames" then fact.mv_n = tonumber(arg) or 0
+        elseif word == "at" then fact.mv_at = tonumber(arg) or 0
+        elseif word == "saved" then say("Saved as " .. cut_words(base_of(arg))); st.changed()
+        elseif word == "unsaved" then say("It could not be saved here") end
+    end, nil, { stdin = "open" })
+end
+on("stream:moving", function(e)
+    if e.state == "live" then
+        if st.moving and st.moving == current() then fact.moving = true end
+    elseif e.state == "error" or e.state == "ended" then fact.moving = false end
+end)
+on("mv_hold", function()
+    if not st.mover then return end
+    fact.mv_held = not fact.mv_held
+    write(st.mover, fact.mv_held and "pause\n" or "play\n")
+end)
+on("mv_step", function(d)
+    if not st.mover then return end
+    fact.mv_held = true
+    write(st.mover, "step " .. ((tonumber(d) or 1) < 0 and "-1" or "1") .. "\n")
+end)
+-- The frame held, as a PNG beside the file: "name (frame 12).png" (the helper writes it only where there is no such file yet).
+on("mv_save", function()
+    if not st.mover or not fact.mv_held or not st.moving then return end
+    write(st.mover, "save " .. st.moving:gsub("%.[^./]+$", "") .. string.format(" (frame %d).png", fact.mv_at) .. "\n")
+end)
+
+-- The strip: small pictures of the folder about the one in its middle, made by view/pics.py (one helper, started with the first strip) and kept where every
+-- program keeps its thumbnails. The scene has room for 49 (`thumbs`): those are what is asked for, and given again as each one comes.
+local strip = { got = {}, asked = {}, n = 0, at = 1 }
+local HALF = 24
+local function strip_rows()
+    local rows = {}
+    local count = #st.names
+    local from = math.max(1, math.min(strip.at - HALF, count - 2 * HALF))
+    for i = from, math.min(count, from + 2 * HALF) do
+        local p = path_at(i)
+        rows[#rows + 1] = { i = i, pic = strip.got[p] or "", name = st.names[i], video = IS_VIDEO[ext_of(st.names[i])] or false, pin = p == st.pin }
+    end
+    return rows
+end
+local function strip_draw()
+    if strip.soon then return end
+    strip.soon = true
+    after(30, function()                    -- (several come together: they are given together)
+        strip.soon = false
+        if fact.strip_on and not fact.is_doc then model.thumbs = strip_rows() end
+    end)
+end
+local function strip_ask(p)
+    if strip.got[p] ~= nil or strip.asked[p] then return end
+    if not strip.id then
+        strip.of = {}
+        strip.id = spawn("python3", { "pics.py", "thumbs" }, function(line)
+            local n, file = line:match("^(%d+)\t(.*)$")
+            local path = strip.of[n]
+            if not path then return end
+            strip.of[n] = nil
+            strip.asked[path] = nil
+            if file ~= "-" then strip.got[path] = file; strip_draw() end      -- ("" stays: it cannot be made)
+        end, function() strip.id = nil; strip.asked = {} end, { stdin = "open" })
+        if not strip.id then return end
+    end
+    strip.n = strip.n + 1
+    strip.of[tostring(strip.n)] = p
+    strip.asked[p] = true
+    write(strip.id, strip.n .. "\t" .. p .. "\n")
+end
+local function strip_fill(at)
+    if not fact.strip_on or fact.is_doc or #st.names < 2 then return end
+    strip.at = math.max(1, math.min(at or st.i, #st.names))
+    model.thumbs = strip_rows()
+    -- from the ends in, so that the middle is asked for last and made first
+    for d = HALF, 0, -1 do
+        for _, i in ipairs(d == 0 and { strip.at } or { strip.at - d, strip.at + d }) do
+            local p = path_at(i)
+            if p then strip_ask(p) end
+        end
+    end
+end
+on("strip_at", function(i) strip_fill(tonumber(i)) end)
+on("strip_go", function(i)
+    i = tonumber(i)
+    if i and i ~= st.i and st.names[i] then show(i) end
+end)
+
+-- What View remembers from one window to the next: whether the strip is out, and what lies behind a see-through picture.
+local function keep_ways()
+    run("sh", { "-c", 'd="${XDG_DATA_HOME:-$HOME/.local/share}/pleamar/vitreus"; mkdir -p "$d" && printf "strip=%s\\nback=%s\\n" "$1" "$2" > "$d/view-ways"', "sh",
+        fact.strip_on and "1" or "0", tostring(math.floor(fact.back)) }, function() end)
+end
+run("sh", { "-c", 'cat "${XDG_DATA_HOME:-$HOME/.local/share}/pleamar/vitreus/view-ways" 2> /dev/null' }, function(out)
+    out = out or ""
+    if out:find("strip=0") then fact.strip_on = false end
+    local b = tonumber(out:match("back=([0-3])"))
+    if b then fact.back = b end
+end)
+on("strip_flip", function()
+    fact.strip_on = not fact.strip_on
+    strip_fill()
+    keep_ways()
+end)
+on("do_back", function()
+    fact.back = (math.floor(fact.back) + 1) % 4
+    say(({ [0] = "Nothing behind it", "A checkerboard behind it", "Black behind it", "White behind it" })[fact.back])
+    keep_ways()
+end)
+
+-- Two side by side: the one shown stays on the right (`st.pin`), and the next picture comes up on the left, from where the arrows and the strip go on.
+local function end_compare()
+    if not fact.cmp then return end
+    fact.cmp = false
+    st.pin = nil
+    strip_draw()
+end
+on("do_compare", function()
+    if fact.cmp then end_compare() return end
+    local path = current()
+    local m = path and st.meta[path]
+    if not m or m.bad or m.video or fact.is_doc then return end
+    local n, to = #st.names, nil
+    for d = 1, n - 1 do
+        local i = (st.i + d - 1) % n + 1
+        if not IS_VIDEO[ext_of(st.names[i])] then to = i break end
+    end
+    if not to then say("There is no other picture here") return end
+    st.pin = path
+    text.pin_src = m.src
+    text.pin_name = st.names[st.i]
+    text.pin_sub = m.rest
+    fact.pin_w = m.w
+    fact.pin_h = m.h
+    fact.pin_see = m.see or false
+    fact.playing = false
+    fact.cmp = true
+    show(to)
+end)
+
 -- The film along the timeline: pictures of the video from its start to its end (`reel`), one from the middle of each tenth, made by ffmpeg into the
 -- runtime folder five at a time once the video plays, each shown as it comes. Another video, or none, and what is still being made for this one is not shown.
 local function make_reel(path)
@@ -275,6 +450,7 @@ local function play_here(path)
     -- decoded at the size it can be shown at, at most: the monitor's (2560 × 1440 covers what View opens on)
     local ok = pcall(sys.call, "video.open", path, 2560, 1440)
     if not ok then return false end
+    end_compare()
     fact.inplay = true
     fact.playing = false
     -- the film is made once the video is playing (the scene says `vloaded`), so it never holds up the start
@@ -301,8 +477,10 @@ show = function(i)
         if next_name and IS_VIDEO[ext_of(next_name)] then st.autoplay = next_name end
     end
     stop_video()
+    stop_moving()
     local count = #st.names
     fact.count = count
+    if count < 2 then end_compare() end
     if count == 0 then
         fact.idx = 0
         fact.has_name = false
@@ -319,10 +497,12 @@ show = function(i)
     if st.tmp then run("sh", { "-c", 'printf "%s" "$2" > "$1/current"', "sh", st.tmp, path }, function() end) end
     fact.has_name = true
     text.name = st.names[i]
+    strip_fill(i)
     -- The copies made for pictures pleamar cannot read as they are (EXIF-turned photos, HEIC, TIFF...) are full size and live in the runtime
     -- folder, which is memory: only this picture's and its two neighbours' are kept. (Every one looked at stayed until logout.)
     do
         local keep = { [path] = true }
+        if st.pin then keep[st.pin] = true end
         if count > 1 then
             keep[st.dir .. "/" .. st.names[(i % count) + 1]] = true
             keep[st.dir .. "/" .. st.names[((i - 2) % count) + 1]] = true
@@ -352,12 +532,15 @@ show = function(i)
         st.shown = st.shown + 1
         fact.iw = m.w
         fact.ih = m.h
+        fact.see = m.see or false
+        fact.can_over = CAN_OVER[ext_of(path)] and not m.video and (not m.copy or m.native) or false
         text.src = m.src or ""
         text.sub = sub_line()
         fact.has_msg = false
         text.msg = ""
         fact.gen = st.shown
         fact.ready = true
+        if m.moves then play_moving(path) end
         if fact.info_on then fill_info() end
         preload()
     end)
@@ -401,7 +584,9 @@ local function open(path)
         if pick == "" then pick = nil end
         st.hidden = pick ~= nil and pick:sub(1, 1) == "."
         if pick and ext_of(pick) == "pdf" then
+            end_compare()
             stop_video()
+            stop_moving()
             fact.playing = false
             pdf.close()
             st.locked = nil
@@ -560,6 +745,7 @@ on("do_trash", function()
     run("gio", { "trash", path }, function(_, code)
         if code ~= 0 then say("It could not be put in the trash") return end
         st.meta[path] = nil
+        if path == st.pin then end_compare() end
         table.remove(st.names, i)
         say("Moved to the trash")
         if #st.names == 0 then show(1) else show(math.min(i, #st.names)) end
@@ -584,6 +770,107 @@ on("do_wall", function()
         local f = trim(out)
         if code ~= 0 or f == "" then say("The wallpaper could not be changed") return end
         set(f)
+    end)
+end)
+
+-- The folder read again after something of View's changed it: `pick` is shown, or the one shown stays (`st.changed()`, only the count and the strip).
+st.changed = function(pick)
+    local stay = st.names[st.i]
+    if not st.dir then return end
+    list(st.dir, pick or stay, function(at)
+        if pick and at then show(at) return end
+        if at then
+            st.i = at
+            fact.idx = at
+            fact.count = #st.names
+            text.sub = sub_line()
+            strip_fill()
+            preload()
+        elseif stay then show(math.min(st.i, #st.names)) end
+    end)
+end
+
+-- The picture cut to its box or kept turned (view/pics.py): a copy beside it, or over the file itself, which goes to the trash first, so it can be had back.
+on("save_edit", function(e)
+    local path = current()
+    local m = path and st.meta[path]
+    if not m or m.bad or m.video or fact.is_doc then fact.saving = false return end
+    local over = tonumber(e.over) == 1 and fact.can_over
+    local function n(v) return tostring(math.floor((tonumber(v) or 0) + 0.5)) end
+    local src = CAN_OVER[ext_of(path)] and path or m.file
+    run("python3", { "pics.py", "edit", src, path, over and "over" or "copy", n(e.x), n(e.y), n(e.w), n(e.h), n(e.t) }, function(out, code)
+        fact.saving = false
+        out = trim(out)
+        if code ~= 0 or out == "" then
+            say(code == 5 and "Nothing was changed: the trash would not take the old one" or code == 6 and "This folder cannot be written in" or "It could not be saved")
+            return
+        end
+        fact.cropping = false
+        if over then
+            if path == st.pin then end_compare() end
+            if m.copy then run("sh", { "-c", 'rm -f -- "$1"', "sh", m.file }, function() end) end
+            st.meta[path] = nil
+            strip.got[path] = nil
+            say("Saved. The old one is in the trash")
+            if current() == path then show(st.i) end
+        else
+            say("Saved as " .. cut_words(base_of(out)))
+            if current() == path then st.changed(base_of(out)) else st.changed() end
+        end
+    end)
+end)
+
+-- Its name written again (the name at the top pressed, or F2): its ending stays as it is. A document with marks not saved yet keeps its name until they are.
+on("do_rename", function()
+    local path = current()
+    if not path or not st.names[st.i] and not fact.is_doc then return end
+    if fact.is_doc and fact.marks_n > 0 then say("Save the marked copy first") return end
+    local name = base_of(path)
+    local stem, ext = name:match("^(.+)(%.[^.]+)$")
+    st.renaming = path
+    text.rename_in = stem or name
+    text.rename_ext = ext or ""
+    emit("rename_go")
+end)
+on("do_renamed", function()
+    local path = st.renaming
+    st.renaming = nil
+    local stem = trim(text.rename_in)
+    if not path or path ~= current() then return end
+    local old = base_of(path)
+    local new = stem .. text.rename_ext
+    if stem == "" or new == old then return end
+    if stem:find("/", 1, true) or stem:find("%c") then say("A name cannot have a / in it") return end
+    if #new > 255 then say("That name is too long") return end
+    local dir = path:match("^(.*)/[^/]*$") or ""
+    local to = dir .. "/" .. new
+    -- (never over another file: the name is asked for first, and `mv -n` would not either)
+    run("sh", { "-c", '[ -e "$2" ] || [ -L "$2" ] && ! [ "$1" -ef "$2" ] && exit 7; mv -nT -- "$1" "$2" 2> /dev/null && [ ! -e "$1" -o "$1" -ef "$2" ]', "sh", path, to }, function(_, code)
+        if code == 7 then say("There is already one with that name") return end
+        if code ~= 0 then say("It could not be renamed") return end
+        say("Renamed")
+        if fact.is_doc or ext_of(new) == "pdf" then
+            st.page_again = fact.is_doc and fact.idx or nil
+            open(to)
+            return
+        end
+        if path == st.pin then st.pin = to; text.pin_name = new end
+        local m = st.meta[path]
+        st.meta[path] = nil
+        strip.got[to], strip.got[path] = strip.got[path], nil
+        if m then
+            if not m.copy and not m.video and m.src then m.src = to .. m.src:sub(#path + 1); m.file = to end
+            st.meta[to] = m
+        end
+        if st.moving == path then st.moving = to end
+        for i, n in ipairs(st.names) do if n == old then st.names[i] = new end end
+        if current() == to then
+            text.name = new
+            if m and not m.copy and not m.video and m.src then text.src = m.src end
+            if st.tmp then run("sh", { "-c", 'printf "%s" "$2" > "$1/current"', "sh", st.tmp, to }, function() end) end
+            if fact.info_on then fill_info() end
+        end
+        st.changed()
     end)
 end)
 
@@ -1012,6 +1299,7 @@ on("focused", function()
             if v ~= "" and current() == path and not (m.src:sub(-#v - 1) == "?" .. v) then
                 if m.copy then run("sh", { "-c", 'rm -f -- "$1"', "sh", m.file }, function() end) end
                 st.meta[path] = nil
+                strip.got[path] = nil
                 show(st.i)
             end
         end)
@@ -1024,6 +1312,7 @@ on("focused", function()
                 fact.idx = at
                 fact.count = #st.names
                 text.sub = sub_line()          -- only the line under the name changes (which of how many)
+                strip_fill()
             elseif keep then
                 show(math.min(st.i, #st.names))         -- it went (renamed, deleted): the one in its place
             end
