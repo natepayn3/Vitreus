@@ -866,6 +866,7 @@ scene Vitreus {
     model lres max 6 { title: text; sub: text; desc: text; hasdesc: bool; glyph: text; sel: bool; hasicon: bool; deletable: bool; pinnable: bool; pin: bool; icon: image 35, 35 }
     event settings_toggle ->        // from a key bind (hypr_vitreus.lua): open or close Settings
     event controls_toggle ->        // from a key bind: open or close the Control Center, on the focused monitor (logic/panel_monitor.luau)
+    event power_toggle ->           // from a key bind: open the Control Center straight on its Power window (logic/panel_monitor.luau)
     //  The pages of the settings panel, and how far the second is in (for the sidebar's highlight and the
     //  panel's height, which follows the page).
     fact set_page: pg_wall | pg_glass | pg_disp | pg_bar | pg_ws | pg_night | pg_hypr | pg_about | pg_sys | pg_nt | pg_lock | pg_wm | pg_vpn | pg_clock | pg_theme | pg_keys | pg_addons | pg_idle | pg_greeter | pg_style = pg_wall
@@ -1341,6 +1342,7 @@ scene Vitreus {
     //  `showing_sub` only follows `panel_sub` on the way in - see its rule below -
     //  so the window it drew stays up, fading out, while it closes.
     fact panel_sub: none | netview | btview | notifview | cafview | capview | powview = none
+    fact pow_pending = false        // the Power window was asked for as the Control Center opens: `on change panel` takes `panel_sub` there before it clears
     fact showing_sub: none | netview | btview | notifview | cafview | capview | powview = none
     //  Which row is open, in each list - its password field or its
     //  Connect/Disconnect/Forget, right underneath it. -1 is none.
@@ -3578,7 +3580,7 @@ scene Vitreus {
     follow vm = if(vm_open and panel == controls, 1, 0)
     follow mvis = if(mixer.count > 0 or vm_open, 1, 0)
     //  launch_toggle and settings_toggle are handled by the logic (logic/panel_monitor.luau): it opens them on the focused monitor.
-    on change panel { wp_scroll_to = 0; ab_scroll_to = 0; wpd_open = false; grd_open = false; font_dd_open = false; dd_open = false; vm_open = false; panel_sub = none; disp_res_open = false; disp_scroll_to = 0; sm_scroll_to = 0; nt_scroll_to = 0; lk_scroll_to = 0; hy_scroll_to = 0; gl_scroll_to = 0; br_scroll_to = 0; wsg_scroll_to = 0; sty_scroll_to = 0; ck_scroll_to = 0; ad_scroll_to = 0; wm_scroll_to = 0; kb_scroll_to = 0; vpn_scroll_to = 0 }
+    on change panel { wp_scroll_to = 0; ab_scroll_to = 0; wpd_open = false; grd_open = false; font_dd_open = false; dd_open = false; vm_open = false; panel_sub = if(panel == controls and pow_pending, powview, none); pow_pending = false; disp_res_open = false; disp_scroll_to = 0; sm_scroll_to = 0; nt_scroll_to = 0; lk_scroll_to = 0; hy_scroll_to = 0; gl_scroll_to = 0; br_scroll_to = 0; wsg_scroll_to = 0; sty_scroll_to = 0; ck_scroll_to = 0; ad_scroll_to = 0; wm_scroll_to = 0; kb_scroll_to = 0; vpn_scroll_to = 0 }
     on change set_page { wh_dd = false; wp_scroll_to = 0; ab_scroll_to = 0; font_dd_open = false; disp_res_open = false; disp_scroll_to = 0; sm_scroll_to = 0; nt_scroll_to = 0; lk_scroll_to = 0; gl_scroll_to = 0; br_scroll_to = 0; wsg_scroll_to = 0; sty_scroll_to = 0; ck_scroll_to = 0; ad_scroll_to = 0; wm_scroll_to = 0; kb_scroll_to = 0; vpn_scroll_to = 0; vpn_arm = -1 }
     //  The Hyprland and Pleamar-WM pages read their settings from the system when they are shown, and only then: reading them on every page change
     //  (a dozen commands and a couple of hundred fact writes) stalled the scene for half a second on each click anywhere in Settings.

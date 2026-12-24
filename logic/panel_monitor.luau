@@ -117,6 +117,26 @@ return function()
     on("launch_toggle", function() panel_toggle("launch") end)
     on("settings_toggle", function() panel_toggle("settings") end)
     on("controls_toggle", function() panel_toggle("controls") end)
+    -- `power_toggle` (from a key bind): the Control Center straight on its Power window (`powview`, the session
+    -- buttons and the power profile). Another view of the drawer gives way to that one; pressed again there, it closes.
+    local function is_power()
+        return tostring(fact.panel) == "controls" and tostring(fact.panel_sub) == "powview"
+    end
+    on("power_toggle", function()
+        toggle_here(is_power, function(v)
+            if v then
+                if tostring(fact.panel) == "controls" then
+                    fact.panel_sub = "powview"
+                else
+                    -- `on change panel` resets `panel_sub`; the flag makes it land on the Power window instead.
+                    fact.pow_pending = true
+                    fact.panel = "controls"
+                end
+            elseif tostring(fact.panel) == "controls" then
+                fact.panel = "none"
+            end
+        end)
+    end)
     -- `Super+F`: the letters of whatever is clickable right now. The `hints` element is the scene's own
     -- (`panel_hints`), so nothing has to be written per panel: there is no list to keep, and a panel added
     -- later works without touching this file. The bar and the dock are what is left when no panel is out.
