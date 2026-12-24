@@ -120,7 +120,7 @@ fonts_titan="$data/fonts/TitanOne"
 fonts_fuzzy="$data/fonts/FuzzyBubbles"
 fonts_kalam="$data/fonts/Kalam"
 
-# Official-repo packages, then AUR ones: what each is for is in the README.
+# Official-repo packages, then AUR ones: what each is for is in docs/INSTALL.md.
 pacman_pkgs="gcc pkgconf wayland wayland-protocols git curl jq python fontconfig socat glib2 file imagemagick cava playerctl networkmanager bluez bluez-utils brightnessctl hypridle libnotify xdg-user-dirs xdg-utils wl-clipboard cliphist awww ffmpeg yt-dlp xdg-desktop-portal-gtk grim slurp wf-recorder power-profiles-daemon pacman-contrib polkit python-gobject python-pyte python-pillow fastfetch ttf-space-mono-nerd pipewire-audio wireplumber pipewire-pulse pipewire-alsa sound-theme-freedesktop tesseract tesseract-data-eng"
 aur_pkgs="iris-colors mpvpaper"
 # Debian and Ubuntu: the same list by their names. UNTESTED (written without a Debian machine to try it on), and some of these are
@@ -1818,7 +1818,7 @@ if [ -x "$dest/bin/vitreus-clipimg" ] || $dry; then
 fi
 
 # ── 6. Hyprland key binds ──────────────────────────────────────────────────
-# hypr_vitreus.lua (SUPER + L lock, SUPER + Space Settings) is linked into ~/.config/hypr and loaded from hyprland.lua
+# hypr_vitreus.lua (SUPER + Space launcher, SUPER + SHIFT + Space Settings, SUPER + L lock...) is linked into ~/.config/hypr and loaded from hyprland.lua
 # after hypr_style.lua. Settings > Display and > Hyprland keep what you choose in vitreus_monitors.lua and
 # vitreus_hypr.lua, loaded the same way (they do not exist until something is kept, hence pcall); so does vitreus_colors.lua, the
 # window border colours Iris sets.
@@ -2026,10 +2026,20 @@ fi
 # awww (the wallpaper picker drives it), hypridle (Caffeine, and the idle lock) and the clipboard history (the launcher's clipboard
 # search has nothing without it). No `wm:` prefix: pleamar runs these lines on Hyprland (`pleamar --autostart`) and in pleamar-wm
 # alike. Each is guarded, so one that is already running (yours, or one from hyprland.lua) is not started twice; the guard
-# matches on the process name, because pgrep -f would find the very `sh -c` that runs the line.
+# matches on the process name, because pgrep -f would find the very `sh -c` that runs the line. hypridle and wl-paste are looked for after
+# two seconds: one of the person's own (hyprland.lua, hypridle.service) starts at the same moment of the login, and looked for at once it was not
+# there yet, so two ran. (Each line is run on its own: the wait holds nothing else up.)
 if $do_autostart && $shell_auto; then
     if [ -f "$autostart" ] && grep -q '^# >>> vitreus (session)' "$autostart"; then
-        good "the daemon lines are already in $autostart"
+        # (from before the two seconds: only the lines as this script wrote them, one the person changed is theirs)
+        if grep -qxE 'pgrep -x (hypridle > /dev/null \|\| hypridle|wl-paste > /dev/null \|\| wl-paste --watch cliphist store)' "$autostart"; then
+            if $dry; then would "make hypridle and the clipboard history in $autostart wait two seconds for one of yours"; else
+                sedi -E 's/^pgrep -x (hypridle > \/dev\/null \|\| hypridle|wl-paste > \/dev\/null \|\| wl-paste --watch cliphist store)$/sleep 2; &/' "$autostart"
+                say "hypridle and the clipboard history now wait two seconds, so one you start yourself is not joined by a second"
+            fi
+        else
+            good "the daemon lines are already in $autostart"
+        fi
     else
         if $dry; then would "add to $autostart: awww-daemon, awww restore, hypridle, wl-paste --watch cliphist store"; else
             mkdir -p "$(dirname "$autostart")"
@@ -2041,8 +2051,8 @@ if $do_autostart && $shell_auto; then
                 echo "# >>> vitreus (session) (added by its installer; ./install.sh --uninstall takes it out)"
                 for l in "pgrep -x awww-daemon > /dev/null || awww-daemon" \
                          "sleep 1; awww restore" \
-                         "pgrep -x hypridle > /dev/null || hypridle" \
-                         "pgrep -x wl-paste > /dev/null || wl-paste --watch cliphist store"; do
+                         "sleep 2; pgrep -x hypridle > /dev/null || hypridle" \
+                         "sleep 2; pgrep -x wl-paste > /dev/null || wl-paste --watch cliphist store"; do
                     echo "$l"
                 done
                 echo "# <<< vitreus"

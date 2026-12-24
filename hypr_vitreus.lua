@@ -102,6 +102,8 @@ end
 -- daemons the shell relies on: wallpaper, idle lock, clipboard history). Hyprland's PATH has no ~/.local/bin, hence the export.
 -- The daemons are not started from here as well: the installer's lines in autostart start each one only if it is not already running,
 -- and a second `hypridle` beside one from the person's own hyprland.lua ran every idle step (lock, screen off) twice.
+-- For the same reason nothing is started here when hyprland.lua has the line itself (the installer writes it there): the two ran at the same
+-- moment, and both found no hypridle running yet.
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("PATH=\"$HOME/.local/bin:$PATH\" pleamar --autostart")
+    hl.exec_cmd("grep -v '^ *--' \"${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua\" | grep -q 'pleamar --autostart' || PATH=\"$HOME/.local/bin:$PATH\" pleamar --autostart")
 end)
