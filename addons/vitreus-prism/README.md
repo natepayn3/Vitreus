@@ -62,10 +62,23 @@ On Umbriel the shell's own `cursortrail` scene is not started under the UwU them
 (`vitreus.luau`: it relied on `cursor.x`, which Pleamar only knows on Hyprland and pleamar-wm);
 the add-on's `vitreus-uwu-cursor` replaces it as an Umbriel cursor effect.
 
+## On demand
+
+Once installed and synced the scene has nothing to do until the theme changes, so it does
+not stay running all day. After 20 s with nothing pending it leaves (stopping its keeper
+first). A small graphics-less watcher (`bin/vitreus-prism-watch`, Python standard library)
+keeps the scene's `pleamar --say` socket while it is down and starts it again when it is
+needed: the shell sends a theme fact (`fact look ...`, `fact pal_...`) or `iris.json`
+changes. The shell's lines are replayed to the scene once it has painted its first frame.
+
+On switch-off, `prism_off` is passed to a scene started for the cleanup if the scene was
+sleeping; the logic writes `watch.stop` and the watcher leaves too (`addons-state.json` is a
+fallback). Without `python3` the scene simply stays running as before.
+
 ## Turning it off / taking it out
 
-Turning the add-on off tells its scene (`prism_off` from the shell) to **undo what it changed**
-in Umbriel:
+Turning the add-on off (whether the scene is running or sleeping) tells it (`prism_off` from
+the shell) to **undo what it changed** in Umbriel:
 
 1. `effects.border` and `effects.cursor` are unset when they still point at one of its own
    `vitreus-*` values (anything else is left alone);
@@ -90,6 +103,13 @@ folder if you want them gone.
   tint for its tail.
 - Works on Umbriel (the shaders use the Umbriel preset effects API, `512e2fb3` or newer). The
   add-on needs `umbriel` on PATH for the config check and the effect selection it makes.
+
+## Tests
+
+```sh
+lua5.4 tests/test_prism.lua
+python3 tests/test_watch.py
+```
 
 ## License
 
