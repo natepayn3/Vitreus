@@ -72,8 +72,11 @@ needed: the shell sends a theme fact (`fact look ...`, `fact pal_...`) or `iris.
 changes. The shell's lines are replayed to the scene once it has painted its first frame.
 
 On switch-off, `prism_off` is passed to a scene started for the cleanup if the scene was
-sleeping; the logic writes `watch.stop` and the watcher leaves too (`addons-state.json` is a
-fallback). Without `python3` the scene simply stays running as before.
+sleeping; the logic writes `watch.stop` and the watcher leaves too. The shell saves
+`addons-state.json` right before it sends that fact, so an "off" state alone does not make
+the watcher leave: it keeps listening for a few seconds (`STATE_OFF_GRACE`) and only then,
+if the order never arrived, hands it to a scene itself so the cleanup still runs. Without
+`python3` the scene simply stays running as before.
 
 ## Turning it off / taking it out
 

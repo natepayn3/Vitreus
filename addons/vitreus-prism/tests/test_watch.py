@@ -277,6 +277,140 @@ class WatchTest(unittest.TestCase):
             f.write('{"enabled": ')
         self.assertTrue(self.w.enabled_in_state())
 
+    def test_state_off_keeps_listening_then_leaves_on_watch_stop(self):
+        # the shell saves the state file right before it sends the stop fact: an "off"
+        # state alone must not make the watcher leave into that gap and lose the order
+        old_grace = vpwatch.STATE_OFF_GRACE
+        vpwatch.STATE_OFF_GRACE = 0.6
+        w = None
+        try:
+            with open(self.state, "w") as f:
+                json.dump({"enabled": {"other": True}}, f)
+            w = vpwatch.Watcher(scene=self.scene, data=self.data, iris=self.iris,
+                                state=self.state, addon_id="vitreus-prism", keeper="/bin/true", tick=0.05)
+            t = threading.Thread(target=w.loop, args=(0,), daemon=True)
+            t.start()
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline and w.listener is None:
+                time.sleep(0.02)
+            self.assertIsNotNone(w.listener, "the watcher did not take the socket")
+            time.sleep(0.25)
+            self.assertTrue(t.is_alive(), "the watcher left while the stop order could still arrive")
+            # back on in the state file: the grace restarts from nothing
+            with open(self.state, "w") as f:
+                json.dump({"enabled": {"vitreus-prism": True}}, f)
+            time.sleep(0.6)
+            self.assertTrue(t.is_alive(), "the watcher left although the add-on is back on")
+            with open(w.stop_file, "w") as f:
+                f.write("1\n")
+            t.join(3)
+            self.assertFalse(t.is_alive(), "the loop did not leave on watch.stop")
+        finally:
+            vpwatch.STATE_OFF_GRACE = old_grace
+            if w is not None:
+                w.drop_listener()
+
+    def test_state_off_with_no_stop_order_wakes_the_scene_for_cleanup(self):
+        # the order never arrives (lost, or the shell gave up): the watcher hands it
+        # to a scene itself so the cleanup still runs, then leaves
+        class Recorder(vpwatch.Watcher):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.wakes = []
+
+            def wake(self, lines):
+                self.wakes.append(lines)
+                return True
+
+        old_grace = vpwatch.STATE_OFF_GRACE
+        vpwatch.STATE_OFF_GRACE = 0.15
+        w = None
+        try:
+            with open(self.state, "w") as f:
+                json.dump({"enabled": {"other": True}}, f)
+            w = Recorder(scene=self.scene, data=self.data, iris=self.iris,
+                         state=self.state, addon_id="vitreus-prism", keeper="/bin/true", tick=0.05)
+            t = threading.Thread(target=w.loop, args=(0,), daemon=True)
+            t.start()
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline and not w.wakes:
+                time.sleep(0.02)
+            t.join(3)
+            self.assertFalse(t.is_alive(), "the loop did not leave after waking the scene itself")
+            self.assertEqual(w.wakes, [["fact prism_off true"]])
+            with open(w.log_file) as f:
+                self.assertIn("no stop order arrived", f.read())
+        finally:
+            vpwatch.STATE_OFF_GRACE = old_grace
+            if w is not None:
+                w.drop_listener()
+
+    def test_stop_order_arriving_during_the_grace_is_honoured(self):
+        # the fact lands inside the grace: the normal stop path takes it and the
+        # watcher does not wake a scene of its own accord
+        class NoScene(vpwatch.Watcher):
+            def deliver(self, lines, timeout=None, allow_stopping=False):
+                return False
+
+        old_grace = vpwatch.STATE_OFF_GRACE
+        old_deadline, old_window = vpwatch.STOP_DEADLINE, vpwatch.STOP_RETRY_WINDOW
+        vpwatch.STATE_OFF_GRACE = 1.0
+        vpwatch.STOP_DEADLINE, vpwatch.STOP_RETRY_WINDOW = 0.2, 0.3
+        w = None
+        try:
+            with open(self.state, "w") as f:
+                json.dump({"enabled": {"other": True}}, f)
+            w = NoScene(scene=self.scene, data=self.data, iris=self.iris,
+                        state=self.state, addon_id="vitreus-prism", keeper="/bin/true", tick=0.05)
+            t = threading.Thread(target=w.loop, args=(0,), daemon=True)
+            t.start()
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline and w.listener is None:
+                time.sleep(0.02)
+            c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            c.connect(w.sock_path)
+            c.sendall(b"fact prism_off true\n")
+            c.shutdown(socket.SHUT_WR)
+            c.close()
+            t.join(3)
+            self.assertFalse(t.is_alive(), "the loop did not leave after the stop was taken")
+            if w.keeper_proc is not None:
+                w.keeper_proc.wait(timeout=2)
+            with open(w.log_file) as f:
+                log = f.read()
+            self.assertIn("the shell is switching the add-on off", log)
+            self.assertNotIn("no stop order arrived", log)
+        finally:
+            vpwatch.STATE_OFF_GRACE = old_grace
+            vpwatch.STOP_DEADLINE, vpwatch.STOP_RETRY_WINDOW = old_deadline, old_window
+            if w is not None:
+                w.drop_listener()
+
+    def test_state_off_with_a_scene_up_leaves_at_once(self):
+        # a scene that is up hears the shell's stop order itself: no grace needed
+        class UpScene(vpwatch.Watcher):
+            def scene_up(self):
+                return True
+
+        old_grace = vpwatch.STATE_OFF_GRACE
+        vpwatch.STATE_OFF_GRACE = 0.1
+        w = None
+        try:
+            with open(self.state, "w") as f:
+                json.dump({"enabled": {"other": True}}, f)
+            w = UpScene(scene=self.scene, data=self.data, iris=self.iris,
+                        state=self.state, addon_id="vitreus-prism", keeper="/bin/true", tick=0.05)
+            t = threading.Thread(target=w.loop, args=(0,), daemon=True)
+            t.start()
+            t.join(3)
+            self.assertFalse(t.is_alive(), "the watcher kept listening although a scene was up")
+            with open(w.log_file) as f:
+                self.assertIn("the add-on is no longer enabled in addons-state.json; exiting", f.read())
+        finally:
+            vpwatch.STATE_OFF_GRACE = old_grace
+            if w is not None:
+                w.drop_listener()
+
     def test_resolved_id_from_addons_json(self):
         with open(os.path.join(self.tmp, "addons.json"), "w") as f:
             json.dump({"addons": [{"id": "vitreus-prism", "scene": self.scene}]}, f)
