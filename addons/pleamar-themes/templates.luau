@@ -629,6 +629,9 @@ background = "#{{colors.background.default.hex_stripped}}FF"
 text_primary = "#{{colors.on_surface.default.hex_stripped}}FF"
 text_muted = "#{{colors.on_surface_variant.default.hex_stripped}}FF"
 accent_primary = "#{{colors.primary.default.hex_stripped}}FF"
+# accent_secondary is the palette's secondary by default; the add-on's "Frame fill"
+# switch makes this slot the window background instead (palette-aware window
+# shaders read slot 0.25 as the frame fill).
 accent_secondary = "#{{colors.secondary.default.hex_stripped}}FF"
 warning = "#{{colors.tertiary.default.hex_stripped}}FF"
 error = "#{{colors.error.default.hex_stripped}}FF"

@@ -1,0 +1,552 @@
+#!/usr/bin/env python3
+"""pleamar-themes-watch: starts the Pleamar Themes scene only when it is needed.
+
+Pleamar Themes is a Pleamar scene, kept running by Vitreus while its switch is on.
+A scene costs ~100 MB whether it draws or not, and this add-on only has work when
+the palette changes or its panel is opened. The scene starts this watcher (no
+graphics, standard library only) and leaves after a while with nothing to do;
+the watcher keeps the scene's `pleamar --say` socket and starts the scene again
+when:
+
+  - the shell opens the add-on's panel (`fact slot_open true`, `text slot_mon ...`
+    on the socket): the lines are kept and replayed to the scene as soon as its
+    socket answers;
+  - the palette changes: a `fact pal_*` line arrives on the socket, or
+    `palette.json` changes while the scene is stopped;
+  - the mode is "auto" and the hour crosses 07:00 or 19:00 (settings.json).
+
+It stops when the add-on's switch goes off: the scene's stop_fact (`themes_off`)
+writes `watch.stop` with 1, the shell says `fact themes_off true` (when the scene
+is already stopped), or addons-state.json no longer lists the add-on as enabled.
+
+Without python3 the scene stays running as before; nothing breaks.
+"""
+import argparse
+import fcntl
+import json
+import os
+import select
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta
+
+POLL = 0.25
+KEEPER_TIMEOUT = 8.0
+STOP_DEADLINE = 2.0
+SETTLE_AFTER_CONNECT = 0.35   # the scene's first frame comes ~200 ms after its socket
+SETTLE_TRANSITION = 0.15
+
+
+def launch_daemon(log_path, run_child):
+    """Detach: own session, stdio to the log, and a handshake with this parent.
+    `run_child(report)` runs in the child; report("ok") says this watcher took
+    the lock, "exists" that another one already had it (a watcher is alive),
+    "fail" otherwise. Returns the parent's exit code: 0 when a watcher is alive
+    (this one or another), 1 when none is (the caller must not trust a 0 it
+    did not get)."""
+    r, w = os.pipe()
+    pid = os.fork()
+    if pid > 0:
+        os.close(w)
+        data = b""
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            ready, _, _ = select.select([r], [], [], max(0.0, deadline - time.monotonic()))
+            if not ready:
+                break
+            chunk = os.read(r, 64)
+            if not chunk:
+                break
+            data += chunk
+            if b"\n" in data:
+                break
+        os.close(r)
+        word = data.decode("ascii", "replace").strip()
+        return 0 if word in ("ok", "exists") else 1
+    os.close(r)
+    os.setsid()
+    try:
+        os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
+    except OSError:
+        pass
+    try:
+        fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    except OSError:
+        fd = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(fd, 1)
+    os.dup2(fd, 2)
+    if fd > 2:
+        os.close(fd)
+    closed = []
+
+    def report(word):
+        if closed:
+            return
+        closed.append(True)
+        try:
+            os.write(w, (word + "\n").encode())
+        except OSError:
+            pass
+        try:
+            os.close(w)
+        except OSError:
+            pass
+
+    try:
+        run_child(report)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+    finally:
+        report("fail")
+    os._exit(0)
+
+
+class Watcher:
+    def __init__(self, scene, data, palette, state=None, addon_id=None, keeper=None, tick=POLL):
+        self.scene_path = os.path.abspath(scene)
+        name = os.path.basename(self.scene_path)
+        self.scene_name = name[:-4] if name.endswith(".plm") else name
+        self.data = os.path.abspath(data)
+        self.palette = os.path.abspath(palette)
+        xdg_data = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+        self.state_file = os.path.abspath(state or os.path.join(xdg_data, "pleamar", "vitreus", "addons-state.json"))
+        self._id_arg = addon_id
+        self._id_cache = None
+        self._fallback_id = addon_id or os.path.basename(os.getcwd())
+        self.keeper = keeper or shutil.which("vitreus-keep") or os.path.join(os.path.expanduser("~"), ".local", "bin", "vitreus-keep")
+        self.tick = tick
+        runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+        self.wayland_path = None
+        self.wayland_sig = None
+        wd = os.environ.get("WAYLAND_DISPLAY") or ""
+        if wd:
+            self.wayland_path = wd if wd.startswith("/") else os.path.join(runtime, wd)
+            self.wayland_sig = self.compositor_sig()
+        self.auto_pending = False
+        # the folder pleamar --say reaches (PLEAMAR_SOCKETS, or $XDG_RUNTIME_DIR/pleamar)
+        self.sock_dir = os.environ.get("PLEAMAR_SOCKETS") or os.path.join(runtime, "pleamar")
+        self.sock_path = os.path.join(self.sock_dir, self.scene_name + ".sock")
+        self.stop_file = os.path.join(self.data, "watch.stop")
+        self.settings_file = os.path.join(self.data, "settings.json")
+        self.lock_file = os.path.join(self.data, "watch.lock")
+        self.log_file = os.path.join(self.data, "watch.log")
+        self.listener = None
+        self.listener_inode = None
+        self.stopping = False
+        self.stopped_answered = False
+        self.stop_deadline = 0.0
+        self.keeper_proc = None
+        self.palette_sig = None
+        self.mode = None
+        self.mode_checked = 0.0
+        self.auto_slot = None
+
+    # ── small helpers ────────────────────────────────────────────────────────
+    def log(self, msg):
+        try:
+            os.makedirs(self.data, exist_ok=True)
+            if os.path.exists(self.log_file) and os.path.getsize(self.log_file) > 200_000:
+                os.replace(self.log_file, self.log_file + ".1")
+            with open(self.log_file, "a") as f:
+                f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg))
+        except OSError:
+            pass
+
+    def path_inode(self):
+        try:
+            return os.stat(self.sock_path).st_ino
+        except OSError:
+            return None
+
+    def compositor_sig(self):
+        try:
+            st = os.stat(self.wayland_path)
+            return (st.st_ino, st.st_mtime_ns)
+        except OSError:
+            return None
+
+    def resolved_id(self):
+        """The add-on's id in the shell: the entry of addons.json whose scene is
+        this one (a symlinked folder of another name still matches after
+        realpath); the folder name as a fallback."""
+        if self._id_arg:
+            return self._id_arg
+        if self._id_cache:
+            return self._id_cache
+        path = os.path.join(os.path.dirname(self.state_file), "addons.json")
+        try:
+            with open(path) as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            data = None
+        here = os.path.realpath(self.scene_path)
+        if isinstance(data, dict):
+            for a in data.get("addons") or []:
+                if isinstance(a, dict) and isinstance(a.get("id"), str) and isinstance(a.get("scene"), str):
+                    if os.path.realpath(a["scene"]) == here:
+                        self._id_cache = a["id"]
+                        return self._id_cache
+        return self._fallback_id
+
+    def palette_signature(self):
+        try:
+            st = os.stat(self.palette)
+            return (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return None
+
+    def stop_file_set(self):
+        try:
+            with open(self.stop_file) as f:
+                return f.read().strip() in ("1", "true", "stop")
+        except OSError:
+            return False
+
+    def enabled_in_state(self):
+        """False only when the shell's addons-state.json answers and does not list
+        the add-on as on. Unreadable (mid-write) says nothing: keep going."""
+        try:
+            with open(self.state_file) as f:
+                state = json.load(f)
+        except (OSError, ValueError):
+            return True
+        enabled = state.get("enabled") if isinstance(state, dict) else None
+        if not isinstance(enabled, dict):
+            return True
+        return bool(enabled.get(self.resolved_id()))
+
+    def read_mode(self):
+        try:
+            with open(self.settings_file) as f:
+                self.mode = json.load(f).get("mode")
+        except (OSError, ValueError, AttributeError):
+            self.mode = None
+
+    # ── the scene's socket ───────────────────────────────────────────────────
+    def scene_up(self):
+        if (self.listener is not None and self.listener_inode is not None
+                and self.path_inode() == self.listener_inode):
+            return False                          # our own listener is not the scene
+        if not os.path.exists(self.sock_path):
+            return False
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(0.2)
+            s.connect(self.sock_path)
+            s.close()
+            return True
+        except OSError:
+            return False
+
+    def bind_listener(self):
+        os.makedirs(self.sock_dir, exist_ok=True)
+        if os.path.exists(self.sock_path):
+            try:
+                os.unlink(self.sock_path)
+            except OSError:
+                pass
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.bind(self.sock_path)
+        s.listen(8)
+        s.setblocking(False)
+        self.listener = s
+        self.listener_inode = self.path_inode()
+
+    def drop_listener(self):
+        if self.listener is not None:
+            try:
+                self.listener.close()
+            except OSError:
+                pass
+            if self.listener_inode is not None and self.path_inode() == self.listener_inode:
+                try:
+                    os.unlink(self.sock_path)
+                except OSError:
+                    pass
+        self.listener = None
+        self.listener_inode = None
+
+    # ── commands the shell says to the (stopped) scene ───────────────────────
+    def handle_conn(self, conn, wake=None):
+        """Reads the lines of one pleamar --say call and answers its gets.
+        Returns (woke, stop). `wake` replaces the default wake (tests)."""
+        wake = self.wake if wake is None else wake
+        conn.settimeout(0.5)
+        data = b""
+        try:
+            while len(data) < 1_000_000:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+        except (socket.timeout, OSError):
+            pass
+        lines = [l.strip() for l in data.decode("utf-8", "replace").splitlines() if l.strip()]
+        want_wake, want_stop = False, False
+        for line in lines:
+            if line.startswith("fact themes_off"):
+                parts = line.split()
+                if len(parts) >= 3 and parts[2].lower() in ("true", "1", "yes"):
+                    want_stop = True
+            elif line.startswith("fact pal_"):
+                want_wake = True
+            elif line.startswith("fact slot_open"):
+                parts = line.split()
+                if len(parts) >= 3 and parts[2].lower() in ("true", "1"):
+                    want_wake = True
+        replies = []
+        for line in lines:
+            if line.startswith("get "):
+                name = line[4:].strip()
+                if name == "themes_off_done":
+                    if self.stopping or want_stop:
+                        replies.append("true")
+                        self.stopped_answered = True
+                    else:
+                        replies.append("false")
+                else:
+                    replies.append("? I don't know '%s'" % name)
+        try:
+            if replies:
+                conn.sendall(("\n".join(replies) + "\n").encode())
+        except OSError:
+            pass
+        try:
+            conn.close()
+        except OSError:
+            pass
+        if want_stop:
+            self.begin_stop()
+        if want_wake and not want_stop:
+            wake(lines)
+        return want_wake, want_stop
+
+    def begin_stop(self):
+        if not self.stopping:
+            self.log("the shell is switching the add-on off; exiting")
+        self.stopping = True
+        if not self.stop_deadline:
+            self.stop_deadline = time.monotonic() + STOP_DEADLINE
+
+    # ── starting the scene ───────────────────────────────────────────────────
+    def wake(self, lines):
+        self.drop_listener()
+        self.log("starting the scene (%s)" % (("shell: " + lines[0][:70]) if lines else "palette or timer"))
+        try:
+            self.keeper_proc = subprocess.Popen([self.keeper, self.scene_path], stdin=subprocess.DEVNULL,
+                                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                                start_new_session=True)
+        except OSError as e:
+            self.log("could not start vitreus-keep: %s" % e)
+            return
+        if lines:
+            self.deliver(lines)
+        elif not self.wait_up(KEEPER_TIMEOUT):
+            self.log("the scene did not come up in time")
+
+    def wait_up(self, timeout):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.stopping:
+                return False
+            if self.scene_up():
+                return True
+            time.sleep(0.1)
+        return False
+
+    def deliver(self, lines, timeout=KEEPER_TIMEOUT):
+        """Sends the shell's commands to the scene once its socket answers and it
+        has painted its first frame. A fact that turns true before that fires no
+        `on change` rule in the scene (the panel's entrance stayed at opacity 0
+        and the panel came up empty), so the scene is given a moment, and the
+        open is made a real change (slot_open false, then the shell's lines)."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.stopping:
+                return False
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(0.3)
+            try:
+                s.connect(self.sock_path)
+                s.close()
+                break
+            except OSError:
+                try:
+                    s.close()
+                except OSError:
+                    pass
+                time.sleep(0.1)
+        else:
+            self.log("the scene did not answer in time; the shell's lines were not delivered")
+            return False
+        time.sleep(SETTLE_AFTER_CONNECT)
+        opening = any(l.strip().lower() in ("fact slot_open true", "fact slot_open 1") for l in lines)
+        try:
+            if opening:
+                self.send_lines(["fact slot_open false"])
+                time.sleep(SETTLE_TRANSITION)
+            self.send_lines(lines)
+            return True
+        except OSError as e:
+            self.log("could not hand the shell's lines to the scene: %s" % e)
+            return False
+
+    def send_lines(self, lines):
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(0.5)
+        try:
+            s.connect(self.sock_path)
+            s.sendall(("\n".join(l.strip() for l in lines) + "\n").encode())
+            try:
+                s.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+            try:
+                while s.recv(4096):
+                    pass
+            except OSError:
+                pass
+        finally:
+            try:
+                s.close()
+            except OSError:
+                pass
+
+    # ── auto mode: 07:00 and 19:00 turn the variant over ─────────────────────
+    def auto_slot_now(self):
+        now = datetime.now()
+        if 7 <= now.hour < 19:
+            return (now.date(), "day")
+        day = now.date() if now.hour >= 19 else now.date() - timedelta(days=1)
+        return (day, "night")
+
+    def tick_auto(self):
+        slot = self.auto_slot_now()
+        if self.auto_slot is None:
+            self.auto_slot = slot
+            return False
+        if slot == self.auto_slot:
+            return False
+        self.auto_slot = slot
+        return self.mode == "auto"
+
+    # ── the loop ─────────────────────────────────────────────────────────────
+    def run(self, ready=None):
+        os.makedirs(self.data, exist_ok=True)
+        lock = open(self.lock_file, "w")
+        got = False
+        for _ in range(11):
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                got = True
+                break
+            except OSError:
+                time.sleep(0.2)
+        if not got:
+            if ready:
+                ready("exists")             # another watcher holds the lock: one is alive
+            return
+        if ready:
+            ready("ok")
+        self.palette_sig = self.palette_signature()
+        self.read_mode()
+        n = 0
+        try:
+            self.loop(n)
+        finally:
+            self.drop_listener()
+
+    def loop(self, n):
+        while True:
+            if self.keeper_proc is not None and self.keeper_proc.poll() is not None:
+                self.keeper_proc = None     # reaped: no zombies for every wake
+            if self.stop_file_set():
+                self.log("watch.stop 1; exiting")
+                break
+            n += 1
+            if n % 4 == 1:
+                if self.wayland_path and self.compositor_sig() != self.wayland_sig:
+                    self.log("the compositor is gone; exiting")
+                    break
+                if not self.stopping and not self.enabled_in_state():
+                    self.log("the add-on is no longer enabled in addons-state.json; exiting")
+                    break
+                self.read_mode()
+            if self.stopping and (self.stopped_answered or time.monotonic() > self.stop_deadline):
+                break
+            sig = self.palette_signature()
+            changed = self.palette_sig is not None and sig is not None and sig != self.palette_sig
+            self.palette_sig = sig
+            auto_due = self.tick_auto()
+            if auto_due:
+                self.auto_pending = True
+            up = False
+            if self.listener is not None:
+                ino = self.path_inode()
+                if ino is None or ino != self.listener_inode:
+                    self.drop_listener()          # the real scene took the path (or it went away)
+                    up = ino is not None
+            if self.listener is None:
+                up = up or self.scene_up()
+            if up:
+                time.sleep(self.tick)             # the scene is awake; it hears the shell itself
+                continue
+            if (self.auto_pending or changed) and not self.stopping:
+                self.auto_pending = False
+                self.wake([])
+                continue
+            if self.listener is None:
+                try:
+                    self.bind_listener()
+                except OSError as e:
+                    self.log("could not listen on the scene's socket: %s" % e)
+                    time.sleep(1.0)
+                    continue
+            try:
+                ready, _, _ = select.select([self.listener], [], [], self.tick)
+            except OSError:
+                self.drop_listener()
+                continue
+            if ready:
+                try:
+                    conn, _ = self.listener.accept()
+                except OSError:
+                    continue
+                self.handle_conn(conn)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Wake the Pleamar Themes scene when it is needed")
+    ap.add_argument("--daemon", action="store_true", help="detach and keep running in the background")
+    ap.add_argument("--scene", default="pleamarthemes.plm", help="the add-on's scene file (relative to the current folder)")
+    ap.add_argument("--data", default=None, help="the add-on's data folder")
+    ap.add_argument("--palette", default=None, help="Vitreus's palette.json")
+    ap.add_argument("--state", default=None, help="Vitreus's addons-state.json")
+    ap.add_argument("--id", default=None, help="the add-on's id (folder name)")
+    ap.add_argument("--keeper", default=None, help="the keeper that starts the scene (vitreus-keep)")
+    args = ap.parse_args()
+
+    xdg_data = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    data = args.data or os.path.join(xdg_data, "pleamar", "pleamarthemes")
+    palette = args.palette or os.path.join(xdg_data, "pleamar", "vitreus", "palette.json")
+    scene = os.path.abspath(args.scene)
+
+    def make():
+        return Watcher(scene=scene, data=data, palette=palette, state=args.state,
+                       addon_id=args.id, keeper=args.keeper)
+
+    if args.daemon:
+        os.makedirs(data, exist_ok=True)
+        w = make()
+        sys.exit(launch_daemon(os.path.join(data, "watch.log"), lambda report: w.run(ready=report)))
+    w = make()
+    os.makedirs(w.data, exist_ok=True)
+    w.run()
+
+
+if __name__ == "__main__":
+    main()

@@ -28,8 +28,26 @@ The table below says, per app, whether it follows live.
 
 It is a **Luau add-on scene**. Vitreus pushes the palette to it as `pal_*`
 facts; the add-on renders the templates in Luau and writes the app files with
-`run("cp"/"mv"/"mkdir")`. There is no Python, no systemd unit and no daemon to
-restart. A drawer panel with one switch per app decides which files it writes.
+`run("cp"/"mv"/"mkdir")`. A drawer panel with one switch per app decides which
+files it writes. There is no systemd unit.
+
+**Frame fill (opt-in):** the panel's last switch, **Frame fill**, writes
+Umbriel's `accent_secondary` (the palette slot the window shaders read as the
+frame fill) as the window background instead of the palette's secondary. Off by
+default; the outline keeps the accent colour either way.
+
+**On demand:** the add-on does not stay running all day. After 20 s with the
+panel closed and nothing changed, the scene leaves (stopping its keeper first);
+a small graphics-less watcher (`bin/pleamar-themes-watch`, Python standard
+library only) starts it again when it is needed: the shell opens the panel
+(`slot_open`), the palette changes (a `pal_*` fact or `palette.json`), or Auto
+crosses 07:00 / 19:00. While the scene is down the watcher answers on the
+scene's `pleamar --say` socket (`$XDG_RUNTIME_DIR/pleamar`, or `PLEAMAR_SOCKETS`),
+so a panel open starts the scene and replays the shell's lines to it. The scene
+only leaves once the watcher's `--daemon` confirmed a watcher holds the lock
+(it checks again right before leaving, and starts one if it had gone); without
+`python3` the scene simply stays running as before. Turning the switch off
+writes `watch.stop` (the add-on's `stop_fact`) and the watcher leaves too.
 
 ## Install
 
@@ -39,8 +57,12 @@ restart. A drawer panel with one switch per app decides which files it writes.
 
 Then enable **Pleamar Themes** in **Vitreus > Settings > Add-ons**. Its icon on
 the add-on pill opens the panel. It starts with the shell and follows every
-theme change. To remove it, turn the switch off and delete
-`~/.config/pleamar/vitreus-addons/pleamar-themes/`.
+theme change, and leaves again when it has nothing to do (see **On demand**
+above; `python3` is only needed for that part). To remove it, turn the switch
+off (the watcher leaves with it) and delete
+`~/.config/pleamar/vitreus-addons/pleamar-themes/`. `./install.sh --stop` stops
+the scene and its watcher at once (the switch stays on, so it starts again with
+the shell unless you turn it off).
 
 For a bundled PR into Vitreus, the folder is the add-on: copy it under
 `addons/pleamar-themes/`, add a pinned entry to `addons/bundled.toml`, and run
@@ -269,8 +291,10 @@ file is the same text.
 - `run`: `mkdir`, `cp`, `mv`, `cat`, `rm` (atomic writes and restoring
   originals), `ls` (finding GIMP, Steam, Zen, Discord's mods and Obsidian's vaults), `date` (the hour, for Auto),
   `busctl` (asking a running Ghostty to read its colours again), `awww` (the
-  wallpaper path for Pywalfox) and `pywalfox` (its light/dark
-  switch).
+  wallpaper path for Pywalfox), `pywalfox` (its light/dark
+  switch), `pleamar` (asking the shell to shut the panel), `python3
+  bin/pleamar-themes-watch` (only the on-demand watcher) and `pkill` (stopping this
+  scene's keeper when it leaves on its own).
 
 ## Tests
 
@@ -278,14 +302,17 @@ file is the same text.
 lua5.4 tests/test_engine.lua
 lua5.4 tests/test_addon.lua
 lua5.4 tests/test_addon_takeover.lua
+python3 tests/test_watch.py
 lua5.4 tools/build_templates.lua   # regenerate templates.luau after editing templates/
 ```
 
 `lua5.4` is in `extra/lua` on Arch; the add-on itself needs it only for tests,
 not at runtime. `tests/test_addon.lua` fakes Pleamar's APIs and checks the
-defaults, the marker guard and the switch that persists a choice;
+defaults, the marker guard, the switch that persists a choice and the on-demand
+leaving (watcher started, stop fact, idle ticks);
 `tests/test_addon_takeover.lua` checks the backup, the second write and the
-restore.
+restore; `tests/test_watch.py` checks what wakes the watcher, the socket and the
+keeper it starts.
 
 ## Layout
 
@@ -295,7 +322,8 @@ restore.
 - `apps.luau` — the apps the panel switches, in order, with their defaults.
 - `templates/` — source templates; `templates.luau` is generated from them.
 - `tools/build_templates.lua` — regenerates `templates.luau`.
-- `tests/` — engine and add-on integration tests.
+- `bin/pleamar-themes-watch` — the on-demand watcher (Python standard library).
+- `tests/` — engine, add-on, takeover and watcher tests.
 - `install.sh` — copies the add-on into `~/.config/pleamar/vitreus-addons/`.
 
 ## Credit

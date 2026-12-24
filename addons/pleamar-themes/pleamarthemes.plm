@@ -39,13 +39,17 @@ scene PleamarThemes {
         "Dark"                                     = "Oscuro"
         "Restore"                                  = "Restaurar"
         "GIMP, Steam, Pywalfox, GTK, Ghostty and Obsidian start off." = "GIMP, Steam, Pywalfox, GTK, Ghostty y Obsidian empiezan apagados."
+        "Close"                                    = "Cerrar"
+        "Restore originals"                        = "Restaurar originales"
+        "Frame fill"                               = "Relleno del marco"
     }
 
     surface { size: full, full; anchor: top_left; margin: 0; level: top, overlay while slot_open; screens: each max 2; open: shown > 0.5; keyboard: exclusive while slot_open }
 
     permissions {
         services: "files", "files.write", "env"
-        run: "mkdir", "cp", "mv", "cat", "rm", "ls", "date", "awww", "pywalfox", "kitty", "busctl", "pleamar"
+        run: "mkdir", "cp", "mv", "cat", "rm", "ls", "date", "awww", "pywalfox", "kitty", "busctl", "pleamar", "bin/pleamar-themes-watch", "pkill"
+        //  bin/pleamar-themes-watch: the small watcher that starts the scene again when it is needed; pkill: stopping this scene's keeper when it leaves on its own.
     }
 
     fact pal_ink_r = 0.9608
@@ -84,6 +88,10 @@ scene PleamarThemes {
 
     fact look = 0
     fact slot_open = false
+    //  The shell sets `themes_off` true before stopping the scene when its switch goes off
+    //  (addon.toml's stop_fact); the logic writes watch.stop and sets `themes_off_done`.
+    fact themes_off = false
+    fact themes_off_done = false
     fact slot_sw = 0
     fact slot_sh = 0
     text slot_mon = ""
@@ -122,6 +130,7 @@ scene PleamarThemes {
     fact app_zed = 1
     fact app_limusic = 1
     fact app_obsidian = 0
+    fact frame_bg = 0                                     // "Frame fill" (logic keeps it in settings.json): Umbriel's frame fill = the window background
     fact mode_k = 0
     fact wk_on = false                                    // the walk is on: the surface asks for the keyboard only then
     text notice = "GIMP, Steam, Pywalfox, GTK, Ghostty and Obsidian start off."
@@ -356,6 +365,15 @@ scene PleamarThemes {
             text "Obsidian" { at: rx + 14 * u, y8 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_obsidian); opacity: shown; family: "Space Grotesk" }
             zone box r18 { from: rx, y8; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Obsidian"; active: here > 0.5 and y8 < top + slot_h - 4 * u }
             on press r18 { app_obsidian = 1 - app_obsidian }
+
+
+            let h19 = if(frame_bg > 0.5 or r19.hover > 0.5, 1, 0)
+            box { from: rx, y9 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r19.hover * shown }
+            PRound(x: rx + 2.4 * u, y: y9 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 30, wd: 1.5 * u, c: mix(p_faint, mint, frame_bg), a: (0.45 + 0.4 * frame_bg) * shown, f: h19 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y9 + rh / 2, on: frame_bg, av: shown, s: 6, f: h19 * fr)
+            text "Frame fill" { at: rx + 14 * u, y9 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, frame_bg); opacity: shown; family: "Space Grotesk" }
+            zone box r19 { from: rx, y9; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Frame fill"; active: here > 0.5 and y9 < top + slot_h - 4 * u }
+            on press r19 { frame_bg = 1 - frame_bg }
 
         }
 
