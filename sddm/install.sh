@@ -3,6 +3,8 @@
 #   IMAGE     a picture or video for the login screen, kept as your choice (as Settings > Greeter does); the theme itself carries assets/greeter.jpeg (.mp4, .mkv, .webm, .mov), played on a loop, muted
 #   --set     make it the theme in use without asking          --no-set   only install it: leave the theme in use as it is
 #   --yes     answer yes to the question (the same as --set)    --remove   take it away and put the theme that was in use back
+#   --current say which theme is in use now, and do nothing
+# VITREUS_QUIET=1 (Vitreus's install.sh, which shows none of this): never ask.
 # It uses sudo for /usr/share/sddm/themes and for SDDM's configuration. Try it first, with nothing installed:  ./build-assets.sh /tmp/vitreus-greeter  and
 #   QT_QPA_PLATFORM=xcb sddm-greeter-qt6 --test-mode --theme /tmp/vitreus-greeter
 set -e
@@ -18,6 +20,7 @@ for a in "$@"; do
         --set|--yes|-y) setmode=yes ;;
         --no-set) setmode=no ;;
         --remove) action=remove ;;
+        --current) action=current ;;
         -*) echo "I do not know $a" >&2; exit 1 ;;
         *) image=$a ;;
     esac
@@ -33,6 +36,8 @@ theme_file() {
     f=$(grep -l '^Current=' /etc/sddm.conf.d/*.conf /etc/sddm.conf 2> /dev/null | tail -1 || true)
     [ -n "$f" ] && echo "$f" || echo /etc/sddm.conf.d/theme.conf
 }
+
+if [ "$action" = current ]; then current_theme; exit 0; fi
 
 if [ "$action" = remove ]; then
     f=$(theme_file)
@@ -59,7 +64,7 @@ fi
 font=$(fc-match -f '%{file}' "Space Grotesk" 2> /dev/null)
 fdir=$(dirname "$font")
 if [ -f "$font" ] && [ ! -f "$fdir/static/SpaceGrotesk-Bold.ttf" ] && [ ! -f "$fdir/SpaceGrotesk-Bold.ttf" ] && ! python3 -c 'import fontTools' 2> /dev/null; then
-    if command -v pacman > /dev/null 2>&1; then
+    if [ -z "${VITREUS_QUIET:-}" ] && command -v pacman > /dev/null 2>&1; then
         answer=n
         printf 'The login screen needs python-fonttools to cut its font weights. Install it with sudo pacman? [Y/n] '
         if [ -r /dev/tty ]; then read -r answer < /dev/tty || answer=n; else echo "(no keyboard to ask on: skipping)"; fi

@@ -64,8 +64,10 @@ and lists what to add by hand.
 curl -fsSL https://raw.githubusercontent.com/natepayn3/Vitreus/main/install.sh | sh
 ```
 
-It asks before each step (`--yes` answers them all, `--dry-run` only says what it would do, `--help` lists the rest),
-and running it again updates Vitreus. An update keeps what Settings changed in the shell's own files (which monitors
+A first install asks once: say yes and it does all of it, stopping only for your password; say no and it asks before each step (`--yes` answers
+everything, `--dry-run` only says what it would do and asks nothing, `--help` lists the rest). While it works, Peek (from Peek Run) runs back and forth
+under the banner; `VITREUS_PLAIN=1` prints plain lines instead. What each step printed when it failed is in `~/.local/state/vitreus/install.log`, and the
+warnings of the run are listed again at its end. Running it again updates Vitreus, and asks before each step. An update keeps what Settings changed in the shell's own files (which monitors
 show the bar and the lock screen) and any edits of yours; if an edit of yours clashes with the new version, nothing is
 updated and the script says so. `./install.sh --uninstall` takes it away and leaves your data.
 
