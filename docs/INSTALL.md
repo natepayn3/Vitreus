@@ -5,8 +5,8 @@ installs, its options, trying Vitreus next to another shell, and setting it up b
 
 ## Requirements
 
-* [**pleamar**](https://github.com/k4ditano/pleamar) — the runtime Vitreus is written for
-* **Hyprland**, **niri** or **pleamar-wm**
+* [**pleamar**](https://github.com/k4ditano/pleamar) 0.8.2 or newer — the runtime Vitreus is written for
+* **Hyprland**, **niri**, **Umbriel** or **pleamar-wm**
 * **A Vulkan driver for your graphics card** — pleamar draws with Vulkan. On Arch that is `vulkan-radeon` (AMD), `vulkan-intel` (Intel) or NVIDIA's driver with `nvidia-utils`; on Debian, Ubuntu and Fedora, `mesa-vulkan-drivers`. A minimal install often has none, and then nothing starts and nothing says why. `install.sh` checks for it and offers to install the AMD and Intel ones; `vulkaninfo --summary` shows what Vulkan can see.
 
 The packages `install.sh` installs (from pacman; `iris-colors` and `mpvpaper` come from the AUR):
@@ -15,11 +15,13 @@ The packages `install.sh` installs (from pacman; `iris-colors` and `mpvpaper` co
 | --- | --- |
 | `git`, `curl`, `fontconfig` | fetching Vitreus, weather and cover art, the launcher's web answers, and the fonts |
 | `hyprsunset` | Night mode on Hyprland |
-| `wlsunset` | Night mode on pleamar-wm and niri |
+| `wlsunset` | Night mode everywhere else (pleamar-wm, niri, Umbriel) |
 | `socat` | sending the palette and other changes to the lock screen and desktop widgets, and Hyprland's events (urgent windows, screen-share light) |
 | `awww` | the wallpaper picker |
+| `wlr-randr` | Settings > Display changing the monitors at once on pleamar-wm, and at all on Umbriel |
 | `iris-colors` (AUR) | theming from the wallpaper |
 | `mpvpaper` (AUR), `ffmpeg` | video wallpapers, and the webcam (`ffmpeg` reads the camera) |
+| `yt-dlp` | a video link (YouTube and the like) as the wallpaper, and in View |
 | `imagemagick` | wallpaper thumbnails, the launcher's picture previews and the pictures in Files and View |
 | `mpv` | videos in View (on Arch it comes with `mpvpaper`; the installer does not add it on its own) |
 | `cava` | the bass pulse, the equalizer and the audio visualiser |
@@ -41,9 +43,17 @@ The packages `install.sh` installs (from pacman; `iris-colors` and `mpvpaper` co
 | `gcc`, `pkgconf`, `wayland`, `wayland-protocols` | building Caffeine's idle inhibitor (`bin/vitreus-inhibit.c`) |
 | `glib2` | `gio`: the Trash and Open With in Files and View |
 | `file` | telling a file's kind (Files, the Shelf) |
+| `udisks2` | mounting and ejecting USB drives in Files |
+| `gvfs`, `gvfs-smb` | network places in Files (Connect…), Windows shares among them |
+| `poppler`, `poppler-glib`, `python-cairo` | PDFs: their previews in Files, and reading and marking them in View |
+| `libsecret` | keeping the passwords of Mail and of network places in the keyring (`gnome-keyring` is added too, only where nothing else gives one) |
 | `python-pillow` | the terminal greeting's picture (`vitfetch`) |
 | `fastfetch` | the terminal greeting's system lines |
 | `pipewire-audio`, `sound-theme-freedesktop` | notification sounds |
+| `wireplumber`, `pipewire-pulse`, `pipewire-alsa` | sound itself, the volume slider and the output picker (the first two are left out where PulseAudio is installed) |
+| `pacman-contrib` | counting the system's updates (`checkupdates`) |
+| `rust` (only where `cargo` does not already work), `openssl`, `alsa-lib` | building Mail, the wallpaper reader, the watcher and the game Peek Run |
+| `sddm`, `python-fonttools` | the login screen: SDDM only where the machine has no display manager, and `python-fonttools` with it (`--no-login` skips both) |
 | `tesseract`, `tesseract-data-eng` | the text of a screenshot, and Snap's Copy text and Redact private info. English; for other languages add their data (`tesseract-data-spa`, `tesseract-data-deu`…; Debian: `tesseract-ocr-spa`) and choose them in Settings > Display |
 
 ---
@@ -97,16 +107,22 @@ pleamar --scene ~/.config/pleamar/shells/vitreus/vitreus.plm --no-hud
 To start it with the desktop, add `vitreus-keep ~/.config/pleamar/shells/vitreus/vitreus.plm` to `~/.config/pleamar/autostart`
 (after linking `bin/vitreus-keep` into `~/.local/bin`: it runs the scene and starts it again if it ever stops, such as a crash
 when a monitor wakes; the installer does the same for the lock screen, the wallpaper transition and the desktop clock), and on Hyprland put
-`exec-once = pleamar --autostart` in your config (`hl.on("hyprland.start", …)` in a Lua config). The scene reloads
+`exec-once = ~/.local/bin/pleamar --autostart` in `hyprland.conf` (with a Lua config, `hypr_vitreus.lua`, below, already starts it). The scene reloads
 itself whenever a file in the folder is saved.
 
 ### On niri
 
 The script adds three lines to the end of `~/.config/niri/config.kdl` (it asks first, keeps a copy as
-`config.kdl.before-vitreus`, and takes them out again on `--uninstall`): `spawn-at-startup "pleamar" "--autostart"`, and
+`config.kdl.before-vitreus`, and takes them out again on `--uninstall`): one that starts `pleamar --autostart` with niri, and
 `include "niri_vitreus.kdl"` and `include "vitreus.kdl"`. The first of these two files, linked into `~/.config/niri`, has the shell's key binds; the
 second is written by the shell: the room the windows keep clear of the bar and docks (as `struts`), the focus ring, and what Settings > niri
 changes. Settings > niri takes the place of the Hyprland page there.
+
+### On Umbriel
+
+The script adds nothing to Umbriel's own config: start `pleamar --autostart` with it, and bind the keys you want to the
+`pleamar --say` commands in `niri_vitreus.kdl` (`pleamar --say vitreus "emit launch_toggle"` is the launcher). Settings > Umbriel
+takes the place of the Hyprland page there.
 
 ### On Hyprland
 
@@ -117,6 +133,7 @@ launcher's clipboard pictures), and, on Hyprland with a Lua config, load the key
 require("hypr_vitreus")                 -- SUPER + Space launcher, SUPER + SHIFT + Space settings, SUPER + L lock
 pcall(require, "vitreus_monitors")      -- written by Settings > Display
 pcall(require, "vitreus_hypr")          -- written by Settings > Hyprland
+pcall(require, "vitreus_colors")        -- written by the shell: the window borders' colours, and the gaps
 ```
 
 after linking `hypr_vitreus.lua` into `~/.config/hypr`. (The script adds these lines to the end of `hyprland.lua`

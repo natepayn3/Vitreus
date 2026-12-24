@@ -10645,7 +10645,7 @@ require("logic/gamemode")()
 -- the audio visualiser (the bottom edge rising into the music): see logic/visualizer.luau
 require("logic/visualizer")()
 
--- add-ons people write (Settings > Widgets > Add-ons): see logic/addons.luau. It hands back what others need of it: their desktop widgets, which
+-- add-ons people write (Settings > Add-ons): see logic/addons.luau. It hands back what others need of it: their desktop widgets, which
 -- Settings > Theme > Pin widgets keeps with the shell's own (the desktop widgets that come with a theme): see logic/theme_widgets.luau
 do
     local addons = require("logic/addons")()

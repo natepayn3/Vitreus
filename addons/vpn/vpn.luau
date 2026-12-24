@@ -1,4 +1,4 @@
--- The logic of the VPN panel: it lists the profiles NetworkManager holds (WireGuard and the ones a VPN plugin makes, the same ones Settings > VPN lists) and connects or
+-- The logic of the VPN panel: it lists the profiles NetworkManager holds (WireGuard and the ones a VPN plugin makes, the same ones Settings > Network lists) and connects or
 -- disconnects the one whose card is pressed. NetworkManager owns the profiles; this only drives it through nmcli (`permissions { run: "nmcli" }` in vpn.plm).
 -- nmcli's `-t` output escapes ":" and "\"; its error text goes to stderr, which `run` does not give back, so a failure is explained from its exit code.
 -- Profiles are named by UUID: two can share a name. The state is kept in locals of this file (a shared global table would be read stale by the handlers).
@@ -98,7 +98,7 @@ local function refresh()
                 list[#list + 1] = { name = f[1], uuid = f[2], type = f[3], active = f[4] == "yes" }
             end
         end
-        -- by name, so a card does not jump to the top when it is switched on (Settings > VPN puts the connected one first)
+        -- by name, so a card does not jump to the top when it is switched on (Settings > Network puts the connected one first)
         table.sort(list, function(a, b) return a.name:lower() < b.name:lower() end)
         profs = list
         for _, p in ipairs(profs) do learn(p) end

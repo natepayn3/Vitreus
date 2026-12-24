@@ -9,9 +9,10 @@ An add-on is a small pleamar scene of your own (a widget or a panel) that Vitreu
 | --- | --- |
 | **News & Weather** (`news-weather/`) | An RSS/Atom reader and an Open-Meteo forecast (48-hour graphs, 16 days, saved places). From jaslrobinson's drawer, issue #22. |
 | **Home Assistant** (`homeassistant/`) | Your Home Assistant lights, switches, 3D printer and Apple TV, as tiles you can resize. From datingesp-hash's repository; see its README for the address and token. |
-| **TV Remote** (`tvremote/`) | Control a Google TV or Android TV over the network. |
+| **TV Remote** (`tvremote/`) | Control a Google TV, Android TV or LG TV (webOS) over the network. |
 | **VPN** (`vpn/`) | Switch your VPN profiles on and off. |
-| **EQ** (`eq/`) | A ten-band system equalizer with presets. |
+| **Equalizer** (`eq/`) | A ten-band system equalizer with presets. |
+| **Pleamar Themes** (`pleamar-themes/`) | Colours other apps (kitty, Ghostty, KDE, Qt, Discord, Zed and more) from Vitreus's palette, with a switch for each. From XimoCP's repository; see its README for what each app needs. |
 | **Vitreus Palettes** (`vitreus-palettes/`) | The 22 colour palettes adapted from Noctalia, for every compositor. No pill icon: it works from its card. |
 | **Vitreus Prism** (`vitreus-prism/`) | The Vitreus themes' five window border/overlay shader pairs and the UwU cursor trail for Umbriel. No pill icon: it works from its card. |
 
@@ -52,7 +53,7 @@ own `wx_*` or they would be overwritten (the News & Weather one uses `nw_*`). Gi
 **Add-ons that frame wallpapers.** An add-on can declare `[wallpaper] frames = true` in its `addon.toml` (see `addons/_template_drawer/addon.toml`). Whenever Vitreus sets a wallpaper (a pick, Random, the slideshow, the picker; not a card's
 quick try) it first asks that add-on, the first one that is on, for the picture awww should show, and keeps the old wallpaper on screen while it waits (30 s, again from each `wph_busy`). The shell stays the only one that calls awww, and it
 remembers which wallpaper a made picture came from, so Iris and the gallery always read the real wallpaper, never the frame. The messages (`logic/wallpaper_hook.luau`): the shell sends `text wph_path`, `text wph_src` and `emit wph_frame <n>`
-(and `text wph_cur`, the wallpaper in use, when it changes and every 10 s: it is the same path again each time, and a text fires its handler on every set, so an add-on acts only when the path differs from the last one it saw); the add-on answers with `pleamar --say vitreus "text wph_out <path>"` and `"emit wph_done <n>"` (the made picture, or `wph_src` itself for none), `"emit wph_busy <n>"`
+(and `text wph_cur`, the wallpaper in use, when it changes and every 10 s: it is the same path again each time, and a text fires its handler on every set, so an add-on acts only when the path differs from the last one it saw); the add-on answers with `pleamar --say vitreus "text wph_out <path>"` and `"emit wph_done <n>"` (the made picture, or `wph_src` itself for none), `"emit wph_busy <n>"` while it is still working on it, and `"emit wph_again"` to be asked again about the wallpaper in use (when its own settings change).
 
 ## Notes on the bundled add-ons
 
@@ -63,7 +64,7 @@ search looks places up), or pasted from the clipboard.
 
 **Home Assistant** (`addons/homeassistant/`, from datingesp-hash's repository) is a panel add-on for the lights, switches, a 3D printer and an Apple TV of a Home Assistant: tiles you can resize with the pencil, a card for each light (brightness, colour) and a remote. It ships with the shell and is listed in Settings > Add-ons; its README says where the address and the long-lived token go (`~/.local/share/pleamar/homeassistant/config.json`, which its gear opens).
 
-**TV Remote** (`addons/tvremote/`) is a panel add-on that controls a Google TV or Android TV over the network: a d-pad, back, home, settings, volume, mute, play, a few streaming apps, power, and a field whose text is typed into the TV.
-It finds the TVs on the network by itself (mDNS), and the name in its header opens a switcher for several of them (up to five, each paired once: the TV shows a six-character code, which is typed into the panel's field).
-It speaks the protocol of the Google TV phone app through `bin/vitreus-tvremote` (Python standard library and `openssl`; `install.sh` links it into `~/.local/bin`). The certificate the TVs remember as paired is kept in the add-on's data
+**TV Remote** (`addons/tvremote/`) is a panel add-on that controls a Google TV, an Android TV or an LG TV (webOS) over the network: a d-pad, back, home, settings, volume, mute, play, a few streaming apps, power, and a field whose text is typed into the TV.
+It finds the TVs on the network by itself (mDNS), and the name in its header opens a switcher for several of them (up to five, each paired once: a Google TV shows a six-character code, which is typed into the panel's field; an LG asks on its own screen whether to allow Vitreus).
+It speaks the protocol of the Google TV phone app, and webOS's own to an LG, through `bin/vitreus-tvremote` (Python standard library and `openssl`; `install.sh` links it into `~/.local/bin`). The certificate the TVs remember as paired, and an LG's key, are kept in the add-on's data
 folder (`~/.local/share/pleamar/tvremote/`, mode 600): anyone who can read it can control those TVs. The panel scales with its size. Written with the help of an AI assistant (Claude).

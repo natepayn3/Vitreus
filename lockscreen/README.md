@@ -5,7 +5,7 @@ liquid that leaves the centre (`lockwave.wgsl`), then the clock, avatar and pass
 Typed characters become random shapes (`shapes.svg`); the password itself is never drawn. It checks the password with
 PAM (`auth.check`) and opens when it is right.
 
-**It needs pleamar 0.2.9 or newer.** Before 0.2.2, `kind: lock` made the compositor end pleamar with
+**The lock needs pleamar 0.2.9 or newer** (Vitreus itself needs 0.8.2). Before 0.2.2, `kind: lock` made the compositor end pleamar with
 `ext_session_lock_surface_v1: error 1: Null buffer attached` and left the session locked with no locker, and a picture
 drawn on the lock only appeared on the first lock after the scene was read. 0.2.9 added `screens:` on a lock, which the
 monitor setting below uses, and fixed a portrait monitor beside a landscape one getting the other's shape.
@@ -13,8 +13,8 @@ monitor setting below uses, and fixed a portrait monitor beside a landscape one 
 ## Turning it on
 
 1. The installer adds it to `~/.config/pleamar/autostart` for you, so it starts with the desktop. By hand, the line is
-   `vitreus-keep ~/.config/pleamar/shells/vitreus/lockscreen/lockscreen.plm` (or `pleamar --scene … --no-hud`, without the
-   keeper that starts it again if it stops).
+   `PLEAMAR_SWAPCHAIN=1 vitreus-keep ~/.config/pleamar/shells/vitreus/lockscreen/lockscreen.plm` (or `pleamar --scene … --no-hud`,
+   without the keeper that starts it again if it stops). Keep the `PLEAMAR_SWAPCHAIN=1`: without it Hyprland can end the lock screen the moment it shows.
 2. Lock with `pleamar --say lockscreen "fact locked true"`. For idle and sleep, point hypridle's `lock_cmd`,
    `before_sleep_cmd` and idle listener at that same command, and bind a key to it. The Vitreus binds (`SUPER + L`) and its
    lock buttons already use it, and do nothing while the scene is not running.
@@ -27,7 +27,7 @@ not hold a bigger one), and they are made once, in the background, each time the
 
 ## Settings
 
-They are on Vitreus's **Settings > System > Lock screen** page, which changes them in the running lock screen at once (it has to be
+They are on Vitreus's **Settings > Lock screen** page, which changes them in the running lock screen at once (it has to be
 running). They live in a file, which can also be edited by hand:
 
 `~/.local/share/pleamar/lockscreen/lockscreen.json` (the scene's own folder; it is written with the defaults the first time
