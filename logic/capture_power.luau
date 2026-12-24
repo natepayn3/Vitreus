@@ -99,7 +99,7 @@ return function(set_panel)
             -- the RTX A2000, 6 s of 3440 x 1440: 2.0 s of CPU time against 23 s, at about the same size (constant quality 23, not the 2 Mb/s default).
             spawn(sh('d="$HOME/Videos"; mkdir -p "$d"; f="$d/recording_$(date +%F_%H-%M-%S).mp4"; c=""; r="$HOME/.config/pleamar/shells/vitreus/bin/vitreus-rec"; '
                 .. '[ -e /dev/nvidia0 ] && ffmpeg -hide_banner -encoders 2>/dev/null | grep -q h264_nvenc && c="-c h264_nvenc -p rc=vbr -p cq=23 -p b=0 -p preset=p4"; '
-                .. pick .. '; if [ -s "$f" ]; then notify-send -a Vitreus "Recording saved" "$f"; else notify-send -a Vitreus "Recording failed" "Nothing was saved"; fi'))
+                .. pick .. '; if [ -s "$f" ]; then notify-send -a Vitreus "Recording saved" "$f"; elif k=$(cat "${XDG_RUNTIME_DIR:-/tmp}/vitreus-rec.kept" 2> /dev/null); then notify-send -a Vitreus "Recording not saved" "What was recorded is kept in $k"; else notify-send -a Vitreus "Recording failed" "Nothing was saved"; fi'))
             after(1500, rec_poll)
         end)
     end

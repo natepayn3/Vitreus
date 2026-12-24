@@ -9,6 +9,8 @@
 #
 # A command is written to the state folder, then wf-recorder is ended cleanly (SIGINT, which is what makes a piece playable); the loop in `start`
 # reads it once wf-recorder has gone. A wf-recorder ended by anything else (the bar's Stop, an older Vitreus's `pkill -INT wf-recorder`) is a stop.
+# The pieces are kept in a hidden folder beside FILE until FILE is whole (the runtime folder is memory, which a long recording can fill). If they cannot
+# be made into FILE they stay, in "FILE without its ending-pieces", and that folder's name is left in $D.kept for whoever started the recording.
 # `pgrep -x vitreus-rec` says whether a recording is going on, paused or not; the state file says which ("recording" or "paused").
 set -u
 D="${VITREUS_REC_DIR:-${XDG_RUNTIME_DIR:-/tmp}/vitreus-rec}"   # VITREUS_REC_DIR: another folder (a test)
@@ -19,12 +21,15 @@ case "${1-}" in
 start)
     [ $# -ge 3 ] || { echo "usage: vitreus-rec start FILE GEOM [wf-recorder options]" >&2; exit 2; }
     out=$2; geom=$3; shift 3
-    rm -rf "$D"; mkdir -p "$D" || exit 1
+    rm -rf "$D" "$D.kept"; mkdir -p "$D" || exit 1
+    P="$(dirname -- "$out")/.$(basename -- "${out%.*}")-pieces"
+    mkdir -p "$P" 2> /dev/null || P=$D
+    had=false; [ -e "$out" ] && had=true
     printf '%s\n' "$geom" > "$D/geom"
     n=0
     while :; do
         n=$((n + 1))
-        seg="$D/seg-$n.mp4"
+        seg="$P/seg-$n.mp4"
         rm -f "$D/cmd"
         echo recording > "$D/state"
         g=$(cat "$D/geom")
@@ -45,18 +50,25 @@ start)
         esac
     done
     # Join what was recorded: the pieces with something in them, in order.
-    list="$D/list.txt"; : > "$list"; k=0; last=""
+    # (named without their folder: ffmpeg looks beside the list, and a folder's name may have a quote in it)
+    list="$P/list.txt"; : > "$list"; k=0; last=""
     i=1
     while [ $i -le $n ]; do
-        s="$D/seg-$i.mp4"
-        if [ -s "$s" ]; then printf "file '%s'\n" "$s" >> "$list"; k=$((k + 1)); last=$s; fi
+        s="$P/seg-$i.mp4"
+        if [ -s "$s" ]; then printf "file 'seg-%s.mp4'\n" "$i" >> "$list"; k=$((k + 1)); last=$s; fi
         i=$((i + 1))
     done
     if [ $k -eq 1 ]; then mv -f "$last" "$out"
     elif [ $k -gt 1 ]; then ffmpeg -hide_banner -loglevel error -y -f concat -safe 0 -i "$list" -c copy -movflags +faststart "$out" < /dev/null
-    fi
-    rm -rf "$D"
-    [ -s "$out" ] ;;
+    else rm -rf "$P" "$D"; exit 1; fi       # nothing was recorded
+    if [ $? -eq 0 ] && [ -s "$out" ]; then rm -rf "$P" "$D"; exit 0; fi
+    # It could not be saved (a full disk, a folder that cannot be written to): the pieces are all there is of it, so they are never deleted.
+    $had || rm -f "$out"                    # half of one, which would look like the recording
+    if [ "$P" = "$D" ]; then kept="$D-kept-$(date +%s)"; else kept="${out%.*}-pieces"; fi
+    mv -T "$P" "$kept" || kept=$P
+    printf '%s\n' "$kept" > "$D.kept"
+    [ "$kept" = "$D" ] || rm -rf "$D"
+    exit 1 ;;
 pause|move)
     [ -f "$D/state" ] && [ "$(cat "$D/state")" = recording ] || exit 1
     [ "$1" = move ] && { [ -n "${2-}" ] || exit 2; printf '%s\n' "$2" > "$D/geom"; }
