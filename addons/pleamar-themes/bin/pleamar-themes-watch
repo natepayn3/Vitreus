@@ -114,10 +114,19 @@ class Watcher:
         self.palette = os.path.abspath(palette)
         xdg_data = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
         self.state_file = os.path.abspath(state or os.path.join(xdg_data, "pleamar", "vitreus", "addons-state.json"))
-        self.addon_id = addon_id or os.path.basename(os.getcwd())
+        self._id_arg = addon_id
+        self._id_cache = None
+        self._fallback_id = addon_id or os.path.basename(os.getcwd())
         self.keeper = keeper or shutil.which("vitreus-keep") or os.path.join(os.path.expanduser("~"), ".local", "bin", "vitreus-keep")
         self.tick = tick
         runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+        self.wayland_path = None
+        self.wayland_sig = None
+        wd = os.environ.get("WAYLAND_DISPLAY") or ""
+        if wd:
+            self.wayland_path = wd if wd.startswith("/") else os.path.join(runtime, wd)
+            self.wayland_sig = self.compositor_sig()
+        self.auto_pending = False
         # the folder pleamar --say reaches (PLEAMAR_SOCKETS, or $XDG_RUNTIME_DIR/pleamar)
         self.sock_dir = os.environ.get("PLEAMAR_SOCKETS") or os.path.join(runtime, "pleamar")
         self.sock_path = os.path.join(self.sock_dir, self.scene_name + ".sock")
@@ -153,6 +162,36 @@ class Watcher:
         except OSError:
             return None
 
+    def compositor_sig(self):
+        try:
+            st = os.stat(self.wayland_path)
+            return (st.st_ino, st.st_mtime_ns)
+        except OSError:
+            return None
+
+    def resolved_id(self):
+        """The add-on's id in the shell: the entry of addons.json whose scene is
+        this one (a symlinked folder of another name still matches after
+        realpath); the folder name as a fallback."""
+        if self._id_arg:
+            return self._id_arg
+        if self._id_cache:
+            return self._id_cache
+        path = os.path.join(os.path.dirname(self.state_file), "addons.json")
+        try:
+            with open(path) as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            data = None
+        here = os.path.realpath(self.scene_path)
+        if isinstance(data, dict):
+            for a in data.get("addons") or []:
+                if isinstance(a, dict) and isinstance(a.get("id"), str) and isinstance(a.get("scene"), str):
+                    if os.path.realpath(a["scene"]) == here:
+                        self._id_cache = a["id"]
+                        return self._id_cache
+        return self._fallback_id
+
     def palette_signature(self):
         try:
             st = os.stat(self.palette)
@@ -178,7 +217,7 @@ class Watcher:
         enabled = state.get("enabled") if isinstance(state, dict) else None
         if not isinstance(enabled, dict):
             return True
-        return bool(enabled.get(self.addon_id))
+        return bool(enabled.get(self.resolved_id()))
 
     def read_mode(self):
         try:
@@ -430,6 +469,9 @@ class Watcher:
                 break
             n += 1
             if n % 4 == 1:
+                if self.wayland_path and self.compositor_sig() != self.wayland_sig:
+                    self.log("the compositor is gone; exiting")
+                    break
                 if not self.stopping and not self.enabled_in_state():
                     self.log("the add-on is no longer enabled in addons-state.json; exiting")
                     break
@@ -440,6 +482,8 @@ class Watcher:
             changed = self.palette_sig is not None and sig is not None and sig != self.palette_sig
             self.palette_sig = sig
             auto_due = self.tick_auto()
+            if auto_due:
+                self.auto_pending = True
             up = False
             if self.listener is not None:
                 ino = self.path_inode()
@@ -451,7 +495,8 @@ class Watcher:
             if up:
                 time.sleep(self.tick)             # the scene is awake; it hears the shell itself
                 continue
-            if (auto_due or changed) and not self.stopping:
+            if (self.auto_pending or changed) and not self.stopping:
+                self.auto_pending = False
                 self.wake([])
                 continue
             if self.listener is None:

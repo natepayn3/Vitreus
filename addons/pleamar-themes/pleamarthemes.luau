@@ -37,7 +37,8 @@ local DATA = sys.ask("files.folder") or "."
 -- empty; the watcher (bottom of this file) starts it again when it is needed.
 local IDLE_TICKS = 20
 local idle_ticks, watch_ok, leave_started, watch_tries = 0, false, false, 0
-local function touch() idle_ticks = 0 end
+local activity = 0        -- bumped by every change that means "still work to do" (leave() checks it)
+local function touch() idle_ticks = 0; activity = activity + 1 end
 
 -- ── the queue: one program at a time, so writes never race ───────────────────
 local queue, busy = {}, false
@@ -68,6 +69,7 @@ local MODES = { "theme", "auto", "light", "dark" }
 local mode_index = 1
 
 local settings = default_settings()
+local frame_bg = false           -- opt-in: Umbriel's frame fill (accent_secondary) = the window background
 local ok_saved, saved = pcall(sys.ask, "files.read", "settings.json", "json")
 if ok_saved and type(saved) == "table" then
     if type(saved.apps) == "table" then
@@ -78,14 +80,16 @@ if ok_saved and type(saved) == "table" then
     for i, name in ipairs(MODES) do
         if saved.mode == name then mode_index = i end
     end
+    if type(saved.frame_bg) == "boolean" then frame_bg = saved.frame_bg end
 end
 for _, app in ipairs(apps) do
     fact["app_" .. app.id] = settings[app.id] and 1 or 0
 end
 fact.mode_k = mode_index - 1
+fact.frame_bg = frame_bg and 1 or 0
 
 local function save_settings()
-    pcall(sys.call, "files.write", "settings.json", { apps = settings, mode = MODES[mode_index] })
+    pcall(sys.call, "files.write", "settings.json", { apps = settings, mode = MODES[mode_index], frame_bg = frame_bg })
 end
 save_settings()      -- (the file is created on first start, so the choices are visible)
 
@@ -95,6 +99,7 @@ save_settings()      -- (the file is created on first start, so the choices are 
 -- from addon.plm until the next theme change: the panel would look washed out
 -- and the app themes would be written with the wrong colours.
 local SHELL_PALETTE = (ENV.XDG_DATA_HOME or (ENV.HOME .. "/.local/share")) .. "/pleamar/vitreus/palette.json"
+local SHELL_IRIS = (ENV.XDG_DATA_HOME or (ENV.HOME .. "/.local/share")) .. "/pleamar/vitreus/iris.json"
 local ROLE_SET = {}
 for _, role in ipairs(ROLES) do ROLE_SET[role] = true end
 
@@ -111,6 +116,20 @@ local function seed_palette(done)
             end
         end
         done(found)
+    end)
+end
+
+-- The shell's `look` fact for add-ons: 0 Glass, 1 Retro, 2 UwU, 3 Cyber, 4 Milkbox/Paper, 5 Proxy,
+-- 7 Doodle (the panel's pencil wobbles while look < 4.5). The shell sends it on theme changes; a scene
+-- woken by the watcher (or started before the shell pushes it) reads the theme's own number from iris.json.
+local LOOK_OF = { retro = 1, uwu = 2, cyber = 3, milk = 4, proxy = 5, paper = 4, doodle = 7 }
+local LOOK_NUM = { [8] = 1, [9] = 2, [10] = 3, [11] = 4, [12] = 5, [13] = 4, [14] = 7 }
+local function seed_look()
+    run("cat", { SHELL_IRIS }, function(out)
+        local text_iris = tostring(out or "")
+        local n = tonumber(text_iris:match('"look"%s*:%s*(%d+)'))
+        local v = n and LOOK_NUM[n] or LOOK_OF[text_iris:match('"theme"%s*:%s*"([^"%s]+)"') or ""]
+        if v then fact.look = v end
     end)
 end
 
@@ -328,7 +347,14 @@ local function write_target(item, target, done)
                 end)
             end
 
-            if not present or ours then put(); return end
+            if present and ours then
+                -- nothing changed since the last write: no write, and no reload of the app either.
+                -- (pleamar trims what a program wrote at its end: the trailing newline is not compared)
+                local function trimmed(t) return (t or ""):gsub("%s+$", "") end
+                if trimmed(existing) == trimmed(item.content) then done(false); return end
+                put(); return
+            end
+            if not present then put(); return end
             if not item.takeover then done(false); return end
             local backup = target .. ".pleamar-orig"
             --  A foreign file may have been written again since our copy was taken (pywal, or the person): the copy
@@ -495,8 +521,13 @@ local function apply()
                         env = ENV, config_dir = DATA, image = image,
                         enabled = settings, detect = found,
                     })
+                    local frame_bg_hex = frame_bg and palette:token("background", "default", "hex_stripped") or nil
                     local reload_pywalfox = nil
                     for _, item in ipairs(plan) do
+                        if item.id == "umbriel" and frame_bg_hex then
+                            -- opt-in "Frame fill": the window frame fill (slot 0.25) takes the window background
+                            item.content = item.content:gsub('(accent_secondary%s*=%s*"#)[%x]+(")', "%1" .. frame_bg_hex .. "FF%2")
+                        end
                         write_item(item)
                         if item.reload == "pywalfox" then reload_pywalfox = palette.active end
                     end
@@ -535,8 +566,34 @@ local function find_monitor()
     end
     if fact.mon_known ~= any then fact.mon_known = any end
 end
-on("fact:slot_open", find_monitor)
-on("text:slot_mon", find_monitor)
+-- A stale `slot_open true` can arrive when the watcher replays what it saved while the scene was down
+-- (the panel may have been closed again while the scene was starting). Ask the shell: if its panel is
+-- not open, close ours too.
+local function verify_open()
+    run("pleamar", { "--say", "vitreus", "get ax_open" }, function(out)
+        local said = tostring(out or ""):gsub("%s+$", "")
+        if said ~= "true" and said ~= "1" and (fact.slot_open == true or fact.slot_open == 1) then
+            fact.slot_open = false
+        end
+    end)
+end
+on("fact:slot_open", function(value)
+    if value == true or value == 1 then touch(); verify_open() end
+    find_monitor()
+end)
+on("text:slot_mon", function()
+    if fact.slot_open == true or fact.slot_open == 1 then touch() end
+    find_monitor()
+end)
+
+on("fact:frame_bg", function(value)
+    touch()
+    local on = value == true or value == 1
+    if frame_bg == on then return end
+    frame_bg = on
+    save_settings()
+    schedule()
+end)
 
 on("fact:mode_k", function(value)
     local index = math.floor((tonumber(value) or 0) + 0.5) + 1
@@ -664,9 +721,12 @@ end
 local function leave()
     if leave_started then return end
     leave_started = true
+    local mark = activity
     -- Make sure a watcher is there before going: if none is (or python3 is gone), stay up instead.
     watcher(function(ok)
-        if ok then
+        -- Ready to leave only if nothing has happened meanwhile (a palette change or the panel opening
+        -- during the watcher's round trip is not thrown away).
+        if ok and activity == mark then
             quit_now()
         else
             leave_started = false
@@ -689,4 +749,5 @@ every(1000, function()
 end)
 
 start_watcher(2)
+seed_look()
 seed_palette(function() after(800, apply) end)

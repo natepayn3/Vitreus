@@ -8,6 +8,19 @@ set -euo pipefail
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 dest="${XDG_CONFIG_HOME:-$HOME/.config}/pleamar/vitreus-addons/pleamar-themes"
 
+if [ "${1:-}" = "--stop" ]; then
+    # Stop the add-on now: the watcher (watch.stop and its process), its keeper and the scene.
+    data="${XDG_DATA_HOME:-$HOME/.local/share}/pleamar/pleamarthemes"
+    mkdir -p "$data"
+    printf '1\n' > "$data/watch.stop"
+    pkill -f 'bin/pleamar-themes-watch' 2>/dev/null || true
+    pkill -f 'vitreus-keep .*/pleamarthemes[.]plm' 2>/dev/null || true
+    pkill -f 'pleamar --scene .*/pleamarthemes[.]plm' 2>/dev/null || true
+    printf 'Stopped the Pleamar Themes scene and its watcher.\n'
+    printf 'Turn its switch off in Settings > Add-ons too, or it starts again with the shell.\n'
+    exit 0
+fi
+
 files=(addon.toml pleamarthemes.plm pleamarthemes.luau engine.luau catalog.luau
        apps.luau templates.luau addon-palette.plm addon-pencil.plm addon-theme.plm icon.svg
        LICENSE README.md bin/pleamar-themes-watch)

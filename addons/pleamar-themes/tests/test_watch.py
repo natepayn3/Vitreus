@@ -141,6 +141,36 @@ class WatchTest(unittest.TestCase):
             f.write('{"enabled": ')                        # mid-write: says nothing
         self.assertTrue(self.w.enabled_in_state())
 
+    def test_resolved_id_from_addons_json(self):
+        # a symlinked folder of another name: the shell's addons.json names the id
+        with open(os.path.join(self.tmp, "addons.json"), "w") as f:
+            json.dump({"addons": [{"id": "pleamar-themes", "scene": self.scene}]}, f)
+        w = ptwatch.Watcher(scene=self.scene, data=self.data, palette=self.palette,
+                            state=self.state, addon_id=None, keeper="/bin/true", tick=0.05)
+        self.assertEqual(w.resolved_id(), "pleamar-themes")
+        with open(self.state, "w") as f:
+            json.dump({"enabled": {"pleamar-themes": True}}, f)
+        self.assertTrue(w.enabled_in_state())
+
+    def test_compositor_gone_is_noticed(self):
+        wd = os.path.join(self.runtime, "wayland-test")
+        with open(wd, "w") as f:
+            f.write("")
+        old = os.environ.get("WAYLAND_DISPLAY")
+        os.environ["WAYLAND_DISPLAY"] = "wayland-test"
+        try:
+            w = ptwatch.Watcher(scene=self.scene, data=self.data, palette=self.palette,
+                                state=self.state, addon_id="pleamar-themes", keeper="/bin/true")
+            self.assertIsNotNone(w.wayland_sig)
+            self.assertEqual(w.compositor_sig(), w.wayland_sig)
+            os.unlink(wd)
+            self.assertNotEqual(w.compositor_sig(), w.wayland_sig)
+        finally:
+            if old is None:
+                os.environ.pop("WAYLAND_DISPLAY", None)
+            else:
+                os.environ["WAYLAND_DISPLAY"] = old
+
     def test_palette_signature_changes(self):
         self.assertIsNone(self.w.palette_signature())
         with open(self.palette, "w") as f:

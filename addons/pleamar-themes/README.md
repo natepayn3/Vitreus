@@ -31,6 +31,11 @@ facts; the add-on renders the templates in Luau and writes the app files with
 `run("cp"/"mv"/"mkdir")`. A drawer panel with one switch per app decides which
 files it writes. There is no systemd unit.
 
+**Frame fill (opt-in):** the panel's last switch, **Frame fill**, writes
+Umbriel's `accent_secondary` (the palette slot the window shaders read as the
+frame fill) as the window background instead of the palette's secondary. Off by
+default; the outline keeps the accent colour either way.
+
 **On demand:** the add-on does not stay running all day. After 20 s with the
 panel closed and nothing changed, the scene leaves (stopping its keeper first);
 a small graphics-less watcher (`bin/pleamar-themes-watch`, Python standard
@@ -55,7 +60,9 @@ the add-on pill opens the panel. It starts with the shell and follows every
 theme change, and leaves again when it has nothing to do (see **On demand**
 above; `python3` is only needed for that part). To remove it, turn the switch
 off (the watcher leaves with it) and delete
-`~/.config/pleamar/vitreus-addons/pleamar-themes/`.
+`~/.config/pleamar/vitreus-addons/pleamar-themes/`. `./install.sh --stop` stops
+the scene and its watcher at once (the switch stays on, so it starts again with
+the shell unless you turn it off).
 
 For a bundled PR into Vitreus, the folder is the add-on: copy it under
 `addons/pleamar-themes/`, add a pinned entry to `addons/bundled.toml`, and run

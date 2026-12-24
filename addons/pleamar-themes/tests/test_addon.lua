@@ -38,6 +38,7 @@ for role, hex in pairs(fixture) do
 end
 text = {}
 local calls = {}
+fake_ax_open = "true"
 
 local store = {}
 sys = {
@@ -109,6 +110,7 @@ run = function(program, args, cb)
     elseif program == "bin/pleamar-themes-watch" then
         code = 0
     elseif program == "pleamar" then
+        if args and args[#args] and tostring(args[#args]):match("get ax_open") then out = fake_ax_open end
         code = 0
     else
         error("unexpected run: " .. tostring(program))
@@ -137,6 +139,7 @@ write(xdg .. "/GIMP/3.2/gimp.css", "foreign gimp\n")
 write(home .. "/.steam/steam/steamui/skins/Material-Theme/css/main/colors/matugen.css", "foreign steam\n")
 write(cache .. "/wal/colors.json", '{"special": {"background": "#123456"}}\n')
 write(home .. "/.zen/work.default/prefs.js", "// zen profile\n")
+write(home .. "/.local/share/pleamar/vitreus/iris.json", '{"look":12,"theme":"proxy"}')
 
 dofile("pleamarthemes.luau")
 
@@ -166,6 +169,8 @@ check("ghostty starts off", read(xdg .. "/ghostty/themes/pleamar") == nil and re
 check("settings written", store["settings.json"] ~= nil and store["settings.json"].apps.gimp == false)
 check("gimp fact off", fact.app_gimp == 0)
 check("kitty fact on", fact.app_kitty == 1)
+check("look seeded from iris.json (Proxy = 5)", fact.look == 5)
+check("frame fill off by default", fact.frame_bg == 0)
 
 -- The mode: Theme follows the palette, Light and Dark force one variant.
 local theme_path = xdg .. "/opencode/themes/pleamar.json"
@@ -229,6 +234,38 @@ handlers["fact:app_kitty"](1)    -- a write cycle: every enabled app is written 
 check("zen writes the default profile profiles.ini names",
     (read(home .. "/.zen/personal.default/chrome/userChrome.css") or ""):find("pleamar-theme-engine", 1, true) ~= nil)
 check("zen skips the first folder", read(home .. "/.zen/work.default/chrome/userChrome.css") == nil)
+
+-- Frame fill (opt-in): off, accent_secondary is the palette's secondary; on, the window background.
+local function umbriel_colours()
+    local t = read(xdg .. "/umbriel/pleamar.toml") or ""
+    return t:match('background = "#(%x+)"'), t:match('accent_secondary = "#(%x+)"')
+end
+local bg0, acc0 = umbriel_colours()
+check("frame fill off: accent_secondary is not the background", bg0 ~= nil and acc0 ~= nil and acc0 ~= bg0)
+handlers["fact:frame_bg"](1)
+local bg1, acc1 = umbriel_colours()
+check("frame fill on: accent_secondary is the window background", bg1 ~= nil and acc1 == bg1)
+check("frame fill saved", store["settings.json"].frame_bg == true)
+
+-- Nothing changed: a palette fact that leaves the palette the same does not rewrite files or reload apps.
+local before_unchanged = #calls
+handlers["fact:pal_ink_r"](fact.pal_ink_r)
+local rewrote = false
+for i = before_unchanged + 1, #calls do
+    local c = calls[i]
+    if c:match("^cp ") or c:match("^mv ") or c:match("^kitty ") or c:match("^pywalfox ") then rewrote = true end
+end
+check("unchanged palette does not rewrite or reload", not rewrote)
+
+-- A stale slot_open true (replayed by the watcher after the panel was closed meanwhile) is closed again.
+fact.slot_open = true
+handlers["fact:slot_open"](true)
+check("slot_open true stays while the shell panel is open", fact.slot_open == true)
+fake_ax_open = "false"
+fact.slot_open = true
+handlers["fact:slot_open"](true)
+check("stale slot_open true closes when the shell panel is not open", fact.slot_open == false)
+fake_ax_open = "true"
 
 -- On demand: the watcher is started at load, the stop fact tells it to leave, and the scene
 -- leaves after 20 quiet ticks with the panel closed, not while the panel is open.
