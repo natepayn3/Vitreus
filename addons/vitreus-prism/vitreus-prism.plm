@@ -5,11 +5,14 @@ language 0.1
 //  (vitreus-prism.luau) installs the shaders and presets into ~/.config/umbriel, adds their
 //  include line to Umbriel's config and follows the active theme's shape. It does nothing
 //  outside an Umbriel session. The shell sets the palette and look facts the shell sends.
+//  On demand: it leaves when it has nothing to do and the watcher wakes it on theme changes.
 
 scene VitreusPrism {
     permissions {
         services: "files", "files.write", "env"
-        run: "mkdir", "cp", "cat", "umbriel"
+        //  bin/vitreus-prism-watch: the small watcher that starts the scene again when it is
+        //  needed; pleamar and pkill: leaving on its own (quit, keeper); umbriel: the effects.
+        run: "mkdir", "cp", "cat", "umbriel", "bin/vitreus-prism-watch", "pleamar", "pkill"
     }
 
     fact pal_ink_r = 0.5

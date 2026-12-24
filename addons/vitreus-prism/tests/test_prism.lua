@@ -1,7 +1,8 @@
--- Regression tests for the Vitreus Prism add-on (addons/vitreus-prism/vitreus-prism.luau).
--- Run with: lua5.4 addons/vitreus-prism/tests/test_prism.lua   (from the repository root)
+-- Regression tests for the Vitreus Prism add-on (vitreus-prism.luau).
+-- Run with: lua5.4 tests/test_prism.lua   (from the repository root)
 -- Covers: review point 1 (nothing outside Umbriel), 2 (undo on switch-off), 5 (shape by `look`).
-local here = "addons/vitreus-prism/vitreus-prism.luau"
+local base = (arg and arg[0] or ""):match("^(.*)/tests/[^/]+$") or "."
+local here = base .. "/vitreus-prism.luau"
 local root = os.tmpname(); os.remove(root); os.execute("mkdir -p '" .. root .. "'")
 local HOME, DATA = root .. "/home", root .. "/data"
 local CFG = HOME .. "/.config/umbriel/config.toml"
@@ -16,9 +17,14 @@ end
 local function read(path) local f = io.open(path, "r"); if not f then return nil end local t = f:read("*a"); f:close(); return t end
 
 -- the fake Pleamar: `run` records the commands, `after` queues the timers, `on` keeps the handlers
-cmds, timers, handlers, state = {}, {}, {}, {}
+cmds, timers, handlers, state, every_handlers = {}, {}, {}, {}, {}
 PRESETS = {}                -- config keys a config already defines through its own includes
 ENV = {}
+RACE_HOLD = false           -- when true, the first `cat config.toml` is held back (review A probe)
+race_held, held = false, nil
+function release_held()
+    if held then local h = held; held = nil; h.cb(h.out, h.code) end
+end
 function run(cmd, args, cb)
     cmds[#cmds+1] = cmd .. " " .. table.concat(args or {}, " ")
     local out, code = "", 0
@@ -32,10 +38,17 @@ function run(cmd, args, cb)
     elseif cmd == "umbriel" and args[1] == "config" and args[2] == "set" then state[args[3]] = args[4]; code = 0
     elseif cmd == "umbriel" and args[1] == "config" and args[2] == "unset" then state[args[3]] = nil; code = 0
     elseif cmd == "umbriel" and args[1] == "config" and args[2] == "validate" then code = (ENV.FAKE_VALIDATE_FAIL or os.getenv("FAKE_VALIDATE_FAIL")) and 1 or 0
+    elseif cmd == "bin/vitreus-prism-watch" then out, code = "", (ENV.FAKE_NO_WATCHER or os.getenv("FAKE_NO_WATCHER")) and 127 or 0
+    end
+    if RACE_HOLD and cmd == "cat" and args[1] == CFG and not race_held then
+        race_held = true
+        held = { cb = cb, out = out, code = code }
+        return
     end
     if cb then cb(out, code) end
 end
 function after(ms, fn) timers[#timers+1] = fn end
+function every(ms, fn) every_handlers[ms] = fn end
 function on(name, fn) handlers[name] = fn end
 local function drive() while #timers > 0 do local f = table.remove(timers); f() end end
 fact = {}
@@ -43,11 +56,11 @@ sys = {
     ask = function(kind, name) if kind == "env" then return ENV[name] or os.getenv(name) end if kind == "files.folder" then return DATA end end,
     call = function(kind, name, body) if kind == "files.write" then write(DATA .. "/" .. name, body); return true end end,
 }
-package.path = "addons/vitreus-prism/?.lua;" .. package.path
-package.preload["assets"] = function() return dofile("addons/vitreus-prism/assets.luau") end
+package.path = base .. "/?.lua;" .. package.path
+package.preload["assets"] = function() return dofile(base .. "/assets.luau") end
 local assets = require("assets")
 local function load()
-    cmds, timers, handlers, state = {}, {}, {}, {}
+    cmds, timers, handlers, state, every_handlers = {}, {}, {}, {}, {}
     fact = {}
     dofile(here)
 end
@@ -162,6 +175,111 @@ local function border_setting(name, key)
 end
 check("S2f UwU and Cyber borders animate", border_setting("vitreus-uwu-border", "animated") == "true" and border_setting("vitreus-cyber-border", "animated") == "true")
 check("S2f Proxy, Retro and Paper borders stay static", border_setting("vitreus-proxy-border", "animated") == "false" and border_setting("vitreus-retro-border", "animated") == "false" and border_setting("vitreus-paper-border", "animated") == "false")
+
+-- 3. on demand: the watcher is launched on Umbriel, the scene leaves after 20 quiet ticks,
+-- and a scene started only to clean up (switch-off while it was stopped) also unsets its
+-- effects and removes the include line.
+local function called(prefix)
+    for _, c in ipairs(cmds) do if c:sub(1, #prefix) == prefix then return true end end
+    return false
+end
+write(HOME .. "/.local/share/pleamar/vitreus/iris.json", '{"theme":"proxy","look":12}')
+load(); drive()
+check("S3 watcher launched on Umbriel", called("bin/vitreus-prism-watch --daemon"))
+check("S3 watcher told iris.json and data", called("bin/vitreus-prism-watch --daemon --scene vitreus-prism.plm --data " .. DATA .. " --iris "))
+local tick = every_handlers[1000]
+check("S3 idle tick registered", tick ~= nil)
+local before_ticks = #cmds
+for _ = 1, 19 do tick() end
+check("S3 no leave before the idle time", not called("pkill -f vitreus-keep"))
+tick()
+check("S3 leaves after 20 quiet ticks", called("pkill -f vitreus-keep .*/vitreus-prism[.]plm"))
+check("S3 asks the scene to quit after the keeper", called("pleamar --say vitreus-prism quit"))
+
+-- switch-off while the scene was only starting (no install in this run): cleanup still undoes
+write(CFG, '[include]\nfiles = [\n  "shaders/vitreus-window/prism-presets.toml",\n]\n')
+PRESETS = {}
+ENV.FAKE_VALIDATE_FAIL = nil
+load()
+state["effects.border"] = '"vitreus-proxy-border"'
+state["effects.cursor"] = '"vitreus-uwu-cursor"'
+handlers["fact:prism_off"](true)
+drive()
+check("S3 fresh-scene switch-off removes the include", not (read(CFG) or ""):find("prism-presets.toml", 1, true), read(CFG))
+check("S3 fresh-scene switch-off unsets its effects", state["effects.border"] == nil and state["effects.cursor"] == nil)
+check("S3 fresh-scene switch-off says it is done", fact.prism_off_done == true)
+check("S3 switch-off writes watch.stop", read(DATA .. "/watch.stop") == "1")
+
+local function count(prefix)
+    local n = 0
+    for _, c in ipairs(cmds) do if c:sub(1, #prefix) == prefix then n = n + 1 end end
+    return n
+end
+
+-- 4. installing again with the files already there rewrites nothing (a scene woken just
+-- to follow a theme change has nothing to reinstall)
+os.execute("rm -rf '" .. HOME .. "/.config/umbriel/shaders'")
+write(CFG, '[include]\nfiles = [\n  "shaders/presets.toml",\n]\n')
+write(HOME .. "/.local/share/pleamar/vitreus/iris.json", '{"theme":"proxy","look":12}')
+ENV.FAKE_NO_WATCHER = nil
+load(); drive()
+check("S4 the first install copies the files", count("cp ") > 0, count("cp "))
+load(); drive()
+check("S4 an unchanged install copies nothing", count("cp ") == 0, count("cp "))
+check("S4 an unchanged install still reads the targets", called("cat " .. HOME .. "/.config/umbriel/shaders/vitreus-window"))
+local prism_tokens = select(2, (read(CFG) or ""):gsub("prism%-presets%.toml", ""))
+check("S4 the config keeps its single include line", prism_tokens == 1, prism_tokens)
+
+-- 5. without python3 the watcher cannot start (its exec fails): the scene stays running
+-- as before and never leaves on the idle clock
+write(CFG, '[include]\nfiles = [\n  "shaders/presets.toml",\n]\n')
+ENV.FAKE_NO_WATCHER = "1"
+load(); drive()
+check("S5 the watcher was tried and failed (two retries)", count("bin/vitreus-prism-watch --daemon") == 3, count("bin/vitreus-prism-watch --daemon"))
+local tick5 = every_handlers[1000]
+for _ = 1, 25 do tick5() end
+check("S5 without a watcher the scene does not leave", not called("pkill -f vitreus-keep"))
+check("S5 the add-on still installs and follows the theme", state["effects.border"] == '"vitreus-proxy-border"', state["effects.border"])
+ENV.FAKE_NO_WATCHER = nil
+
+-- 6. activity aborts the idle leave: a theme fact (`look`, `pal_*`) resets the clock
+write(CFG, '[include]\nfiles = [\n  "shaders/presets.toml",\n]\n')
+load(); drive()
+local tick6 = every_handlers[1000]
+for _ = 1, 19 do tick6() end
+check("S6 quiet ticks count up without leaving", not called("pkill -f vitreus-keep"))
+handlers["fact:look"](12)
+drive()
+for _ = 1, 19 do tick6() end
+check("S6 a look fact resets the idle clock", not called("pkill -f vitreus-keep"))
+tick6()
+check("S6 it leaves again after the quiet time", called("pkill -f vitreus-keep .*/vitreus-prism[.]plm"))
+load(); drive()
+local tick6b = every_handlers[1000]
+for _ = 1, 19 do tick6b() end
+handlers["fact:pal_ink_r"](0.9)
+drive()
+for _ = 1, 19 do tick6b() end
+check("S6 a palette fact resets the idle clock too", not called("pkill -f vitreus-keep"))
+
+-- 7. review A: a stop during the install must not let the include survive. The fake run
+-- holds back ensure_include's `cat config.toml` until after the fact arrives (the probe's
+-- forced interleave): cleanup may only run once install has ended, after ensure_include,
+-- and prism_off_done only after that real cleanup.
+write(CFG, '[include]\nfiles = [\n  "shaders/presets.toml",\n]\n')
+write(HOME .. "/.local/share/pleamar/vitreus/iris.json", '{"theme":"uwu","look":9}')
+ENV.FAKE_VALIDATE_FAIL = nil
+RACE_HOLD = true
+load(); drive()          -- install reaches ensure_include's cat and waits there
+handlers["fact:prism_off"](true)
+check("S7 the stop during install is not answered done yet", fact.prism_off_done ~= true)
+check("S7 the stop during install writes watch.stop", read(DATA .. "/watch.stop") == "1")
+release_held()           -- ensure_include finishes: the include goes in ...
+check("S7 ... and the include is there while the install ends", (read(CFG) or ""):find("prism-presets.toml", 1, true) ~= nil)
+drive()                  -- ... then the install callback runs the real cleanup
+check("S7 the include is removed once the install ended", not (read(CFG) or ""):find("prism-presets.toml", 1, true), read(CFG))
+check("S7 done is answered only after the real cleanup", fact.prism_off_done == true)
+RACE_HOLD = false
 
 print(failed == 0 and "all ok" or (failed .. " failed"))
 os.exit(failed == 0 and 0 or 1)

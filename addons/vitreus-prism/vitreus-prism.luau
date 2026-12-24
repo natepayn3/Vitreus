@@ -18,6 +18,11 @@
 -- Outside an Umbriel session it does nothing. When the shell switches it off it sets
 -- `prism_off`; the logic unsets its own effects, removes the include line (validated and
 -- restored the same way), and answers with `prism_off_done`.
+--
+-- On demand: once installed and synced the scene has nothing to do until the theme changes,
+-- so it leaves after a while and a small watcher (bin/vitreus-prism-watch, Python standard
+-- library) starts it again when the shell sends a theme fact (`look`, `pal_*`) or iris.json
+-- changes. Without python3 the scene stays running as before.
 
 local assets = require("assets")
 
@@ -33,6 +38,11 @@ local SHADERS = UMBRIEL .. "/shaders/vitreus-window"
 local PRESETS_NAME = "shaders/vitreus-window/prism-presets.toml"
 local CONFIG_FILE = UMBRIEL .. "/config.toml"
 local IRIS_JSON = DATA_HOME .. "/pleamar/vitreus/iris.json"
+
+-- ── on demand ────────────────────────────────────────────────────────────────
+local IDLE_TICKS = 20
+local idle_ticks, watch_ok, leave_started, activity, pending = 0, false, false, 0, 0
+local function touch() idle_ticks = 0; activity = activity + 1 end
 
 -- iris.json's `look` is the shape itself: 8 Retro, 9 UwU, 10 Cyber, 11 Milkbox,
 -- 12 Proxy, 13 Paper, 14 Doodle. The fallback maps an older file that only had `theme`.
@@ -252,37 +262,42 @@ local function remove_config_include(done)
 end
 
 -- ── installing the files ─────────────────────────────────────────────────────
+-- A file whose content is already there is left alone (no write, no copy): a scene woken
+-- just to follow a theme change has nothing to reinstall.
 local function install(done)
-    for name, body in pairs(assets.bodies) do
-        pcall(sys.call, "files.write", name, body)
+    local jobs = { { src = assets.presets, target = SHADERS .. "/" .. assets.presets } }
+    for _, th in ipairs(assets.themes) do
+        for _, f in ipairs(th.files) do
+            jobs[#jobs + 1] = { src = f.src, target = SHADERS .. "/" .. th.name .. "/" .. f.dst }
+        end
     end
     local dirs = { "-p", SHADERS }
     for _, th in ipairs(assets.themes) do
         dirs[#dirs + 1] = SHADERS .. "/" .. th.name
     end
+    local function trimmed(t) return (t or ""):gsub("%s+$", "") end
     run("mkdir", dirs, function()
-        local ti, fi = 1, 0
-        local function next_file()
-            local th = assets.themes[ti]
-            if not th then
-                run("cp", { DATA .. "/" .. assets.presets, SHADERS .. "/" .. assets.presets }, function()
-                    ensure_include(done)
-                end)
-                return
-            end
-            fi = fi + 1
-            local f = th.files[fi]
-            if not f then ti, fi = ti + 1, 0; next_file(); return end
-            run("cp", { DATA .. "/" .. f.src, SHADERS .. "/" .. th.name .. "/" .. f.dst }, function()
-                next_file()
+        local i = 0
+        local function next_job()
+            i = i + 1
+            local j = jobs[i]
+            if not j then ensure_include(done); return end
+            local body = assets.bodies[j.src]
+            run("cat", { j.target }, function(out, code)
+                if code == 0 and trimmed(out) == trimmed(body) then next_job(); return end
+                pcall(sys.call, "files.write", j.src, body)
+                run("cp", { DATA .. "/" .. j.src, j.target }, function() next_job() end)
             end)
         end
-        next_file()
+        next_job()
     end)
 end
 
 -- ── syncing the theme's effects ──────────────────────────────────────────────
-local active, stopping, ready, stopping_done = false, false, false, false
+-- `installing` is true while install() is mid-flight: a stop then waits for its callback
+-- (which runs the cleanup once ensure_include has finished), so cleanup never races the
+-- include line in.
+local active, stopping, ready, stopping_done, on_umb, installing = false, false, false, false, false, false
 
 local function sync_effect(key, wanted, done)
     local finish = done or function() end
@@ -309,6 +324,8 @@ local function cleanup()
     if stopping_done then return end
     stopping_done = true
     active = false
+    -- the keeper first (a scene started by the watcher has one), or it would start it again
+    run("pkill", { "-f", "vitreus-keep .*/vitreus-prism[.]plm" }, function() end)
     sync_effect("effects.border", nil, function()
         sync_effect("effects.cursor", nil, function()
             remove_config_include(function()
@@ -320,6 +337,8 @@ end
 
 local function sync()
     if not active or stopping then return end
+    touch()
+    pending = pending + 1
     run("cat", { IRIS_JSON }, function(out, code)
         local text = code == 0 and tostring(out or "") or ""
         local theme = text:match('"theme"%s*:%s*"([^"]+)"')
@@ -330,13 +349,19 @@ local function sync()
         else
             border, cursor = THEME_BORDER[theme or ""], THEME_CURSOR[theme or ""]
         end
-        sync_effect("effects.border", border)
-        sync_effect("effects.cursor", cursor)
+        local left = 2
+        local function one_done()
+            left = left - 1
+            if left == 0 then pending = pending - 1; touch() end
+        end
+        sync_effect("effects.border", border, one_done)
+        sync_effect("effects.cursor", cursor, one_done)
     end)
 end
 
 local scheduled = false
 local function schedule()
+    touch()
     if scheduled or not active or stopping then return end
     scheduled = true
     after(350, function()
@@ -345,12 +370,65 @@ local function schedule()
     end)
 end
 
-on("fact:prism_off", function(v)
-    if v ~= true or stopping then return end
+-- ── on demand: leaving, and the watcher that starts the scene again ──────────
+local function quit_now()
+    run("pkill", { "-f", "vitreus-keep .*/vitreus-prism[.]plm" }, function()
+        run("pleamar", { "--say", "vitreus-prism", "quit" }, function(_, code)
+            if code ~= 0 then
+                run("pkill", { "-f", "pleamar --scene .*/vitreus-prism[.]plm" }, function() end)
+            end
+        end)
+    end)
+end
+
+local function watcher(done)
+    pcall(sys.call, "files.write", "watch.stop", "0")
+    run("bin/vitreus-prism-watch", { "--daemon", "--scene", "vitreus-prism.plm", "--data", DATA, "--iris", IRIS_JSON }, function(_, code)
+        local ok = code == 0
+        watch_ok = ok
+        done(ok)
+    end)
+end
+
+local function start_watcher(tries_left)
+    watcher(function(ok)
+        if not ok and tries_left > 0 then after(1500, function() start_watcher(tries_left - 1) end) end
+    end)
+end
+
+local function leave()
+    if leave_started or stopping then return end
+    leave_started = true
+    local mark = activity
+    watcher(function(ok)
+        if ok and activity == mark and not stopping then
+            quit_now()
+        else
+            leave_started = false
+            idle_ticks = 0
+        end
+    end)
+end
+
+local function prism_off_now()
+    if stopping then return end
     stopping = true
+    pcall(sys.call, "files.write", "watch.stop", "1")
     if ready then
-        if active then cleanup() else fact.prism_off_done = true end
+        if installing then
+            -- install() is mid-flight: cleaning up now would unset the effects and look for
+            -- the include before ensure_include has written it, and the install callback
+            -- would then be a no-op (stopping_done latched). Its callback cleans up when
+            -- install ends, after ensure_include.
+        elseif on_umb then
+            cleanup()
+        else
+            fact.prism_off_done = true
+        end
     end
+end
+on("fact:prism_off", function(v)
+    if v == true or v == 1 then prism_off_now() end
 end)
 
 for _, role in ipairs({ "ink", "faint", "mint", "mintlo", "minthi", "onmint", "tint", "panel", "deep", "off", "alert" }) do
@@ -358,23 +436,35 @@ for _, role in ipairs({ "ink", "faint", "mint", "mintlo", "minthi", "onmint", "t
 end
 on("fact:look", schedule)
 
+if fact.prism_off == true or fact.prism_off == 1 then prism_off_now() end
+
 after(400, function()
     on_umbriel(function(ok)
-        if not ok or stopping then
-            ready = true
+        ready = true
+        if not ok then
             if stopping then fact.prism_off_done = true end
             return
         end
+        on_umb = true
+        if stopping then cleanup(); return end
+        start_watcher(2)
+        installing = true
         install(function(ok)
-            ready = true
-            if stopping then
-                cleanup()
-                return
-            end
+            installing = false
+            if stopping then cleanup(); return end
             if ok then
                 active = true
                 schedule()
             end
         end)
     end)
+end)
+
+every(1000, function()
+    if leave_started or not watch_ok or stopping or not ready or pending > 0 or scheduled then
+        idle_ticks = 0
+        return
+    end
+    idle_ticks = idle_ticks + 1
+    if idle_ticks >= IDLE_TICKS then leave() end
 end)
