@@ -48,7 +48,8 @@ local function sh(cmd, args)
     return o, tonumber(c)
 end
 function run(cmd, args, cb) cb(sh(cmd, args)) end
-function after() end
+-- (only the 700 ms of the progress card: the other waits are the progress being looked at, over and over)
+function after(ms, fn) if ms == 700 then fn() end end
 function F.job_text() end
 function F.exec(job, cmd, args, cb)
     local o, c = sh(cmd, args)
@@ -60,6 +61,7 @@ function F.conflict(_, _, _, cb) asked = asked + 1; cb(os.getenv("ANSWER"), fals
 DRIVE = r'''
 local job = { i = 1, names = {}, results = {}, errors = {}, st = {}, skipped = 0, failed = 0, spec = { src_info = {} },
     cancel_at_copy = os.getenv("CANCEL") == "1" }
+s.job = job
 for i = 2, #arg do job.spec.src_info[#job.spec.src_info + 1] = { path = arg[i], dir = os.getenv("DIR") == "1" } end
 for i = 2, #arg do
     local ended = false
@@ -68,6 +70,7 @@ for i = 2, #arg do
         assert(ended, "the task did not end")
     end
 end
+if os.getenv("CARD") then print("card " .. tostring(fact["job.on"] == true)) end
 print("asked " .. asked)
 for _, e in ipairs(job.errors) do print("error " .. e) end
 for _, r in ipairs(job.results) do print("undo " .. r.dst:match("[^/]+$")) end
@@ -217,6 +220,9 @@ for kind in ("copy", "move"):
     said, usb, home = go(kind, FOLDER, FILE, ANSWER="replace", NOTRASH="1")
     check(f"{kind}, Replace on a disk with no Trash: nothing is touched, it says so, and Undo has nothing to take away",
           (said, usb, home), (["asked 1", 'error Could not replace "thing", the old one could not go to the Trash: that is not supported here'], FOLDER, FILE))
+
+said, _, _ = go("copy", OLD, NEW, ANSWER="both", CARD="1")
+check("the progress card, with Cancel, is back after the question", said[0], "card true")
 
 TRIP = {"trip/a": "a", "Trip.zip": "an old one"}
 check("an archive is made beside one whose name differs only in case", archive("compress", TRIP),

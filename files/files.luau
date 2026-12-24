@@ -3135,6 +3135,15 @@ local function watch_progress(job, t, dst, base)
     end)
 end
 
+-- The card with the progress and Cancel, once the job has gone on for a moment (one that is over at once shows none), and never over a question.
+-- Asked for again after each answer: a question puts the card away, and the rest of a long copy then ran with no way to stop it.
+function F.card_soon(job)
+    if job.spec.quiet then return end
+    after(700, function()
+        if s.job == job and not s.cf then fact["job.on"] = true; F.job_text() end
+    end)
+end
+
 -- A move that never takes another's place: `mv -n` exits 0 when it skips, so a name taken meanwhile (another program, a second window) was
 -- reported as done; and given a folder's name it moved the thing INTO that folder. `-T` keeps it from going into one, and the source still
 -- being there afterwards is what says it did not happen.
@@ -3251,6 +3260,7 @@ local function transfer_task(job, t, done)
         fact["job.on"] = false
         F.conflict(basename(dst), basename(into) == "" and "/" or basename(into), is_dir, function(choice, all)
             if all and choice ~= "stop" then job.policy = choice end
+            F.card_soon(job)
             decide(choice)
         end)
     end)
@@ -3460,11 +3470,7 @@ function F.run_job(spec)
     s.job = job
     s.busy = true
     if not spec.quiet then size_job(job); watch_unwritten(job) end
-    if not spec.quiet then
-        after(700, function()
-            if s.job == job and not (s.cf) then fact["job.on"] = true; F.job_text() end
-        end)
-    end
+    F.card_soon(job)
     next_task(job)
 end
 
