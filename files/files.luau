@@ -2975,6 +2975,26 @@ local function free_in(name, taken)
     end
 end
 F.free_in = free_in
+-- The list of names tells "photo.jpg" from "Photo.jpg"; a USB stick (FAT, exFAT) takes the two for one file, and a copy went over it unasked. So a
+-- name that is not in the list is looked for on the disk too, and put in the list if it answers.
+function F.names_with(job, dir, name, cb)
+    names_in(job, dir, function(set)
+        if set[name] then return cb(set) end
+        F.name_taken(dir, name, function(there)
+            if there then set[name] = true end
+            cb(set)
+        end)
+    end)
+end
+-- `free_in`, with the disk asked as well
+function F.free_name(dir, name, set, cb)
+    local cand = free_in(name, set)
+    F.name_taken(dir, cand, function(there)
+        if not there then return cb(cand) end
+        set[cand] = true
+        F.free_name(dir, name, set, cb)
+    end)
+end
 
 -- how long is left, said roughly: a number that jumps between 41 and 39 s every half second is noise
 local function left_text(secs)
@@ -3185,22 +3205,23 @@ local function transfer_task(job, t, done)
             else F.mv_nc(job, t.src, dst, finished) end
         end
     end
-    names_in(job, into, function(set)
+    F.names_with(job, into, t.dst and basename(t.dst) or name, function(set)
         local dst = t.dst or join(into, name)
+        local function keep_both() F.free_name(into, basename(dst), set, function(free) go_on(join(into, free)) end) end
         local exists = set[basename(dst)]
         if t.dst and not set[basename(dst)] then exists = false end
         if not exists then go_on(dst) return end
         if dst == t.src then
             -- onto itself: a copy gets a name of its own; a move is nothing
             if t.kind == "move" then job.st[t] = "dropped"; done() return end
-            go_on(join(into, free_in(basename(dst), set)))
+            keep_both()
             return
         end
-        if t.auto_both then go_on(join(into, free_in(basename(dst), set))) return end
+        if t.auto_both then keep_both() return end
         local function decide(choice)
             if choice == "stop" then job.cancel = true; job.st[t] = "dropped"; done()
             elseif choice == "skip" then job.skipped = job.skipped + 1; job.st[t] = "dropped"; done()
-            elseif choice == "both" then go_on(join(into, free_in(basename(dst), set)))
+            elseif choice == "both" then keep_both()
             else
                 -- replace: a folder over a folder is joined with it; a file over a file is written over; anything else puts the old one in the Trash first
                 run("find", { "-L", dst, "-maxdepth", "0", "-type", "d" }, function(o)
@@ -3210,7 +3231,16 @@ local function transfer_task(job, t, done)
                     if dst_dir and src_dir then go_on(dst, "merge")
                     elseif not dst_dir and not src_dir then go_on(dst, "replace")
                     else
-                        F.exec(job, "gio", { "trash", "--", dst }, function() go_on(dst) end)
+                        -- (a disk with no Trash keeps it where it is: copied anyway, a file went INTO the old folder, and Undo then took all of it away)
+                        F.exec(job, "gio", { "trash", "--", dst }, function(ok, err)
+                            if ok and not job.cancel then go_on(dst) return end
+                            job.st[t] = "dropped"
+                            if not ok and not job.cancel then
+                                job.failed = job.failed + 1
+                                job.errors[#job.errors + 1] = string.format("Could not replace \"%s\", the old one could not go to the Trash: %s", basename(dst), why(err))
+                            end
+                            done()
+                        end)
                     end
                 end)
             end
@@ -3868,13 +3898,15 @@ function F.compress()
         run("find", { dir, "-maxdepth", "1", "-mindepth", "1", "-printf", "%f\n" }, function(out)
             local set = {}
             for n in (out or ""):gmatch("[^\n]+") do set[n] = true end
-            local name = free_in(base .. r.ext, set)
-            local dst = join(dir, name)
-            local args = { "-a", "-cf", dst, "-C", dir }
-            -- (a name that starts with `-` is an option to bsdtar, and one with `@` an archive to copy in: as `./name` it is the file)
-            for _, e in ipairs(list) do args[#args + 1] = e.name:match("^[%-@]") and ("./" .. e.name) or e.name end
-            F.run_job({ title = "Making an archive", tasks = { { kind = "exec", cmd = "bsdtar", args = args, created = dst, label = name, fail = "Could not make the archive" } }, pick_name = name,
-                undo = function(job) return { text = "Made " .. name, fn = function() F.run_job({ title = "Removing", quiet = true, tasks = { { kind = "trash", srcs = { dst } } } }) end } end })
+            -- (the disk is asked too: on a USB stick "trip.zip" went over "Trip.zip", and Cancel or Undo then took that away)
+            F.free_name(dir, base .. r.ext, set, function(name)
+                local dst = join(dir, name)
+                local args = { "-a", "-cf", dst, "-C", dir }
+                -- (a name that starts with `-` is an option to bsdtar, and one with `@` an archive to copy in: as `./name` it is the file)
+                for _, e in ipairs(list) do args[#args + 1] = e.name:match("^[%-@]") and ("./" .. e.name) or e.name end
+                F.run_job({ title = "Making an archive", tasks = { { kind = "exec", cmd = "bsdtar", args = args, created = dst, label = name, fail = "Could not make the archive" } }, pick_name = name,
+                    undo = function(job) return { text = "Made " .. name, fn = function() F.run_job({ title = "Removing", quiet = true, tasks = { { kind = "trash", srcs = { dst } } } }) end } end })
+            end)
         end)
     end)
 end
@@ -3885,12 +3917,14 @@ function F.extract()
     run("find", { dir, "-maxdepth", "1", "-mindepth", "1", "-printf", "%f\n" }, function(out)
         local set = {}
         for n in (out or ""):gmatch("[^\n]+") do set[n] = true end
-        local name = free_in(stem_of(e.name), set)
-        local dst = join(dir, name)
-        F.run_job({ title = "Opening an archive",
-            tasks = { { kind = "mkdir", dst = dst }, { kind = "exec", cmd = "bsdtar", args = { "-xf", e.path, "-C", dst }, label = e.name, fail = "Could not open the archive", made_dir = dst } },
-            pick_name = name,
-            undo = function(job) return { text = "Opened " .. e.name, fn = function() F.run_job({ title = "Removing", quiet = true, tasks = { { kind = "trash", srcs = { dst } } } }) end } end })
+        -- (as above: "trip.zip" was opened into a folder "Trip" that was there already, over what it held)
+        F.free_name(dir, stem_of(e.name), set, function(name)
+            local dst = join(dir, name)
+            F.run_job({ title = "Opening an archive",
+                tasks = { { kind = "mkdir", dst = dst }, { kind = "exec", cmd = "bsdtar", args = { "-xf", e.path, "-C", dst }, label = e.name, fail = "Could not open the archive", made_dir = dst } },
+                pick_name = name,
+                undo = function(job) return { text = "Opened " .. e.name, fn = function() F.run_job({ title = "Removing", quiet = true, tasks = { { kind = "trash", srcs = { dst } } } }) end } end })
+        end)
     end)
 end
 
