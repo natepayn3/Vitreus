@@ -54,7 +54,7 @@ Vitreus: install it, keep it up to date, take it away.
   ./install.sh --no-binds        don't touch ~/.config/hypr (the key binds, and what Settings saves there) or niri's config
   ./install.sh --no-wm           don't set up pleamar-wm (its login-screen entry, keys, window scene and autostart lines)
   ./install.sh --no-login        don't install the login screen (the SDDM theme)
-  ./install.sh --refresh         what Settings > About runs after it has pulled: no questions, no sudo, nothing downloaded but fonts,
+  ./install.sh --refresh         what Settings > Update runs after it has pulled: no questions, no sudo, nothing downloaded but fonts,
                                  the bundled add-ons' and Peek Run's newest releases; it links the new helpers, adds the new
                                  autostart lines and binds, and lists the packages that are missing
   ./install.sh --force           install even when another Quickshell desktop shell is in use
@@ -1492,7 +1492,7 @@ LIST
     fi
 
     # ── 3. the fonts ──
-    # Not asked for: they go into your home without sudo, and a theme without its typeface draws in the wrong one. (Settings > About runs this too, with
+    # Not asked for: they go into your home without sudo, and a theme without its typeface draws in the wrong one. (Settings > Update runs this too, with
     # --refresh: a theme added by an update has its typeface. --no-deps skips them.)
     stage "the fonts"
     fonts_known=$(fc-list : family 2> /dev/null) || fonts_known=""
@@ -2301,7 +2301,7 @@ heading "Good to know"
 row "keys (with the binds)" "SUPER + Space launcher, SUPER + SHIFT + Space settings, SUPER + B wallpaper picker, SUPER + L lock (see lockscreen/README.md)"
 row "notifications" "it becomes the desktop's notification server when it starts, and gives that back when it exits"
 row "its settings" "$data/pleamar/vitreus"
-row "update later" "Settings > About, or run this script again"
+row "update later" "Settings > Update, or run this script again"
 row "if something is wrong" "vitreus-report writes one file to read and send; this run's log is $installlog"
 ui_notes
 echo

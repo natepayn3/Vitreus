@@ -1,4 +1,5 @@
--- The About page of the settings (System): the build this shell runs from, and how to update it. Vitreus is a git
+-- The About page of the settings (System): the build this shell runs from, how things stand with it (the hero card: `about_st` and its
+-- headline), what is new, and how to update it. Vitreus is a git
 -- checkout in its config folder, so its build is that commit plus pleamar's version. Checking is a `git fetch`,
 -- updating is `git reset --hard` to the remote's tip (edits to tracked files are first saved as a patch in .git), and after it the shell is started again
 -- the way the Bar page does it: a command left running on its own (`setsid`) that asks this one to quit and opens the
@@ -7,10 +8,50 @@ return function(key, with_dirs)
     local A = { busy = false, dir = nil, src = nil, shell_behind = 0, pl_behind = 0 }
     -- A reload of this logic (an update rewrites it) leaves the scene's facts as they were: a check cut off in the middle would stay "Checking…" for good.
     fact.about_busy = false
+    local trf = require("logic/i18n")()
+    -- The line under the headline; with none, the card spreads out (`about_noted`). The old words stay while they fade.
+    local function note(t)
+        fact.about_noted = t ~= ""
+        if t ~= "" then text.about_note = t end
+    end
+    -- How things stand, for the page's hero card: 0 not looked yet, 1 looking, 2 up to date, 3 updates ready, 4 updating, 5 restarting, 6 it failed.
+    local ST = { unknown = 0, looking = 1, current = 2, ready = 3, updating = 4, restarting = 5, failed = 6 }
+    local st_now = ST.unknown
+    local function headline()
+        local n = math.floor(tonumber(fact.about_behind) or 0)
+        text.about_head = ({ [0] = tr("Ready to check"), tr("Looking for updates…"), tr("You're up to date"),
+            n == 1 and tr("1 update ready") or trf("{n} updates ready", { n = n }), tr("Updating…"), tr("Restarting…"), tr("That didn't work") })[st_now]
+    end
+    -- Its three parts: Vitreus, pleamar and the add-ons, each with its version or how much waits for it. `A.known`: the last check got an answer.
+    local function parts()
+        local function part(t, version, n)
+            local k = 0
+            if st_now == ST.looking then k = 1
+            elseif st_now == ST.updating then k = (n or 0) > 0 and 1 or 2
+            elseif A.known then k = n > 0 and 3 or 2 end
+            local d = k == 3 and (n == 1 and tr("1 update waiting") or trf("{n} updates waiting", { n = n })) or version
+            return { t = t, d = d ~= "" and d or "…", k = k }
+        end
+        model.about_parts = {
+            part("Vitreus", (A.short or "") .. (A.day and (" · " .. A.day) or ""), A.shell_behind or 0),
+            part("pleamar", A.pl_version or "", A.pl_behind or 0),
+            part(tr("Add-ons"), A.addon_count and trf("{n} bundled", { n = A.addon_count }) or "", A.addons_behind or 0),
+        }
+    end
+    local function stand(s)
+        st_now = s
+        fact.about_st = s
+        if s == ST.failed then A.known = false end
+        headline()
+        parts()
+    end
     -- The count too: kept from before the reload, with busy cleared, it lit Update & restart with nothing left to fetch (the reload an update's
     -- own reset sets off did that). Not known until the next check.
     fact.about_behind = -1
-    text.about_msg = ""
+    note("")
+    fact.about_warned = false
+    fact.about_restarting = false
+    stand(ST.unknown)
     -- pleamar's source folders that matter to this shell: pleamar itself, and pleamar-wm when it is installed (a pleamar-alone install has no pleamar-wm, and nothing to tell about it). (The
     -- installer, `pleamar-update`, also keeps Marea's source, another shell: nothing of Vitreus's to be told about.)
     local COUNT_URL = "https://github.com/natepayn3/Vitreus/releases/latest/download/updated"
@@ -34,10 +75,11 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
 ]]
     local SSH = "core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=5 -o ServerAliveCountMax=3"
 
-    local function busy(b, msg, patience)
+    local function busy(b, msg, patience, st)
         A.busy = b
+        stand(st)
         fact.about_busy = b
-        if msg then text.about_msg = msg end
+        if msg then note(msg) end
         -- A network command that hangs (a connection that stalls instead of failing, on a flaky network) must not leave the page
         -- busy for good, so after a while it lets go of it: the page is usable again, and a late answer only fills in its text.
         A.gen = (A.gen or 0) + 1
@@ -47,7 +89,8 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
                 if A.gen == mine and A.busy then
                     A.busy = false
                     fact.about_busy = false
-                    text.about_msg = tr("That took too long and was given up on. Check the network and try again.")
+                    stand(ST.failed)
+                    note(tr("That took too long and was given up on. Check the network and try again."))
                 end
             end)
         end
@@ -84,6 +127,79 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
         return t
     end
 
+    -- The hero's second line: the version, and how long ago the last check that got an answer was (kept, so it survives a restart).
+    local function when()
+        local ago
+        if A.checked then
+            local s = math.max(0, os.time() - A.checked)
+            local m, h, d = math.floor(s / 60), math.floor(s / 3600), math.floor(s / 86400)
+            ago = m < 1 and tr("checked just now") or h < 1 and trf("checked {n} min ago", { n = m }) or d < 1 and trf("checked {n} h ago", { n = h })
+                or d == 1 and tr("checked yesterday") or trf("checked {n} days ago", { n = d })
+        end
+        ago = ago or tr("not checked yet")
+        text.about_when = ago:sub(1, 1):upper() .. ago:sub(2)      -- (a line of its own: it starts with a capital)
+    end
+    local function checked_now()
+        A.checked = os.time()
+        pcall(sys.call, "files.write", "update-checked.json", { at = A.checked })
+        when()
+    end
+
+    -- What Update would replace: tracked files changed here and commits the remote does not have. Not counted: the bundled add-ons (their own
+    -- updater rewrites them) and the `screens:` line the Lock screen page keeps. It only matters when the shell itself is behind (nothing else resets it).
+    local function own_changes()
+        if A.shell_behind <= 0 then fact.about_warned = false; return end
+        run("grep", { "-oE", "^\\[[a-z0-9-]+\\]", A.dir .. "/addons/bundled.toml" }, function(names)
+            local args = { "diff", "HEAD", "--numstat", "-I^        screens: ", "-I^    surface [{]", "--", "." }
+            for id in (names or ""):gmatch("%[([%w%-]+)%]") do args[#args + 1] = ":(exclude)addons/" .. id end
+            git(args, function(out)
+                git({ "rev-list", "--count", "@{u}..HEAD" }, function(ahead)
+                    local f, c = #lines(out), tonumber(lines(ahead)[1] or "") or 0
+                    local said = {}
+                    if f > 0 then
+                        said[#said + 1] = f == 1 and tr("You changed 1 of the shell's files. Updating replaces it; your changes are saved as a patch in .git first.")
+                            or trf("You changed {n} of the shell's files. Updating replaces them; your changes are saved as a patch in .git first.", { n = f })
+                    end
+                    if c > 0 then
+                        said[#said + 1] = c == 1 and tr("1 commit here isn't on GitHub: push it first, or updating drops it.")
+                            or trf("{n} commits here aren't on GitHub: push them first, or updating drops them.", { n = c })
+                    end
+                    text.about_warn = table.concat(said, " ")
+                    fact.about_warned = #said > 0
+                end)
+            end)
+        end)
+    end
+
+    -- What is new: what is waiting (the shell's changes, then pleamar's, then the add-ons'), or, with nothing waiting, this version's latest.
+    local function news()
+        local list = { "log", "--no-merges", "--format=%cd%x09%s", "--date=format:" .. tr("%b %d"), "-9" }
+        local function rows(out, who, into)
+            for _, l in ipairs(lines(out)) do
+                local d, s = l:match("^([^\t]*)\t(.*)$")
+                if d then into[#into + 1] = { t = (who and who .. " · " or "") .. s, d = d } end
+            end
+        end
+        local function show(r)
+            while #r > 8 do table.remove(r) end
+            model.about_news = r
+        end
+        local waiting = (tonumber(fact.about_behind) or 0) > 0
+        local function with(range) local a = { table.unpack(list) }; if range then a[#a + 1] = range end; return a end
+        if not waiting then
+            return git(with(), function(out) local r = {}; rows(out, nil, r); show(r) end)
+        end
+        git(with("HEAD..@{u}"), function(out)
+            git_in("pleamar", with("HEAD..@{u}"), function(pout)
+                local r = {}
+                rows(out, nil, r)
+                rows(pout, "pleamar", r)
+                for _, l in ipairs(A.addon_lines or {}) do r[#r + 1] = { t = l, d = tr("add-on") } end
+                show(r)
+            end)
+        end)
+    end
+
     -- This shell's commit, its branch, whether there is anything of yours not committed, and pleamar's version.
     local function read_build()
         git({ "log", "-1", "--format=%h%n%cd%n%s", "--date=format:" .. tr("%b %d, %Y") }, function(out, code)
@@ -94,6 +210,10 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
                 text.about_sub = ""
                 return
             end
+            A.short = l[1]
+            A.day = l[2]:match("^(.-),? %d%d%d%d$") or l[2]      -- the day without its year
+            when()
+            parts()
             text.about_date = l[2]
             text.about_sub = l[3]
             git({ "rev-parse", "--abbrev-ref", "HEAD" }, function(b)
@@ -106,16 +226,24 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
         end)
         run("pleamar", { "--version" }, function(out)
             text.about_pl = lines(out)[1] or tr("unknown")
+            A.pl_version = (out or ""):match("pleamar (%d[%d%.]*)")
+            parts()
+        end)
+        run("grep", { "-cE", "^\\[", A.dir .. "/addons/bundled.toml" }, function(out)
+            A.addon_count = tonumber(lines(out)[1] or "")
+            parts()
         end)
     end
 
     local function check(after)
         if A.busy then return end
-        busy(true, tr("Checking…"))
+        busy(true, "", nil, ST.looking)
         git({ "fetch", "--quiet" }, function(_, code)
             if code ~= 0 then
                 fact.about_behind = -1
-                return busy(false, tr("Couldn't reach the remote. Is there a network, and an ssh key that needs no passphrase?"))
+                fact.about_warned = false          -- nothing known to be waiting: the notice and the list of it go too
+                news()
+                return busy(false, tr("Couldn't reach the remote. Is there a network, and an ssh key that needs no passphrase?"), nil, ST.failed)
             end
             git({ "rev-list", "--count", "HEAD..@{u}" }, function(behind, c1)
                 git({ "rev-list", "--count", "@{u}..HEAD" }, function(ahead, c2)
@@ -123,12 +251,9 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
                     local m = tonumber(lines(ahead)[1] or "") or 0
                     if c1 ~= 0 or n == nil then
                         fact.about_behind = -1
-                        return busy(false, tr("This branch doesn't follow a remote one, so there is nothing to check."))
+                        return busy(false, tr("This branch doesn't follow a remote one, so there is nothing to check."), nil, ST.failed)
                     end
                     A.shell_behind = n
-                    local msg
-                    if n == 0 then msg = nil
-                    else msg = n == 1 and "1 shell update available." or (n .. " shell updates available.") end
                     -- Then pleamar itself: its source folders, fetched and counted the same way.
                     A.pl_behind = 0
                     local repos = { "pleamar" }
@@ -149,23 +274,23 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
                                     run("vitreus-sync-addons", { "newer" }, function(aout)
                                     local newer_addons = lines(aout)
                                     A.addons_behind = #newer_addons
+                                    A.addon_lines = newer_addons
                                     fact.about_behind = A.shell_behind + waiting + A.addons_behind
                                     A.pl_behind = waiting
-                                    local parts = {}
-                                    if msg then parts[#parts + 1] = msg end
-                                    for _, l in ipairs(newer_addons) do
-                                        if l:match("^[%w%-]+: [%w%.]+ %-> [%w%.]+$") then parts[#parts + 1] = "Add-on " .. l .. "." end
-                                    end
-                                    if unbuilt then
-                                        parts[#parts + 1] = "pleamar " .. src .. " is downloaded but not installed (you have " .. have .. ")."
-                                    elseif waiting > 0 then
-                                        parts[#parts + 1] = "pleamar has " .. waiting .. " update" .. (waiting == 1 and "" or "s") .. "."
-                                    end
+                                    A.known = true
+                                    -- The list on the card says how much waits for each part: here, only what it does not.
+                                    local notes = {}
+                                    if unbuilt then notes[#notes + 1] = trf("pleamar {v} is downloaded but not installed yet.", { v = src }) end
                                     if A.shell_behind > 0 and waiting > 0 then
-                                        parts[#parts + 1] = tr("Both have updates: press Update & restart twice (pleamar first, then the shell).")
+                                        notes[#notes + 1] = tr("Both have updates: press Update & restart twice (pleamar first, then the shell).")
                                     end
-                                    if pl_unreachable then parts[#parts + 1] = tr("Couldn't reach pleamar's source to look for newer ones.") end
-                                    busy(false, #parts > 0 and table.concat(parts, " ") or tr("Up to date."))
+                                    if pl_unreachable then notes[#notes + 1] = tr("Couldn't reach pleamar's source to look for newer ones.") end
+                                    local some = fact.about_behind > 0
+                                    busy(false, table.concat(notes, " "), nil, some and ST.ready or ST.current)
+                                    checked_now()
+                                    own_changes()
+                                    news()
+                                    if some then fact.about_news_open = true end
                                     if after then after() end
                                     end)
                                 end)
@@ -195,13 +320,27 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
 
     local function restart()
         with_dirs(function(d)
-            text.about_msg = tr("Restarting…")
+            note(tr("Your windows stay as they are."))
             fact.about_busy = true
+            stand(ST.restarting)
             run("setsid", { "-f", "sh", "-c", RESTART, "sh", d.conf .. "/vitreus.plm", d.data .. "/vitreus.log" }, function() end)
         end)
     end
 
     on("about_check", function() check() end)
+    -- The page came into view: a look of its own when the last one is not known, failed or is half an hour old.
+    on("about_open", function()
+        when()
+        if A.busy or A.restarting or not A.dir then return end
+        if st_now == ST.unknown or st_now == ST.failed or os.time() - (A.checked or 0) > 1800 then return check() end
+        own_changes()
+    end)
+    -- System packages: the scene has opened the dashboard on its System tab, which puts the updater away as it changes; it is opened once that is past.
+    on("about_pkgs_open", function()
+        after(350, function() fact.aup_open = true; emit("aur_check") end)
+    end)
+    every(60000, when)
+    table.insert(lang_hooks, function() headline(); parts(); when(); own_changes(); news() end)
     -- Restart does not wait for a check or an update to finish (or to hang): it is the way out of one, and it only guards
     -- against being pressed twice.
     on("about_restart", function()
@@ -221,7 +360,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
         local update_shell
         local function pleamar_first()
             if A.pl_behind <= 0 then return update_shell() end
-            busy(true, tr("Updating pleamar: building it, this takes a few minutes…"), 1800000)
+            busy(true, tr("Updating pleamar: building it, this takes a few minutes…"), 1800000, ST.updating)
             -- Installing the new pleamar makes the running one start again by itself (it watches its own binary), which ends this
             -- logic before the Vitreus step below. So the step is left written down, and the shell that starts again carries it out.
             pcall(sys.call, "files.write", "update-pending.json", { pending = true })
@@ -236,7 +375,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
                         -- starts again must still find the Vitreus step written down. It is cleared once that step is past.
                         if code ~= 0 then
                             pcall(sys.call, "files.write", "update-pending.json", { pending = false })
-                            return busy(false, tr("Couldn't update pleamar. Try `pleamar-update` in a terminal to see why."))
+                            return busy(false, tr("Couldn't update pleamar. Try `pleamar-update` in a terminal to see why."), nil, ST.failed)
                         end
                         A.pl_behind = 0
                         update_shell()
@@ -247,7 +386,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
             clean_lock(1)
         end
         update_shell = function()
-        busy(true, tr("Updating…"))
+        busy(true, tr("The shell starts again by itself when it is done."), nil, ST.updating)
         if A.shell_behind <= 0 then
             pcall(sys.call, "files.write", "update-pending.json", { pending = false })
             if (A.addons_behind or 0) <= 0 then return restart() end
@@ -340,11 +479,11 @@ exec sh -c "$2" sh "$3" "$4"]]
                             run("setsid", { "-w", "sh", "-c", keep, "sh", A.dir, (bar_changed and plausible(bar_mine)) and bar_mine or "", (lock_changed and plausible(lock_mine)) and lock_mine or "",
                                 after_pull, RESTART, A.dir .. "/vitreus.plm", A.data .. "/vitreus.log" }, function(_, rcode)
                                 if rcode ~= 0 then
-                                    return busy(false, tr("Couldn't update: couldn't reach the remote. Check the network and try again."))
+                                    return busy(false, tr("Couldn't update: couldn't reach the remote. Check the network and try again."), nil, ST.failed)
                                 end
                                 -- (usually not reached: the reset has reloaded this logic by now. Ten minutes: the refresh fetches the add-ons'
                                 -- releases too, and Update must not come back while it runs)
-                                busy(true, tr("Updating…"), 600000)
+                                busy(true, tr("The shell starts again by itself when it is done."), 600000, ST.updating)
                             end)
                             end)
                         end)
@@ -399,7 +538,7 @@ exec sh -c "$2" sh "$3" "$4"]]
                     for i = 1, shown do body[i] = "• " .. esc(subs[i]) end
                     if #subs > shown then body[#body + 1] = "…and " .. (#subs - shown) .. " more" end
                     body[#body + 1] = ""
-                    body[#body + 1] = tr("Update it in Settings › About.")
+                    body[#body + 1] = tr("Update it in Settings › Update.")
                     pcall(sys.call, "files.write", "update-notified.json", { tip = tip })
                     run("notify-send", { "-u", "critical", "-a", "Vitreus", tr("Vitreus update available"), table.concat(body, "\n") }, function() end)
                 end
@@ -422,7 +561,12 @@ exec sh -c "$2" sh "$3" "$4"]]
         A.dir = d.conf
         A.data = d.data
         A.src = (d.data:gsub("/vitreus$", "/src"))
+        do
+            local ok, saved = pcall(sys.ask, "files.read", "update-checked.json", "json")
+            if ok and type(saved) == "table" and tonumber(saved.at) then A.checked = tonumber(saved.at) end
+        end
         read_build()
+        news()
         -- The count the dashboard's SHELL chip shows comes from a check: one quietly a minute after the start, then every six hours (beside the
         -- notification's own fetch below). A check that cannot reach the remote leaves the count unknown, and the chip hidden.
         after(60000, function() if not A.busy then check() end end)

@@ -9753,7 +9753,7 @@ end
         { "Night mode: toggle", "action", function() spawn('pleamar --say vitreus "emit night_toggle"') end, "nightlight blue light warm tint redshift filter on off" },
         { "Settings: Hyprland", "open", open_settings("pg_hypr"), "window manager gaps border layout animations tearing input keyboard mouse touchpad" },
         { "Settings: Pleamar-WM", "open", open_settings("pg_wm"), "pleamar wm umbriel window manager gaps layout columns rows grid leader floating free rain snow weather pointer mouse touchpad speed natural scroll tap idle screen off keybinds session corners border round radius" },
-        { "Settings: About", "open", open_settings("pg_about"), "version info credits vitreus pleamar" },
+        { "Settings: Update", "open", open_settings("pg_about"), "about version info credits vitreus pleamar update updates upgrade check changelog news" },
         { "Settings: System monitor", "open", open_settings("pg_sys"), "cpu gpu ram memory disk network temperature fan processes task manager performance usage" },
         { "Settings: Text in pictures", "open", open_settings("pg_disp"), "ocr language languages tesseract read recognise text image screenshot translate" },
         { "Settings: Notifications", "open", open_settings("pg_nt"), "alerts do not disturb dnd sounds rules apps banner mute" },

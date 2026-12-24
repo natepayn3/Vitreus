@@ -2466,7 +2466,8 @@ scene Vitreus {
     text about_date = ""
     text about_sub = ""
     text about_pl = ""
-    text about_msg = ""
+    fact about_noted = false            // `about_note` is not empty
+    text about_note = ""               // under the headline: what went wrong, or what to know while it works; empty when there is nothing to add
     fact about_behind = -1              // commits waiting upstream; -1 not known yet
     fact about_busy = false
     fact about_restarting = false   // Restart was pressed: the shell is about to be replaced (the only reason to grey the button out)
@@ -2474,6 +2475,31 @@ scene Vitreus {
     fact about_count = true         // an update also downloads one empty file from the latest GitHub release, so its download count says how many update (About's switch)
     prop about_count_k = 1 ~pop
     follow about_count_k = if(about_count, 1, 0)
+    //  Its hero card (pages/about.plm): how things stand, in one number and one line (logic/updates.luau keeps both), and what is new.
+    fact about_st = 0                   // 0 not looked yet, 1 looking, 2 up to date, 3 updates ready, 4 updating, 5 restarting, 6 it failed
+    text about_head = ""                // the same, as the card's headline
+    text about_when = ""                // how long ago it was looked at
+    model about_parts max 3 { t: text; d: text; k: number }      // Vitreus, pleamar, the add-ons: the name, its version or what waits; `k` 0 not known, 1 at it, 2 up to date, 3 waiting
+    text about_warn = ""                // your own changes, which Update would replace; empty with none
+    fact about_warned = false
+    fact about_news_open = false        // the list of what is new is unfolded
+    model about_news max 8 { t: text; d: text }
+    event about_open ->                 // the page came into view: look again if the last time was long ago
+    event about_pkgs_open ->            // System packages: their updater, in the dashboard's System tab
+    prop ab_wk = 0 ~calm
+    follow ab_wk = if(about_warned, 1, 0)
+    prop ab_q = 0 ~calm                 // there is a note under the headline
+    follow ab_q = if(about_noted, 1, 0)
+    prop ab_nk = 0 ~calm
+    follow ab_nk = if(about_news_open and about_news.count > 0, 1, 0)
+    let ab.w = 52 * ab_wk               // the room the notice takes
+    let ab.n = (36 + 24 * about_news.count) * ab_nk      // and the list
+    let ab.h = 595 + ab.w + ab.n        // the page: to the bottom of its last card
+    fact ab_scroll_to = 0
+    prop ab_scroll = 0 ~quick
+    follow ab_scroll = ab_scroll_to
+    //  The badge's pencil (PUpdateK): which step it is on, nine a second while the page is seen. `floor(ab_f * 0.45 * pn_rate)` is the drawing.
+    fact ab_f = 0
     //  Night mode (Settings > Night mode): a warm tint over the whole screen, made by Hyprland's screen shader (see the
     //  logic), by hand or on a schedule.
     fact idle_lock = 5                  // Settings > Idle: minutes before the lock, the screen going dark and sleep (0 = never); logic/idle.luau
@@ -3552,8 +3578,8 @@ scene Vitreus {
     follow vm = if(vm_open and panel == controls, 1, 0)
     follow mvis = if(mixer.count > 0 or vm_open, 1, 0)
     //  launch_toggle and settings_toggle are handled by the logic (logic/panel_monitor.luau): it opens them on the focused monitor.
-    on change panel { wp_scroll_to = 0; wpd_open = false; grd_open = false; font_dd_open = false; dd_open = false; vm_open = false; panel_sub = none; disp_res_open = false; disp_scroll_to = 0; sm_scroll_to = 0; nt_scroll_to = 0; lk_scroll_to = 0; hy_scroll_to = 0; gl_scroll_to = 0; br_scroll_to = 0; wsg_scroll_to = 0; sty_scroll_to = 0; ck_scroll_to = 0; ad_scroll_to = 0; wm_scroll_to = 0; kb_scroll_to = 0; vpn_scroll_to = 0 }
-    on change set_page { wh_dd = false; wp_scroll_to = 0; font_dd_open = false; disp_res_open = false; disp_scroll_to = 0; sm_scroll_to = 0; nt_scroll_to = 0; lk_scroll_to = 0; gl_scroll_to = 0; br_scroll_to = 0; wsg_scroll_to = 0; sty_scroll_to = 0; ck_scroll_to = 0; ad_scroll_to = 0; wm_scroll_to = 0; kb_scroll_to = 0; vpn_scroll_to = 0; vpn_arm = -1 }
+    on change panel { wp_scroll_to = 0; ab_scroll_to = 0; wpd_open = false; grd_open = false; font_dd_open = false; dd_open = false; vm_open = false; panel_sub = none; disp_res_open = false; disp_scroll_to = 0; sm_scroll_to = 0; nt_scroll_to = 0; lk_scroll_to = 0; hy_scroll_to = 0; gl_scroll_to = 0; br_scroll_to = 0; wsg_scroll_to = 0; sty_scroll_to = 0; ck_scroll_to = 0; ad_scroll_to = 0; wm_scroll_to = 0; kb_scroll_to = 0; vpn_scroll_to = 0 }
+    on change set_page { wh_dd = false; wp_scroll_to = 0; ab_scroll_to = 0; font_dd_open = false; disp_res_open = false; disp_scroll_to = 0; sm_scroll_to = 0; nt_scroll_to = 0; lk_scroll_to = 0; gl_scroll_to = 0; br_scroll_to = 0; wsg_scroll_to = 0; sty_scroll_to = 0; ck_scroll_to = 0; ad_scroll_to = 0; wm_scroll_to = 0; kb_scroll_to = 0; vpn_scroll_to = 0; vpn_arm = -1 }
     //  The Hyprland and Pleamar-WM pages read their settings from the system when they are shown, and only then: reading them on every page change
     //  (a dozen commands and a couple of hundred fact writes) stalled the scene for half a second on each click anywhere in Settings.
     on change set_page while set_page == pg_hypr { emit hy_refresh }
@@ -3568,6 +3594,10 @@ scene Vitreus {
     event lk_leave ->
     on change set_page while set_page == pg_lock { emit lk_refresh }
     on change panel while panel == settings and set_page == pg_lock { emit lk_refresh }
+    on change panel while panel == settings and set_page == pg_about { emit about_open }
+    on change set_page while panel == settings and set_page == pg_about { emit about_open }
+    //  Counted on the monitor the page is seen on (the copies of the scene share the count); with the pencil's boil off, only while something is under way.
+    every 110ms while panel == settings and set_page == pg_about and pown > 0.5 and (pn_rate > 0 or about_st == 1 or about_st == 4 or about_st == 5) { ab_f = mod(ab_f + 1, 36000) }
     on change set_page while set_page != pg_lock { emit lk_leave }
     on change panel while panel != settings { emit lk_leave }
     on change panel while panel == settings and set_page == pg_disp { emit disp_refresh }
@@ -5600,6 +5630,149 @@ scene Vitreus {
             arc { at: cx + bo + 0.18 * pn_wob * k * sin(fr * 53 + bp * 137), cy + bo * 0.5 + 0.18 * pn_wob * k * sin(fr * 61 + bp * 71); radius: 8 * k; span: 290deg; rotate: 225deg; width: if(bp == 0, 1.8, 1.3) * k; color: c; opacity: if(bp == 0, 90%, 34% * pn_echo) * o }
         }
         path { at: cx + 1.4 * k + 0.3 * k * sin(fr * 59), cy - 7.9 * k; color: m; opacity: o; move 4 * k, 0.6 * k; line -1.2 * k, -3.6 * k; line -0.6 * k, 4 * k; close }
+    }
+    //  The Update page's badge, all in pencil on a light wash. `st` as `about_st`: at rest a loop gone over twice, its ends running past each other, with the state's
+    //  mark in it (a tick, an arrow down for what is waiting, an exclamation mark); while something is under way the loop is two arrows chasing each other, `turn`
+    //  degrees round (the arrow down stays in while it updates). `fr` is the drawing: the lines keep their crooked shape and only shiver a little from one to the next.
+    component PUpdateK(cx: number, cy: number, st: number, turn: number, c: color, m: color, k: number, fr: number) {
+        let busy = st == 1 or st == 4 or st == 5
+        ellipse { at: cx + 0.8 * k, cy + 1 * k; radius: 21.5 * k; color: m; opacity: 17% }
+        repeat bp in 0..2 {
+            let wb = 0.55 + 0.45 * pn_wob
+            let jx = (0.14 * sin(fr * 53 + bp * 137) + bp * 0.55) * wb * k
+            let jy = (0.14 * sin(fr * 61 + bp * 71) - bp * 0.45) * wb * k
+            let pa = 40 + bp * 140 + 9 * sin(fr * 83 + bp * 60)
+            let pb = 200 + bp * 50 + 12 * sin(fr * 131 + bp * 20)
+            let lo = if(bp == 0, 92%, 50% * pn_echo)
+            let lw = if(bp == 0, 1.8, 1.25) * k
+            //  At rest: once round and a bit more, a little wider at its end than where it began.
+            group {
+                show: not busy
+                let a0 = 250 + bp * 160 + 0.0
+                let r0 = (22 + 0.0 + wb * (0.3 * sin(a0 * 2 + pa) + 0.18 * sin(a0 * 3 + pb))) * k
+                let x0 = r0 * cos(a0)
+                let y0 = r0 * sin(a0)
+                let a1 = 250 + bp * 160 + 24.4
+                let r1 = (22 + 0.063 + wb * (0.3 * sin(a1 * 2 + pa) + 0.18 * sin(a1 * 3 + pb))) * k
+                let x1 = r1 * cos(a1)
+                let y1 = r1 * sin(a1)
+                let a2 = 250 + bp * 160 + 48.8
+                let r2 = (22 + 0.126 + wb * (0.3 * sin(a2 * 2 + pa) + 0.18 * sin(a2 * 3 + pb))) * k
+                let x2 = r2 * cos(a2)
+                let y2 = r2 * sin(a2)
+                let a3 = 250 + bp * 160 + 73.2
+                let r3 = (22 + 0.189 + wb * (0.3 * sin(a3 * 2 + pa) + 0.18 * sin(a3 * 3 + pb))) * k
+                let x3 = r3 * cos(a3)
+                let y3 = r3 * sin(a3)
+                let a4 = 250 + bp * 160 + 97.6
+                let r4 = (22 + 0.252 + wb * (0.3 * sin(a4 * 2 + pa) + 0.18 * sin(a4 * 3 + pb))) * k
+                let x4 = r4 * cos(a4)
+                let y4 = r4 * sin(a4)
+                let a5 = 250 + bp * 160 + 122.0
+                let r5 = (22 + 0.315 + wb * (0.3 * sin(a5 * 2 + pa) + 0.18 * sin(a5 * 3 + pb))) * k
+                let x5 = r5 * cos(a5)
+                let y5 = r5 * sin(a5)
+                let a6 = 250 + bp * 160 + 146.4
+                let r6 = (22 + 0.378 + wb * (0.3 * sin(a6 * 2 + pa) + 0.18 * sin(a6 * 3 + pb))) * k
+                let x6 = r6 * cos(a6)
+                let y6 = r6 * sin(a6)
+                let a7 = 250 + bp * 160 + 170.8
+                let r7 = (22 + 0.441 + wb * (0.3 * sin(a7 * 2 + pa) + 0.18 * sin(a7 * 3 + pb))) * k
+                let x7 = r7 * cos(a7)
+                let y7 = r7 * sin(a7)
+                let a8 = 250 + bp * 160 + 195.2
+                let r8 = (22 + 0.504 + wb * (0.3 * sin(a8 * 2 + pa) + 0.18 * sin(a8 * 3 + pb))) * k
+                let x8 = r8 * cos(a8)
+                let y8 = r8 * sin(a8)
+                let a9 = 250 + bp * 160 + 219.6
+                let r9 = (22 + 0.567 + wb * (0.3 * sin(a9 * 2 + pa) + 0.18 * sin(a9 * 3 + pb))) * k
+                let x9 = r9 * cos(a9)
+                let y9 = r9 * sin(a9)
+                let a10 = 250 + bp * 160 + 244.0
+                let r10 = (22 + 0.63 + wb * (0.3 * sin(a10 * 2 + pa) + 0.18 * sin(a10 * 3 + pb))) * k
+                let x10 = r10 * cos(a10)
+                let y10 = r10 * sin(a10)
+                let a11 = 250 + bp * 160 + 268.4
+                let r11 = (22 + 0.693 + wb * (0.3 * sin(a11 * 2 + pa) + 0.18 * sin(a11 * 3 + pb))) * k
+                let x11 = r11 * cos(a11)
+                let y11 = r11 * sin(a11)
+                let a12 = 250 + bp * 160 + 292.8
+                let r12 = (22 + 0.756 + wb * (0.3 * sin(a12 * 2 + pa) + 0.18 * sin(a12 * 3 + pb))) * k
+                let x12 = r12 * cos(a12)
+                let y12 = r12 * sin(a12)
+                let a13 = 250 + bp * 160 + 317.2
+                let r13 = (22 + 0.819 + wb * (0.3 * sin(a13 * 2 + pa) + 0.18 * sin(a13 * 3 + pb))) * k
+                let x13 = r13 * cos(a13)
+                let y13 = r13 * sin(a13)
+                let a14 = 250 + bp * 160 + 341.6
+                let r14 = (22 + 0.882 + wb * (0.3 * sin(a14 * 2 + pa) + 0.18 * sin(a14 * 3 + pb))) * k
+                let x14 = r14 * cos(a14)
+                let y14 = r14 * sin(a14)
+                let a15 = 250 + bp * 160 + 366.0
+                let r15 = (22 + 0.945 + wb * (0.3 * sin(a15 * 2 + pa) + 0.18 * sin(a15 * 3 + pb))) * k
+                let x15 = r15 * cos(a15)
+                let y15 = r15 * sin(a15)
+                let a16 = 250 + bp * 160 + 390.4
+                let r16 = (22 + 1.008 + wb * (0.3 * sin(a16 * 2 + pa) + 0.18 * sin(a16 * 3 + pb))) * k
+                let x16 = r16 * cos(a16)
+                let y16 = r16 * sin(a16)
+                path { at: cx + jx, cy + jy; stroke: lw; color: m; opacity: lo; move x0, y0; curve (x1 + x2) / 2, (y1 + y2) / 2 via x1, y1; curve (x2 + x3) / 2, (y2 + y3) / 2 via x2, y2; curve (x3 + x4) / 2, (y3 + y4) / 2 via x3, y3; curve (x4 + x5) / 2, (y4 + y5) / 2 via x4, y4; curve (x5 + x6) / 2, (y5 + y6) / 2 via x5, y5; curve (x6 + x7) / 2, (y6 + y7) / 2 via x6, y6; curve (x7 + x8) / 2, (y7 + y8) / 2 via x7, y7; curve (x8 + x9) / 2, (y8 + y9) / 2 via x8, y8; curve (x9 + x10) / 2, (y9 + y10) / 2 via x9, y9; curve (x10 + x11) / 2, (y10 + y11) / 2 via x10, y10; curve (x11 + x12) / 2, (y11 + y12) / 2 via x11, y11; curve (x12 + x13) / 2, (y12 + y13) / 2 via x12, y12; curve (x13 + x14) / 2, (y13 + y14) / 2 via x13, y13; curve (x14 + x15) / 2, (y14 + y15) / 2 via x14, y14; curve x16, y16 via x15, y15 }
+            }
+            //  Under way: two arrows.
+            group {
+                show: busy
+                repeat h in 0..2 {
+                    let e0 = turn + h * 180 + bp * 5
+                    let tr = (22 + wb * (0.8 * sin(130 * 2 + pa + h * 70) + 0.5 * sin(130 * 3 + pb))) * k
+                    let tx = cx + jx + tr * cos(e0 + 130)
+                    let ty = cy + jy + tr * sin(e0 + 130)
+                    let a0 = 0 + 0.0
+                    let r0 = (22 + wb * (0.8 * sin(a0 * 2 + pa + h * 70) + 0.5 * sin(a0 * 3 + pb))) * k
+                    let x0 = r0 * cos(e0 + a0)
+                    let y0 = r0 * sin(e0 + a0)
+                    let a1 = 0 + 21.67
+                    let r1 = (22 + wb * (0.8 * sin(a1 * 2 + pa + h * 70) + 0.5 * sin(a1 * 3 + pb))) * k
+                    let x1 = r1 * cos(e0 + a1)
+                    let y1 = r1 * sin(e0 + a1)
+                    let a2 = 0 + 43.33
+                    let r2 = (22 + wb * (0.8 * sin(a2 * 2 + pa + h * 70) + 0.5 * sin(a2 * 3 + pb))) * k
+                    let x2 = r2 * cos(e0 + a2)
+                    let y2 = r2 * sin(e0 + a2)
+                    let a3 = 0 + 65.0
+                    let r3 = (22 + wb * (0.8 * sin(a3 * 2 + pa + h * 70) + 0.5 * sin(a3 * 3 + pb))) * k
+                    let x3 = r3 * cos(e0 + a3)
+                    let y3 = r3 * sin(e0 + a3)
+                    let a4 = 0 + 86.67
+                    let r4 = (22 + wb * (0.8 * sin(a4 * 2 + pa + h * 70) + 0.5 * sin(a4 * 3 + pb))) * k
+                    let x4 = r4 * cos(e0 + a4)
+                    let y4 = r4 * sin(e0 + a4)
+                    let a5 = 0 + 108.33
+                    let r5 = (22 + wb * (0.8 * sin(a5 * 2 + pa + h * 70) + 0.5 * sin(a5 * 3 + pb))) * k
+                    let x5 = r5 * cos(e0 + a5)
+                    let y5 = r5 * sin(e0 + a5)
+                    let a6 = 0 + 130.0
+                    let r6 = (22 + wb * (0.8 * sin(a6 * 2 + pa + h * 70) + 0.5 * sin(a6 * 3 + pb))) * k
+                    let x6 = r6 * cos(e0 + a6)
+                    let y6 = r6 * sin(e0 + a6)
+                    path { at: cx + jx, cy + jy; stroke: lw; color: m; opacity: lo; move x0, y0; curve (x1 + x2) / 2, (y1 + y2) / 2 via x1, y1; curve (x2 + x3) / 2, (y2 + y3) / 2 via x2, y2; curve (x3 + x4) / 2, (y3 + y4) / 2 via x3, y3; curve (x4 + x5) / 2, (y4 + y5) / 2 via x4, y4; curve x6, y6 via x5, y5 }
+                    let w0 = e0 + 130 + 90 + 142 + 2.5 * sin(fr * 73 + h * 60 + bp * 90)
+                    let w1 = e0 + 130 + 90 - 138 + 2.5 * sin(fr * 97 + h * 40 + bp * 50)
+                    line { from: tx, ty; to: tx + 8.5 * k * cos(w0), ty + 8.5 * k * sin(w0); width: lw; color: m; opacity: lo }
+                    line { from: tx, ty; to: tx + 8 * k * cos(w1), ty + 8 * k * sin(w1); width: lw; color: m; opacity: lo }
+                }
+            }
+            //  The mark, in the ink.
+            let mw = lw * 1.25
+            let mj = 0.2 * wb * k * sin(fr * 47 + bp * 200)
+            let mk = 0.2 * wb * k * sin(fr * 71 + bp * 110)
+            let mx = cx + jx * 0.8
+            let my = cy + jy * 0.8
+            path { at: mx, my; stroke: mw; color: c; opacity: lo; show: st == 2 or st == 0; move -9.5 * k + mj, 0.5 * k + mk; curve -3 * k + mk, 8 * k - mj via -6 * k - mj, 3.2 * k; curve 10.5 * k - mj, -9 * k + mk via 1.5 * k + mk, -1.6 * k - mj }
+            path { at: mx, my; stroke: mw; color: c; opacity: lo; show: st == 3 or st == 4; move mj, -10 * k + mk; curve -mk, 9 * k via 1.2 * mk, 0 }
+            path { at: mx, my; stroke: mw; color: c; opacity: lo; show: st == 3 or st == 4; move -7.5 * k + mk, 2 * k - mj; line -mk, 9.5 * k; line 7.5 * k + mj, 1.4 * k + mk }
+            path { at: mx, my; stroke: mw * 1.1; color: c; opacity: lo; show: st == 6; move mj, -11 * k + mk; curve -mk * 0.6, 3 * k via mk, -4 * k }
+            ellipse { at: mx + mj * 0.5, my + 9.5 * k + mk * 0.5; radius: 1.6 * k; color: c; opacity: lo; show: st == 6 }
+        }
     }
     //  A cross, in pencil.
     component PCloseK(cx: number, cy: number, c: color, m: color, o: number, k: number, fr: number) {
@@ -10799,7 +10972,7 @@ scene Vitreus {
     //  While a page is really scrolling, the pills step aside. Each page has its own scroll
     //  spring (`wp_scroll`) chasing its target (`wp_scroll_to`): while any of them is behind,
     //  something is moving, and this follows it with no clocks or timers.
-    let ph_move = abs(ad_scroll - ad_scroll_to) + abs(disp_scroll - disp_scroll_to) + abs(wm_scroll - wm_scroll_to) + abs(kb_scroll - kb_scroll_to) + abs(ck_scroll - ck_scroll_to) + abs(gl_scroll - gl_scroll_to) + abs(hy_scroll - hy_scroll_to) + abs(br_scroll - br_scroll_to) + abs(wp_scroll - wp_scroll_to) + abs(lk_scroll - lk_scroll_to) + abs(th_scroll - th_scroll_to) + abs(side_scroll - side_scroll_to) + abs(wsg_scroll - wsg_scroll_to) + abs(sty_scroll - sty_scroll_to) + abs(sm_scroll - sm_scroll_to) + abs(vpn_scroll - vpn_scroll_to) + abs(nt_scroll - nt_scroll_to) + abs(umb_scroll - umb_scroll_to)
+    let ph_move = abs(ad_scroll - ad_scroll_to) + abs(disp_scroll - disp_scroll_to) + abs(wm_scroll - wm_scroll_to) + abs(kb_scroll - kb_scroll_to) + abs(ck_scroll - ck_scroll_to) + abs(gl_scroll - gl_scroll_to) + abs(hy_scroll - hy_scroll_to) + abs(br_scroll - br_scroll_to) + abs(wp_scroll - wp_scroll_to) + abs(lk_scroll - lk_scroll_to) + abs(th_scroll - th_scroll_to) + abs(side_scroll - side_scroll_to) + abs(wsg_scroll - wsg_scroll_to) + abs(sty_scroll - sty_scroll_to) + abs(sm_scroll - sm_scroll_to) + abs(vpn_scroll - vpn_scroll_to) + abs(nt_scroll - nt_scroll_to) + abs(umb_scroll - umb_scroll_to) + abs(ab_scroll - ab_scroll_to)
     //  The threshold is low on purpose: the tail of a scroll spring takes a couple of tenths to
     //  settle, and with it the pills stay aside just long enough to be noticed (about 400 ms)
     //  and come back once the page is still. All with the scene's own springs: the same on
