@@ -155,6 +155,7 @@ class Downloads:
         self.root = root
         self.live = {}       # part file's name -> {final, size, first, grew, total, hist: [(t, size)]}
         self.ended = []      # rows that stay a while: (until, row)
+        self.parked = {}     # the ones nothing has been written to for GIVE_UP seconds, as `live`: not shown, and back when they go on
 
     def final_name(self, part):
         name = part[: -len(".crdownload")] if part.endswith(".crdownload") else part[: -len(".part")]
@@ -187,7 +188,7 @@ class Downloads:
             time.sleep(3)
 
     def tick(self, now):
-        seen = {}
+        seen, still = {}, set()
         try:
             with os.scandir(self.root) as it:
                 for e in it:
@@ -198,8 +199,18 @@ class Downloads:
                             continue
                         if now - st.st_mtime < GIVE_UP:
                             seen[e.name] = st.st_size
+                        else:
+                            still.add(e.name)
         except OSError:
             pass
+        # Paused for long: its file is there, so it has not failed (it was said to have). Put by, and taken up again where it was.
+        for name in still:
+            self.parked[name] = self.live.pop(name, None) or self.parked.get(name)
+        for name in [k for k in self.parked if k not in still]:
+            d = self.parked.pop(name)
+            if d and name in seen:
+                d["grew"], d["hist"] = now, []
+                self.live[name] = d
         for name, size in seen.items():
             d = self.live.get(name)
             if d is None:
@@ -667,6 +678,14 @@ def watch(paths):
         return None
 
 
+def watch_file(fd, path):
+    """Wakes on the next write to one file, once: a download paused for long, of which the folder's own watch says nothing when it goes on."""
+    try:
+        ctypes.CDLL(None, use_errno=True).inotify_add_watch(fd, os.fsencode(path), ctypes.c_uint32(0x2 | 0x80000000))
+    except (OSError, AttributeError):
+        pass
+
+
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     if "--demo" in sys.argv[1:] or os.environ.get("VITREUS_XFER_DEMO") == "1":
@@ -676,9 +695,14 @@ def main():
     ups = Updates()
     fd = None if once else watch([dls.root, LOCK_DIR])
     last, t_end = None, time.monotonic() + 5
+    watched = set()
     while True:
         now = time.time()
         dls.tick(now)
+        if fd is not None:
+            for name in dls.parked.keys() - watched:
+                watch_file(fd, os.path.join(dls.root, name))
+            watched = set(dls.parked)
         # The processes are only read while an update may be going: pacman holds its lock, or a run that began is not over
         # (paru or makepkg between two pacmans). Once at the start too, for one already under way.
         if ups.on or os.path.exists(LOCK) or last is None or fd is None:
