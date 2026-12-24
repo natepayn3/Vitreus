@@ -1515,10 +1515,10 @@ scene Vitreus {
     //  Live bend's pace: the Glass page's "Live bend refresh" (glass.json `cap_ms`). No `lens hold while` a panel moves: its new glass
     //  has never been captured, and held it would bend nothing until it settled.
     //  "Rest while idle": with nothing of the shell out over the windows (no panel, desk, dashboard, overview, picker or add-on drawer, the pointer
-    //  off the bar) and the frame in use, the frame's glass only has the wallpaper behind it, so Live bend captures every 2 s instead of at
+    //  off the bar), the bar's glass only has the wallpaper behind it (on the Island too, unless it hides itself and comes down over the windows), so Live bend captures every 2 s instead of at
     //  the refresh's pace; it goes back to that pace the moment something opens. (Not the wallpaper copy instead: switching the lens's source
     //  drops what it has, and the glass would show unbent for a moment each time a panel opened.)
-    let lens.idle = glass_rest and bar_frame and panel == none and dc < 0.01 and dk < 0.01 and dm < 0.01 and ds < 0.01 and dl < 0.01 and dax < 0.01 and do < 0.01 and not desk_open and not dash_open and not ov_open and not wp_picker_open and not pk_open and not ax_open and not fr_hov and dk_lv < 0.02 and ws_lv < 0.02 and bar_lv < 0.02
+    let lens.idle = glass_rest and (bar_frame or not bar_ah) and panel == none and dc < 0.01 and dk < 0.01 and dm < 0.01 and ds < 0.01 and dl < 0.01 and dax < 0.01 and do < 0.01 and not desk_open and not dash_open and not ov_open and not wp_picker_open and not pk_open and not ax_open and not fr_hov and dk_lv < 0.02 and ws_lv < 0.02 and bar_lv < 0.02
     //  The calendar open and settled: its weather card's sky moves without rest, so the shell paints every frame (see `sky.calm` for the pace).
     //  Live bend is not slowed for it: once it slowed captures to every 120 ms (500 ms while calm) and a video wallpaper or a window behind the panel
     //  stuttered. Measured 2026-11-20 with captures on the card: the shell's CPU was the same either way, the compositor's ~8-10 points of a core more.
@@ -7521,12 +7521,10 @@ scene Vitreus {
     let dj.es = if(lp_k == 1 or lbot > 0.5, -1, 1)                                  // and which way the small stray drop hangs from it: up, or down
     //  Those four shapes are never zero-size (a floor of 0.3 keeps them valid), so left in place they are a sliver on the strip's edge at the height of
     //  the panel last opened. They are only in play while a panel that drips is on its way or just after it (its ripples and stray drop), and
-    //  off the screen the rest of the time (`show:` does not take a shape off the glass).
+    //  dots inside the bar the rest of the time (see bar_shapes.plm).
     let dj.act = if(cas_k < 0.5 and lmk > 0.5 and att < 0.5 and lside < 0.5 and ssd < 0.5 and pown > 0.5 and (dtr > 0.02 or prip < 0.98 or pstray > 0.01 or abs(pbounce) > 0.2), 1, 0)
-    let dj.px = if(dj.act > 0.5, 0, 30000)
     //  A drawer out of a left notch (search with the strip along the top, Settings along the bottom) drips sideways: the same four shapes, turned a quarter, along the left frame.
     let dj.sideact = if(cas_k < 0.5 and lmk > 0.5 and lside + ssd > 0.5 and pown > 0.5 and (dtr > 0.02 or prip < 0.98 or pstray > 0.01 or abs(pbounce) > 0.2), 1, 0)
-    let dj.spx = if(dj.sideact > 0.5, 0, 30000)
     //  Each drawer's shape as it is drawn (`*.ex`, `*.ey` its middle, `*.ew`, `*.eh` its size). From the top bar it is the drawer above: it falls,
     //  widening on the way. Down the left it comes out sideways from the strip instead: it starts small and grows in both ways (`*.lf`, the same quick
     //  rise the width has above) around the panel's own vertical middle, and to the right, from the strip's middle to where the panel ends (`*.rt`, 6.5 past the plates' side: with the 6.5 in `pcx` it makes the margin all round (strip side, right, top) the same, 18.5; the calendar's and the launcher's are 450 wide here, not the bar's width, which grows with the tray icons). Its contents stay where
@@ -7768,15 +7766,14 @@ scene Vitreus {
     let dz.gh = dsk_h * dz.lf
     let dz.ex = (dz.gl + dz.gr) / 2
     //  The frame's edge while it is pulled (`dz.sag`, most halfway), the two ripples (`dz.ripx`, `dz.riph`) and the small drop (`dz.stray`). They are
-    //  never zero-size, and off the screen when nothing is happening (`show:` does not take a shape off the glass).
+    //  never zero-size, and dots inside the bar when nothing is happening (see bar_shapes.plm).
     let dz.sag = max((24 * 4 * dz.det * (1 - dz.det) * (1 - 0.5 * dz.det) + dbounce) * u * fm, 0.3)
     let dz.ripx = (12 + 90 * dprip) * u
     let dz.riph = 20 * u * (1 - dprip) * clamp(dprip * 6, 0, 1) * fm * (1 - uwu_k)
     let dz.stray = 10 * u * dpstray * fm
     let dz.act = if(cas_k < 0.5 and fm > 0.5 and desk_open and (abs(dox + (desk_s - 1) * dsk_w) > 4 * du or dprip < 0.98 or dpstray > 0.01 or abs(dbounce) > 0.2), 1, 0)
-    let dz.px = if(dz.act > 0.5, 0, 30000)
     //  The ripples alone also run after the desk has closed (`dz.act` needs it open): they are the closing ripple, as the title's panel has (`tprip`).
-    let dz.rpx = if(cas_k < 0.5 and fm > 0.5 and dprip < 0.98, 0, 30000)
+    let dz.ract = if(cas_k < 0.5 and fm > 0.5 and dprip < 0.98, 1, 0)
     let dz.fy = mix(ncy + doy, desk_ry, dz.det)       // along the frame: where the neck is, then where it broke
     let dz.ey = ncy + doy
     //  What the glass is when the desk is scaled (about its top left corner, which `dsk_x0`, `dsk_y0` is): the contents are scaled by a group and take
@@ -9346,6 +9343,8 @@ scene Vitreus {
     let fww_63 = if(fw_lay == 1, fw.bw * mix(fw.tip, 1, pow(max(0, 1 - abs(fwa_63 / 45 - 1)), 0.6)), fw.bw)
     //  0 while no visualiser column is long enough to be seen; else 1, 2 or 3: how many columns the glass carries (12, 24 or 47: as many as `fw.nuse` needs, because every box in the glass costs ~0.3 ms a frame on an iGPU, used or not). Only then do the glass bodies that carry them (bar_waves*.plm) exist; without it the glass is as cheap as it was before them.
     let fw_act = if(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(max(fwh_0, fwh_1), fwh_2), fwh_3), fwh_4), fwh_5), fwh_6), fwh_7), fwh_8), fwh_9), fwh_10), fwh_11), fwh_12), fwh_13), fwh_14), fwh_15), fwh_16), fwh_17), fwh_18), fwh_19), fwh_20), fwh_21), fwh_22), fwh_23), fwh_24), fwh_25), fwh_26), fwh_27), fwh_28), fwh_29), fwh_30), fwh_31), fwh_32), fwh_33), fwh_34), fwh_35), fwh_36), fwh_37), fwh_38), fwh_39), fwh_40), fwh_41), fwh_42), fwh_43), fwh_44), fwh_45), fwh_46), fwh_47), fwh_48), fwh_49), fwh_50), fwh_51), fwh_52), fwh_53), fwh_54), fwh_55), fwh_56), fwh_57), fwh_58), fwh_59), fwh_60), fwh_61), fwh_62), fwh_63) > 1, if(fw.nuse > 24, 3, if(fw.nuse > 12, 2, 1)), 0)
+    //  Where the bar's ellipses are while they are not there: the middle of its own glass, across `cx` (see bar_shapes.plm).
+    let hid.y = mix(bar.y0 + pop / 2, yo + th.ts / 2, fm)
     group {
         pivot: screen.width / 2, screen.height / 2
         scale: 1 - 2 * rt, 1 - 2 * bt
@@ -9372,9 +9371,9 @@ scene Vitreus {
             show: obs < 0.996 and not glass_auto
             highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
             mirror: 100% * (1 - gsk)
-            box { at: do.ix + if(fm < 0.5 and do0 > 0.004, 0, 30000), do.ey; size: do.iw * (1 + do.stretch - 0.07 * do.bell + 0.003 * wobble), do.eh * (1 - do.stretch * 0.5 - 0.002 * wobble); corner: mix(min(do.ew, do.eh) / 2, rc, clamp(do0 * 1.6 - 0.1, 0, 1)); show: do0 > 0.004 }
-            box { at: dz.six + if(fm < 0.5 and dz0 > 0.004, 0, 30000), dz.siy; size: dz.siw * (1 + dz.stretch - 0.07 * dz.bell), dz.sih * (1 - dz.stretch * 0.5); corner: mix(min(dz.siw, dz.sih) / 2, 26 * u * desk_s * (1 - 0.73 * sq), clamp(dz0 * 1.6 - 0.1, 0, 1)); show: dz0 > 0.004 }
-            box { at: mf.cx + if(fm < 0.5 and mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01, 0, 30000), mf.cy; size: max(0.3, 308 * cu * clamp(mfl, 0, 1) * media_open * mf_s), max(0.3, 168 * cu * clamp(mfl, 0, 1) * media_open * mf_s); corner: 26 * cu * (1 - 0.73 * sq); show: mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01 }
+            box { at: do.ix, do.ey; size: if(fm < 0.5 and do0 > 0.004, do.iw * (1 + do.stretch - 0.07 * do.bell + 0.003 * wobble), 0), do.eh * (1 - do.stretch * 0.5 - 0.002 * wobble); corner: mix(min(do.ew, do.eh) / 2, rc, clamp(do0 * 1.6 - 0.1, 0, 1)); show: do0 > 0.004 }
+            box { at: dz.six, dz.siy; size: if(fm < 0.5 and dz0 > 0.004, dz.siw * (1 + dz.stretch - 0.07 * dz.bell), 0), dz.sih * (1 - dz.stretch * 0.5); corner: mix(min(dz.siw, dz.sih) / 2, 26 * u * desk_s * (1 - 0.73 * sq), clamp(dz0 * 1.6 - 0.1, 0, 1)); show: dz0 > 0.004 }
+            box { at: mf.cx, mf.cy; size: if(fm < 0.5 and mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01, max(0.3, 308 * cu * clamp(mfl, 0, 1) * media_open * mf_s), 0), max(0.3, 168 * cu * clamp(mfl, 0, 1) * media_open * mf_s); corner: 26 * cu * (1 - 0.73 * sq); show: mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01 }
         }
         //  The same glass with `frost: auto` (frosted only where what is behind is busy): `frost:` cannot take `auto` from an expression, so it is a body of its own.
         body {
@@ -9395,9 +9394,9 @@ scene Vitreus {
             show: obs < 0.996 and glass_auto
             highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
             mirror: 100% * (1 - gsk)
-            box { at: do.ix + if(fm < 0.5 and do0 > 0.004, 0, 30000), do.ey; size: do.iw * (1 + do.stretch - 0.07 * do.bell + 0.003 * wobble), do.eh * (1 - do.stretch * 0.5 - 0.002 * wobble); corner: mix(min(do.ew, do.eh) / 2, rc, clamp(do0 * 1.6 - 0.1, 0, 1)); show: do0 > 0.004 }
-            box { at: dz.six + if(fm < 0.5 and dz0 > 0.004, 0, 30000), dz.siy; size: dz.siw * (1 + dz.stretch - 0.07 * dz.bell), dz.sih * (1 - dz.stretch * 0.5); corner: mix(min(dz.siw, dz.sih) / 2, 26 * u * desk_s * (1 - 0.73 * sq), clamp(dz0 * 1.6 - 0.1, 0, 1)); show: dz0 > 0.004 }
-            box { at: mf.cx + if(fm < 0.5 and mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01, 0, 30000), mf.cy; size: max(0.3, 308 * cu * clamp(mfl, 0, 1) * media_open * mf_s), max(0.3, 168 * cu * clamp(mfl, 0, 1) * media_open * mf_s); corner: 26 * cu * (1 - 0.73 * sq); show: mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01 }
+            box { at: do.ix, do.ey; size: if(fm < 0.5 and do0 > 0.004, do.iw * (1 + do.stretch - 0.07 * do.bell + 0.003 * wobble), 0), do.eh * (1 - do.stretch * 0.5 - 0.002 * wobble); corner: mix(min(do.ew, do.eh) / 2, rc, clamp(do0 * 1.6 - 0.1, 0, 1)); show: do0 > 0.004 }
+            box { at: dz.six, dz.siy; size: if(fm < 0.5 and dz0 > 0.004, dz.siw * (1 + dz.stretch - 0.07 * dz.bell), 0), dz.sih * (1 - dz.stretch * 0.5); corner: mix(min(dz.siw, dz.sih) / 2, 26 * u * desk_s * (1 - 0.73 * sq), clamp(dz0 * 1.6 - 0.1, 0, 1)); show: dz0 > 0.004 }
+            box { at: mf.cx, mf.cy; size: if(fm < 0.5 and mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01, max(0.3, 308 * cu * clamp(mfl, 0, 1) * media_open * mf_s), 0), max(0.3, 168 * cu * clamp(mfl, 0, 1) * media_open * mf_s); corner: 26 * cu * (1 - 0.73 * sq); show: mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01 }
         }
         //  Blur behind the obsidian: a glass body asks the compositor for it (100 % glass at 34 %: the request needs glass x opacity of 30 % or more, and a more opaque layer would hide the blur), and the obsidian over it (60 % opaque while blur is on, solid when it is off) hides the glass's look.
         body {
@@ -9410,9 +9409,9 @@ scene Vitreus {
             shine: 9000, 9000
             opacity: obs * 0.34 * (1 - pk)
             show: obs > 0.97
-            box { at: do.ix + if(fm < 0.5 and do0 > 0.004, 0, 30000), do.ey; size: do.iw * (1 + do.stretch - 0.07 * do.bell + 0.003 * wobble), do.eh * (1 - do.stretch * 0.5 - 0.002 * wobble); corner: mix(min(do.ew, do.eh) / 2, rc, clamp(do0 * 1.6 - 0.1, 0, 1)); show: do0 > 0.004 }
-            box { at: dz.six + if(fm < 0.5 and dz0 > 0.004, 0, 30000), dz.siy; size: dz.siw * (1 + dz.stretch - 0.07 * dz.bell), dz.sih * (1 - dz.stretch * 0.5); corner: mix(min(dz.siw, dz.sih) / 2, 26 * u * desk_s * (1 - 0.73 * sq), clamp(dz0 * 1.6 - 0.1, 0, 1)); show: dz0 > 0.004 }
-            box { at: mf.cx + if(fm < 0.5 and mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01, 0, 30000), mf.cy; size: max(0.3, 308 * cu * clamp(mfl, 0, 1) * media_open * mf_s), max(0.3, 168 * cu * clamp(mfl, 0, 1) * media_open * mf_s); corner: 26 * cu * (1 - 0.73 * sq); show: mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01 }
+            box { at: do.ix, do.ey; size: if(fm < 0.5 and do0 > 0.004, do.iw * (1 + do.stretch - 0.07 * do.bell + 0.003 * wobble), 0), do.eh * (1 - do.stretch * 0.5 - 0.002 * wobble); corner: mix(min(do.ew, do.eh) / 2, rc, clamp(do0 * 1.6 - 0.1, 0, 1)); show: do0 > 0.004 }
+            box { at: dz.six, dz.siy; size: if(fm < 0.5 and dz0 > 0.004, dz.siw * (1 + dz.stretch - 0.07 * dz.bell), 0), dz.sih * (1 - dz.stretch * 0.5); corner: mix(min(dz.siw, dz.sih) / 2, 26 * u * desk_s * (1 - 0.73 * sq), clamp(dz0 * 1.6 - 0.1, 0, 1)); show: dz0 > 0.004 }
+            box { at: mf.cx, mf.cy; size: if(fm < 0.5 and mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01, max(0.3, 308 * cu * clamp(mfl, 0, 1) * media_open * mf_s), 0), max(0.3, 168 * cu * clamp(mfl, 0, 1) * media_open * mf_s); corner: 26 * cu * (1 - 0.73 * sq); show: mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01 }
         }
         body {
             color: obsidian
@@ -9420,9 +9419,9 @@ scene Vitreus {
             opacity: obs * (1 - 0.4 * clamp(hy_blur, 0, 1))
             shadow: 0, 7, 24, (38%) * (1 - pk), #000000
             show: obs > 0.004
-            box { at: do.ix + if(fm < 0.5 and do0 > 0.004, 0, 30000), do.ey; size: do.iw * (1 + do.stretch - 0.07 * do.bell + 0.003 * wobble), do.eh * (1 - do.stretch * 0.5 - 0.002 * wobble); corner: mix(min(do.ew, do.eh) / 2, rc, clamp(do0 * 1.6 - 0.1, 0, 1)); show: do0 > 0.004 }
-            box { at: dz.six + if(fm < 0.5 and dz0 > 0.004, 0, 30000), dz.siy; size: dz.siw * (1 + dz.stretch - 0.07 * dz.bell), dz.sih * (1 - dz.stretch * 0.5); corner: mix(min(dz.siw, dz.sih) / 2, 26 * u * desk_s * (1 - 0.73 * sq), clamp(dz0 * 1.6 - 0.1, 0, 1)); show: dz0 > 0.004 }
-            box { at: mf.cx + if(fm < 0.5 and mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01, 0, 30000), mf.cy; size: max(0.3, 308 * cu * clamp(mfl, 0, 1) * media_open * mf_s), max(0.3, 168 * cu * clamp(mfl, 0, 1) * media_open * mf_s); corner: 26 * cu * (1 - 0.73 * sq); show: mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01 }
+            box { at: do.ix, do.ey; size: if(fm < 0.5 and do0 > 0.004, do.iw * (1 + do.stretch - 0.07 * do.bell + 0.003 * wobble), 0), do.eh * (1 - do.stretch * 0.5 - 0.002 * wobble); corner: mix(min(do.ew, do.eh) / 2, rc, clamp(do0 * 1.6 - 0.1, 0, 1)); show: do0 > 0.004 }
+            box { at: dz.six, dz.siy; size: if(fm < 0.5 and dz0 > 0.004, dz.siw * (1 + dz.stretch - 0.07 * dz.bell), 0), dz.sih * (1 - dz.stretch * 0.5); corner: mix(min(dz.siw, dz.sih) / 2, 26 * u * desk_s * (1 - 0.73 * sq), clamp(dz0 * 1.6 - 0.1, 0, 1)); show: dz0 > 0.004 }
+            box { at: mf.cx, mf.cy; size: if(fm < 0.5 and mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01, max(0.3, 308 * cu * clamp(mfl, 0, 1) * media_open * mf_s), 0), max(0.3, 168 * cu * clamp(mfl, 0, 1) * media_open * mf_s); corner: 26 * cu * (1 - 0.73 * sq); show: mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01 }
         }
         //  The Cassette's plastic over it (see `cas_k`): a lit lip, a dark outline, a hard shadow.
         body {
@@ -9432,9 +9431,9 @@ scene Vitreus {
             shadow: 4.5 * u * cas_k, 5.5 * u * cas_k, 0, 55% * cas_k, deep
             opacity: cas_k
             show: cas_k > 0.004
-            box { at: do.ix + if(fm < 0.5 and do0 > 0.004, 0, 30000), do.ey; size: do.iw * (1 + do.stretch - 0.07 * do.bell + 0.003 * wobble), do.eh * (1 - do.stretch * 0.5 - 0.002 * wobble); corner: mix(min(do.ew, do.eh) / 2, rc, clamp(do0 * 1.6 - 0.1, 0, 1)); show: do0 > 0.004 }
-            box { at: dz.six + if(fm < 0.5 and dz0 > 0.004, 0, 30000), dz.siy; size: dz.siw * (1 + dz.stretch - 0.07 * dz.bell), dz.sih * (1 - dz.stretch * 0.5); corner: mix(min(dz.siw, dz.sih) / 2, 26 * u * desk_s * (1 - 0.73 * sq), clamp(dz0 * 1.6 - 0.1, 0, 1)); show: dz0 > 0.004 }
-            box { at: mf.cx + if(fm < 0.5 and mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01, 0, 30000), mf.cy; size: max(0.3, 308 * cu * clamp(mfl, 0, 1) * media_open * mf_s), max(0.3, 168 * cu * clamp(mfl, 0, 1) * media_open * mf_s); corner: 26 * cu * (1 - 0.73 * sq); show: mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01 }
+            box { at: do.ix, do.ey; size: if(fm < 0.5 and do0 > 0.004, do.iw * (1 + do.stretch - 0.07 * do.bell + 0.003 * wobble), 0), do.eh * (1 - do.stretch * 0.5 - 0.002 * wobble); corner: mix(min(do.ew, do.eh) / 2, rc, clamp(do0 * 1.6 - 0.1, 0, 1)); show: do0 > 0.004 }
+            box { at: dz.six, dz.siy; size: if(fm < 0.5 and dz0 > 0.004, dz.siw * (1 + dz.stretch - 0.07 * dz.bell), 0), dz.sih * (1 - dz.stretch * 0.5); corner: mix(min(dz.siw, dz.sih) / 2, 26 * u * desk_s * (1 - 0.73 * sq), clamp(dz0 * 1.6 - 0.1, 0, 1)); show: dz0 > 0.004 }
+            box { at: mf.cx, mf.cy; size: if(fm < 0.5 and mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01, max(0.3, 308 * cu * clamp(mfl, 0, 1) * media_open * mf_s), 0), max(0.3, 168 * cu * clamp(mfl, 0, 1) * media_open * mf_s); corner: 26 * cu * (1 - 0.73 * sq); show: mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01 }
         }
         //  The UwU's candy plastic over it: a pastel gradient across the whole screen (pink, lilac, sky, mint), a thick grape outline, a lit lip and a hard pink shadow.
         body {
@@ -9444,9 +9443,9 @@ scene Vitreus {
             shadow: 4 * u * uwu_k, 5 * u * uwu_k, 0, 90% * uwu_k, mix(deep, #ff6ec7, 0.75)
             opacity: uwu_k
             show: uwu_k > 0.004
-            box { at: do.ix + if(fm < 0.5 and do0 > 0.004, 0, 30000), do.ey; size: do.iw * (1 + do.stretch - 0.07 * do.bell + 0.003 * wobble), do.eh * (1 - do.stretch * 0.5 - 0.002 * wobble); corner: mix(min(do.ew, do.eh) / 2, rc, clamp(do0 * 1.6 - 0.1, 0, 1)); show: do0 > 0.004 }
-            box { at: dz.six + if(fm < 0.5 and dz0 > 0.004, 0, 30000), dz.siy; size: dz.siw * (1 + dz.stretch - 0.07 * dz.bell), dz.sih * (1 - dz.stretch * 0.5); corner: mix(min(dz.siw, dz.sih) / 2, 26 * u * desk_s * (1 - 0.73 * sq), clamp(dz0 * 1.6 - 0.1, 0, 1)); show: dz0 > 0.004 }
-            box { at: mf.cx + if(fm < 0.5 and mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01, 0, 30000), mf.cy; size: max(0.3, 308 * cu * clamp(mfl, 0, 1) * media_open * mf_s), max(0.3, 168 * cu * clamp(mfl, 0, 1) * media_open * mf_s); corner: 26 * cu * (1 - 0.73 * sq); show: mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01 }
+            box { at: do.ix, do.ey; size: if(fm < 0.5 and do0 > 0.004, do.iw * (1 + do.stretch - 0.07 * do.bell + 0.003 * wobble), 0), do.eh * (1 - do.stretch * 0.5 - 0.002 * wobble); corner: mix(min(do.ew, do.eh) / 2, rc, clamp(do0 * 1.6 - 0.1, 0, 1)); show: do0 > 0.004 }
+            box { at: dz.six, dz.siy; size: if(fm < 0.5 and dz0 > 0.004, dz.siw * (1 + dz.stretch - 0.07 * dz.bell), 0), dz.sih * (1 - dz.stretch * 0.5); corner: mix(min(dz.siw, dz.sih) / 2, 26 * u * desk_s * (1 - 0.73 * sq), clamp(dz0 * 1.6 - 0.1, 0, 1)); show: dz0 > 0.004 }
+            box { at: mf.cx, mf.cy; size: if(fm < 0.5 and mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01, max(0.3, 308 * cu * clamp(mfl, 0, 1) * media_open * mf_s), 0), max(0.3, 168 * cu * clamp(mfl, 0, 1) * media_open * mf_s); corner: 26 * cu * (1 - 0.73 * sq); show: mfl > 0.01 and mf.mine > 0.5 and media_open > 0.01 }
         }
     }
     //  The decorations below (the add-on panel's and the volume / notification banner's: Retro, UwU, Paper, Proxy, Cyber) are worked out where the drawers are

@@ -7,571 +7,669 @@ part BarGlass {
         //  With the Retro on, a barely visible box over the whole surface makes the group's box the surface, so the pixelation (wave.wgsl) knows where the opening is.
         box { from: 0, 0; size: screen.width, screen.height; color: deep; opacity: 1.2% * max(cas_k, if(fr_wv > 0 and fm > 0.5, 0.25, 0)) }
         // ── the liquid ───────────────────────────────────────────────
-        body {
-            color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
-            glass: 100%
-            opacity: glass_op * (1 - obs)
-            lens: glass_bend
-            frost: glass_clear
-            refraction: glass_refr
-            dispersion: glass_disp
-            dome: glass_dome
-            milk: glass_milk
-            smoke: glass_smoke
-            tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
-            rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
-            shine: pointer
-            shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
-            show: (obs < 0.996 and not glass_auto) and fw_act < 0.5
-            highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-            mirror: 100% * (1 - gsk)
-            include "bar_shapes.plm"
-        }
-        body {
-            color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
-            glass: 100%
-            opacity: glass_op * (1 - obs)
-            lens: glass_bend
-            frost: glass_clear
-            refraction: glass_refr
-            dispersion: glass_disp
-            dome: glass_dome
-            milk: glass_milk
-            smoke: glass_smoke
-            tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
-            rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
-            shine: pointer
-            shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
-            show: (obs < 0.996 and not glass_auto) and fw_act > 0.5 and fw_act < 1.5
-            highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-            mirror: 100% * (1 - gsk)
-            include "bar_shapes.plm"
-            include "bar_waves_12.plm"
-        }
-        body {
-            color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
-            glass: 100%
-            opacity: glass_op * (1 - obs)
-            lens: glass_bend
-            frost: glass_clear
-            refraction: glass_refr
-            dispersion: glass_disp
-            dome: glass_dome
-            milk: glass_milk
-            smoke: glass_smoke
-            tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
-            rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
-            shine: pointer
-            shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
-            show: (obs < 0.996 and not glass_auto) and fw_act > 1.5 and fw_act < 2.5
-            highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-            mirror: 100% * (1 - gsk)
-            include "bar_shapes.plm"
-            include "bar_waves_24.plm"
-        }
-        body {
-            color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
-            glass: 100%
-            opacity: glass_op * (1 - obs)
-            lens: glass_bend
-            frost: glass_clear
-            refraction: glass_refr
-            dispersion: glass_disp
-            dome: glass_dome
-            milk: glass_milk
-            smoke: glass_smoke
-            tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
-            rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
-            shine: pointer
-            shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
-            show: (obs < 0.996 and not glass_auto) and fw_act > 2.5 and fw_act < 3.5
-            highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-            mirror: 100% * (1 - gsk)
-            include "bar_shapes.plm"
-            include "bar_waves.plm"
-        }
-        //  The same glass with `frost: auto` (frosted only where what is behind is busy): `frost:` cannot take `auto` from an expression, so it is a body of its own.
-        body {
-            color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
-            glass: 100%
-            opacity: glass_op * (1 - obs)
-            lens: glass_bend
-            frost: auto
-            refraction: glass_refr
-            dispersion: glass_disp
-            dome: glass_dome
-            milk: glass_milk
-            smoke: glass_smoke
-            tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
-            rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
-            shine: pointer
-            shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
-            show: (obs < 0.996 and glass_auto) and fw_act < 0.5
-            highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-            mirror: 100% * (1 - gsk)
-            include "bar_shapes.plm"
-        }
-        body {
-            color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
-            glass: 100%
-            opacity: glass_op * (1 - obs)
-            lens: glass_bend
-            frost: auto
-            refraction: glass_refr
-            dispersion: glass_disp
-            dome: glass_dome
-            milk: glass_milk
-            smoke: glass_smoke
-            tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
-            rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
-            shine: pointer
-            shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
-            show: (obs < 0.996 and glass_auto) and fw_act > 0.5 and fw_act < 1.5
-            highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-            mirror: 100% * (1 - gsk)
-            include "bar_shapes.plm"
-            include "bar_waves_12.plm"
-        }
-        body {
-            color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
-            glass: 100%
-            opacity: glass_op * (1 - obs)
-            lens: glass_bend
-            frost: auto
-            refraction: glass_refr
-            dispersion: glass_disp
-            dome: glass_dome
-            milk: glass_milk
-            smoke: glass_smoke
-            tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
-            rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
-            shine: pointer
-            shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
-            show: (obs < 0.996 and glass_auto) and fw_act > 1.5 and fw_act < 2.5
-            highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-            mirror: 100% * (1 - gsk)
-            include "bar_shapes.plm"
-            include "bar_waves_24.plm"
-        }
-        body {
-            color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
-            glass: 100%
-            opacity: glass_op * (1 - obs)
-            lens: glass_bend
-            frost: auto
-            refraction: glass_refr
-            dispersion: glass_disp
-            dome: glass_dome
-            milk: glass_milk
-            smoke: glass_smoke
-            tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
-            rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
-            shine: pointer
-            shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
-            show: (obs < 0.996 and glass_auto) and fw_act > 2.5 and fw_act < 3.5
-            highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
-            mirror: 100% * (1 - gsk)
-            include "bar_shapes.plm"
-            include "bar_waves.plm"
-        }
-        //  The same shapes again, as flat obsidian: a body with no rim (`rim: 0%`). (Before pleamar 0.4.14 a `rim` that was an expression
-        //  was read as its first number, so `rim: 40% * cas_k` kept 40% of light on the edge with the Cassette off; now it is worked out.)
-        //  Blur behind the obsidian: a glass body asks the compositor for it (100 % glass at 34 %: the request needs glass x opacity of 30 % or more, and a more opaque layer would hide the blur), and the obsidian over it (60 % opaque while blur is on, solid when it is off) hides the glass's look.
-        body {
-            color: obsidian
-            glass: 100%
-            lens: false
-            rim: 0%
-            refraction: 0%
-            dispersion: 0%
-            shine: 9000, 9000
-            opacity: obs * 0.34 * (1 - pk)
-            show: (obs > 0.97) and fw_act < 0.5
-            include "bar_shapes.plm"
-        }
-        body {
-            color: obsidian
-            glass: 100%
-            lens: false
-            rim: 0%
-            refraction: 0%
-            dispersion: 0%
-            shine: 9000, 9000
-            opacity: obs * 0.34 * (1 - pk)
-            show: (obs > 0.97) and fw_act > 0.5 and fw_act < 1.5
-            include "bar_shapes.plm"
-            include "bar_waves_12.plm"
-        }
-        body {
-            color: obsidian
-            glass: 100%
-            lens: false
-            rim: 0%
-            refraction: 0%
-            dispersion: 0%
-            shine: 9000, 9000
-            opacity: obs * 0.34 * (1 - pk)
-            show: (obs > 0.97) and fw_act > 1.5 and fw_act < 2.5
-            include "bar_shapes.plm"
-            include "bar_waves_24.plm"
-        }
-        body {
-            color: obsidian
-            glass: 100%
-            lens: false
-            rim: 0%
-            refraction: 0%
-            dispersion: 0%
-            shine: 9000, 9000
-            opacity: obs * 0.34 * (1 - pk)
-            show: (obs > 0.97) and fw_act > 2.5 and fw_act < 3.5
-            include "bar_shapes.plm"
-            include "bar_waves.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            opacity: obs * (1 - 0.4 * clamp(hy_blur, 0, 1))
-            shadow: 0, 3 + 6 * drop + 3 * pv, 14 + 14 * drop + 8 * pv, (30% + 16% * drop + 8% * pv) * (1 - pk), #000000
-            show: (obs > 0.004) and fw_act < 0.5
-            include "bar_shapes.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            opacity: obs * (1 - 0.4 * clamp(hy_blur, 0, 1))
-            shadow: 0, 3 + 6 * drop + 3 * pv, 14 + 14 * drop + 8 * pv, (30% + 16% * drop + 8% * pv) * (1 - pk), #000000
-            show: (obs > 0.004) and fw_act > 0.5 and fw_act < 1.5
-            include "bar_shapes.plm"
-            include "bar_waves_12.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            opacity: obs * (1 - 0.4 * clamp(hy_blur, 0, 1))
-            shadow: 0, 3 + 6 * drop + 3 * pv, 14 + 14 * drop + 8 * pv, (30% + 16% * drop + 8% * pv) * (1 - pk), #000000
-            show: (obs > 0.004) and fw_act > 1.5 and fw_act < 2.5
-            include "bar_shapes.plm"
-            include "bar_waves_24.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            opacity: obs * (1 - 0.4 * clamp(hy_blur, 0, 1))
-            shadow: 0, 3 + 6 * drop + 3 * pv, 14 + 14 * drop + 8 * pv, (30% + 16% * drop + 8% * pv) * (1 - pk), #000000
-            show: (obs > 0.004) and fw_act > 2.5 and fw_act < 3.5
-            include "bar_shapes.plm"
-            include "bar_waves.plm"
-        }
-        //  The Cassette's plastic over it (see `cas_k`): a lit lip, a dark outline, a hard shadow.
-        body {
-            color: obsidian
-            rim: 40% * cas_k
-            border: 1.7 * u * cas_k, deep
-            shadow: 4.5 * u * cas_k, 5.5 * u * cas_k, 0, 55% * cas_k, deep
-            opacity: cas_k
-            show: (cas_k > 0.004) and fw_act < 0.5
-            include "bar_shapes.plm"
-        }
-        body {
-            color: obsidian
-            rim: 40% * cas_k
-            border: 1.7 * u * cas_k, deep
-            shadow: 4.5 * u * cas_k, 5.5 * u * cas_k, 0, 55% * cas_k, deep
-            opacity: cas_k
-            show: (cas_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
-            include "bar_shapes.plm"
-            include "bar_waves_12.plm"
-        }
-        body {
-            color: obsidian
-            rim: 40% * cas_k
-            border: 1.7 * u * cas_k, deep
-            shadow: 4.5 * u * cas_k, 5.5 * u * cas_k, 0, 55% * cas_k, deep
-            opacity: cas_k
-            show: (cas_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
-            include "bar_shapes.plm"
-            include "bar_waves_24.plm"
-        }
-        body {
-            color: obsidian
-            rim: 40% * cas_k
-            border: 1.7 * u * cas_k, deep
-            shadow: 4.5 * u * cas_k, 5.5 * u * cas_k, 0, 55% * cas_k, deep
-            opacity: cas_k
-            show: (cas_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
-            include "bar_shapes.plm"
-            include "bar_waves.plm"
-        }
-        //  The UwU's candy plastic over it: a pastel gradient across the whole screen (pink, lilac, sky, mint), a thick grape outline, a lit lip and a hard pink shadow.
-        body {
-            gradient: 0, 0 to screen.width, screen.height, #ffb3dc, #cfc4ff 38%, #aab4ff 68%, #ffd0ea
-            rim: 55% * uwu_k
-            border: 3 * u * uwu_k, deep
-            shadow: 4 * u * uwu_k, 5 * u * uwu_k, 0, 90% * uwu_k, mix(deep, #ff6ec7, 0.75)
-            opacity: uwu_k
-            show: (uwu_k > 0.004) and fw_act < 0.5
-            include "bar_shapes.plm"
-        }
-        body {
-            gradient: 0, 0 to screen.width, screen.height, #ffb3dc, #cfc4ff 38%, #aab4ff 68%, #ffd0ea
-            rim: 55% * uwu_k
-            border: 3 * u * uwu_k, deep
-            shadow: 4 * u * uwu_k, 5 * u * uwu_k, 0, 90% * uwu_k, mix(deep, #ff6ec7, 0.75)
-            opacity: uwu_k
-            show: (uwu_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
-            include "bar_shapes.plm"
-            include "bar_waves_12.plm"
-        }
-        body {
-            gradient: 0, 0 to screen.width, screen.height, #ffb3dc, #cfc4ff 38%, #aab4ff 68%, #ffd0ea
-            rim: 55% * uwu_k
-            border: 3 * u * uwu_k, deep
-            shadow: 4 * u * uwu_k, 5 * u * uwu_k, 0, 90% * uwu_k, mix(deep, #ff6ec7, 0.75)
-            opacity: uwu_k
-            show: (uwu_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
-            include "bar_shapes.plm"
-            include "bar_waves_24.plm"
-        }
-        body {
-            gradient: 0, 0 to screen.width, screen.height, #ffb3dc, #cfc4ff 38%, #aab4ff 68%, #ffd0ea
-            rim: 55% * uwu_k
-            border: 3 * u * uwu_k, deep
-            shadow: 4 * u * uwu_k, 5 * u * uwu_k, 0, 90% * uwu_k, mix(deep, #ff6ec7, 0.75)
-            opacity: uwu_k
-            show: (uwu_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
-            include "bar_shapes.plm"
-            include "bar_waves.plm"
-        }
-        //  The Milk's body: two layers of the same pale material, one casting a white light up and to the left, the other a soft dark shade down and to the right.
-        body {
-            color: obsidian
-            rim: 0%
-            shadow: -3 * u * milk_k, -3 * u * milk_k, 8 * u * milk_k, 38% * milk_k, #ffffff
-            opacity: milk_k
-            show: (milk_k > 0.004) and fw_act < 0.5
-            include "bar_shapes.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            shadow: 3 * u * milk_k, 4 * u * milk_k, 10 * u * milk_k, 28% * milk_k, deep
-            opacity: milk_k
-            show: (milk_k > 0.004) and fw_act < 0.5
-            include "bar_shapes.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            shadow: -3 * u * milk_k, -3 * u * milk_k, 8 * u * milk_k, 38% * milk_k, #ffffff
-            opacity: milk_k
-            show: (milk_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
-            include "bar_shapes.plm"
-            include "bar_waves_12.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            shadow: 3 * u * milk_k, 4 * u * milk_k, 10 * u * milk_k, 28% * milk_k, deep
-            opacity: milk_k
-            show: (milk_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
-            include "bar_shapes.plm"
-            include "bar_waves_12.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            shadow: -3 * u * milk_k, -3 * u * milk_k, 8 * u * milk_k, 38% * milk_k, #ffffff
-            opacity: milk_k
-            show: (milk_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
-            include "bar_shapes.plm"
-            include "bar_waves_24.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            shadow: 3 * u * milk_k, 4 * u * milk_k, 10 * u * milk_k, 28% * milk_k, deep
-            opacity: milk_k
-            show: (milk_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
-            include "bar_shapes.plm"
-            include "bar_waves_24.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            shadow: -3 * u * milk_k, -3 * u * milk_k, 8 * u * milk_k, 38% * milk_k, #ffffff
-            opacity: milk_k
-            show: (milk_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
-            include "bar_shapes.plm"
-            include "bar_waves.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            shadow: 3 * u * milk_k, 4 * u * milk_k, 10 * u * milk_k, 28% * milk_k, deep
-            opacity: milk_k
-            show: (milk_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
-            include "bar_shapes.plm"
-            include "bar_waves.plm"
-        }
-        //  The Proxy's body: flat near-black plates with a thin pale outline and a hard offset edge in the second accent, like the HUD's own panels. Solid, so the glass is off (`obs`), as with the plastics.
-        body {
-            color: obsidian
-            rim: 0%
-            border: 1.4 * u * px_k, mix(#e8f1f5, obsidian, 0.4)
-            shadow: 2.5 * u * px_k, 3 * u * px_k, 0, 85% * px_k, deep
-            opacity: px_k
-            show: (px_k > 0.004) and fw_act < 0.5
-            include "bar_shapes.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            border: 1.4 * u * px_k, mix(#e8f1f5, obsidian, 0.4)
-            shadow: 2.5 * u * px_k, 3 * u * px_k, 0, 85% * px_k, deep
-            opacity: px_k
-            show: (px_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
-            include "bar_shapes.plm"
-            include "bar_waves_12.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            border: 1.4 * u * px_k, mix(#e8f1f5, obsidian, 0.4)
-            shadow: 2.5 * u * px_k, 3 * u * px_k, 0, 85% * px_k, deep
-            opacity: px_k
-            show: (px_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
-            include "bar_shapes.plm"
-            include "bar_waves_24.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            border: 1.4 * u * px_k, mix(#e8f1f5, obsidian, 0.4)
-            shadow: 2.5 * u * px_k, 3 * u * px_k, 0, 85% * px_k, deep
-            opacity: px_k
-            show: (px_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
-            include "bar_shapes.plm"
-            include "bar_waves.plm"
-        }
-        //  The Paper's body: a sheet of cream paper with a worn, brownish edge and a soft shadow underneath, as if laid on the desk. Solid, so the glass is off (`obs`), as with the plastics.
-        body {
-            color: obsidian
-            rim: 0%
-            border: 1.2 * u * pp_k, mix(deep, obsidian, 0.55)
-            shadow: 1.5 * u * pp_k, 3.5 * u * pp_k, 9 * u * pp_k, 42% * pp_k, deep
-            opacity: pp_k
-            show: (pp_k > 0.004) and fw_act < 0.5
-            include "bar_shapes.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            border: 1.2 * u * pp_k, mix(deep, obsidian, 0.55)
-            shadow: 1.5 * u * pp_k, 3.5 * u * pp_k, 9 * u * pp_k, 42% * pp_k, deep
-            opacity: pp_k
-            show: (pp_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
-            include "bar_shapes.plm"
-            include "bar_waves_12.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            border: 1.2 * u * pp_k, mix(deep, obsidian, 0.55)
-            shadow: 1.5 * u * pp_k, 3.5 * u * pp_k, 9 * u * pp_k, 42% * pp_k, deep
-            opacity: pp_k
-            show: (pp_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
-            include "bar_shapes.plm"
-            include "bar_waves_24.plm"
-        }
-        body {
-            color: obsidian
-            rim: 0%
-            border: 1.2 * u * pp_k, mix(deep, obsidian, 0.55)
-            shadow: 1.5 * u * pp_k, 3.5 * u * pp_k, 9 * u * pp_k, 42% * pp_k, deep
-            opacity: pp_k
-            show: (pp_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
-            include "bar_shapes.plm"
-            include "bar_waves.plm"
-        }
-        //  The Doodle's body: a sheet of paper with a thin ink outline (`ink`) and a solid ink shadow off to the bottom right (the same shape again, in ink, moved), no rim. Solid, so the glass is off (`obs`).
+        //  Each body below is in a group with its `show:`. On the body itself, `show:` only makes it invisible: all its shapes are still worked out, and there are 48 of these with
+        //  50 to 110 shapes each, one or two of them seen. A group that is hidden is skipped whole (0.5 ms less a frame while anything on the bar moves).
         group {
-            move: 3.5 * u, 3.5 * u
+            show: (obs < 0.996 and not glass_auto) and fw_act < 0.5
             body {
-                color: ink
-                rim: 0%
-                opacity: dd_k
-                show: (dd_k > 0.004) and fw_act < 0.5
+                color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
+                glass: 100%
+                opacity: glass_op * (1 - obs)
+                lens: glass_bend and gbm > 0.5
+                frost: glass_clear
+                refraction: glass_refr
+                dispersion: glass_disp
+                dome: glass_dome
+                milk: glass_milk
+                smoke: glass_smoke
+                tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
+                rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+                shine: pointer
+                shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
+                highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
+                mirror: 100% * (1 - gsk)
                 include "bar_shapes.plm"
             }
         }
-        body {
-            color: obsidian
-            rim: 0%
-            border: 2.8 * u * dd_k, ink
-            opacity: dd_k
-            show: (dd_k > 0.004) and fw_act < 0.5
-            include "bar_shapes.plm"
-        }
         group {
-            move: 3.5 * u, 3.5 * u
+            show: (obs < 0.996 and not glass_auto) and fw_act > 0.5 and fw_act < 1.5
             body {
-                color: ink
-                rim: 0%
-                opacity: dd_k
-                show: (dd_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
+                color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
+                glass: 100%
+                opacity: glass_op * (1 - obs)
+                lens: glass_bend and gbm > 0.5
+                frost: glass_clear
+                refraction: glass_refr
+                dispersion: glass_disp
+                dome: glass_dome
+                milk: glass_milk
+                smoke: glass_smoke
+                tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
+                rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+                shine: pointer
+                shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
+                highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
+                mirror: 100% * (1 - gsk)
                 include "bar_shapes.plm"
                 include "bar_waves_12.plm"
             }
         }
-        body {
-            color: obsidian
-            rim: 0%
-            border: 2.8 * u * dd_k, ink
-            opacity: dd_k
-            show: (dd_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
-            include "bar_shapes.plm"
-            include "bar_waves_12.plm"
-        }
         group {
-            move: 3.5 * u, 3.5 * u
+            show: (obs < 0.996 and not glass_auto) and fw_act > 1.5 and fw_act < 2.5
             body {
-                color: ink
-                rim: 0%
-                opacity: dd_k
-                show: (dd_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
+                color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
+                glass: 100%
+                opacity: glass_op * (1 - obs)
+                lens: glass_bend and gbm > 0.5
+                frost: glass_clear
+                refraction: glass_refr
+                dispersion: glass_disp
+                dome: glass_dome
+                milk: glass_milk
+                smoke: glass_smoke
+                tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
+                rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+                shine: pointer
+                shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
+                highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
+                mirror: 100% * (1 - gsk)
                 include "bar_shapes.plm"
                 include "bar_waves_24.plm"
             }
         }
-        body {
-            color: obsidian
-            rim: 0%
-            border: 2.8 * u * dd_k, ink
-            opacity: dd_k
-            show: (dd_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
-            include "bar_shapes.plm"
-            include "bar_waves_24.plm"
-        }
         group {
-            move: 3.5 * u, 3.5 * u
+            show: (obs < 0.996 and not glass_auto) and fw_act > 2.5 and fw_act < 3.5
             body {
-                color: ink
-                rim: 0%
-                opacity: dd_k
-                show: (dd_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
+                color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
+                glass: 100%
+                opacity: glass_op * (1 - obs)
+                lens: glass_bend and gbm > 0.5
+                frost: glass_clear
+                refraction: glass_refr
+                dispersion: glass_disp
+                dome: glass_dome
+                milk: glass_milk
+                smoke: glass_smoke
+                tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
+                rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+                shine: pointer
+                shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
+                highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
+                mirror: 100% * (1 - gsk)
                 include "bar_shapes.plm"
                 include "bar_waves.plm"
             }
         }
-        body {
-            color: obsidian
-            rim: 0%
-            border: 2.8 * u * dd_k, ink
-            opacity: dd_k
+        //  The same glass with `frost: auto` (frosted only where what is behind is busy): `frost:` cannot take `auto` from an expression, so it is a body of its own.
+        group {
+            show: (obs < 0.996 and glass_auto) and fw_act < 0.5
+            body {
+                color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
+                glass: 100%
+                opacity: glass_op * (1 - obs)
+                lens: glass_bend and gbm > 0.5
+                frost: auto
+                refraction: glass_refr
+                dispersion: glass_disp
+                dome: glass_dome
+                milk: glass_milk
+                smoke: glass_smoke
+                tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
+                rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+                shine: pointer
+                shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
+                highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
+                mirror: 100% * (1 - gsk)
+                include "bar_shapes.plm"
+            }
+        }
+        group {
+            show: (obs < 0.996 and glass_auto) and fw_act > 0.5 and fw_act < 1.5
+            body {
+                color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
+                glass: 100%
+                opacity: glass_op * (1 - obs)
+                lens: glass_bend and gbm > 0.5
+                frost: auto
+                refraction: glass_refr
+                dispersion: glass_disp
+                dome: glass_dome
+                milk: glass_milk
+                smoke: glass_smoke
+                tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
+                rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+                shine: pointer
+                shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
+                highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
+                mirror: 100% * (1 - gsk)
+                include "bar_shapes.plm"
+                include "bar_waves_12.plm"
+            }
+        }
+        group {
+            show: (obs < 0.996 and glass_auto) and fw_act > 1.5 and fw_act < 2.5
+            body {
+                color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
+                glass: 100%
+                opacity: glass_op * (1 - obs)
+                lens: glass_bend and gbm > 0.5
+                frost: auto
+                refraction: glass_refr
+                dispersion: glass_disp
+                dome: glass_dome
+                milk: glass_milk
+                smoke: glass_smoke
+                tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
+                rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+                shine: pointer
+                shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
+                highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
+                mirror: 100% * (1 - gsk)
+                include "bar_shapes.plm"
+                include "bar_waves_24.plm"
+            }
+        }
+        group {
+            show: (obs < 0.996 and glass_auto) and fw_act > 2.5 and fw_act < 3.5
+            body {
+                color: mix(mix(tint, #000000, cy_dark * cy_k), #000000, 0.7 * glass_smoke)
+                glass: 100%
+                opacity: glass_op * (1 - obs)
+                lens: glass_bend and gbm > 0.5
+                frost: auto
+                refraction: glass_refr
+                dispersion: glass_disp
+                dome: glass_dome
+                milk: glass_milk
+                smoke: glass_smoke
+                tint: 22% + 45% * glass_smoke          // smoke: more of its own colour, darkened below, so it reads at the bar too
+                rim: (10% * glass_rim + 14% * pv * glass_rim) * (1 - gsk)
+                shine: pointer
+                shadow: 0, mix(1 + 6 * drop + 3 * pv, 8, gsk), mix(6 + 14 * drop + 8 * pv, 22, gsk), mix(8% + 16% * drop + 8% * pv, 34%, gsk), mix(deep, #000000, gsk)
+                highlight: 100% * (1 - gsk)          // Soft edges (`gsk`): the desktop widgets' edge, a soft shadow for one (no edge light, highlight or mirror sheen; Dome, Edge thickness, Rainbow fringe and Live bend stay as Settings > Glass has them)
+                mirror: 100% * (1 - gsk)
+                include "bar_shapes.plm"
+                include "bar_waves.plm"
+            }
+        }
+        //  The same shapes again, as flat obsidian: a body with no rim (`rim: 0%`). (Before pleamar 0.4.14 a `rim` that was an expression
+        //  was read as its first number, so `rim: 40% * cas_k` kept 40% of light on the edge with the Cassette off; now it is worked out.)
+        //  Blur behind the obsidian: a glass body asks the compositor for it (100 % glass at 34 %: the request needs glass x opacity of 30 % or more, and a more opaque layer would hide the blur), and the obsidian over it (60 % opaque while blur is on, solid when it is off) hides the glass's look.
+        group {
+            show: (obs > 0.97) and fw_act < 0.5
+            body {
+                color: obsidian
+                glass: 100%
+                lens: false
+                rim: 0%
+                refraction: 0%
+                dispersion: 0%
+                shine: 9000, 9000
+                opacity: obs * 0.34 * (1 - pk)
+                include "bar_shapes.plm"
+            }
+        }
+        group {
+            show: (obs > 0.97) and fw_act > 0.5 and fw_act < 1.5
+            body {
+                color: obsidian
+                glass: 100%
+                lens: false
+                rim: 0%
+                refraction: 0%
+                dispersion: 0%
+                shine: 9000, 9000
+                opacity: obs * 0.34 * (1 - pk)
+                include "bar_shapes.plm"
+                include "bar_waves_12.plm"
+            }
+        }
+        group {
+            show: (obs > 0.97) and fw_act > 1.5 and fw_act < 2.5
+            body {
+                color: obsidian
+                glass: 100%
+                lens: false
+                rim: 0%
+                refraction: 0%
+                dispersion: 0%
+                shine: 9000, 9000
+                opacity: obs * 0.34 * (1 - pk)
+                include "bar_shapes.plm"
+                include "bar_waves_24.plm"
+            }
+        }
+        group {
+            show: (obs > 0.97) and fw_act > 2.5 and fw_act < 3.5
+            body {
+                color: obsidian
+                glass: 100%
+                lens: false
+                rim: 0%
+                refraction: 0%
+                dispersion: 0%
+                shine: 9000, 9000
+                opacity: obs * 0.34 * (1 - pk)
+                include "bar_shapes.plm"
+                include "bar_waves.plm"
+            }
+        }
+        group {
+            show: (obs > 0.004) and fw_act < 0.5
+            body {
+                color: obsidian
+                rim: 0%
+                opacity: obs * (1 - 0.4 * clamp(hy_blur, 0, 1))
+                shadow: 0, 3 + 6 * drop + 3 * pv, 14 + 14 * drop + 8 * pv, (30% + 16% * drop + 8% * pv) * (1 - pk), #000000
+                include "bar_shapes.plm"
+            }
+        }
+        group {
+            show: (obs > 0.004) and fw_act > 0.5 and fw_act < 1.5
+            body {
+                color: obsidian
+                rim: 0%
+                opacity: obs * (1 - 0.4 * clamp(hy_blur, 0, 1))
+                shadow: 0, 3 + 6 * drop + 3 * pv, 14 + 14 * drop + 8 * pv, (30% + 16% * drop + 8% * pv) * (1 - pk), #000000
+                include "bar_shapes.plm"
+                include "bar_waves_12.plm"
+            }
+        }
+        group {
+            show: (obs > 0.004) and fw_act > 1.5 and fw_act < 2.5
+            body {
+                color: obsidian
+                rim: 0%
+                opacity: obs * (1 - 0.4 * clamp(hy_blur, 0, 1))
+                shadow: 0, 3 + 6 * drop + 3 * pv, 14 + 14 * drop + 8 * pv, (30% + 16% * drop + 8% * pv) * (1 - pk), #000000
+                include "bar_shapes.plm"
+                include "bar_waves_24.plm"
+            }
+        }
+        group {
+            show: (obs > 0.004) and fw_act > 2.5 and fw_act < 3.5
+            body {
+                color: obsidian
+                rim: 0%
+                opacity: obs * (1 - 0.4 * clamp(hy_blur, 0, 1))
+                shadow: 0, 3 + 6 * drop + 3 * pv, 14 + 14 * drop + 8 * pv, (30% + 16% * drop + 8% * pv) * (1 - pk), #000000
+                include "bar_shapes.plm"
+                include "bar_waves.plm"
+            }
+        }
+        //  The Cassette's plastic over it (see `cas_k`): a lit lip, a dark outline, a hard shadow.
+        group {
+            show: (cas_k > 0.004) and fw_act < 0.5
+            body {
+                color: obsidian
+                rim: 40% * cas_k
+                border: 1.7 * u * cas_k, deep
+                shadow: 4.5 * u * cas_k, 5.5 * u * cas_k, 0, 55% * cas_k, deep
+                opacity: cas_k
+                include "bar_shapes.plm"
+            }
+        }
+        group {
+            show: (cas_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
+            body {
+                color: obsidian
+                rim: 40% * cas_k
+                border: 1.7 * u * cas_k, deep
+                shadow: 4.5 * u * cas_k, 5.5 * u * cas_k, 0, 55% * cas_k, deep
+                opacity: cas_k
+                include "bar_shapes.plm"
+                include "bar_waves_12.plm"
+            }
+        }
+        group {
+            show: (cas_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
+            body {
+                color: obsidian
+                rim: 40% * cas_k
+                border: 1.7 * u * cas_k, deep
+                shadow: 4.5 * u * cas_k, 5.5 * u * cas_k, 0, 55% * cas_k, deep
+                opacity: cas_k
+                include "bar_shapes.plm"
+                include "bar_waves_24.plm"
+            }
+        }
+        group {
+            show: (cas_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
+            body {
+                color: obsidian
+                rim: 40% * cas_k
+                border: 1.7 * u * cas_k, deep
+                shadow: 4.5 * u * cas_k, 5.5 * u * cas_k, 0, 55% * cas_k, deep
+                opacity: cas_k
+                include "bar_shapes.plm"
+                include "bar_waves.plm"
+            }
+        }
+        //  The UwU's candy plastic over it: a pastel gradient across the whole screen (pink, lilac, sky, mint), a thick grape outline, a lit lip and a hard pink shadow.
+        group {
+            show: (uwu_k > 0.004) and fw_act < 0.5
+            body {
+                gradient: 0, 0 to screen.width, screen.height, #ffb3dc, #cfc4ff 38%, #aab4ff 68%, #ffd0ea
+                rim: 55% * uwu_k
+                border: 3 * u * uwu_k, deep
+                shadow: 4 * u * uwu_k, 5 * u * uwu_k, 0, 90% * uwu_k, mix(deep, #ff6ec7, 0.75)
+                opacity: uwu_k
+                include "bar_shapes.plm"
+            }
+        }
+        group {
+            show: (uwu_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
+            body {
+                gradient: 0, 0 to screen.width, screen.height, #ffb3dc, #cfc4ff 38%, #aab4ff 68%, #ffd0ea
+                rim: 55% * uwu_k
+                border: 3 * u * uwu_k, deep
+                shadow: 4 * u * uwu_k, 5 * u * uwu_k, 0, 90% * uwu_k, mix(deep, #ff6ec7, 0.75)
+                opacity: uwu_k
+                include "bar_shapes.plm"
+                include "bar_waves_12.plm"
+            }
+        }
+        group {
+            show: (uwu_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
+            body {
+                gradient: 0, 0 to screen.width, screen.height, #ffb3dc, #cfc4ff 38%, #aab4ff 68%, #ffd0ea
+                rim: 55% * uwu_k
+                border: 3 * u * uwu_k, deep
+                shadow: 4 * u * uwu_k, 5 * u * uwu_k, 0, 90% * uwu_k, mix(deep, #ff6ec7, 0.75)
+                opacity: uwu_k
+                include "bar_shapes.plm"
+                include "bar_waves_24.plm"
+            }
+        }
+        group {
+            show: (uwu_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
+            body {
+                gradient: 0, 0 to screen.width, screen.height, #ffb3dc, #cfc4ff 38%, #aab4ff 68%, #ffd0ea
+                rim: 55% * uwu_k
+                border: 3 * u * uwu_k, deep
+                shadow: 4 * u * uwu_k, 5 * u * uwu_k, 0, 90% * uwu_k, mix(deep, #ff6ec7, 0.75)
+                opacity: uwu_k
+                include "bar_shapes.plm"
+                include "bar_waves.plm"
+            }
+        }
+        //  The Milk's body: two layers of the same pale material, one casting a white light up and to the left, the other a soft dark shade down and to the right.
+        group {
+            show: (milk_k > 0.004) and fw_act < 0.5
+            body {
+                color: obsidian
+                rim: 0%
+                shadow: -3 * u * milk_k, -3 * u * milk_k, 8 * u * milk_k, 38% * milk_k, #ffffff
+                opacity: milk_k
+                include "bar_shapes.plm"
+            }
+        }
+        group {
+            show: (milk_k > 0.004) and fw_act < 0.5
+            body {
+                color: obsidian
+                rim: 0%
+                shadow: 3 * u * milk_k, 4 * u * milk_k, 10 * u * milk_k, 28% * milk_k, deep
+                opacity: milk_k
+                include "bar_shapes.plm"
+            }
+        }
+        group {
+            show: (milk_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
+            body {
+                color: obsidian
+                rim: 0%
+                shadow: -3 * u * milk_k, -3 * u * milk_k, 8 * u * milk_k, 38% * milk_k, #ffffff
+                opacity: milk_k
+                include "bar_shapes.plm"
+                include "bar_waves_12.plm"
+            }
+        }
+        group {
+            show: (milk_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
+            body {
+                color: obsidian
+                rim: 0%
+                shadow: 3 * u * milk_k, 4 * u * milk_k, 10 * u * milk_k, 28% * milk_k, deep
+                opacity: milk_k
+                include "bar_shapes.plm"
+                include "bar_waves_12.plm"
+            }
+        }
+        group {
+            show: (milk_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
+            body {
+                color: obsidian
+                rim: 0%
+                shadow: -3 * u * milk_k, -3 * u * milk_k, 8 * u * milk_k, 38% * milk_k, #ffffff
+                opacity: milk_k
+                include "bar_shapes.plm"
+                include "bar_waves_24.plm"
+            }
+        }
+        group {
+            show: (milk_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
+            body {
+                color: obsidian
+                rim: 0%
+                shadow: 3 * u * milk_k, 4 * u * milk_k, 10 * u * milk_k, 28% * milk_k, deep
+                opacity: milk_k
+                include "bar_shapes.plm"
+                include "bar_waves_24.plm"
+            }
+        }
+        group {
+            show: (milk_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
+            body {
+                color: obsidian
+                rim: 0%
+                shadow: -3 * u * milk_k, -3 * u * milk_k, 8 * u * milk_k, 38% * milk_k, #ffffff
+                opacity: milk_k
+                include "bar_shapes.plm"
+                include "bar_waves.plm"
+            }
+        }
+        group {
+            show: (milk_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
+            body {
+                color: obsidian
+                rim: 0%
+                shadow: 3 * u * milk_k, 4 * u * milk_k, 10 * u * milk_k, 28% * milk_k, deep
+                opacity: milk_k
+                include "bar_shapes.plm"
+                include "bar_waves.plm"
+            }
+        }
+        //  The Proxy's body: flat near-black plates with a thin pale outline and a hard offset edge in the second accent, like the HUD's own panels. Solid, so the glass is off (`obs`), as with the plastics.
+        group {
+            show: (px_k > 0.004) and fw_act < 0.5
+            body {
+                color: obsidian
+                rim: 0%
+                border: 1.4 * u * px_k, mix(#e8f1f5, obsidian, 0.4)
+                shadow: 2.5 * u * px_k, 3 * u * px_k, 0, 85% * px_k, deep
+                opacity: px_k
+                include "bar_shapes.plm"
+            }
+        }
+        group {
+            show: (px_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
+            body {
+                color: obsidian
+                rim: 0%
+                border: 1.4 * u * px_k, mix(#e8f1f5, obsidian, 0.4)
+                shadow: 2.5 * u * px_k, 3 * u * px_k, 0, 85% * px_k, deep
+                opacity: px_k
+                include "bar_shapes.plm"
+                include "bar_waves_12.plm"
+            }
+        }
+        group {
+            show: (px_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
+            body {
+                color: obsidian
+                rim: 0%
+                border: 1.4 * u * px_k, mix(#e8f1f5, obsidian, 0.4)
+                shadow: 2.5 * u * px_k, 3 * u * px_k, 0, 85% * px_k, deep
+                opacity: px_k
+                include "bar_shapes.plm"
+                include "bar_waves_24.plm"
+            }
+        }
+        group {
+            show: (px_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
+            body {
+                color: obsidian
+                rim: 0%
+                border: 1.4 * u * px_k, mix(#e8f1f5, obsidian, 0.4)
+                shadow: 2.5 * u * px_k, 3 * u * px_k, 0, 85% * px_k, deep
+                opacity: px_k
+                include "bar_shapes.plm"
+                include "bar_waves.plm"
+            }
+        }
+        //  The Paper's body: a sheet of cream paper with a worn, brownish edge and a soft shadow underneath, as if laid on the desk. Solid, so the glass is off (`obs`), as with the plastics.
+        group {
+            show: (pp_k > 0.004) and fw_act < 0.5
+            body {
+                color: obsidian
+                rim: 0%
+                border: 1.2 * u * pp_k, mix(deep, obsidian, 0.55)
+                shadow: 1.5 * u * pp_k, 3.5 * u * pp_k, 9 * u * pp_k, 42% * pp_k, deep
+                opacity: pp_k
+                include "bar_shapes.plm"
+            }
+        }
+        group {
+            show: (pp_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
+            body {
+                color: obsidian
+                rim: 0%
+                border: 1.2 * u * pp_k, mix(deep, obsidian, 0.55)
+                shadow: 1.5 * u * pp_k, 3.5 * u * pp_k, 9 * u * pp_k, 42% * pp_k, deep
+                opacity: pp_k
+                include "bar_shapes.plm"
+                include "bar_waves_12.plm"
+            }
+        }
+        group {
+            show: (pp_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
+            body {
+                color: obsidian
+                rim: 0%
+                border: 1.2 * u * pp_k, mix(deep, obsidian, 0.55)
+                shadow: 1.5 * u * pp_k, 3.5 * u * pp_k, 9 * u * pp_k, 42% * pp_k, deep
+                opacity: pp_k
+                include "bar_shapes.plm"
+                include "bar_waves_24.plm"
+            }
+        }
+        group {
+            show: (pp_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
+            body {
+                color: obsidian
+                rim: 0%
+                border: 1.2 * u * pp_k, mix(deep, obsidian, 0.55)
+                shadow: 1.5 * u * pp_k, 3.5 * u * pp_k, 9 * u * pp_k, 42% * pp_k, deep
+                opacity: pp_k
+                include "bar_shapes.plm"
+                include "bar_waves.plm"
+            }
+        }
+        //  The Doodle's body: a sheet of paper with a thin ink outline (`ink`) and a solid ink shadow off to the bottom right (the same shape again, in ink, moved), no rim. Solid, so the glass is off (`obs`).
+        group {
+            move: 3.5 * u, 3.5 * u
+            group {
+                show: (dd_k > 0.004) and fw_act < 0.5
+                body {
+                    color: ink
+                    rim: 0%
+                    opacity: dd_k
+                    include "bar_shapes.plm"
+                }
+            }
+        }
+        group {
+            show: (dd_k > 0.004) and fw_act < 0.5
+            body {
+                color: obsidian
+                rim: 0%
+                border: 2.8 * u * dd_k, ink
+                opacity: dd_k
+                include "bar_shapes.plm"
+            }
+        }
+        group {
+            move: 3.5 * u, 3.5 * u
+            group {
+                show: (dd_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
+                body {
+                    color: ink
+                    rim: 0%
+                    opacity: dd_k
+                    include "bar_shapes.plm"
+                    include "bar_waves_12.plm"
+                }
+            }
+        }
+        group {
+            show: (dd_k > 0.004) and fw_act > 0.5 and fw_act < 1.5
+            body {
+                color: obsidian
+                rim: 0%
+                border: 2.8 * u * dd_k, ink
+                opacity: dd_k
+                include "bar_shapes.plm"
+                include "bar_waves_12.plm"
+            }
+        }
+        group {
+            move: 3.5 * u, 3.5 * u
+            group {
+                show: (dd_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
+                body {
+                    color: ink
+                    rim: 0%
+                    opacity: dd_k
+                    include "bar_shapes.plm"
+                    include "bar_waves_24.plm"
+                }
+            }
+        }
+        group {
+            show: (dd_k > 0.004) and fw_act > 1.5 and fw_act < 2.5
+            body {
+                color: obsidian
+                rim: 0%
+                border: 2.8 * u * dd_k, ink
+                opacity: dd_k
+                include "bar_shapes.plm"
+                include "bar_waves_24.plm"
+            }
+        }
+        group {
+            move: 3.5 * u, 3.5 * u
+            group {
+                show: (dd_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
+                body {
+                    color: ink
+                    rim: 0%
+                    opacity: dd_k
+                    include "bar_shapes.plm"
+                    include "bar_waves.plm"
+                }
+            }
+        }
+        group {
             show: (dd_k > 0.004) and fw_act > 2.5 and fw_act < 3.5
-            include "bar_shapes.plm"
-            include "bar_waves.plm"
+            body {
+                color: obsidian
+                rim: 0%
+                border: 2.8 * u * dd_k, ink
+                opacity: dd_k
+                include "bar_shapes.plm"
+                include "bar_waves.plm"
+            }
         }
         //  The Paper's torn edge, worn rim and grain on every drawer, from the first moment it opens: its box follows the drawer's own size and wobble (the same sums as its body in bar_shapes.plm), and its noise is tied to the panel's sides, so the edge opens, closes and jiggles with the panel.
         group {
