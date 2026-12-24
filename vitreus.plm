@@ -8259,6 +8259,7 @@ scene Vitreus {
     //  On the Island the drawers hang fused from the pill (their tops inside it, as the glass melts them into it, pages/bar_shapes.plm): a leaning top edge or
     //  top corner would cross the pill instead. There they stand straight (`pxk_plain` is 0) and their paths are cut at the pill's bottom edge
     //  (the clip in pages/bar_glass.plm), so the drawer and the pill read as one silhouette. The add-on drawer only hangs from the pill when it is on it (`axb`).
+    //  A calendar or launcher as wide as the pill (`dc.tf`, `dl.f` at 1) covers it whole: that one is a plate of its own, and keeps its lean and its whole outline.
     let pxk_plain = 1 - if(fm < 0.5, 1, 0)
     let pxk_drawer_cx = dk.ex
     let pxk_drawer_cy = dk.ey - sg.up / 2
@@ -8272,7 +8273,7 @@ scene Vitreus {
     let pxk_cdrawer_w = dc.ew * (1 + dj.stretch - 0.07 * dc.bell + 0.003 * wobble)
     let pxk_cdrawer_h = dc.eh * (1 - dj.stretch * 0.5 - 0.002 * wobble) + sg.up
     let pxk_cdrawer_r = max(0, min(mix(min(dc.ew, dc.eh) / 2, rc, clamp(dc0 * 1.6 - 0.1, 0, 1)), 0.45 * max(0.1, min(pxk_cdrawer_w, pxk_cdrawer_h))))
-    let pxk_cdrawer_sk = min(clamp(pxk_cdrawer_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_cdrawer_h)) * pxk_plain
+    let pxk_cdrawer_sk = min(clamp(pxk_cdrawer_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_cdrawer_h)) * mix(pxk_plain, 1, clamp(dc.tf * 4 - 3, 0, 1))
     let pxk_cdrawer_l = sqrt(pxk_cdrawer_sk * pxk_cdrawer_sk + pxk_cdrawer_h * pxk_cdrawer_h) + 0.01
     let pxk_sdrawer_cx = ds.ex
     let pxk_sdrawer_cy = ds.ey
@@ -8286,7 +8287,7 @@ scene Vitreus {
     let pxk_ldrawer_w = dl.ew * (1 + dj.stretch - 0.07 * dl.bell + 0.003 * wobble)
     let pxk_ldrawer_h = dl.eh * (1 - dj.stretch * 0.5 - 0.002 * wobble)
     let pxk_ldrawer_r = max(0, min(mix(min(dl.ew, dl.eh) / 2, rc, clamp(dl0 * 1.6 - 0.1, 0, 1)), 0.45 * max(0.1, min(pxk_ldrawer_w, pxk_ldrawer_h))))
-    let pxk_ldrawer_sk = min(clamp(pxk_ldrawer_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_ldrawer_h)) * pxk_plain
+    let pxk_ldrawer_sk = min(clamp(pxk_ldrawer_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_ldrawer_h)) * mix(pxk_plain, 1, clamp(dl.f * 4 - 3, 0, 1))
     let pxk_ldrawer_l = sqrt(pxk_ldrawer_sk * pxk_ldrawer_sk + pxk_ldrawer_h * pxk_ldrawer_h) + 0.01
     let pxk_xdrawer_cx = dax.ex + (dax.br - dax.bl) / 2 + if(dax0 > 0.002, 0, 30000)
     let pxk_xdrawer_cy = dax.ey + (dax.bb - dax.bt) / 2
