@@ -1,0 +1,38 @@
+name: Record the update count
+# GitHub keeps only the running total of the `updated` downloads (release-counter.yml), so once a day this writes the total
+# down: a line in `update-counts.csv`, attached to the v1.0.0 release. It is not committed: a commit a day on main would show
+# everybody an update a day. 07:05 UTC is just after midnight at UTC-7, so `since_last` is about one day there.
+on:
+  schedule: [{ cron: "5 7 * * *" }]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: update-counts }
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add today's total to update-counts.csv
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HOME_TAG: v1.0.0   # always this release, so the history stays in one place when a newer one comes out
+        run: |
+          set -euo pipefail
+          f=update-counts.csv
+          # every release has its own `updated`, each with its own count: the total is all of them
+          total=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].assets[] | select(.name == "updated") | .download_count' | awk '{ n += $1 } END { print n + 0 }')
+          # a history that is there but cannot be fetched stops the run, instead of being replaced by an empty one
+          names=$(gh release view "$HOME_TAG" --json assets --jq '.assets[].name')
+          if grep -qx "$f" <<< "$names"; then
+            gh release download "$HOME_TAG" --pattern "$f" --clobber
+            last=$(tail -n 1 "$f" | cut -d, -f2)
+            since=$((total - last))
+          else
+            echo "time_utc,total,since_last" > "$f"
+            since=
+          fi
+          echo "$(date -u +%Y-%m-%dT%H:%MZ),$total,$since" >> "$f"
+          cat "$f"   # in the log too: a copy, should the upload fail after the old file is gone
+          gh release upload "$HOME_TAG" "$f" --clobber
