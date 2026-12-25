@@ -38,7 +38,7 @@ The packages `install.sh` installs (from pacman; `iris-colors` and `mpvpaper` co
 | `jq` | Snap finding the focused monitor and its windows |
 | `power-profiles-daemon` | the power profile |
 | `polkit`, `python-gobject` | the authentication dialog |
-| `python-pyte`, `ttf-space-mono-nerd` | myPad's terminal |
+| `ttf-space-mono-nerd` | monospaced text: the terminal, the system page, the glass bar's figures |
 | `python` 3.11 or newer | reads the theme `.toml` files (`bin/vitreus-themes`) and sets up the font for each theme |
 | `gcc`, `pkgconf`, `wayland`, `wayland-protocols` | building Caffeine's idle inhibitor (`bin/vitreus-inhibit.c`) |
 | `glib2` | `gio`: the Trash and Open With in Files and View |

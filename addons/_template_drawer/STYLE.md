@@ -70,7 +70,7 @@ What is inside arrives as the Control Center's does: after the glass has started
 
 ## Size
 
-A scene may hold **65 536 properties**, and every copy of a model's rows counts, whether the row is used or not. So draw an icon set from one table of strokes looked up with `pick(k, …)` (see `PIcon`) and cap how many rows a model holds. Check with `pleamar --check addon.plm`: it prints the number. A panel that is too heavy does not just run slowly: its frames stop it answering the pointer.
+Every **property** of a scene costs memory and time to load, and every copy of a model's rows counts, whether the row is used or not. So draw an icon set from one table of strokes looked up with `pick(k, …)` (see `PIcon`) and cap how many rows a model holds. Check with `pleamar --check addon.plm`: it prints the number. A panel that is too heavy does not just run slowly: its frames stop it answering the pointer.
 
 ## Secrets
 

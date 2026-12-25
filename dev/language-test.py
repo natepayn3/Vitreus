@@ -12,6 +12,7 @@ Fast: reads the files and runs `pleamar --check`. Needs no display. Exits 0 when
 """
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -103,10 +104,19 @@ for code in codes:
             check(slots(key) == slots(val), "lang/%s/%s: %r keeps its slots %s" % (code, f, key, slots(key)), quiet=True)
 check(rows > 0, "%d rows read, each with the slots of its key" % rows)
 
-for scene in lists:
-    path = "vitreus.plm" if scene == "vitreus" else "%s/%s.plm" % (scene, scene)
-    r = subprocess.run(["pleamar", "--check", path], cwd=ROOT, capture_output=True, text=True)
-    bad = [l for l in (r.stdout + r.stderr).splitlines() if l.startswith(("error", "warn"))]
-    check(r.returncode == 0 and not bad, "pleamar --check %s" % path)
+# (the palettes are made when the shell first runs and are not in git: a fresh checkout is checked in a copy that has the default ones)
+with tempfile.TemporaryDirectory() as tmp:
+    where = ROOT
+    if not all(os.path.exists(os.path.join(ROOT, p + ".plm")) for p in ("palette", "wm-palette")):
+        where = os.path.join(tmp, "vitreus")
+        shutil.copytree(ROOT, where, symlinks=True, ignore=shutil.ignore_patterns(".git", "screenshots", "target"))
+        for p in ("palette", "wm-palette"):
+            if not os.path.exists(os.path.join(where, p + ".plm")):
+                shutil.copy(os.path.join(where, p + ".default.plm"), os.path.join(where, p + ".plm"))
+    for scene in lists:
+        path = "vitreus.plm" if scene == "vitreus" else "%s/%s.plm" % (scene, scene)
+        r = subprocess.run(["pleamar", "--check", path], cwd=where, capture_output=True, text=True)
+        bad = [l for l in (r.stdout + r.stderr).splitlines() if l.startswith(("error", "warn"))]
+        check(r.returncode == 0 and not bad, "pleamar --check %s" % path)
 
 sys.exit(0 if ok else 1)

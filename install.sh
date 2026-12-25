@@ -121,12 +121,12 @@ fonts_fuzzy="$data/fonts/FuzzyBubbles"
 fonts_kalam="$data/fonts/Kalam"
 
 # Official-repo packages, then AUR ones: what each is for is in docs/INSTALL.md.
-pacman_pkgs="gcc pkgconf wayland wayland-protocols git curl jq python fontconfig socat glib2 file imagemagick cava playerctl networkmanager bluez bluez-utils brightnessctl hypridle libnotify xdg-user-dirs xdg-utils wl-clipboard cliphist awww ffmpeg yt-dlp xdg-desktop-portal-gtk grim slurp wf-recorder power-profiles-daemon pacman-contrib polkit python-gobject python-pyte python-pillow fastfetch ttf-space-mono-nerd pipewire-audio wireplumber pipewire-pulse pipewire-alsa sound-theme-freedesktop tesseract tesseract-data-eng"
+pacman_pkgs="gcc pkgconf wayland wayland-protocols git curl jq python fontconfig socat glib2 file imagemagick cava playerctl networkmanager bluez bluez-utils brightnessctl hypridle libnotify xdg-user-dirs xdg-utils wl-clipboard cliphist awww ffmpeg yt-dlp xdg-desktop-portal-gtk grim slurp wf-recorder power-profiles-daemon pacman-contrib polkit python-gobject python-pillow fastfetch ttf-space-mono-nerd pipewire-audio wireplumber pipewire-pulse pipewire-alsa sound-theme-freedesktop tesseract tesseract-data-eng"
 aur_pkgs="iris-colors mpvpaper"
 # Debian and Ubuntu: the same list by their names. UNTESTED (written without a Debian machine to try it on), and some of these are
 # not in every release (hypridle, cliphist, wf-recorder...): each is looked up and installed on its own, and a missing one is only said.
 # Not here, because Debian has no package: awww, mpvpaper, hyprsunset, iris, the Space Mono Nerd Font (listed below for hand install).
-apt_pkgs="gcc pkgconf libwayland-dev wayland-protocols git curl jq python3 fontconfig socat libglib2.0-bin file imagemagick cava playerctl network-manager bluez brightnessctl hypridle libnotify-bin xdg-user-dirs xdg-utils wl-clipboard cliphist ffmpeg yt-dlp xdg-desktop-portal-gtk grim slurp wf-recorder power-profiles-daemon polkitd python3-gi python3-pyte python3-pil fastfetch pipewire-bin wireplumber pipewire-pulse pulseaudio-utils sound-theme-freedesktop tesseract-ocr tesseract-ocr-eng"
+apt_pkgs="gcc pkgconf libwayland-dev wayland-protocols git curl jq python3 fontconfig socat libglib2.0-bin file imagemagick cava playerctl network-manager bluez brightnessctl hypridle libnotify-bin xdg-user-dirs xdg-utils wl-clipboard cliphist ffmpeg yt-dlp xdg-desktop-portal-gtk grim slurp wf-recorder power-profiles-daemon polkitd python3-gi python3-pil fastfetch pipewire-bin wireplumber pipewire-pulse pulseaudio-utils sound-theme-freedesktop tesseract-ocr tesseract-ocr-eng"
 
 # Night mode is hyprsunset on Hyprland, and wlsunset everywhere else (niri, pleamar-wm): each is only wanted where its compositor is,
 # and wlsunset also where there is no Hyprland at all. A machine with Hyprland and pleamar-wm gets both. (Here `have` is not defined yet.)
@@ -1044,6 +1044,10 @@ if [ "$action" = uninstall ]; then
         if [ -e "$f" ]; then run rm -f "$f"; fi
     done
     if [ -d "${XDG_CACHE_HOME:-$HOME/.cache}/vitreus-peekrun" ]; then run rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/vitreus-peekrun"; fi
+    # Settings > Umbriel: the include in the compositor's config.toml, and the file it names (before the helper that knows them goes).
+    if [ -f "$conf/umbriel/configs/vitreus.toml" ] && [ -f "$dest/bin/vitreus-umbriel" ]; then
+        run sh "$dest/bin/vitreus-umbriel" drop && say "took Vitreus's settings out of $conf/umbriel/config.toml" || warn "could not take configs/vitreus.toml out of $conf/umbriel/config.toml: do it yourself"
+    fi
     # The helpers: every link in ~/.local/bin that points into Vitreus's folder, whatever this version calls them; and the programs built there.
     for l in "$HOME"/.local/bin/*; do
         [ -L "$l" ] || continue
@@ -1277,7 +1281,7 @@ if $deps; then
     imagemagick     wallpaper thumbnails, the launcher's picture previews, Snap's marked-up picture, and the pictures' own pictures in Files
     wl-clipboard    the launcher copying (wl-copy: results, snippets), and Capture copying a screenshot
     polkit, python-gobject  the authentication dialog (Vitreus asks for your password when something wants admin rights)
-    python-pyte, SpaceMono Nerd Font  the Desk's terminal (pyte keeps its screen; the font is Space Grotesk's monospaced sibling)
+    SpaceMono Nerd Font              monospaced text: the terminal, the system page, the glass bar's figures
     fastfetch, python-pillow  vitfetch, the fetch (bin/vitfetch: fastfetch reads the system, Pillow draws the picture); View plays, cuts and lists pictures with Pillow too
     pipewire (pw-play), sound-theme-freedesktop  the sounds notifications make
     tesseract       reading the text of a screenshot (Copy text, Ask), on the screenshot card, and in Snap (Copy text, Blur private info)

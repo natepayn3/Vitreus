@@ -4299,7 +4299,6 @@ local function iris_palette(json, raw)       -- `raw`: a named palette, whose ac
     local red = ensure_contrast(json_hex(json, "red") or "#ef4444", glass, 3.0, 1)
     return iris_fx.build_palette(bg, surface, fg, dim, accent, red)
 end
-local function apply_iris(json, raw) iris_fx.apply_palette(iris_palette(json, raw)) end
 
 -- The wallpaper's colours as Iris reads them, kept apart from the palette in use: the first card of Settings > Theme shows these whichever
 -- theme is chosen (so it does not follow a named palette, or the greys). Five of the palette's colours, as facts, and in iris-card.json so
@@ -4329,7 +4328,7 @@ function iris_fx.apply_mono()
 end
 
 local function run_iris(path, card_only)
-    -- Dark, and for glass (`--glass` adjusts the background for transparency): see apply_iris. `card_only`: only the Theme card's colours
+    -- Dark, and for glass (`--glass` adjusts the background for transparency): see iris_palette. `card_only`: only the Theme card's colours
     -- are updated, the shell keeps the palette it has (a named one, or the greys).
     run("iris", { "--json-only", "--dark", "1", "--glass", path }, function(out, code)
         if code ~= 0 or not out then return end
@@ -6919,12 +6918,6 @@ local function disp_write_file()
     end)
 end
 
-local function disp_specs_now()           -- what the screens are, as specs: to put back
-    local specs = {}
-    for _, m in ipairs(disp_mons) do specs[m.name] = disp_spec_of(m) end
-    return specs
-end
-
 -- Sends specs to the compositor; answers whether it took them. Under Umbriel this is wlr-randr (already kept
 -- profiles are applied at once, without a trial); on Hyprland it is `hl.monitor` through `hyprctl eval`.
 local function disp_send(specs, then_)
@@ -9345,9 +9338,6 @@ end
     local ROWS = 6
     local MODES = { ["#"] = "files", [">"] = "commands", [":"] = "emoji", ["^"] = "clipboard", ["~"] = "wallpapers", ["@"] = "windows", ["?"] = "web", ["!"] = "web", ["$"] = "snippets", ["="] = "calc", ["+"] = "packages" }
     local LABEL = { apps = "Apps", calc = "Calc", files = "Files", commands = "Commands", emoji = "Emoji", clipboard = "Clipboard", wallpapers = "Wallpapers", windows = "Windows", web = "Web", snippets = "Snippets", packages = "Packages" }
-    local HINT = {
-        apps = "Search apps…  # files  > commands  : emoji  ^ clipboard  ~ wallpapers",
-    }
 
     local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
     local function lq() return text.lq or "" end
@@ -9899,7 +9889,7 @@ end
     S.clip_arm = 0
     S.wipe_row = function()
         local row
-        row = { title = tr("Clear clipboard history"), sub = tr("pins in the Desk stay  ·  Enter to clear"), glyph = "×",
+        row = { title = tr("Clear clipboard history"), sub = tr("pins in myPad stay  ·  Enter to clear"), glyph = "×",
             run = function()
                 local now = os.time()
                 if now - S.clip_arm > 4 then
@@ -10010,9 +10000,9 @@ end
     local function from_kelvin(v, u) if u == "c" then return v - 273.15 elseif u == "f" then return (v - 273.15) * 9 / 5 + 32 end return v end
     local function try_units(q)
         -- A comma is a decimal point when it is the only one and is not followed by exactly three digits ("2,5 km"); otherwise it groups
-        -- thousands ("1,500 m") and goes. (It always went, and 2,5 km was read as 25.)
+        -- thousands ("1,500 m") and goes; after a nought alone it can only be the point ("0,125 kg"). (It always went, and 2,5 km was read as 25.)
         local s = q:lower():gsub("°", "")
-        s = s:gsub("(%d+),(%d+)", function(a, b) if #b == 3 then return a .. b end return a .. "." .. b end)
+        s = s:gsub("(%d+),(%d+)", function(a, b) if #b == 3 and not a:match("^0+$") then return a .. b end return a .. "." .. b end)
         s = s:gsub(",", "")
         -- a percentage: "15% of 80"
         local p, of = s:match("^([%d%.]+)%s*%%%s*of%s+([%d%.]+)$")

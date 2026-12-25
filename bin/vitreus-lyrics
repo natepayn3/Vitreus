@@ -30,15 +30,15 @@ TIMEOUT = 10
 RETRY_NONE = 3 * 86400
 SLACK = 4.0          # seconds a match may differ from the length the player gives
 
-JUNK = re.compile(r"\s*[\(\[\{][^\)\]\}]*(official|video|audio|lyric|lyrics|visuali[sz]er|music video|mv|hd|hq|4k|1080p|720p|remaster|remastered|explicit|clean|full song|color coded)[^\)\]\}]*[\)\]\}]", re.I)
-FEAT = re.compile(r"\s*[\(\[]?\s*(feat\.?|ft\.?|featuring)\s+[^\)\]]*[\)\]]?", re.I)
+JUNK = re.compile(r"\s*[\(\[\{][^\)\]\}]*\b(official|videos?|videoclip|audio|lyrics?|visuali[sz]er|mv|hd|hq|4k|1080p|720p|remaster|remastered|explicit|clean|full song|color coded)\b[^\)\]\}]*[\)\]\}]", re.I)
+FEAT = re.compile(r"(?:\s+|\s*[\(\[]\s*)(feat\.?|ft\.?|featuring)\s+[^\)\]]*[\)\]]?", re.I)
 
 
 def tidy_artist(a):
     a = (a or "").strip()
     a = re.sub(r"\s*-\s*Topic$", "", a, flags=re.I)
     a = re.sub(r"\s*VEVO$", "", a, flags=re.I)
-    a = re.sub(r"\s*(Official|Music)$", "", a, flags=re.I)
+    a = re.sub(r"\s+Official$", "", a, flags=re.I)
     return a.strip()
 
 
@@ -70,7 +70,12 @@ def candidates(artist, title):
         add(m.group(1), FEAT.sub("", m.group(2)))
     add(a, t)
     add(a, FEAT.sub("", t))
-    return out[:5]
+    # (a channel's name, "Somebody Music": tried last, since it may be the band's own, "Roxy Music")
+    short = re.sub(r"\s+Music$", "", a, flags=re.I)
+    del out[5:]
+    if short != a:
+        add(short, FEAT.sub("", t))
+    return out
 
 
 def get_json(url):

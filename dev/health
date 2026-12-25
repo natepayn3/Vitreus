@@ -25,7 +25,7 @@ import argparse, collections, json, os, re, shutil, subprocess, sys, time
 SRC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RIG = os.environ.get("RIG", "/tmp/vrig")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "vitreus", "health")
-PROP_LIMIT = 65536
+PROP_BUDGET = 100000        # pleamar has no ceiling (since 0.8): past this a scene costs a lot of memory and time to read (as LIMIT in logic/bar_monitors.luau)
 
 PANELS = ["calendar", "controls", "player", "volume", "notif", "settings", "launch", "tray", "desk"]
 PAGES = ["pg_wall", "pg_glass", "pg_disp", "pg_bar", "pg_night", "pg_hypr", "pg_about", "pg_sys", "pg_nt", "pg_lock", "pg_wm", "pg_vpn",
@@ -177,8 +177,8 @@ def static():
         m = re.search(r"ok · (\d+) properties", text)
         props = int(m.group(1)) if m else 0
         notes = [l for l in text.splitlines() if ": ok" not in l and l.strip()]
-        if props > 0.9 * PROP_LIMIT:
-            mark("warn", "static", f"{rel}: {props} properties, {props * 100 // PROP_LIMIT}% of the {PROP_LIMIT} a scene may hold")
+        if props > 0.9 * PROP_BUDGET:
+            mark("warn", "static", f"{rel}: {props} properties, {props * 100 // PROP_BUDGET}% of the {PROP_BUDGET} we keep a scene under")
         for l in notes[:5]:
             mark("warn", "static", f"{rel}: {l.strip()}")
     if not bad:

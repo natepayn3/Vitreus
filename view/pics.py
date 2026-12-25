@@ -168,7 +168,8 @@ def write(src, out, box, turns):
         shots[0].save(out, **how)
         return
     icc, dpi, kept = im.info.get("icc_profile"), im.info.get("dpi"), dict(getattr(im, "text", {}) or {})
-    if im.format == "JPEG" and kind in ("jpg", "jpeg", "jpe", "jfif"):
+    # (MPO: a JPEG with a second picture in it, as many cameras and phones write)
+    if im.format in ("JPEG", "MPO") and kind in ("jpg", "jpeg", "jpe", "jfif"):
         from PIL import JpegImagePlugin
         how = dict(qtables=im.quantization, optimize=True)     # (as fine as it was)
         sub = JpegImagePlugin.get_sampling(im)

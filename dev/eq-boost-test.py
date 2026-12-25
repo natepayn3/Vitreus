@@ -149,7 +149,8 @@ def main():
     check_missing_plugins()
     if not eq.limiter_available():
         fail("lsp-plugins-lv2 (limiter_mono) not found: install it to test the Boost")
-    target = eq.real_default() or eq.default_sink()
+    eq.remember_output = lambda *_: None                 # (the output the EQ in use remembers is not this test's to change)
+    target = eq.wanted_output()[0]
     before = eq.default_sink()
     eq.gains = [6, 5, 3, 1, 0, 0, 0, 0, 0, 0]
     eq.boost = 6.0

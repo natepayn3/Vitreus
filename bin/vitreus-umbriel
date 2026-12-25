@@ -75,24 +75,29 @@ add_include() {
             fi = 0
             for (i = inc + 1; i <= end; i++) if (line[i] ~ /^[ \t]*files[ \t]*=/) { fi = i; break }
             if (!fi) die_missing()
-            # A one-line array: the entry goes before its last `]`, after a comma unless it is empty.
-            if (line[fi] ~ /\[/ && line[fi] ~ /\]/) {
-                ln = line[fi]
-                for (i = length(ln); i > 0; i--) if (substr(ln, i, 1) == "]") break
-                if (i == 0) die_missing()
-                before = substr(ln, 1, i - 1)
-                rest = before
-                sub(/[ \t]+$/, "", rest)
-                sep = (rest ~ /\[$/) ? "" : ", "
-                line[fi] = before sep "\"configs/vitreus.toml\"" substr(ln, i)
-            } else {                           # one entry a line: before the closing bracket
-                ci = 0
-                for (i = fi + 1; i <= end; i++) if (line[i] ~ /^[ \t]*\]/) { ci = i; break }
-                if (!ci) die_missing()
-                for (j = n; j > ci - 1; j--) line[j + 1] = line[j]
-                line[ci] = "  \"configs/vitreus.toml\","
-                n++
+            # The array is read a letter at a time, past its strings and comments, for its closing bracket (cl, cc) and the last thing
+            # before it (sl, sc): a comma goes after that when it is an entry that has none, as TOML lets the last one be.
+            sq = sprintf("%c", 39)
+            for (i = fi; i <= end && !cl; i++) {
+                ln = line[i]; len = length(ln)
+                for (j = (i == fi) ? index(ln, "=") + 1 : 1; j <= len; j++) {
+                    c = substr(ln, j, 1)
+                    if (c == "#") break
+                    if (c == " " || c == "\t" || c == "\r") continue
+                    if (!open) { if (c != "[") die_missing(); open = 1; sl = i; sc = j; last = c; continue }
+                    if (c == "]") { cl = i; cc = j; break }
+                    if (c == "\"" || c == sq) {
+                        for (j++; j <= len && substr(ln, j, 1) != c; j++) if (c == "\"" && substr(ln, j, 1) == "\\") j++
+                    }
+                    sl = i; sc = j; last = c
+                }
             }
+            if (!cl) die_missing()
+            ours = "\"configs/vitreus.toml\""
+            if (trim(substr(line[cl], 1, cc - 1)) == "") ours = "  " ours ",\n"      # (one entry a line)
+            else if (last != "[") ours = " " ours
+            line[cl] = substr(line[cl], 1, cc - 1) ours substr(line[cl], cc)
+            if (last != "[" && last != ",") line[sl] = substr(line[sl], 1, sc) "," substr(line[sl], sc + 1)
             for (i = 1; i <= n; i++) print line[i]
         }
         function die_missing() {

@@ -40,7 +40,8 @@ fi
 have() { command -v "$1" > /dev/null 2>&1; }
 types=$(sed -n 's/^MimeType=//p' "$here/vitreus-view.desktop" | tr ';' ' ')
 # What the person chose for a kind (its line in the [Default Applications] part of mimeapps.list), not what the desktop's order would give.
-explicit() { awk -v t="$1" '/^\[/ { d = ($0 == "[Default Applications]") } d && index($0, t "=") == 1 { sub(/^[^=]*=/, ""); sub(/;.*/, ""); print; exit }' "$mimeapps" 2> /dev/null; }
+# (`|| true`: on a new system there is no mimeapps.list yet, and awk's error for that ended the script before anything was set)
+explicit() { awk -v t="$1" '/^\[/ { d = ($0 == "[Default Applications]") } d && index($0, t "=") == 1 { sub(/^[^=]*=/, ""); sub(/;.*/, ""); print; exit }' "$mimeapps" 2> /dev/null || true; }
 refresh_caches() {
     have update-desktop-database && update-desktop-database "$data/applications" 2> /dev/null || true
     have gtk-update-icon-cache && [ -f "$data/icons/hicolor/index.theme" ] && gtk-update-icon-cache -q -t -f "$data/icons/hicolor" 2> /dev/null || true

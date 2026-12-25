@@ -226,45 +226,34 @@ return function(with_dirs)
         end
         return table.concat(out)
     end
-    -- An empty object and an empty list decode to the same empty table, so "Tidy JSON" printed `{}` as `[]`. Each `{}` outside a string is
-    -- given this one key before decoding, and `pretty` prints a table holding only it as `{}`.
-    local EMPTY = "__vitreus_empty_object__"
-    local function mark_empty(t)
-        local out, i, n = {}, 1, #t
+    -- JSON laid out again, two spaces a level: the text itself, with only the blanks between its parts changed. (It used to be decoded and
+    -- written anew, which lost every `null`, rounded long numbers and put the keys in another order.) The text must be valid JSON.
+    local function pretty(t)
+        local out, i, n, depth = {}, 1, #t, 0
+        local function put(x) out[#out + 1] = x end
+        local function line() put("\n" .. ("  "):rep(depth)) end
         while i <= n do
             local c = t:sub(i, i)
             if c == '"' then
                 local j = i + 1
                 while j <= n and t:sub(j, j) ~= '"' do j = j + (t:sub(j, j) == "\\" and 2 or 1) end
-                out[#out + 1] = t:sub(i, j)
+                put(t:sub(i, j))
                 i = j + 1
+            elseif c == "{" or c == "[" then
+                local e = t:match("^.%s*[%]}]()", i)
+                if e then put(c == "{" and "{}" or "[]"); i = e
+                else put(c); depth = depth + 1; line(); i = i + 1 end
+            elseif c == "}" or c == "]" then depth = math.max(depth - 1, 0); line(); put(c); i = i + 1
+            elseif c == "," then put(c); line(); i = i + 1
+            elseif c == ":" then put(": "); i = i + 1
+            elseif c:match("%s") then i = i + 1
             else
-                local e = c == "{" and t:match("^{%s*}()", i)
-                if e then out[#out + 1] = '{"' .. EMPTY .. '":0}'; i = e
-                else out[#out + 1] = c; i = i + 1 end
+                local e = t:match('^[^%s%[%]{},:"]+()', i)
+                put(t:sub(i, e - 1))
+                i = e
             end
         end
         return table.concat(out)
-    end
-    local function pretty(v, ind)
-        ind = ind or ""
-        local nx = ind .. "  "
-        if type(v) == "table" then
-            if v[EMPTY] == 0 and next(v, EMPTY) == nil and next(v) == EMPTY then return "{}" end
-            if #v > 0 or next(v) == nil then
-                if next(v) == nil then return "[]" end
-                local parts = {}
-                for _, x in ipairs(v) do parts[#parts + 1] = nx .. pretty(x, nx) end
-                return "[\n" .. table.concat(parts, ",\n") .. "\n" .. ind .. "]"
-            end
-            local keys = {}
-            for k in pairs(v) do keys[#keys + 1] = tostring(k) end
-            table.sort(keys)
-            local parts = {}
-            for _, k in ipairs(keys) do parts[#parts + 1] = nx .. json.encode(k) .. ": " .. pretty(v[k], nx) end
-            return "{\n" .. table.concat(parts, ",\n") .. "\n" .. ind .. "}"
-        end
-        return json.encode(v)
     end
     on("clip_menu_open", function(i)
         i = tonumber(i) or -1
@@ -320,9 +309,8 @@ return function(with_dirs)
             elseif what == 1 then out = (t:lower():gsub("\xC3([\x80-\x9E])", function(c) return c == "\x97" and "\xC3\x97" or "\xC3" .. string.char(c:byte() + 0x20) end))
             elseif what == 2 then out = (t:gsub("^%s+", ""):gsub("%s+$", ""):gsub("[ \t]+\n", "\n"))
             elseif what == 3 then
-                local ok, d = pcall(json.decode, mark_empty(t))
-                if not ok then msg("That is not JSON"); return end
-                out = pretty(d)
+                if not pcall(json.decode, t) then msg("That is not JSON"); return end
+                out = pretty(t)
             elseif what == 4 then out = (t:gsub("%+", " "):gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end))
             elseif what == 5 then
                 out = unb64(t)
