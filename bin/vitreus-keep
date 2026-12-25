@@ -146,6 +146,10 @@ while :; do
     # The themes (themes/*.toml and the person's own folder) first: the font setup and the shell both read the list it leaves in the data folder.
     "$(dirname "$(readlink -f "$0")")/vitreus-themes" "$data" 2>/dev/null || true
     "$(dirname "$(readlink -f "$0")")/vitreus-palettes" "$data" 2>/dev/null || true
+    # Whether Live bend starts on (a dedicated card draws the desktop), for someone who has not chosen: looked at once, see bin/vitreus-glass-card.
+    if [ "$name" = vitreus ] && [ ! -e "$data/glass-card.json" ]; then
+        timeout 10 "$(dirname "$(readlink -f "$0")")/vitreus-glass-card" "$data" 2>/dev/null || true
+    fi
     # A scene that draws only in "Space Grotesk" says so with a line `// vitreus-fonts: lean`, and is started with a font setup of the person's own
     # fonts and two fallbacks instead of every font on the system: pleamar reads every font fontconfig names at each start (no cache), which took
     # several seconds per scene at login, with all of them starting at once (bin/vitreus-fonts).

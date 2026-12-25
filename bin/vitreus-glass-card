@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""vitreus-glass-card DATADIR: whether Live bend starts on, for someone who has not chosen: writes DATADIR/glass-card.json, {"live": true|false, "card": name}.
+
+On when a dedicated card draws the desktop. Not merely when there is one: pleamar draws on the compositor's card, which on most laptops with two is
+the integrated one, and a shell made to draw on the other card gets every capture across from one to the other (artifacts: issue #44). So: every
+monitor in use is on a dedicated card, and, where there is more than one card, the machine started on one of those (`boot_vga`). Unclear is off.
+Vulkan says which cards are dedicated ("discrete"): AMD's two kinds share a vendor number, and Intel makes both as well.
+
+bin/vitreus-keep runs it before the shell starts, once: with the file there it is not asked again (asking wakes a laptop's sleeping card). Delete the
+file after changing the card. vitreus.luau reads it under glass.json, where a person's own choice is. Prints nothing; with no answer (no Vulkan, no
+monitor yet) it writes nothing, exits 1 and is asked again at the next start."""
+import ctypes as C, glob, json, os, re, sys
+
+DISCRETE = 2      # VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+
+def vulkan_cards():
+    """{(vendor, device): (type, name)} of every card Vulkan sees."""
+    class InstanceInfo(C.Structure):
+        _fields_ = [("sType", C.c_int), ("pNext", C.c_void_p), ("flags", C.c_uint32), ("app", C.c_void_p),
+                    ("n_layers", C.c_uint32), ("layers", C.c_void_p), ("n_ext", C.c_uint32), ("ext", C.c_void_p)]
+    vk = C.CDLL("libvulkan.so.1")
+    inst, n = C.c_void_p(), C.c_uint32()
+    if vk.vkCreateInstance(C.byref(InstanceInfo(sType=1)), None, C.byref(inst)) != 0:
+        return {}
+    vk.vkEnumeratePhysicalDevices(inst, C.byref(n), None)
+    devices = (C.c_void_p * n.value)()
+    vk.vkEnumeratePhysicalDevices(inst, C.byref(n), devices)
+    found = {}
+    for d in devices[:n.value]:
+        raw = (C.c_uint8 * 4096)()      # VkPhysicalDeviceProperties (824 bytes): api, driver, vendor, device, type, name[256], ...
+        vk.vkGetPhysicalDeviceProperties(C.c_void_p(d), raw)
+        _, _, vendor, device, kind = C.cast(raw, C.POINTER(C.c_uint32))[:5]
+        found[(vendor, device)] = (kind, bytes(raw[20:276]).split(b"\0")[0].decode("utf-8", "replace"))
+    vk.vkDestroyInstance(inst, None)
+    return found
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+def drm_cards(root="/sys/class/drm"):
+    """The cards the kernel has: their ids, whether a monitor is on them, and whether the machine started on them."""
+    cards = []
+    for p in sorted(glob.glob(root + "/card*")):
+        if not re.fullmatch(r"card\d+", os.path.basename(p)):
+            continue
+        vendor, device = read(p + "/device/vendor"), read(p + "/device/device")
+        if vendor and device:
+            cards.append({"id": (int(vendor, 16), int(device, 16)), "boot": read(p + "/device/boot_vga") == "1",
+                          "monitor": any(read(s) == "connected" for s in glob.glob(p + "-*/status"))})
+    return cards
+
+def decide(cards, kinds):
+    """(live, card's name), or None when there is nothing to go by."""
+    used = [c for c in cards if c["monitor"]]
+    if not used or not kinds:
+        return None
+    main = next((c for c in used if c["boot"]), used[0])
+    live = all(kinds.get(c["id"], (0, ""))[0] == DISCRETE for c in used) and (len(cards) == 1 or main["boot"])
+    return live, kinds.get(main["id"], (0, ""))[1]
+
+if __name__ == "__main__":
+    try:
+        got = decide(drm_cards(), vulkan_cards())
+    except (OSError, AttributeError, ValueError):
+        got = None
+    if got is None:
+        sys.exit(1)
+    path = os.path.join(sys.argv[1], "glass-card.json")
+    with open(path + ".new", "w") as f:
+        json.dump({"live": got[0], "card": got[1]}, f)
+    os.replace(path + ".new", path)

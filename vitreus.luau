@@ -6209,6 +6209,10 @@ local function glass_save_soon()
 end
 
 do
+    -- Live bend starts on where a dedicated card draws the desktop (bin/vitreus-glass-card looks, before the first start); glass.json, once anything on
+    -- the Glass page has been changed, has the person's own choice and wins.
+    local seen, card = pcall(sys.ask, "files.read", "glass-card.json", "json")
+    if seen and type(card) == "table" and card.live == true then glass.live = true; fact.glass_live_ok = true end
     local ok, saved = pcall(sys.ask, "files.read", "glass.json", "json")
     if ok and type(saved) == "table" then
         if type(saved.opacity) == "number" then glass.opacity = math.max(GLASS_OP_MIN, math.min(1, saved.opacity)) end
