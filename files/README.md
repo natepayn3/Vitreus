@@ -19,6 +19,11 @@ pictures and archives.
 The installer offers it, or run `sh files/integrate.sh --set`. Then folders opened from other programs, and their «Show in folder»
 (`org.freedesktop.FileManager1`), come up in Files. `sh files/integrate.sh --remove` puts the old opener back.
 
+## Your own commands in the right-click menu
+
+Copy `files/actions.example.json` to `~/.config/pleamar/vitreus-files-actions.json` and change it: each command has a name, what it is offered on (files, folders,
+both, or the empty part of a folder) and what it runs. The first eight are used, and a change shows the next time a menu opens. They run as you wrote them.
+
 ## Other programs' file dialogs
 
 Run `sh files/integrate.sh --portal` and the «Open», «Upload» and «Save as» dialogs of a browser (and of any program that asks the desktop for one) come up in Files, with a strip at the

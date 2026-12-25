@@ -18,7 +18,7 @@ hl.bind("SUPER + L", hl.dsp.exec_cmd("PATH=\"$HOME/.local/bin:$PATH\" pleamar --
 hl.unbind("SUPER + B")
 hl.bind("SUPER + B", hl.dsp.exec_cmd("PATH=\"$HOME/.local/bin:$PATH\" pleamar --say vitreus \"emit wp_picker_toggle\""))
 
--- SUPER + D opens or closes the Desk.
+-- SUPER + D opens or closes myPad.
 hl.unbind("SUPER + D")
 hl.bind("SUPER + D", hl.dsp.exec_cmd("PATH=\"$HOME/.local/bin:$PATH\" pleamar --say vitreus \"emit desk_toggle\""))
 
@@ -35,11 +35,12 @@ hl.bind("SUPER + TAB", hl.dsp.exec_cmd("PATH=\"$HOME/.local/bin:$PATH\" pleamar 
 hl.unbind("SUPER + F")
 hl.bind("SUPER + F", hl.dsp.exec_cmd("PATH=\"$HOME/.local/bin:$PATH\" pleamar --say vitreus \"emit hints_toggle\""))
 
--- Screenshots and recording are Vitreus's Capture: a region, or the whole screen (copied, and saved in ~/Pictures/Screenshots).
 -- SUPER + C opens or closes the Control Center.
 hl.unbind("SUPER + C")
 hl.bind("SUPER + C", hl.dsp.exec_cmd("PATH=\"$HOME/.local/bin:$PATH\" pleamar --say vitreus \"emit controls_toggle\""))
 hl.unbind("SUPER + SHIFT + C")
+
+-- Screenshots and recording are Vitreus's Capture: a region, or the whole screen (copied, and saved in ~/Pictures/Screenshots).
 -- SUPER + A takes a screenshot of a region (Snap), SUPER + CTRL + A of the whole screen, SUPER + SHIFT + A records the screen.
 hl.unbind("SUPER + A")
 hl.bind("SUPER + A", hl.dsp.exec_cmd("PATH=\"$HOME/.local/bin:$PATH\" pleamar --say vitreus \"emit shot 0\""))

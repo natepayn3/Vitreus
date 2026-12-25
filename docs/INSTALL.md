@@ -23,7 +23,7 @@ The packages `install.sh` installs (from pacman; `iris-colors` and `mpvpaper` co
 | `mpvpaper` (AUR), `ffmpeg` | video wallpapers, and the webcam (`ffmpeg` reads the camera) |
 | `yt-dlp` | a video link (YouTube and the like) as the wallpaper, and in View |
 | `imagemagick` | wallpaper thumbnails, the launcher's picture previews and the pictures in Files and View |
-| `mpv` | videos in View (on Arch it comes with `mpvpaper`; the installer does not add it on its own) |
+| `mpv` | videos in View (on Arch it comes with `mpvpaper`, so the installer only names it on Debian and Ubuntu) |
 | `cava` | the bass pulse, the equalizer and the audio visualiser |
 | `playerctl` | the player and its cover art |
 | `networkmanager` | Wi-Fi |
@@ -38,7 +38,7 @@ The packages `install.sh` installs (from pacman; `iris-colors` and `mpvpaper` co
 | `jq` | Snap finding the focused monitor and its windows |
 | `power-profiles-daemon` | the power profile |
 | `polkit`, `python-gobject` | the authentication dialog |
-| `python-pyte`, `ttf-space-mono-nerd` | the Desk's terminal |
+| `python-pyte`, `ttf-space-mono-nerd` | myPad's terminal |
 | `python` 3.11 or newer | reads the theme `.toml` files (`bin/vitreus-themes`) and sets up the font for each theme |
 | `gcc`, `pkgconf`, `wayland`, `wayland-protocols` | building Caffeine's idle inhibitor (`bin/vitreus-inhibit.c`) |
 | `glib2` | `gio`: the Trash and Open With in Files and View |
@@ -101,14 +101,21 @@ git clone https://github.com/natepayn3/Vitreus.git ~/.config/pleamar/shells/vitr
 cd ~/.config/pleamar/shells/vitreus
 cp palette.default.plm palette.plm          # the lock screen's colours; Vitreus rewrites this file from your wallpaper
 cp wm-palette.default.plm wm-palette.plm    # pleamar-wm's window borders; the same
+mkdir -p ~/.local/bin                       # the helpers: the shell calls them by name
+for f in ~/.config/pleamar/shells/vitreus/bin/*; do [ -f "$f" ] && [ -x "$f" ] && ln -sf "$f" ~/.local/bin/; done
 pleamar --scene ~/.config/pleamar/shells/vitreus/vitreus.plm --no-hud
 ```
 
 To start it with the desktop, add `vitreus-keep ~/.config/pleamar/shells/vitreus/vitreus.plm` to `~/.config/pleamar/autostart`
-(after linking `bin/vitreus-keep` into `~/.local/bin`: it runs the scene and starts it again if it ever stops, such as a crash
-when a monitor wakes; the installer does the same for the lock screen, the wallpaper transition and the desktop clock), and on Hyprland put
+(`vitreus-keep` is one of the helpers linked above: it runs the scene and starts it again if it ever stops, such as a crash
+when a monitor wakes; the installer does the same for the lock screen, the wallpaper transition, the desktop clock and the
+desktop system monitor), and on Hyprland put
 `exec-once = ~/.local/bin/pleamar --autostart` in `hyprland.conf` (with a Lua config, `hypr_vitreus.lua`, below, already starts it). The scene reloads
 itself whenever a file in the folder is saved.
+
+What this leaves out: the programs the script builds (Caffeine's inhibitor, the watcher, Mail, the wallpaper reader and Peek Run), and the lines in the same
+`autostart` file for the daemons Vitreus talks to: `awww-daemon`, `hypridle` and `wl-paste --watch cliphist store`. Settings > Idle also needs
+`pleamar-wm/hypridle.conf` linked as `~/.config/hypr/hypridle.conf`, and the lock screen its own line ([lockscreen/README.md](../lockscreen/README.md)).
 
 ### On niri
 
@@ -120,14 +127,14 @@ changes. Settings > niri takes the place of the Hyprland page there.
 
 ### On Umbriel
 
-The script adds nothing to Umbriel's own config: start `pleamar --autostart` with it, and bind the keys you want to the
+The script adds nothing to Umbriel's own config (Settings > Umbriel does, the first time you change something there: one include in
+`~/.config/umbriel/config.toml`, for the `configs/vitreus.toml` it writes; `vitreus-umbriel drop` takes both out). Start `pleamar --autostart` with it, and bind the keys you want to the
 `pleamar --say` commands in `niri_vitreus.kdl` (`pleamar --say vitreus "emit launch_toggle"` is the launcher). Settings > Umbriel
 takes the place of the Hyprland page there.
 
 ### On Hyprland
 
-Two things the script does that you would do by hand: link `bin/vitreus-clipimg` into a folder on your `PATH` (the
-launcher's clipboard pictures), and, on Hyprland with a Lua config, load the key binds and what Settings saves:
+One more thing the script does that you would do by hand, on Hyprland with a Lua config: load the key binds and what Settings saves:
 
 ```lua
 require("hypr_vitreus")                 -- SUPER + Space launcher, SUPER + SHIFT + Space settings, SUPER + L lock

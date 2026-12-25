@@ -33,7 +33,7 @@ curl -fsSL https://raw.githubusercontent.com/natepayn3/Vitreus/main/install.sh |
 
 Run it again to update. To try Vitreus without changing your setup, add `--test` (`sh -s -- --test`). More in **[docs/INSTALL.md](docs/INSTALL.md)**.
 
-> **Counting users:** when you update from Settings > Update, Vitreus also downloads one empty file from the latest GitHub release. Its public download count is how we know how many people use Vitreus. Nothing is sent with it: no ID, no system details, nothing at any other time. Turn it off with **Anonymous telemetry** in Settings > Update.
+> **Counting users:** when you update from Settings > Update, Vitreus also downloads one tiny file from the latest GitHub release. Its public download count is how we know how many people use Vitreus. Nothing is sent with it: no ID, no system details, nothing at any other time. Turn it off with **Anonymous telemetry** in Settings > Update.
 
 ## ⌨️ Keys
 

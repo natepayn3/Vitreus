@@ -990,7 +990,7 @@ if [ "$action" = uninstall ]; then
     hyprlua="$conf/hypr/hyprland.lua"
     if [ -f "$hyprlua" ] && grep -q '^-- >>> vitreus' "$hyprlua"; then
         run sedi '/^-- >>> vitreus/,/^-- <<< vitreus/d' "$hyprlua"
-        say "removed Vitreus's lines from $hyprlua (SUPER + L and SUPER + Space go back to what hypr_style.lua binds)"
+        say "removed Vitreus's lines from $hyprlua (its keys go back to what the rest of the file binds)"
     fi
     nirikdl="$conf/niri/config.kdl"
     if [ -f "$nirikdl" ] && grep -q '^// >>> vitreus' "$nirikdl"; then
@@ -1126,7 +1126,7 @@ fi
 
 # ── another desktop shell ──────────────────────────────────────────────────
 # Vitreus is a whole desktop shell, not an add-on: it starts its own bar, notifications, launcher, lock screen and wallpaper, takes SUPER + Space,
-# L, B, D and TAB, and sets Hyprland's gaps, borders, layout and monitors. Next to another shell the two fight over the same jobs (only one can
+# L, B, C, D, E, F, A and TAB (and more: hypr_vitreus.lua), and sets Hyprland's gaps, borders, layout and monitors. Next to another shell the two fight over the same jobs (only one can
 # own the notifications, the wallpaper or the polkit agent), so this stops before touching anything. Which shell does not matter: Quickshell is
 # running (qs or quickshell) and it has a configuration of any kind in ~/.config/quickshell or the system's XDG_CONFIG_DIRS (/etc/xdg).
 # --yes does not skip it, since it is not a question of packages: only --force does. An update of Vitreus itself is not stopped.
@@ -1141,7 +1141,7 @@ if [ "$action" = install ] && ! $force && ! $refresh && ! { [ -f "$autostart" ] 
         if [ -n "$qsdir" ]; then
             warn "Quickshell is running, and $qsdir has a configuration: another desktop shell is in use"
             warn "Vitreus is a whole shell, not an add-on. Installed next to it, both start at login and fight over the notifications, the wallpaper,"
-            warn "the lock screen and the polkit agent; it also takes SUPER + Space, L, B, D and TAB from you and sets Hyprland's gaps, borders,"
+            warn "the lock screen and the polkit agent; it also takes SUPER + Space, L, B, C, D, E, F, A and TAB from you and sets Hyprland's gaps, borders,"
             warn "layout and monitors. To switch to Vitreus: take the other shell's autostart line out of your hyprland.lua (and its key binds), log out,"
             warn "and run this again. To install anyway: ./install.sh --force"
             if $dry; then
@@ -1294,13 +1294,25 @@ if $deps; then
     brightnessctl   the brightness slider
     hypridle        Caffeine
     hyprsunset      Night mode on Hyprland (REQUIRED there: https://github.com/hyprwm/hyprsunset)
-    wlsunset        Night mode on niri and pleamar-wm (https://sr.ht/~kennylevinsen/wlsunset/)
+    wlsunset        Night mode on niri, Umbriel and pleamar-wm (https://sr.ht/~kennylevinsen/wlsunset/)
     libnotify       calendar reminders (notify-send)
     xdg-desktop-portal-gtk  the permission prompts for apps' screenshots, screen sharing and camera, and their "choose a file" windows
                     (pleamar-wm hands the portal everything it does not answer itself; Hyprland's and niri's fall back to it too)
     xdg-user-dirs   finding your Pictures folder, and the places in Files' sidebar
+    socat           sending the palette and other changes to the lock screen and the desktop widgets, and Hyprland's events
+    wireplumber, pipewire-pulse (pactl)  sound itself, the volume slider and the output picker
+    wlr-randr       Settings > Display changing the monitors on pleamar-wm and Umbriel
+    udisks2         mounting and ejecting USB drives in Files
+    gvfs (and its smb part)  network places in Files, Windows shares among them
+    libarchive (bsdtar)  archives in Files
+    poppler, poppler-glib, python-cairo  PDFs: their previews in Files, and reading and marking them in View
+    mpv             videos in View
+    libsecret (secret-tool)  keeping the passwords of Mail and of network places in the keyring
+    gcc, pkgconf, and the headers of wayland and wayland-protocols  building Caffeine's idle inhibitor
+    rust (cargo), and the headers of openssl, alsa-lib and udev  building Mail, the wallpaper reader, the watcher and Peek Run
+    python-fonttools  the login screen's font weights
     git, fontconfig
-    python          the font setup of the Retro and UwU themes and the font picker (bin/vitreus-fonts)
+    python (3.11 or newer)  reading the theme files, the font setup of each theme and the font picker (bin/vitreus-themes, bin/vitreus-fonts)
     Audiowide, Mochiy Pop One, Orbitron, Zen Kurenaido, Titan One, Fuzzy Bubbles, Kalam  the typefaces of the Retro, UwU, Cyber, Milkbox, Proxy, Paper and Doodle themes (Space Grotesk's neighbours, installed into ~/.local/share/fonts)
 LIST
         }
@@ -1330,7 +1342,7 @@ LIST
     elif ! $dry && ! have pactl; then
         warn "pactl is not installed: the volume slider and the output picker need it (it comes with pipewire-pulse on Arch, pulseaudio-utils on Debian)"
     fi
-    $on_hypr || have niri || have pleamar-wm || have umbriel || warn "no compositor was found (Hyprland, niri or pleamar-wm). Vitreus needs a Wayland compositor with layer-shell, and does not install one"
+    $on_hypr || have niri || have pleamar-wm || have umbriel || warn "no compositor was found (Hyprland, niri, Umbriel or pleamar-wm). Vitreus needs a Wayland compositor with layer-shell, and does not install one"
 
     # ── 1b. a Vulkan driver for the graphics card ──
     # pleamar draws with Vulkan. Its own installer brings the loader (vulkan-icd-loader), but the driver is the card's own package, which a minimal install does not have: with none,
@@ -1419,7 +1431,7 @@ LIST
         l=$1; shift
         if have pacman || have apt-get; then work "$l" "$@"; else say "$l"; alone "$@"; fi
     }
-    if $refresh; then :  # pleamar and the fonts are not touched here
+    if $refresh; then :  # pleamar is not touched here
     elif have pleamar || [ -x "$HOME/.local/bin/pleamar" ]; then
         pv=$(pleamar_version)
         good "pleamar is installed${pv:+ ($pv)}"
@@ -1819,7 +1831,7 @@ fi
 
 # ── 6. Hyprland key binds ──────────────────────────────────────────────────
 # hypr_vitreus.lua (SUPER + Space launcher, SUPER + SHIFT + Space Settings, SUPER + L lock...) is linked into ~/.config/hypr and loaded from hyprland.lua
-# after hypr_style.lua. Settings > Display and > Hyprland keep what you choose in vitreus_monitors.lua and
+# at its end. Settings > Display and > Hyprland keep what you choose in vitreus_monitors.lua and
 # vitreus_hypr.lua, loaded the same way (they do not exist until something is kept, hence pcall); so does vitreus_colors.lua, the
 # window border colours Iris sets.
 stage "the key binds"

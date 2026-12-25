@@ -3783,7 +3783,7 @@ end
 
 -- Hyprland's window border follows the palette: the active border is the accent running to its lighter shade (as it did
 -- under Synoptik), the inactive one a quiet shade of the background. It is sent to Hyprland at once (`hyprctl eval`) and kept in
--- vitreus_colors.lua, which hyprland.lua loads after hypr_style.lua (the installer adds the line, also to an older install) so it wins on the next start.
+-- vitreus_colors.lua, which hyprland.lua loads at its end (the installer adds the line, also to an older install) so it wins on the next start.
 iris_fx = {}
 function iris_fx.rgba(hex, alpha) return string.format('"rgba(%s%s)"', hex:sub(2), alpha) end
 function iris_fx.border_code(pal)
@@ -4257,7 +4257,7 @@ function iris_fx.apply_hypr()
     with_dirs(function(d)
         pcall(sys.call, "files.write", "vitreus_colors.lua",
             "-- Written by Vitreus (the wallpaper's colours, Iris, or greys with Iris off; and the room round the windows with the bar on the left);\n" ..
-            "-- edits here are overwritten. hyprland.lua loads it after hypr_style.lua, so it wins over the values there.\n" ..
+            "-- edits here are overwritten. hyprland.lua loads it at its end, so it wins over the values there.\n" ..
             table.concat(keep, "\n") .. "\n")
         local hypr = d.conf:gsub("/pleamar/shells/vitreus$", "/hypr")
         -- Copied only when it differs: Hyprland reloads its whole config when a file of it is written, and that puts every monitor back to
@@ -6901,7 +6901,7 @@ end
 local function disp_write_file()
     local lines = {
         "-- Written by Vitreus (Settings > Display); edits here are overwritten.",
-        "-- hyprland.lua loads it after hypr_style.lua, so it wins for the monitors it names.",
+        "-- hyprland.lua loads it at its end, so it wins for the monitors it names.",
     }
     local names = {}
     for name in pairs(disp_saved) do names[#names + 1] = name end
@@ -7614,7 +7614,7 @@ end
 -- ── Settings > Hyprland ───────────────────────────────────────────────────────────────────────────────────────
 -- Window-manager knobs: layout, gaps, border resize, tearing, animations and input. The values
 -- shown are what Hyprland says now. A change is sent with `hyprctl eval` at once, and once it has settled it is
--- written to vitreus_hypr.lua, which hyprland.lua loads after hypr_style.lua (the installer adds the line, also to an older install) so it wins on the next start.
+-- written to vitreus_hypr.lua, which hyprland.lua loads at its end (the installer adds the line, also to an older install) so it wins on the next start.
 do
     local LAYOUTS = { "dwindle", "master", "scrolling" }
     local hy = { layout = 3, gaps = 5, round = 10, border = 3, blur = 3, blur_on = true, passes = 1, resize = false, tear = false, anim = true, sens = 0, follow = 1, nat = false, center = 0, colw = 1, single = false }
@@ -7679,7 +7679,7 @@ do
 
     local function hy_write_file()
         local body = "-- Written by Vitreus (Settings > Hyprland); edits here are overwritten.\n" ..
-            "-- hyprland.lua loads it after hypr_style.lua, so it wins over the values there.\n" .. hy_code(true) .. "\n"
+            "-- hyprland.lua loads it at its end, so it wins over the values there.\n" .. hy_code(true) .. "\n"
         with_dirs(function(d)
             pcall(sys.call, "files.write", "vitreus_hypr.lua", body)
             local hypr = d.conf:gsub("/pleamar/shells/vitreus$", "/hypr")

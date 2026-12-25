@@ -438,7 +438,7 @@ exec pleamar --scene "$P" --no-hud >>"$L" 2>&1
                             -- Update means the folder becomes exactly what main is: whatever was changed or committed here is
                             -- overwritten, on purpose (only the screens choice is kept, put into the new files before they replace the old ones).
                             git({ "fetch", "--quiet" }, function(_, fcode)
-                            -- Count my updates (About): one download of an empty file on the latest GitHub release, whose public download count is
+                            -- Count my updates (About): one download of a tiny file on the latest GitHub release, whose public download count is
                             -- then how many update. Nothing is sent with it. Left running on its own (`setsid -f`) so the restart does not cut it off.
                             if fcode == 0 and (fact.about_count == true or fact.about_count == 1) then
                                 run("setsid", { "-f", "curl", "-fsSL", "-o", "/dev/null", "-m", "15", COUNT_URL }, function() end)

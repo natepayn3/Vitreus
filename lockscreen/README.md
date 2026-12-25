@@ -55,7 +55,7 @@ the Settings page does that when you pick one, and puts it back after an update 
 ## What it needs
 
 `awww` (to find the wallpaper), `magick` (it makes a sharp and a pre-blurred copy in `~/.cache/pleamar/lockscreen`),
-the Space Grotesk and Material Symbols Outlined fonts, and PAM through pleamar's `auth.check`.
+the Space Grotesk font, and PAM through pleamar's `auth.check`.
 
 ## A note on security
 
