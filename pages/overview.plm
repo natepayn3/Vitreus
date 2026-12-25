@@ -57,23 +57,11 @@ part Overview {
                 show: obs < 0.996
                 box { at: ovc.x, ovc.top + 104 * ovu; size: 290 * ovu, 208 * ovu; corner: 18 * ovu * (1 - 0.73 * cy_k) }
             }
-            //  Blur behind the obsidian: a glass body asks the compositor for it (100 % glass at 34 %: the request needs glass x opacity of 30 % or more, and a more opaque layer would hide the blur), and the obsidian over it (60 % opaque while blur is on, solid when it is off) hides the glass's look.
-            body {
-                color: obsidian
-                glass: 100%
-                lens: false
-                rim: 0%
-                refraction: 0%
-                dispersion: 0%
-                shine: 9000, 9000
-                opacity: obs * 0.34 * (1 - pk)
-                show: obs > 0.97
-                box { at: ovc.x, ovc.top + 104 * ovu; size: 290 * ovu, 208 * ovu; corner: 18 * ovu * (1 - 0.73 * cy_k) }
-            }
+            //  Glass off is solid: no blur behind the obsidian. Asking the compositor for it took a faint glass body under this one, which pleamar copies and frosts: 7 to 9 ms a frame on an Intel UHD, more than X-Bend.
             body {
                 color: obsidian
                 rim: 0%
-                opacity: obs * (1 - 0.4 * clamp(hy_blur, 0, 1))
+                opacity: obs
                 shadow: 0, 14 * ovu, 42 * ovu, (55%) * (1 - pk), #000000
                 show: obs > 0.004
                 box { at: ovc.x, ovc.top + 104 * ovu; size: 290 * ovu, 208 * ovu; corner: 18 * ovu * (1 - 0.73 * cy_k) }
