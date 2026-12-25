@@ -46,8 +46,9 @@ if [ "$action" = remove ]; then
     # backup), or goes when there is none. (The whole file was copied back from a folder the user can write, as root, or deleted outright
     # when there was no backup, taking any other setting in it along.)
     if [ "$(current_theme)" = vitreus ] && [ -f "$f" ]; then
-        prev=$(head -n 1 /var/lib/vitreus-greeter/previous-theme 2> /dev/null)
-        [ -n "$prev" ] || prev=$(awk '/^\[/ { sec = $0 } sec == "[Theme]" && /^Current=/ { sub(/^Current=/, ""); v = $0 } END { print v }' "$bak" 2> /dev/null)
+        # (`|| true`: with no theme set before neither file is there, and `set -e` ended it here with nothing taken away)
+        prev=$(head -n 1 /var/lib/vitreus-greeter/previous-theme 2> /dev/null || true)
+        [ -n "$prev" ] || prev=$(awk '/^\[/ { sec = $0 } sec == "[Theme]" && /^Current=/ { sub(/^Current=/, ""); v = $0 } END { print v }' "$bak" 2> /dev/null || true)
         case $prev in *[!A-Za-z0-9._-]*|""|vitreus|.*) prev= ;; esac
         if [ -n "$prev" ] && [ -d "$themes/$prev" ]; then sudo sed -i "s|^Current=vitreus\$|Current=$prev|" "$f"
         else sudo sed -i '/^Current=vitreus$/d' "$f"; fi

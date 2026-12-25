@@ -53,7 +53,8 @@ unuse_vitreus() {
     [ "$(current_theme)" = vitreus ] || return 0
     f=$(grep -l '^Current=vitreus' /etc/sddm.conf.d/*.conf /etc/sddm.conf 2> /dev/null | tail -1 || true)
     [ -n "$f" ] || return 0
-    prev=$(head -n 1 "$prev_dir/previous-theme" 2> /dev/null)
+    # (`|| true`: with no theme set before there is no such file, and `set -e` ended it here with the greeter still on)
+    prev=$(head -n 1 "$prev_dir/previous-theme" 2> /dev/null || true)
     # (an install from before kept the whole file in the user's folder: only the theme's name is read from it, nothing else of it is used)
     [ -n "$prev" ] || prev=$(cat "$1"/*.before-vitreus 2> /dev/null | awk '/^\[/ { sec = $0 } sec == "[Theme]" && /^Current=/ { sub(/^Current=/, ""); v = $0 } END { print v }')
     case $prev in *[!A-Za-z0-9._-]*|""|vitreus|.*) prev= ;; esac
