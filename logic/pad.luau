@@ -50,17 +50,6 @@ return function()
             busy = false
         end)
     end)
-    -- Tasks from elsewhere on the Desk (a note's lines, Home's `+` capture), as a global: the modules cannot hear each other's events.
-    -- Returns how many fitted.
-    function desk_tasks_add(list)
-        local k = 0
-        for _, t in ipairs(list or {}) do
-            t = tostring(t or ""):match("^%s*(.-)%s*$")
-            if t ~= "" and #items < MAX then items[#items + 1] = { text = t, done = false }; k = k + 1 end
-        end
-        if k > 0 then save(); render() end
-        return k
-    end
     -- Focus on a task: the Focus tab says which (`ft_task`) and, when the focus ends, offers to tick it off. Its words are remembered, not its
     -- place, so it is still the right one if others were ticked or deleted meanwhile.
     local focused = nil                                   -- the task's words (the list is read again from its file, so not the task itself)

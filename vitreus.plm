@@ -4461,27 +4461,6 @@ scene Vitreus {
         }
     }
 
-    //  One running window: its app icon, its title (mint and
-    //  bold if it has the keyboard), and a close button that shows while the row is under the pointer.
-    //  A press gives it the keyboard; a middle press closes it.
-    component TaskRow(t: record, focus: event, kill: event) {
-        size: 288 * cu, floor(36 * cu + 0.5)          // whole pixels (with the list's gap), so the icon is not drawn between two
-        zone box touch { from: 0, 0; size: 288 * cu, 36 * cu; corner: 12 * cu; cursor: pointer }
-        box { from: 0, 0; size: 288 * cu, 36 * cu; corner: 12 * cu; color: ink; opacity: if(t.active, 11%, 5%) + 8% * touch.hover }
-        image t.icon { at: floor(8 * cu + 0.5), floor(7 * cu + 0.5); size: floor(22 * cu + 0.5), floor(22 * cu + 0.5) }
-        text t.title { at: floor(38 * cu + 0.5), floor(18 * cu + 0.5); anchor: left center; size: 14.5; width: 186 * cu; lines: 1; color: ink; family: "Space Grotesk"; show: not t.active }
-        text t.title { at: floor(38 * cu + 0.5), floor(18 * cu + 0.5); anchor: left center; size: 14.5; weight: 700; width: 186 * cu; lines: 1; color: mint; family: "Space Grotesk"; show: t.active }
-        //  Which workspace it is on, in a small pill.
-        box { at: 240 * cu, 18 * cu; size: 24 * cu, 18 * cu; corner: 9 * cu; color: ink; opacity: 8% }
-        text t.ws { at: floor(240 * cu + 0.5), floor(18 * cu + 0.5); anchor: center; align: center; size: 12; weight: 700; width: 24 * cu; lines: 1; color: ink; opacity: 80%; family: "Space Grotesk" }
-        ellipse { at: 268 * cu, 18 * cu; radius: 10 * cu; color: if(close_z.hover, alert, ink); opacity: (if(close_z.hover, 90%, 9%)) * touch.hover }
-        line { from: 264.5 * cu, 14.5 * cu; to: 271.5 * cu, 21.5 * cu; width: 1.4 * cu; color: ink; opacity: 70% * touch.hover }
-        line { from: 271.5 * cu, 14.5 * cu; to: 264.5 * cu, 21.5 * cu; width: 1.4 * cu; color: ink; opacity: 70% * touch.hover }
-        zone box close_z { at: 268 * cu, 18 * cu; size: 22 * cu, 22 * cu; corner: 11 * cu; cursor: pointer }
-        on press touch { emit focus(t.index); panel = none }
-        on press middle touch { emit kill(t.index) }
-        on press close_z { emit kill(t.index) }
-    }
 
     //  A plate of the dashboard's tabs: the same three layers as every other card (the obsidian one, the doodle one, the veil).
     component DmPlate(cx: number, cy: number, w: number, h: number, sd: number, k: number = 1, r: number = -1, deep: number = 1) {
@@ -4841,23 +4820,6 @@ scene Vitreus {
             box { at: skx, cy; size: skw, skh; corner: (8.5 - 2 * clamp(k, 0, 1) - 1.5 * sm) * u }
         }
         CatPawKnob(skx, cy, skw, u)
-    }
-    //  An envelope, for the notifications: `o` how open its flap is (0 sealed, 1 open, a spring), `letter` 1 for a letter that comes up out of it, 0 for an
-    //  empty one, `op` how much of it shows. `s` is the size (26 * s wide). Flat parts only, so it is the same on glass and obsidian. Back to front: the
-    //  flap standing open behind, the back, the letter, the front with its V, and the flap lying shut over the V.
-    component Envelope(ex: number, ey: number, s: number, o: number, letter: number, op: number) {
-        group {
-            opacity: op
-            path { at: ex, ey; color: mix(ink, deep, 0.35); opacity: o; move -13 * s, -9 * s; line 0, -22 * s; line 13 * s, -9 * s; close }
-            box { at: ex, ey; size: 26 * s, 18 * s; corner: 3 * s; color: mix(ink, deep, 0.2) }
-            box { at: ex, ey + (2 - 12 * o) * s; size: 20 * s, 16 * s; corner: 1.8 * s; color: mint; opacity: 100% * letter * (0.25 + 0.75 * o) }
-            box { at: ex, ey + (2 - 12 * o) * s - 4 * s; size: 12 * s, 1.5 * s; corner: 0.75 * s; color: deep; opacity: 38% * letter * o }
-            box { at: ex, ey + (2 - 12 * o) * s - 0.5 * s; size: 9 * s, 1.5 * s; corner: 0.75 * s; color: deep; opacity: 38% * letter * o }
-            path { at: ex, ey; color: ink; move -13 * s, -9 * s; line 0, 3 * s; line 13 * s, -9 * s; line 13 * s, 0; line -13 * s, 0; close }
-            box { at: ex, ey + 3 * s; size: 26 * s, 12 * s; corner: 3 * s; color: ink }
-            path { at: ex, ey; color: ink; opacity: 1 - o; move -13 * s, -9 * s; line 13 * s, -9 * s; line 0, 3 * s; close }
-            path { at: ex, ey; stroke: 1.2 * s; color: deep; opacity: 40%; move -13 * s, -9 * s; line 0, 3 * s; line 13 * s, -9 * s }
-        }
     }
     //  The volume's pencil smiley (it was the volume banner's icon; the banner now shows the control center's speaker, PSpk). Kept to reuse: `fvx`, `fvy` is its middle. It reads
     //  the volume and mute state and `fo` (how far the banner has landed, which draws the circle in) itself, and floats a little. Drawn in `u` units (the banners').
@@ -5868,7 +5830,7 @@ scene Vitreus {
         }
     }
 
-    //  The envelope, in the mug's manner (the notifications' hero and header badge; same arguments as `Envelope`, which is no longer used): the body and the V of its flap each twice in pencil
+    //  The envelope, in the mug's manner (the notifications' hero and header badge): the body and the V of its flap each twice in pencil
     //  (the second pass fainter and a hair off), an accent wash inside, the flap standing open behind when `o` is 1, a letter drawn in pencil when `letter` is 1, and two shading strokes. The lines
     //  are drawn again about eight times a second, like the bell's.
     component PEnvelope(ex: number, ey: number, s: number, o: number, letter: number, op: number) {
@@ -6390,35 +6352,6 @@ scene Vitreus {
         on press rm_z { emit del(t.index) }
     }
 
-    //  One app that lives in the tray, with no window of its own: its icon and name. A press is what clicking its
-    //  icon would do; the dots open its menu, and the pin keeps it on the bar.
-    component TrayRow(t: record, click: event, pin: event, menu: event) {
-        size: 288 * cu, floor(36 * cu + 0.5)          // whole pixels (with the list's gap), so the icon is not drawn between two
-        zone box touch { from: 0, 0; size: 288 * cu, 36 * cu; corner: 12 * cu; cursor: pointer }
-        box { from: 0, 0; size: 288 * cu, 36 * cu; corner: 12 * cu; color: ink; opacity: 5% + 8% * touch.hover }
-        image t.icon { at: floor(8 * cu + 0.5), floor(7 * cu + 0.5); size: floor(22 * cu + 0.5), floor(22 * cu + 0.5) }
-        text t.title { at: floor(38 * cu + 0.5), floor(18 * cu + 0.5); anchor: left center; size: 14.5; width: 184 * cu; lines: 1; color: ink; family: "Space Grotesk" }
-        //  Its menu: three dots.
-        group {
-            show: t.menu
-            opacity: 45% + 55% * menu_z.hover
-            ellipse { at: 232 * cu, 18 * cu; radius: 1.4 * cu; color: ink }
-            ellipse { at: 238 * cu, 18 * cu; radius: 1.4 * cu; color: ink }
-            ellipse { at: 244 * cu, 18 * cu; radius: 1.4 * cu; color: ink }
-        }
-        zone box menu_z { at: 238 * cu, 18 * cu; size: 24 * cu, 28 * cu; corner: 10 * cu; cursor: pointer; active: t.menu }
-        //  The pin: shown on the row under the pointer, and always on a pinned one.
-        group {
-            opacity: if(t.pinned, 100%, 55% * touch.hover + 25% * pin_z.hover)
-            ellipse { at: 266 * cu, 15 * cu; radius: 3.6 * cu; color: mint; opacity: if(t.pinned, 100%, 0%) }
-            ellipse { at: 266 * cu, 15 * cu; radius: 3.6 * cu; stroke: 1.3 * cu; color: ink; opacity: if(t.pinned, 0%, 100%) }
-            line { from: 266 * cu, 18.5 * cu; to: 266 * cu, 24 * cu; width: 1.4 * cu; color: if(t.pinned, mint, ink) }
-        }
-        zone box pin_z { at: 266 * cu, 18 * cu; size: 22 * cu, 28 * cu; corner: 10 * cu; cursor: pointer }
-        on press touch { emit click(t.index); panel = none }
-        on press menu_z { emit menu(t.index) }
-        on press pin_z { emit pin(t.index) }
-    }
 
     //  One entry of a tray app's menu: a check if it is ticked, its label (in a step for each level of submenu
     //  it is under), and an arrow if it opens more. A separator is a line.
@@ -6790,14 +6723,6 @@ scene Vitreus {
         }
     }
 
-    //  One day of the forecast: its name, its icon, its high and its low. Today is in the accent.
-    component WxDay(d: record) {
-        size: floor(42 * cu + 0.5), floor(50 * cu + 0.5)
-        text d.label { at: floor(21 * cu + 0.5), floor(7 * cu + 0.5); anchor: center; align: center; size: 11; weight: 700; width: 40 * cu; lines: 1; color: if(d.today, mint, faint); family: "Space Grotesk" }
-        column icon_col { at: 8 * cu, 15 * cu; WxIcon(d.kind, if(d.today, mint, ink), mint) }
-        text d.hi { at: floor(12 * cu + 0.5), floor(42 * cu + 0.5); anchor: center; align: center; size: 11.5; weight: 700; width: 20 * cu; lines: 1; color: ink; family: "Space Grotesk" }
-        text d.lo { at: floor(31 * cu + 0.5), floor(42 * cu + 0.5); anchor: center; align: center; size: 11.5; width: 20 * cu; lines: 1; color: faint; family: "Space Grotesk" }
-    }
 
     //  One notification in the history: its title and when it came, and under them the app and what it said.
     //  54 px tall, so a stack of them sits on whole pixels. A cross shows on hover, in place of the time.
@@ -6889,7 +6814,6 @@ scene Vitreus {
     let vb = yo + vh                                         // the monitor's bottom edge, on the surface
     let vc = yo + vh / 2
     let ccx = mix(cx, (th.l + screen.width - th.r) / 2, fm)         // the middle of what can be seen: inside the frame
-    let vcc = mix(vc, (yo + th.t + vb - th.b) / 2, fm)              // and the middle of it down the screen
     let ncx = cx                                                   // the notches, and the panels that come out of them, sit in the middle of the whole screen, bar strip included (not `ccx`, the middle inside the frame)
     let ncy = vc
     let lmk = if(lp_k == 1 or lp_k == 2 or (lp_k == 7 or lp_k == 8 or lp_k == 9), fm, lm)           // how far over the frame's layout the open panel is: the strip's own panels follow the strip, the ones out of a notch follow the frame
@@ -7270,7 +7194,6 @@ scene Vitreus {
     let pcx.o = mix(pcx0, screen.width - th.r - mg - pc.cw / 2, rtop)
     let pcx = mix(pcx.o, if(lp_k == 4, cx, pcx.o), sg)              // (the calendar is centred on the screen like the title and the tray, which already are)
     let room = 14 * bu
-    let roomv = 14 * bcu                    // and down the left, where the dots are larger
     //  Down the left, top to bottom: the workspaces (their middle one at `lv.ws`), the title, and from the foot up the clock (its
     //  hour at `lv.clk`, the minutes, am/pm, the weekday and the date under it), the controls, search and the gear, 32 apart. Whole pixels, for the texts.
     let lv.ws = yo + lf.t + 88 * bcu
@@ -7467,7 +7390,6 @@ scene Vitreus {
     let bc.ty = bc.my + if(bc.thr, 76, 0)                         // under the levels
     prop bat_bot = 160 ~calm
     follow bat_bot = 18 + if(bc.opt, bc.ty + if(bc.pwask, 48, if(bc.ask or bc.bios or bc.busy or bc.err, 14, 0)) - 6, 144)      // (10 more than the content: the card under it reaches 6 below, and 4 is `ck` under the bar's middle)
-    let content_bot = mix(ctl_bot, bat_bot, clamp(dkb, 0, 1))
     let dk.ct = mix(8, 2, clamp(dkb, 0, 1)) * cu                    // (the controls' tiles start 8 under `ck`, the battery's card 2)
     let dk.ch = mix(ctl_bot - 8, bat_bot - 6, clamp(dkb, 0, 1)) * cu
     let dk.hh = bar.h / 2 + (dk.ch + 2 * mg) * dk0 + max(0, sag)
@@ -7616,7 +7538,6 @@ scene Vitreus {
     let at_y = aw_g + aw_h + 14                     // the tray apps' header
     let at_g = at_y + 28                            // and their row
     let panel_bot = if(trays.count < 1, aw_g + aw_h, at_g + 34)
-    let dm_foot = 11.5                              // the room under the last row: the same as at its sides (about 19.5), not 16, which came out a few more
     //  The dashboard's tabs are one size, the widest word's (see the tab row in pages/panel_frame.plm), and the dashboard is never narrower than their rail.
     let dtb_pill_u = max(max(max(dtw.0.width, dtw.1.width), max(dtw.2.width, dtw.3.width)), dtw.4.width) / cu + 42
     let dtb_rail_u = 5 * dtb_pill_u + 4 * 4 + 6
@@ -7930,7 +7851,6 @@ scene Vitreus {
     let desk_xmin = -(dsk_hx0 - desk_xlo)
     let desk_ymin = -(dsk_hy0 - desk_ylo)
     let desk_ymax = desk_yhi - dsk_hy0 - dsk_h * desk_s
-    let desk_smax = max(0.5, min(1, min((desk_yhi - dsk_y0) / dsk_h, (desk_xhi - dsk_x0) / dsk_w)))     // how big it can be made where it is
     let dz.lf = min(1, dz0 * 1.6) + max(0, dz0 - 1) * 0.6
     let dz.rt = dsk_ri + dsk_w + 32.5 * du + ms.o
     //  Pulled off the frame, the glass stays joined to it by a neck that stretches (the blend of its shape in the frame's glass) while its far side
@@ -8262,29 +8182,21 @@ scene Vitreus {
     //  (the clip in pages/bar_glass.plm), so the drawer and the pill read as one silhouette. The add-on drawer only hangs from the pill when it is on it (`axb`).
     //  A calendar or launcher as wide as the pill (`dc.tf`, `dl.f` at 1) covers it whole: that one is a plate of its own, and keeps its lean and its whole outline.
     let pxk_plain = 1 - if(fm < 0.5, 1, 0)
-    let pxk_drawer_cx = dk.ex
-    let pxk_drawer_cy = dk.ey - sg.up / 2
     let pxk_drawer_w = dk.ew * (1 + dj.stretch - 0.07 * dk.bell + 0.003 * wobble * (1 - sg)) * dk.tail
     let pxk_drawer_h = (dk.eh * (1 - dj.stretch * 0.5 - 0.002 * wobble * (1 - sg)) + sg.up) * dk.tail
     let pxk_drawer_r = max(0, min(mix(min(dk.ew, dk.eh) / 2, rc, clamp(dk0 * 1.6 - 0.1, 0, 1)), 0.45 * max(0.1, min(pxk_drawer_w, pxk_drawer_h))))
     let pxk_drawer_sk = min(clamp(pxk_drawer_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_drawer_h)) * pxk_plain
     let pxk_drawer_l = sqrt(pxk_drawer_sk * pxk_drawer_sk + pxk_drawer_h * pxk_drawer_h) + 0.01
-    let pxk_cdrawer_cx = dc.ex
-    let pxk_cdrawer_cy = dc.ey - sg.up / 2
     let pxk_cdrawer_w = dc.ew * (1 + dj.stretch - 0.07 * dc.bell + 0.003 * wobble)
     let pxk_cdrawer_h = dc.eh * (1 - dj.stretch * 0.5 - 0.002 * wobble) + sg.up
     let pxk_cdrawer_r = max(0, min(mix(min(dc.ew, dc.eh) / 2, rc, clamp(dc0 * 1.6 - 0.1, 0, 1)), 0.45 * max(0.1, min(pxk_cdrawer_w, pxk_cdrawer_h))))
     let pxk_cdrawer_sk = min(clamp(pxk_cdrawer_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_cdrawer_h)) * mix(pxk_plain, 1, clamp(dc.tf * 4 - 3, 0, 1))
     let pxk_cdrawer_l = sqrt(pxk_cdrawer_sk * pxk_cdrawer_sk + pxk_cdrawer_h * pxk_cdrawer_h) + 0.01
-    let pxk_sdrawer_cx = ds.ex
-    let pxk_sdrawer_cy = ds.ey
     let pxk_sdrawer_w = ds.ew * (1 + dj.stretch - 0.07 * ds.bell + 0.003 * wobble)
     let pxk_sdrawer_h = ds.eh * (1 - dj.stretch * 0.5 - 0.002 * wobble)
     let pxk_sdrawer_r = max(0, min(mix(min(ds.ew, ds.eh) / 2, rc, clamp(ds0 * 1.6 - 0.1, 0, 1)), 0.45 * max(0.1, min(pxk_sdrawer_w, pxk_sdrawer_h))))
     let pxk_sdrawer_sk = min(clamp(pxk_sdrawer_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_sdrawer_h))
     let pxk_sdrawer_l = sqrt(pxk_sdrawer_sk * pxk_sdrawer_sk + pxk_sdrawer_h * pxk_sdrawer_h) + 0.01
-    let pxk_ldrawer_cx = dl.ex
-    let pxk_ldrawer_cy = dl.ey
     let pxk_ldrawer_w = dl.ew * (1 + dj.stretch - 0.07 * dl.bell + 0.003 * wobble)
     let pxk_ldrawer_h = dl.eh * (1 - dj.stretch * 0.5 - 0.002 * wobble)
     let pxk_ldrawer_r = max(0, min(mix(min(dl.ew, dl.eh) / 2, rc, clamp(dl0 * 1.6 - 0.1, 0, 1)), 0.45 * max(0.1, min(pxk_ldrawer_w, pxk_ldrawer_h))))
@@ -8297,57 +8209,41 @@ scene Vitreus {
     let pxk_xdrawer_r = max(0, min(mix(min(dax.ew, dax.eh) / 2, rc, clamp(dax0 * 1.6 - 0.1, 0, 1)), 0.45 * max(0.1, min(pxk_xdrawer_w, pxk_xdrawer_h))))
     let pxk_xdrawer_sk = min(clamp(pxk_xdrawer_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_xdrawer_h)) * (1 - if(fm < 0.5 and axb > 0.5, 1, 0))
     let pxk_xdrawer_l = sqrt(pxk_xdrawer_sk * pxk_xdrawer_sk + pxk_xdrawer_h * pxk_xdrawer_h) + 0.01
-    let pxk_odrawer_cx = do.ex + if(fm > 0.5, 0, 30000)
-    let pxk_odrawer_cy = do.ey
     let pxk_odrawer_w = do.ew * (1 + do.stretch - 0.07 * do.bell + 0.003 * wobble)
     let pxk_odrawer_h = do.eh * (1 - do.stretch * 0.5 - 0.002 * wobble)
     let pxk_odrawer_r = max(0, min(mix(min(do.ew, do.eh) / 2, rc, clamp(do0 * 1.6 - 0.1, 0, 1)), 0.45 * max(0.1, min(pxk_odrawer_w, pxk_odrawer_h))))
     let pxk_odrawer_sk = min(clamp(pxk_odrawer_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_odrawer_h))
     let pxk_odrawer_l = sqrt(pxk_odrawer_sk * pxk_odrawer_sk + pxk_odrawer_h * pxk_odrawer_h) + 0.01
-    let pxk_mdrawer_cx = dm.ex
-    let pxk_mdrawer_cy = dm.ey - sg.up / 2
     let pxk_mdrawer_w = dm.ew * (1 + dj.stretch - 0.07 * dm.bell + 0.003 * wobble)
     let pxk_mdrawer_h = dm.eh * (1 - dj.stretch * 0.5 - 0.002 * wobble) + sg.up
     let pxk_mdrawer_r = max(0, min(mix(min(dm.ew, dm.eh) / 2, rc, clamp(dm0 * 1.6 - 0.1, 0, 1)), 0.45 * max(0.1, min(pxk_mdrawer_w, pxk_mdrawer_h))))
     let pxk_mdrawer_sk = min(clamp(pxk_mdrawer_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_mdrawer_h)) * pxk_plain
     let pxk_mdrawer_l = sqrt(pxk_mdrawer_sk * pxk_mdrawer_sk + pxk_mdrawer_h * pxk_mdrawer_h) + 0.01
-    let pxk_zdrawer_cx = dz.fx + if(fm > 0.5, 0, 30000)
-    let pxk_zdrawer_cy = dz.fcy
     let pxk_zdrawer_w = dz.fw * (1 + dz.stretch - 0.07 * dz.bell)
     let pxk_zdrawer_h = dz.fh * (1 - dz.stretch * 0.5)
     let pxk_zdrawer_r = max(0, min(mix(min(dz.fw, dz.fh) / 2, 26 * u * desk_s * (1 - 0.73 * sq), clamp(dz0 * 1.6 - 0.1, 0, 1)), 0.45 * max(0.1, min(pxk_zdrawer_w, pxk_zdrawer_h))))
     let pxk_zdrawer_sk = min(clamp(pxk_zdrawer_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_zdrawer_h))
     let pxk_zdrawer_l = sqrt(pxk_zdrawer_sk * pxk_zdrawer_sk + pxk_zdrawer_h * pxk_zdrawer_h) + 0.01
-    let pxk_sgl_cx = (sg.lr - sg.r) / 2 + if(sg > 0.35, 0, 30000)
-    let pxk_sgl_cy = yo + (sg.hc - sg.r) / 2
     let pxk_sgl_w = sg.lr + sg.r
     let pxk_sgl_h = sg.hc + sg.r
     let pxk_sgl_r = max(0, min((sg.hc + sg.r) * 0.34 * (1 - 0.73 * sq), 0.45 * max(0.1, min(pxk_sgl_w, pxk_sgl_h))))
     let pxk_sgl_sk = min(clamp(pxk_sgl_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_sgl_h))
     let pxk_sgl_l = sqrt(pxk_sgl_sk * pxk_sgl_sk + pxk_sgl_h * pxk_sgl_h) + 0.01
-    let pxk_sgc_cx = (sg.q0 + sg.q1) / 2 + if(sg > 0.35, 0, 30000)
-    let pxk_sgc_cy = yo + (sg.hc - sg.r) / 2
     let pxk_sgc_w = sg.q1 - sg.q0
     let pxk_sgc_h = sg.hc + sg.r
     let pxk_sgc_r = max(0, min((sg.hc + sg.r) * 0.34 * (1 - 0.73 * sq), 0.45 * max(0.1, min(pxk_sgc_w, pxk_sgc_h))))
     let pxk_sgc_sk = min(clamp(pxk_sgc_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_sgc_h))
     let pxk_sgc_l = sqrt(pxk_sgc_sk * pxk_sgc_sk + pxk_sgc_h * pxk_sgc_h) + 0.01
-    let pxk_sgr_cx = (sg.rq + screen.width + sg.r) / 2 + if(sg > 0.35, 0, 30000)
-    let pxk_sgr_cy = yo + (sg.hc - sg.r) / 2
     let pxk_sgr_w = screen.width + sg.r - sg.rq
     let pxk_sgr_h = sg.hc + sg.r
     let pxk_sgr_r = max(0, min((sg.hc + sg.r) * 0.34 * (1 - 0.73 * sq), 0.45 * max(0.1, min(pxk_sgr_w, pxk_sgr_h))))
     let pxk_sgr_sk = min(clamp(pxk_sgr_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_sgr_h))
     let pxk_sgr_l = sqrt(pxk_sgr_sk * pxk_sgr_sk + pxk_sgr_h * pxk_sgr_h) + 0.01
-    let pxk_cdk_cx = cdk.bx + if(cdk.g > 0.02, 0, 30000)
-    let pxk_cdk_cy = cdk.by
     let pxk_cdk_w = max(0.3, cdk.bw)
     let pxk_cdk_h = max(0.3, cdk.bh)
     let pxk_cdk_r = max(0, min(cdk.cr, 0.45 * max(0.1, min(pxk_cdk_w, pxk_cdk_h))))
     let pxk_cdk_sk = min(clamp(pxk_cdk_h * 0.055, 7 * u, 20 * u), 0.3 * max(0, pxk_cdk_h))
     let pxk_cdk_l = sqrt(pxk_cdk_sk * pxk_cdk_sk + pxk_cdk_h * pxk_cdk_h) + 0.01
-    let pxk_adk_cx = adk.bx + if(adk.g > 0.02, 0, 30000)
-    let pxk_adk_cy = adk.by
     let pxk_adk_w = max(0.3, adk.bw)
     let pxk_adk_h = max(0.3, adk.bh)
     let pxk_adk_r = max(0, min(cdk.cr, 0.45 * max(0.1, min(pxk_adk_w, pxk_adk_h))))
@@ -9687,7 +9583,6 @@ scene Vitreus {
         let ppdaxl = pxk_xdrawer_cx - pxk_xdrawer_w / 2
         let ppdaxr = pxk_xdrawer_cx + pxk_xdrawer_w / 2
         let ppdaxt = pxk_xdrawer_cy - pxk_xdrawer_h / 2
-        let ppdaxb = min(pxk_xdrawer_cy + pxk_xdrawer_h / 2, vb - lf.t - 1)
         box { at: ppdaxl + 72 * u, ppdaxt + 0; size: 62 * u, 19; rotate: -6deg; color: #e9dba8; opacity: 86% }
         box { at: ppdaxl + 72 * u, ppdaxt + 0; size: 62 * u, 19; rotate: -6deg; stroke: 1; color: deep; opacity: 22% }
         line { from: ppdaxl + 72 * u - 31 * u, ppdaxt + 0 - 4; to: ppdaxl + 72 * u + 31 * u, ppdaxt + 0 - 4; width: 1.2; color: #ffffff; opacity: 30%; rotate: -6deg }
@@ -9701,7 +9596,6 @@ scene Vitreus {
         let ppdol = do.ix - do.iw / 2
         let ppdor = do.ix + do.iw / 2
         let ppdot = do.ey - do.eh / 2
-        let ppdob = min(do.ey + do.eh / 2, vb - lf.t - 1)
         box { at: ppdol + 22 * u, ppdot + 4; size: 64 * u, 19; rotate: 2deg; color: #e8b9b4; opacity: 86% }
         box { at: ppdol + 22 * u, ppdot + 4; size: 64 * u, 19; rotate: 2deg; stroke: 1; color: deep; opacity: 22% }
         line { from: ppdol + 22 * u - 32 * u, ppdot + 4 - 4; to: ppdol + 22 * u + 32 * u, ppdot + 4 - 4; width: 1.2; color: #ffffff; opacity: 30%; rotate: 2deg }
@@ -10260,7 +10154,6 @@ scene Vitreus {
     fact bri_ui = 0
     prop vol_lock = 0 ~1ms
     prop bri_lock = 0 ~1ms
-    let vol_shown = if(vol_lock > 0.5, vol_ui, volume_level)
     fact mic_ui = 0
     prop mic_lock = 0 ~1ms
     prop mic_level = 0 ~119ms

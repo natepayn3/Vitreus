@@ -494,7 +494,7 @@ return function()
         end
         table.sort(cmds)
         local alt = table.concat(cmds, "|")
-        local drop, script2 = {}, {}
+        local drop = {}
         if w == "niri" then
             drop = { "-e", "/^[[:space:]]*[^[:space:]]+[[:space:]]*\\{[[:space:]]*(spawn-sh[[:space:]]+\"pleamar --say (vitreus|lockscreen) '(" .. alt .. ")'\"|spawn[[:space:]]+\"vitreus-files\")/d",
                      "-e", "/^\\/\\/ removed in Settings: /d",
