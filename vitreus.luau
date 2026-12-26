@@ -1782,6 +1782,17 @@ local bt_dev_refresh = function() end    -- the open device's trust and name, an
 
 local function pick_sec_name(sec) return sec == 1 and "CONNECTED" or (sec == 2 and "PAIRED" or "NEARBY") end
 
+-- How tall the rows above the open one are together, for the scene to bring that row into view (it adds the gaps); -1 with none open.
+local function bt_place_open()
+    local at, h = fact.bt_open_row, 0
+    if not bt_open_addr or at < 0 then
+        fact.bt_open_top = -1
+        return
+    end
+    for i = 1, math.min(at, #bt_list) do h = h + (bt_list[i].hd > 0 and 20 or 30) end
+    fact.bt_open_top = h
+end
+
 local function bt_render()
     local b = bt_last
     if not b then return end
@@ -1854,8 +1865,8 @@ local function bt_render()
     end
     rows = with_heads
     local list_h = 0
-    for _, r in ipairs(rows) do list_h = list_h + (r.hd > 0 and 20 or 30) + 5 end
-    fact.bt_list_h = math.max(0, list_h - 5)
+    for _, r in ipairs(rows) do list_h = list_h + (r.hd > 0 and 20 or 30) end
+    fact.bt_list_h = list_h                   -- without the gaps between them: the scene adds those
     local working = false
     for _, r in ipairs(rows) do if r.busy == 1 or r.busy == 2 then working = true end end
     fact.bt_working = working
@@ -1888,6 +1899,7 @@ local function bt_render()
         end
         bt_prof_refresh()
         bt_dev_refresh()
+        bt_place_open()
     end
 end
 
@@ -1902,6 +1914,7 @@ on("fact:bt_open_row", function(i)
     bt_open_addr = d and d.address or nil
     bt_prof_refresh()
     bt_dev_refresh()
+    bt_place_open()
 end)
 
 -- The audio profile of the open, connected device (High Fidelity, Headset, Off...). PipeWire keeps it on the device's card, so it is read with

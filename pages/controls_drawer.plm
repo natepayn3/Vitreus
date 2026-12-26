@@ -672,9 +672,15 @@ part ControlsDrawer {
             column wifi_list_col ~quick {
                 at: floor(pcx - 138 * cu + 0.5), floor(ex_top + 54 * cu + 0.5)
                 view: 276 * cu, list_view_h * cu
+                content: wifi_rows_h * cu       // said, not left to be worked out: a list of only rows is taken for rows as tall as the first
                 gap: 5
                 for n in wifi_nets { WifiRow(n, pick: wifi_pick, forget: wifi_forget, joingo: wifi_join_go) }
             }
+            //  A row that opens is brought into view whole, and so are the details that come under it.
+            let wifi_top = wifi_open_row * (30 + list_rnd + list_gap) * cu
+            let wifi_see = min(wifi_shut_h + 44 + wifi_pf_h, list_max) * cu
+            on change wifi_open_row while wifi_open_row >= 0 { wifi_list_col.scroll: min(wifi_top, max(wifi_list_col.scroll, wifi_top + 74 * cu - wifi_see)) }
+            on change wifi_pf_h while wifi_open_row >= 0 and wifi_pf_h > 0 { wifi_list_col.scroll: min(wifi_top, max(wifi_list_col.scroll, wifi_top + (74 + wifi_pf_h) * cu - wifi_see)) }
             //  After the list, so they win where its rows have scrolled up under the header (a row's zone still takes the click there).
             zone box wifi_back { at: pcx - 124 * cu, ex_cy; size: 30 * cu, 30 * cu; cursor: pointer }
             ScanButton(pcx + 112 * cu, ex_cy, wifi_scanning, 0, wifi_scan, "Scan Wi-Fi", true)
@@ -709,9 +715,17 @@ part ControlsDrawer {
             column bt_list_col ~quick {
                 at: floor(pcx - 138 * cu + 0.5), floor(ex2_top + 94 * cu + 0.5)
                 view: 276 * cu, list_view_h * cu
+                content: bt_rows_h * cu         // said, not left to be worked out: a list of only rows is taken for rows as tall as the first, here a heading
                 gap: 5
                 for d in bt_devices { BtRow(d, pick: bt_pick, forget: bt_forget) }
             }
+            //  A row that opens is brought into view whole, and again when its settings or its audio profiles arrive (`bt_see`: how much of the list is seen once it is open).
+            let bt_top = (bt_open_top + bt_open_row * list_gap + (bt_open_top - 20 * bt_open_row) / 10 * list_rnd) * cu
+            let bt_low = bt_top + (74 + bt_set_h + bt_pf_h) * cu
+            let bt_see = min(bt_shut_h + 44 + bt_set_h + bt_pf_h, 180 + min(bt_set_h + bt_pf_h, 76)) * cu
+            on change bt_open_top while bt_open_top >= 0 { bt_list_col.scroll: min(bt_top, max(bt_list_col.scroll, bt_low - bt_see)) }
+            on change bt_set_h while bt_open_top >= 0 { bt_list_col.scroll: min(bt_top, max(bt_list_col.scroll, bt_low - bt_see)) }
+            on change bt_pf_h while bt_open_top >= 0 { bt_list_col.scroll: min(bt_top, max(bt_list_col.scroll, bt_low - bt_see)) }
             //  After the list, so they win where its rows have scrolled up under the header (a row's zone still takes the click there).
             zone box bt_back { at: pcx - 124 * cu, ex2_cy; size: 30 * cu, 30 * cu; cursor: pointer }
             ScanButton(pcx + 112 * cu, ex2_cy, bt_scanning, 1, bt_scan, "Scan Bluetooth", bt.powered)

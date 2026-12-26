@@ -1371,9 +1371,11 @@ scene Vitreus {
     text wf_mac = ""
     event wifi_copy_ip ->           // the copy button beside the address
     event wifi_scan_done ->         // the logic tells itself a rescan has finished, to read the list again
-    //  Bluetooth: how tall the list is (headings and rows, unscaled), what the open device lets you change (`bt_set_h`: its name
+    //  Bluetooth: how tall the list's rows are together (headings and closed rows, unscaled, without the gaps between them), how tall
+    //  the ones above the open row are (`bt_open_top`, -1 with none open), what the open device lets you change (`bt_set_h`: its name
     //  and auto-connect, 0 when it is not paired), and this computer's own details.
     fact bt_list_h = 0
+    fact bt_open_top = -1
     text bat_state = ""             // what the laptop battery is doing and how long is left (logic/charger.luau)
     fact chg_now = false           // the charger is filling the battery (read by logic/charger.luau; the battery service is 20 s late)
     fact bat_n = 0                 // connected devices that report a charge (the Power window lists them)
@@ -7324,14 +7326,21 @@ scene Vitreus {
     //  list actually is (one open row taller, while one is), up to a ceiling
     //  where the list itself starts scrolling instead of the window still
     //  growing to fit it.
-    let wifi_rows_h = max(1, wifi_nets.count) * 34 - 4 + (44 + wifi_pf) * wifi_extra
-    let bt_rows_h   = max(30, bt_list_h) + (44 + bt_pf) * bt_extra
+    //  These are also what the lists scroll over (`content:`), so they are exact: the gap between two rows is 5 px, not scaled,
+    //  and a row of 30 is drawn in whole pixels (`list_rnd`: what that adds to each). A Bluetooth heading is 20, so a height `h` of `n` rows holds (h - 20 n) / 10 devices.
+    let list_gap    = 5 / cu
+    let list_rnd    = floor(30 * cu + 0.5) / cu - 30
+    let wifi_shut_h = max(1, wifi_nets.count) * (30 + list_rnd + list_gap) - list_gap
+    let wifi_rows_h = wifi_shut_h + (44 + wifi_pf) * wifi_extra
+    let bt_shut_h   = max(30, bt_list_h + max(0, bt_devices.count - 1) * list_gap + (bt_list_h - 20 * bt_devices.count) / 10 * list_rnd)
+    let bt_rows_h   = bt_shut_h + (44 + bt_pf) * bt_extra
     let list_max    = 220
     //  The notifications window has a Do Not Disturb row and its timer chips above its list (84 more), and a
     //  shorter list. Its rows are 54 px with 6 between, whole pixels.
+    //  An open Bluetooth row with settings makes its list taller too, by up to 76: 256 is the tallest a row gets, so it always fits whole.
     //  A row opened to read it all makes the list taller (`nt_ph`, up to 170 more), then it scrolls.
     let nt_rows_h = (max(1, nt_hist.count) * 60 - 6 + nt_ph) / u
-    let list_view_h = min(if(showing_sub == btview, bt_rows_h, if(showing_sub == notifview, nt_rows_h, wifi_rows_h)), if(showing_sub == notifview, 150 + min(nt_ph, 170) / u, if(showing_sub == btview, 180, list_max)))
+    let list_view_h = min(if(showing_sub == btview, bt_rows_h, if(showing_sub == notifview, nt_rows_h, wifi_rows_h)), if(showing_sub == notifview, 150 + min(nt_ph, 170) / u, if(showing_sub == btview, 180 + min(bt_pf, 76) * bt_extra, list_max)))
     //  The Caffeine window is a row and two lines of chips (91 under its title), and has no list.
     //  Every window opened from a tile is at least as tall as the stack of cards it replaces (the brightness and volume rows
     //  included), so the drawer keeps one height from one window to the next; a longer list grows it past that. The
