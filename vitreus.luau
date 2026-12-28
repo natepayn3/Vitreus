@@ -4617,7 +4617,7 @@ local function check_wallpaper()
             lens_image(path)
             if para_fx then para_fx.tell(path, wpv.from_poster(path) ~= nil) end
             wp_on_change(shown)
-            run_iris(framed or path, not (iris_cfg.enabled and not iris_cfg.preset))
+            run_iris(framed or path, not (iris_cfg.enabled and not iris_cfg.preset and not iris_cfg.palette))
         end
     end)
 end
@@ -4963,7 +4963,7 @@ do
         save()
         show()
         wpl.set_iris(iris_last_wp, iris_cfg.intensity, iris_cfg.ground)       -- kept for this wallpaper (and what one with none of its own takes)
-        if iris_cfg.enabled and not iris_cfg.preset then follow_wallpaper() elseif iris_last_wp then run_iris(iris_last_wp, true) end
+        if iris_cfg.enabled and not iris_cfg.preset and not iris_cfg.palette then follow_wallpaper() elseif iris_last_wp then run_iris(iris_last_wp, true) end
     end)
     -- The ground: the wallpaper's own colour as it is (Tinted), or with its hue taken out so only the accents carry it (Plain).
     on("iris_ground_set", function(k)
@@ -4971,7 +4971,7 @@ do
         save()
         show()
         wpl.set_iris(iris_last_wp, iris_cfg.intensity, iris_cfg.ground)
-        if iris_cfg.enabled and not iris_cfg.preset then follow_wallpaper() elseif iris_last_wp then run_iris(iris_last_wp, true) end
+        if iris_cfg.enabled and not iris_cfg.preset and not iris_cfg.palette then follow_wallpaper() elseif iris_last_wp then run_iris(iris_last_wp, true) end
     end)
 end
 -- ── Settings > Theme: the font picker ─────────────────────────────────────────────────────────────────────
@@ -5578,7 +5578,7 @@ local function wp_apply(path, how, started, hex, quiet)
         if iris_last_wp ~= path then
             iris_last_wp = path
             if wpl_iris then wpl_iris(path) end      -- the intensity and ground this wallpaper was given, before its colours are worked out
-            run_iris(src, not (iris_cfg.enabled and not iris_cfg.preset))      -- a named palette or the greys: only the Theme card follows
+            run_iris(src, not (iris_cfg.enabled and not iris_cfg.preset and not iris_cfg.palette))      -- a named palette or the greys: only the Theme card follows
         end
     end)
 end
