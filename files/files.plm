@@ -1802,7 +1802,11 @@ scene Files {
                                 let sty = if(view == grid, 11, 10)
                                 path { at: stx, sty; color: mint; opacity: 95%; move 0, -6.5; line 1.9, -2; line 6.5, -1.9; line 2.9, 1; line 4, 5.8; line 0, 3.2; line -4, 5.8; line -2.9, 1; line -6.5, -1.9; line -1.9, -2; close }
                             }
-                            zone box t { from: tx, 0; size: tw, tile.h - 4; corner: 12 * rr; carries: "{c.carry}"; carry_icon: "{dragicon}"; label: "{c.name}"; role: item; selected: c.picked }
+                            //  A clip hides what has scrolled out of the folder, but it could still be pressed there, over the toolbar and the heads of the columns: the zone is cut to what is seen.
+                            let zy = if(view == grid, floor(c.at / cols) * tile.h, c.at * tile.h) - sc       // its top, from the top of the folder as it is seen
+                            let z0 = clamp(0 - zy, 0, tile.h - 4)
+                            let z1 = clamp(vph - zy, 0, tile.h - 4)
+                            zone box t { from: tx, z0; size: tw, max(z1 - z0, 0); corner: 12 * rr; carries: "{c.carry}"; carry_icon: "{dragicon}"; label: "{c.name}"; role: item; selected: c.picked }
                             on press t { emit tile(c.at) }
                             on release t { emit tile_up(c.at) }
                             on press right t { menu.x = pointer.x; menu.y = pointer.y; emit tile_menu(c.at) }
@@ -1888,7 +1892,10 @@ scene Files {
                             text r.sub { at: pw - 10, 16; anchor: right center; size: 12; color: faint; family: "Space Grotesk" }
                         }
                         //  (the release, not the press: a press that becomes a drag out of here must not swap the panes under it)
-                        zone box sr { from: 0, 1; size: pw, 30; corner: 10 * rr; carries: "{r.carry}"; label: "{r.name}"; role: item }
+                        //  (cut to what is seen of it, as the files are)
+                        let z0 = clamp(qsc - r.at * 32, 1, 31)
+                        let z1 = clamp(qsc + qh - r.at * 32, 1, 31)
+                        zone box sr { from: 0, z0; size: pw, max(z1 - z0, 0); corner: 10 * rr; carries: "{r.carry}"; label: "{r.name}"; role: item }
                         on release sr { emit side_go(r.at) }
                         on drop sr { emit dropped(-600 - r.at) }
                     }
@@ -1931,13 +1938,27 @@ scene Files {
                         box { from: dx + 18, dy + 64; size: max((dw - 36) * d.use, 6), 8; corner: 4; color: mix(mint, alert, clamp((d.use - 0.75) * 4, 0, 1)); opacity: 85%; show: d.use >= 0 }
                         text d.used { at: dx + 18, dy + 87; anchor: left center; size: 12; weight: 600; color: mix(faint, ink, 0.4); width: dw - 150; lines: 1; family: "Space Grotesk" }
                         text d.free { at: dx + dw - 18, dy + 87; anchor: right center; size: 12; color: faint; family: "Space Grotesk" }
-                        zone box dz { from: dx, dy; size: dw, dh; corner: 16 * rr; cursor: pointer; label: "{d.name}"; role: item }
+                        //  (cut to what is seen of it, as the files are)
+                        let z0 = clamp(my + dsc, dy, dy + dh)
+                        let z1 = clamp(my + mh + dsc, dy, dy + dh)
+                        zone box dz { from: dx, z0; size: dw, max(z1 - z0, 0); corner: 16 * rr; cursor: pointer; label: "{d.name}"; role: item }
                         on press dz { emit disk(d.at) }
                         on leave dz { pen = 0 }
                         on enter dz { pen = 1 }
                         group {
                             show: not d.mounted
-                            Btn(dx + dw - 92, dy + 12, 76, "Mount", 1, disk, d.at)
+                            //  (a Btn, drawn here so that its zone can be cut too)
+                            let b0 = clamp(my + dsc, dy + 12, dy + 46)
+                            let b1 = clamp(my + mh + dsc, dy + 12, dy + 46)
+                            prop mh3 = 0 ~quick
+                            follow mh3 = dmz.hover
+                            box { from: dx + dw - 92, dy + 12; size: 76, 34; corner: 12 * rr; color: mint; opacity: 80% + 20% * mh3 }
+                            text "Mount" { at: dx + dw - 54, dy + 29; anchor: center; size: 13.5; weight: 600; color: onmint; family: "Space Grotesk" }
+                            zone box dmz { from: dx + dw - 92, b0; size: 76, max(b1 - b0, 0); corner: 12 * rr; cursor: pointer; label: "Mount {d.name}" }
+                            on press dmz { emit disk(d.at) }
+                            on leave dmz { pen = 0 }
+                            on enter dmz { pen = 1 }
+                            on hover dmz for 80ms { pen = 1 }
                         }
                         group {
                             show: d.eject and d.mounted
@@ -1945,7 +1966,9 @@ scene Files {
                             follow eh3 = dez.hover
                             box { from: dx + dw - 46, dy + 12; size: 32, 32; corner: 10 * rr; color: mint; opacity: 20% * eh3 }
                             PGlyphS34(dx + dw - 30, dy + 28, 0.62, 34, 1)
-                            zone box dez { from: dx + dw - 46, dy + 12; size: 32, 32; corner: 10 * rr; cursor: pointer; label: "Eject {d.name}" }
+                            let e0 = clamp(my + dsc, dy + 12, dy + 44)
+                            let e1 = clamp(my + mh + dsc, dy + 12, dy + 44)
+                            zone box dez { from: dx + dw - 46, e0; size: 32, max(e1 - e0, 0); corner: 10 * rr; cursor: pointer; label: "Eject {d.name}" }
                             on press dez { emit disk_eject(d.at) }
                         }
                     }
