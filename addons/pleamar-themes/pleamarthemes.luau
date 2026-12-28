@@ -103,21 +103,42 @@ local SHELL_IRIS = (ENV.XDG_DATA_HOME or (ENV.HOME .. "/.local/share")) .. "/ple
 local ROLE_SET = {}
 for _, role in ipairs(ROLES) do ROLE_SET[role] = true end
 
-local function seed_palette(done)
+-- The palette's wider set and its terminal's colours: the shell keeps them in the same file. It cannot send
+-- them as facts (a scene declares its facts one by one), so they are read from here. A palette that names
+-- none leaves them empty and nothing changes.
+local WIDE, TERMINAL = {}, nil
+
+-- Reads the shell's palette file. `with_facts` also takes the eleven roles from it and sets them as facts: what
+-- a scene restarted by vitreus-keep does, so it does not draw the defaults until the next theme change.
+local function read_shell_palette(with_facts, done)
     run("cat", { SHELL_PALETTE }, function(out)
+        local o = tostring(out or "")
         local found = false
-        for role, hex in tostring(out or ""):gmatch('"([%w_]+)"%s*:%s*"(#%x+)"') do
-            if ROLE_SET[role] then
-                local r, g, b = E.hex_to_rgb(hex)
-                fact["pal_" .. role .. "_r"] = r
-                fact["pal_" .. role .. "_g"] = g
-                fact["pal_" .. role .. "_b"] = b
-                found = true
+        WIDE, TERMINAL = {}, nil
+        local ok, whole = false, nil
+        if type(json) == "table" and type(json.decode) == "function" then ok, whole = pcall(json.decode, o) end
+        if ok and type(whole) == "table" then
+            for k, v in pairs(whole) do
+                if type(v) == "string" and not ROLE_SET[k] and k ~= "wink" then WIDE[k] = v end
+            end
+            if type(whole.terminal) == "table" then TERMINAL = whole.terminal end
+        end
+        if with_facts then
+            for role, hex in o:gmatch('"([%w_]+)"%s*:%s*"(#%x+)"') do
+                if ROLE_SET[role] then
+                    local r, g, b = E.hex_to_rgb(hex)
+                    fact["pal_" .. role .. "_r"] = r
+                    fact["pal_" .. role .. "_g"] = g
+                    fact["pal_" .. role .. "_b"] = b
+                    found = true
+                end
             end
         end
         done(found)
     end)
 end
+
+local function seed_palette(done) read_shell_palette(true, done) end
 
 -- The shell's `look` fact for add-ons: 0 Glass, 1 Retro, 2 UwU, 3 Cyber, 4 Milkbox/Paper, 5 Proxy,
 -- 7 Doodle (the panel's pencil wobbles while look < 4.5). The shell sends it on theme changes; a scene
@@ -141,6 +162,8 @@ local function build_palette()
         local b = fact["pal_" .. role .. "_b"]
         if r and g and b then raw[role] = E.rgb_to_hex(r, g, b) end
     end
+    for k, v in pairs(WIDE) do raw[k] = v end          -- what the palette named besides the eleven, as it comes
+    if TERMINAL then raw.terminal = TERMINAL end       -- and its terminal's colours
     if raw.tint and raw.ink then
         raw.wink = E.luminance(raw.tint) > 0.45 * 255 and "#f7f4fb" or raw.ink
     end
@@ -313,6 +336,43 @@ local function reload_ghostty(done)
         "org.gtk.Actions", "Activate", "sava{sv}", "reload-config", "0", "0" }, function() done() end)
 end
 
+-- Telegram keeps its data in ~/.local/share/TelegramDesktop (native) or the
+-- Flatpak's data dir; the theme file itself is ours, so the probe only has to
+-- say the app exists. The user loads the file once; Telegram watches it.
+local function find_telegram(done)
+    local dirs = {
+        (ENV.XDG_DATA_HOME or (ENV.HOME .. "/.local/share")) .. "/TelegramDesktop",
+        ENV.HOME .. "/.var/app/org.telegram.desktop/.local/share/TelegramDesktop",
+    }
+    local i = 0
+    local function step()
+        i = i + 1
+        if not dirs[i] then done(nil); return end
+        run("ls", { dirs[i] }, function(_, code)
+            if code == 0 then done("telegram"); return end
+            step()
+        end)
+    end
+    step()
+end
+
+-- Spicetify keeps its themes under ~/.config/spicetify/Themes; the probe only
+-- has to say it is installed. `spicetify apply` re-injects the theme.
+local function find_spicetify(done)
+    run("ls", { CONFIG .. "/spicetify" }, function(_, code)
+        done(code == 0 and "spicetify" or nil)
+    end)
+end
+
+-- Nimbra's settings live in $XDG_DATA_HOME/nimbra/settings.json; the probe
+-- only has to say the file exists. The merge itself runs only when Nimbra
+-- is not running (bin/pleamar-nimbra-merge checks), and takes effect on
+-- the next launch: Nimbra reads settings.json once at startup.
+local function find_nimbra(done)
+    run("ls", { (ENV.XDG_DATA_HOME or (ENV.HOME .. "/.local/share")) .. "/nimbra/settings.json" },
+        function(_, code) done(code == 0 and "nimbra" or nil) end)
+end
+
 local function detect(done)
     find_gimp_version(function(version)
         find_steam_skin(function(skin)
@@ -321,9 +381,48 @@ local function detect(done)
                     gimp_version = version,
                     steam_skin = skin,
                     zen_profile = profile,
-                }, function(found) find_obsidian(found, done) end)
+                }, function(found)
+                    find_telegram(function(telegram)
+                        found.telegram = telegram
+                        find_spicetify(function(spicetify)
+                            found.spicetify = spicetify
+                            find_nimbra(function(nimbra)
+                                found.nimbra = nimbra
+                                find_obsidian(found, function(f)
+                                --  Availability for the panel: an app with a probe
+                                --  shows greyed out (and refuses the press) until
+                                --  its probe succeeds. Apps without a probe are
+                                --  always available: they write their own files.
+                                fact.avail_gimp = f.gimp_version ~= nil and 1 or 0
+                                fact.avail_steam = f.steam_skin ~= nil and 1 or 0
+                                fact.avail_zen = f.zen_profile ~= nil and 1 or 0
+                                fact.avail_obsidian = f.obsidian_vaults ~= nil and 1 or 0
+                                fact.avail_telegram = f.telegram ~= nil and 1 or 0
+                                fact.avail_spicetify = f.spicetify ~= nil and 1 or 0
+                                fact.avail_nimbra = f.nimbra ~= nil and 1 or 0
+                                local discord = false
+                                for _, mod in ipairs(DISCORD) do
+                                    if f[mod[1]] then discord = true end
+                                end
+                                fact.avail_discord = discord and 1 or 0
+                                --  An app that was on but is gone now turns off
+                                --  instead of showing an on switch that writes
+                                --  nothing.
+                                for _, id in ipairs({ "gimp", "steam", "zen", "discord", "obsidian", "telegram", "spicetify", "nimbra" }) do
+                                    if fact["avail_" .. id] == 0 and settings[id] then
+                                        settings[id] = false
+                                        fact["app_" .. id] = 0
+                                        save_settings()
+                                    end
+                                end
+                                done(f)
+                            end)
+                        end)
+                    end)
+                end)
             end)
         end)
+    end)
     end)
 end
 
@@ -371,10 +470,28 @@ local function write_target(item, target, done)
     end)
 end
 
+--  Nimbra's settings.json holds every preference, so it is never replaced:
+--  the rendered theme goes to a scratch file and bin/pleamar-nimbra-merge
+--  merges only theme_colors/custom_colors into the existing file, and only
+--  when Nimbra is not running. The theme takes effect on the next launch.
+local function merge_nimbra(item, target, done)
+    if not pcall(sys.call, "files.write", "nimbra-theme.json", item.content) then
+        done(false)
+        return
+    end
+    run("bin/pleamar-nimbra-merge", { DATA .. "/nimbra-theme.json", target }, function(_, code)
+        done(code == 0)
+    end)
+end
+
 local function write_item(item)
     local last = #item.outputs
     for i, target in ipairs(item.outputs) do
         enqueue(function(done)
+            if item.id == "nimbra" then
+                merge_nimbra(item, target, done)
+                return
+            end
             write_target(item, target, function(wrote)
                 --  kitty reads its theme once, when it starts: `kitty @ set-colors` makes the windows that are
                 --  open read it again, so the colours change without closing one. It needs `allow_remote_control`
@@ -385,6 +502,20 @@ local function write_item(item)
                     return
                 end
                 if wrote and i == last and item.reload == "ghostty" then reload_ghostty(done); return end
+                --  Spicetify re-injects the theme into Spotify; `apply` restarts
+                --  Spotify, so only after a real write, like kitty.
+                if wrote and i == last and item.reload == "spicetify" then
+                    run("spicetify", { "apply" }, function() done() end)
+                    return
+                end
+                --  The prompt is re-read on every redraw, but an idle shell never redraws:
+                --  nudge shells that sourced prompt/pleamar-prompt.zsh through their FIFO
+                --  watch (`zle -F`), so the prompt repaints and picks up the new colours
+                --  on the spot. Only after a write, and only with `oh-my-posh enable reload`.
+                if wrote and i == last and item.id == "oh_my_posh_theme" then
+                    run("bin/pleamar-prompt-nudge", {}, function() done() end)
+                    return
+                end
                 done()
             end)
         end)
@@ -534,8 +665,13 @@ local function apply()
                     if reload_pywalfox then
                         -- Pywalfox's own light/dark switch, so Firefox follows this mode
                         -- instead of the hour. Its pywal file stays dark-shaped either way.
+                        --  Then `update`, which is what carries the colours: the switch alone only
+                        --  tells Firefox which side of the theme to use, so without it Firefox keeps
+                        --  the palette it last read and a colour change never reaches it.
                         enqueue(function(step)
-                            run("pywalfox", { reload_pywalfox }, function() step() end)
+                            run("pywalfox", { reload_pywalfox }, function()
+                                run("pywalfox", { "update" }, function() step() end)
+                            end)
                         end)
                     end
                     next()
@@ -549,7 +685,13 @@ local function schedule()
     touch()
     generation = generation + 1
     local mine = generation
-    after(250, function() if mine == generation then apply() end end)
+    -- The facts only carry the eleven roles; the wider set and the terminal's colours come from the file,
+    -- re-read here so a palette change reaches them too.
+    after(250, function()
+        if mine == generation then
+            read_shell_palette(false, function() if mine == generation then apply() end end)
+        end
+    end)
 end
 
 -- ── the panel ──────────────────────────────────────────────────────────────
@@ -607,17 +749,73 @@ every(600000, function()
     if MODES[mode_index] == "auto" then schedule() end
 end)
 
+--  Apps whose switch only means something when the app is installed: turning
+--  one on without the app present leaves the switch off, like Vitreus's own
+--  settings do with a missing program. Other apps write their own files, so
+--  they can be switched on before anything is installed.
+local function probe_present(id, done)
+    if id == "telegram" then
+        local dirs = {
+            (ENV.XDG_DATA_HOME or (ENV.HOME .. "/.local/share")) .. "/TelegramDesktop",
+            ENV.HOME .. "/.var/app/org.telegram.desktop/.local/share/TelegramDesktop",
+        }
+        local i = 0
+        local function step()
+            i = i + 1
+            if not dirs[i] then done(false); return end
+            run("ls", { dirs[i] }, function(_, code)
+                if code == 0 then done(true); return end
+                step()
+            end)
+        end
+        step()
+        return
+    end
+    if id == "spicetify" then
+        run("ls", { CONFIG .. "/spicetify" }, function(_, code)
+            done(code == 0)
+        end)
+        return
+    end
+    done(true)
+end
+
 for _, app in ipairs(apps) do
     on("fact:app_" .. app.id, function(value)
         touch()
         local on = value == true or value == 1
         if settings[app.id] == on then return end
-        settings[app.id] = on
-        save_settings()
         if on then
-            schedule()
+            --  Apps with a probe stay off when the app is not installed,
+            --  instead of saving a switch that writes nothing. probe_present
+            --  covers Telegram and Spicetify; the rest use the avail facts
+            --  set by the last detect run.
+            local function enable()
+                settings[app.id] = true
+                save_settings()
+                schedule()
+            end
+            if app.id == "telegram" or app.id == "spicetify" then
+                probe_present(app.id, function(present)
+                    if not present then
+                        fact["app_" .. app.id] = 0
+                        text.notice = app.label .. " is not installed; switch stays off."
+                        return
+                    end
+                    enable()
+                end)
+                return
+            end
+            if fact["avail_" .. app.id] == 0 then
+                fact["app_" .. app.id] = 0
+                text.notice = app.label .. " is not installed; switch stays off."
+                return
+            end
+            enable()
             return
         end
+        settings[app.id] = false
+        save_settings()
         --  Switched off: the add-on stops writing this app. For the five that own what the app reads
         --  (GIMP, Steam, Pywalfox, Ghostty, Obsidian) that also means giving the file back: "off" has to mean it is theirs again, or
         --  the panel says off while the app still wears our colours. The others only have a file the add-on

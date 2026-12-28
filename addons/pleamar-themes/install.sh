@@ -23,7 +23,7 @@ fi
 
 files=(addon.toml pleamarthemes.plm pleamarthemes.luau engine.luau catalog.luau
        apps.luau templates.luau addon-palette.plm addon-pencil.plm addon-theme.plm icon.svg
-       LICENSE README.md bin/pleamar-themes-watch)
+       LICENSE README.md bin/pleamar-themes-watch bin/pleamar-prompt-nudge bin/pleamar-nimbra-merge prompt/pleamar-prompt.zsh)
 
 mkdir -p "$dest"
 # A renamed file must not stay behind: the folder is exactly this list.

@@ -19,6 +19,7 @@ return {
     { id = "qt", app = "kdeqt", input = "qt/pleamar", file = "templates/qt/pleamar.conf", output = { "$XDG_CONFIG_HOME/qt5ct/colors/pleamar.conf", "$XDG_CONFIG_HOME/qt6ct/colors/pleamar.conf" }, marker = "# pleamar-theme-engine" },
     { id = "opencode", app = "opencode", input = "opencode/pleamar", file = "templates/opencode/pleamar.json", output = "$XDG_CONFIG_HOME/opencode/themes/pleamar.json", marker = "pleamar-theme-engine" },
     { id = "oh_my_posh", app = "ohmyposh", input = "oh-my-posh/pleamar-palette", file = "templates/oh-my-posh/pleamar-palette.json", output = "$XDG_CONFIG_HOME/oh-my-posh/pleamar-palette.json", marker = "pleamar-theme-engine" },
+    { id = "oh_my_posh_theme", app = "ohmyposh", input = "oh-my-posh/pleamar-theme", file = "templates/oh-my-posh/pleamar.omp.json", output = "$XDG_CONFIG_HOME/oh-my-posh/pleamar.omp.json", marker = "pleamar-theme-engine" },
     { id = "fastfetch", app = "fastfetch", input = "fastfetch/pleamar", file = "templates/fastfetch/pleamar.jsonc", output = "$XDG_CONFIG_HOME/fastfetch/themes/pleamar.jsonc", marker = "// pleamar-theme-engine" },
     { id = "umbriel", app = "umbriel", input = "umbriel/pleamar", file = "templates/umbriel/pleamar.toml", output = "$XDG_CONFIG_HOME/umbriel/pleamar.toml", marker = "# pleamar-theme-engine" },
     { id = "zen_chrome", app = "zen", input = "zen-browser/pleamar-userChrome", file = "templates/zen-browser/pleamar-userChrome.css", output = "{{zen_profile}}/chrome/userChrome.css", detect = "zen_profile", marker = "/* pleamar-theme-engine */" },
@@ -38,4 +39,7 @@ return {
     { id = "zed", app = "zed", input = "zed/pleamar", file = "templates/zed/pleamar.json", output = "$XDG_CONFIG_HOME/zed/themes/pleamar.json", marker = "pleamar-theme-engine" },
     { id = "limusic", app = "limusic", input = "limusic/pleamar", file = "templates/limusic/pleamar.css", output = "$XDG_CONFIG_HOME/limusic/matugen.css", marker = "/* pleamar-theme-engine */" },
     { id = "obsidian", app = "obsidian", input = "obsidian/pleamar", file = "templates/obsidian/pleamar.css", output = "{{obsidian_vaults}}/.obsidian/snippets/pleamar.css", detect = "obsidian_vaults", marker = "/* pleamar-theme-engine */", takeover = true },
+    { id = "telegram", app = "telegram", input = "telegram/pleamar", file = "templates/telegram/pleamar.tdesktop-theme", output = "$XDG_CONFIG_HOME/pleamar-themes/telegram.tdesktop-theme", detect = "telegram", marker = "// pleamar-theme-engine" },
+    { id = "spicetify", app = "spicetify", input = "spicetify/color", file = "templates/spicetify/color.ini", output = "$XDG_CONFIG_HOME/spicetify/Themes/pleamar/color.ini", detect = "spicetify", marker = "; pleamar-theme-engine", reload = "spicetify" },
+    { id = "nimbra", app = "nimbra", input = "nimbra/theme", file = "templates/nimbra/theme.json", output = "$XDG_DATA_HOME/nimbra/settings.json", detect = "nimbra", marker = "pleamar-theme-engine" },
 }

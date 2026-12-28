@@ -109,6 +109,8 @@ run = function(program, args, cb)
         code = 0
     elseif program == "bin/pleamar-themes-watch" then
         code = 0
+    elseif program == "bin/pleamar-prompt-nudge" then
+        code = 0
     elseif program == "pleamar" then
         if args and args[#args] and tostring(args[#args]):match("get ax_open") then out = fake_ax_open end
         code = 0

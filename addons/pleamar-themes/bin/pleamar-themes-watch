@@ -23,6 +23,7 @@ Without python3 the scene stays running as before; nothing breaks.
 """
 import argparse
 import fcntl
+import math
 import json
 import os
 import select
@@ -36,6 +37,9 @@ from datetime import datetime, timedelta
 POLL = 0.25
 KEEPER_TIMEOUT = 8.0
 STOP_DEADLINE = 2.0
+STATE_OFF_GRACE = 3.0     # the shell saves addons-state.json right before it sends the stop
+                          # fact (~25 ms later); leaving into that gap loses the order and
+                          # makes the shell wait its 4 s backstop for nothing
 SETTLE_AFTER_CONNECT = 0.35   # the scene's first frame comes ~200 ms after its socket
 SETTLE_TRANSITION = 0.15
 
@@ -105,6 +109,35 @@ def launch_daemon(log_path, run_child):
     os._exit(0)
 
 
+def drop_stale_slot(lines):
+    """Drops a zero `slot_x`/`slot_y` when `slot_w` is real: the shell's
+    `on change ax_open` rules have not computed the content's centre yet, so a
+    replayed first push carries centre 0,0 with a real size. Drawing from it
+    puts the content half a panel up and to the left. The scene keeps its last
+    centre; the shell's next push (ax_cur, or the 2 s heartbeat) carries the
+    real one. A zero size means nothing was computed at all: keep the lines."""
+    size = 0.0
+    for line in lines:
+        parts = line.split()
+        if len(parts) >= 3 and parts[0] == "fact" and parts[1] == "slot_w":
+            try:
+                size = float(parts[2])
+            except ValueError:
+                pass
+    if not math.isfinite(size) or size <= 0:
+        return lines
+    out = []
+    for line in lines:
+        parts = line.split()
+        if len(parts) >= 3 and parts[0] == "fact" and parts[1] in ("slot_x", "slot_y"):
+            try:
+                if float(parts[2]) == 0.0:
+                    continue
+            except ValueError:
+                pass
+        out.append(line)
+    return out
+
 class Watcher:
     def __init__(self, scene, data, palette, state=None, addon_id=None, keeper=None, tick=POLL):
         self.scene_path = os.path.abspath(scene)
@@ -139,6 +172,8 @@ class Watcher:
         self.stopping = False
         self.stopped_answered = False
         self.stop_deadline = 0.0
+        # the moment the state file first said "off": the stop fact may still be in flight
+        self.state_off_since = None
         self.keeper_proc = None
         self.palette_sig = None
         self.mode = None
@@ -358,6 +393,7 @@ class Watcher:
             time.sleep(0.1)
         return False
 
+
     def deliver(self, lines, timeout=KEEPER_TIMEOUT):
         """Sends the shell's commands to the scene once its socket answers and it
         has painted its first frame. A fact that turns true before that fires no
@@ -383,6 +419,7 @@ class Watcher:
         else:
             self.log("the scene did not answer in time; the shell's lines were not delivered")
             return False
+        lines = drop_stale_slot(lines)
         time.sleep(SETTLE_AFTER_CONNECT)
         opening = any(l.strip().lower() in ("fact slot_open true", "fact slot_open 1") for l in lines)
         try:
@@ -472,9 +509,24 @@ class Watcher:
                 if self.wayland_path and self.compositor_sig() != self.wayland_sig:
                     self.log("the compositor is gone; exiting")
                     break
-                if not self.stopping and not self.enabled_in_state():
-                    self.log("the add-on is no longer enabled in addons-state.json; exiting")
-                    break
+                if not self.stopping:
+                    if self.enabled_in_state():
+                        self.state_off_since = None
+                    elif self.scene_up():
+                        # a scene that is up hears the shell's stop order itself
+                        self.log("the add-on is no longer enabled in addons-state.json; exiting")
+                        break
+                    elif self.state_off_since is None:
+                        # the shell saves the state file right before it sends the stop
+                        # fact; keep listening through that gap instead of leaving into it
+                        self.state_off_since = time.monotonic()
+                        self.log("the add-on is off in addons-state.json; waiting for the stop order")
+                    elif time.monotonic() - self.state_off_since >= STATE_OFF_GRACE:
+                        # the order never arrived. themes_off asks the scene for nothing
+                        # (it only writes watch.stop and answers done), so there is no
+                        # cleanup to wake a scene for: leave.
+                        self.log("the stop order never arrived; the add-on is off; exiting")
+                        break
                 self.read_mode()
             if self.stopping and (self.stopped_answered or time.monotonic() > self.stop_deadline):
                 break
@@ -495,9 +547,9 @@ class Watcher:
             if up:
                 time.sleep(self.tick)             # the scene is awake; it hears the shell itself
                 continue
-            if (self.auto_pending or changed) and not self.stopping:
+            if (self.auto_pending or changed) and not self.stopping and self.state_off_since is None:
                 self.auto_pending = False
-                self.wake([])
+                self.wake([])                    # off in the state file: not a palette wake
                 continue
             if self.listener is None:
                 try:

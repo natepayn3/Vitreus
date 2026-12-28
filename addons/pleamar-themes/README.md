@@ -144,7 +144,7 @@ reload by themselves.
 | Neovim | `~/.config/nvim/lua/pleamar.lua` | install [base16-colorscheme](https://github.com/RRethy/base16-nvim) and call `require("pleamar").setup()` | No: `:lua require("pleamar").setup()`, or send Neovim `SIGUSR1` |
 | btop | `~/.config/btop/themes/pleamar.theme` | `color_theme = "pleamar"` in `btop.conf` | No: btop reads its theme when it starts, `SIGUSR1` only reloads its config |
 | fastfetch | `~/.config/fastfetch/themes/pleamar.jsonc` | nothing: fastfetch draws with the terminal's colours; load the file with `--load-config` only if you want the logo colours | Yes, through the terminal |
-| oh-my-posh | `~/.config/oh-my-posh/pleamar-palette.json` | reference it as your theme's palette | No: new prompt |
+| oh-my-posh | `~/.config/oh-my-posh/pleamar.omp.json` (theme) and `pleamar-palette.json` (palette for your own theme) | use `oh-my-posh init zsh --config ~/.config/oh-my-posh/pleamar.omp.json`, run `oh-my-posh enable reload`, and source `prompt/pleamar-prompt.zsh` from the add-on folder to repaint idle shells on a palette change | Yes, once the shell sources `prompt/pleamar-prompt.zsh` (FIFO watch, no polling) |
 | opencode | `~/.config/opencode/themes/pleamar.json` | pick **Pleamar** in `/theme`, or `"theme": "pleamar"` in `opencode.json` | No: restart |
 | strata | `~/.config/strata/themes/pleamar.toml` | `theme = "pleamar"` in `settings.toml` | No: restart |
 | umbriel | `~/.config/umbriel/pleamar.toml` | add it to `[include]` in `~/.config/umbriel/config.toml` | No: `umbriel config validate` then reload |
@@ -154,6 +154,9 @@ reload by themselves.
 | Steam | `…/steamui/skins/Material-Theme/css/main/colors/matugen.css` | install the Material skin | No: restart Steam |
 | GTK 3/4 | `~/.config/gtk-3.0/pleamar.css`, `gtk-4.0/pleamar.css` | `@import url("pleamar.css");` in your own `gtk.css` — only if you switch Vitreus's built-in skin off | No: reopen the app |
 | Pywalfox | `~/.cache/wal/colors.json` | install the [Pywalfox](https://github.com/Frewacom/pywalfox) extension and its native host; pick Light or Dark in its settings | Yes: the host watches the file |
+| Telegram | `~/.config/pleamar-themes/telegram.tdesktop-theme` | load the file once (Settings > Chat background > Choose from file); afterwards Telegram watches it | Yes: Telegram watches the applied theme file |
+| Spotify (Spicetify) | `~/.config/spicetify/Themes/pleamar/color.ini` | install [Spicetify](https://spicetify.app/) and set the theme to `pleamar` (`spicetify config current_theme pleamar`); the add-on runs `spicetify apply` after a write, which restarts Spotify | No: `spicetify apply` restarts Spotify |
+| Nimbra | `~/.local/share/nimbra/settings.json` (merged, never replaced) | close Nimbra; the add-on merges only `theme_colors`/`custom_colors` and keeps the original as `settings.json.pleamar-orig` | No: Nimbra reads settings once at startup |
 
 Pywalfox reads a pywal file, and those are always dark: `color0` is the
 background and `color7`/`color15` the text. The add-on keeps that shape in light

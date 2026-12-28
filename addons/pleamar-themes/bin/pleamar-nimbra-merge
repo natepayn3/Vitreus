@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Merge a rendered Pleamar theme into Nimbra's settings.json.
+
+Usage: pleamar-nimbra-merge <theme.json> <settings.json>
+
+Only `theme_colors` and `custom_colors` are set; every other key is
+preserved byte-for-byte in meaning (parsed, then re-written). The write
+is atomic (tmp file + rename). Refuses while a `nimbra` process runs:
+Nimbra does not watch settings.json and would overwrite the edit on
+its next save, so the theme only takes effect on the next launch.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+HEX = set("0123456789abcdefABCDEF")
+FIELDS = ("background", "sidebar", "text", "sidebar_text", "accent",
+          "gradient_end", "alert", "star", "done")
+
+
+def valid_hex(value):
+    return (isinstance(value, str) and len(value) == 7 and value[0] == "#"
+            and all(c in HEX for c in value[1:]))
+
+
+def main():
+    if len(sys.argv) != 3:
+        return 2
+    theme_path, settings_path = sys.argv[1], sys.argv[2]
+    if shutil.which("pgrep"):
+        try:
+            if subprocess.run(["pgrep", "-x", "nimbra"],
+                              stdout=subprocess.DEVNULL).returncode == 0:
+                return 3  # Nimbra is running: leave its file alone
+        except OSError:
+            pass
+    with open(theme_path, encoding="utf-8") as f:
+        theme = json.load(f)
+    colors = {}
+    for side in ("light", "dark"):
+        palette = theme.get(side, {})
+        out = {}
+        for field in FIELDS:
+            value = palette.get(field, "")
+            if value and not valid_hex(value):
+                return 2
+            out[field] = value
+        out["sidebar_icons_plain"] = bool(palette.get("sidebar_icons_plain", False))
+        colors[side] = out
+    settings = {}
+    if os.path.exists(settings_path):
+        # Keep the user's own settings aside before the first merge, so the
+        # original can always be put back. Never refreshed: it is the
+        # version from before Pleamar Themes touched the file.
+        backup = settings_path + ".pleamar-orig"
+        if not os.path.exists(backup):
+            with open(settings_path, "rb") as src, open(backup, "wb") as dst:
+                dst.write(src.read())
+        with open(settings_path, encoding="utf-8") as f:
+            settings = json.load(f)
+    settings["theme_colors"] = "custom"
+    settings["custom_colors"] = colors
+    tmp = settings_path + ".pleamar-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(settings, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.replace(tmp, settings_path)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

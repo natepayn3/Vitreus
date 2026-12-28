@@ -1,0 +1,13 @@
+#!/bin/sh
+# Nudge idle shells to repaint their prompt after the add-on rewrote
+# pleamar.omp.json. The shell side (prompt/pleamar-prompt.zsh) watches this
+# FIFO with `zle -F` and resets the prompt when a byte arrives. Non-blocking:
+# if no shell is watching, exit quietly and do nothing.
+fifo="${XDG_CACHE_HOME:-$HOME/.cache}/pleamar/prompt.fifo"
+[ -p "$fifo" ] || exit 0
+exec 3<> "$fifo" || exit 0
+# One byte per shell that may be watching: a single byte is consumed by
+# only one reader, so write enough for several idle shells.
+printf 'xxxxxxxx' >&3
+exec 3>&-
+exit 0

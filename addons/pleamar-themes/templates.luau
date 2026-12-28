@@ -59,15 +59,15 @@ split-divider-color = {{colors.outline_variant.default.hex}}
     ["strata/pleamar"] = [==[
 # pleamar-theme-engine
 name = "Pleamar"
-background = "{{colors.background.default.hex}}"
-surface = "{{colors.surface.default.hex}}"
-text = "{{colors.on_surface.default.hex}}"
-accent = "{{colors.primary.default.hex}}"
-danger = "{{colors.error.default.hex}}"
-muted = "{{colors.surface_container.default.hex}}"
-highlight = "{{colors.surface_container_highest.default.hex}}"
-border = "{{colors.outline_variant.default.hex}}"
-dim_text = "{{colors.on_surface_variant.default.hex}}"
+background = "{{colors.tint.default.hex}}"
+surface = "{{colors.tint.default.hex}}"
+text = "{{colors.ink.default.hex}}"
+accent = "{{colors.mint.default.hex}}"
+danger = "{{colors.alert.default.hex}}"
+muted = "{{colors.panel.default.hex}}"
+highlight = "{{colors.off.default.hex}}"
+border = "{{colors.off.default.hex}}"
+dim_text = "{{colors.faint.default.hex}}"
 syntax_keyword = "{{colors.terminal_normal_magenta.default.hex}}"
 syntax_string = "{{colors.terminal_normal_green.default.hex}}"
 syntax_constant = "{{colors.terminal_normal_yellow.default.hex}}"
@@ -596,6 +596,113 @@ inactive_colors={{colors.on_background.default.hex}}, {{colors.surface.default.h
   "lightMagenta": "{{colors.terminal_bright_magenta.default.hex}}",
   "lightCyan": "{{colors.terminal_bright_cyan.default.hex}}",
   "lightWhite": "{{colors.terminal_bright_white.default.hex}}"
+}
+]==],
+    ["oh-my-posh/pleamar-theme"] = [==[
+{
+  "$schema": "https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/schema.json",
+  "__engine": "pleamar-theme-engine",
+  "palette": {
+    "color0": "{{colors.background.default.hex}}",
+    "color1": "{{colors.error.default.hex}}",
+    "color2": "{{colors.primary.default.hex}}",
+    "color3": "{{colors.on_surface.default.hex}}",
+    "color4": "{{colors.primary.default.hex}}",
+    "color5": "{{colors.error.default.hex}}",
+    "color6": "{{colors.secondary.default.hex}}"
+  },
+  "blocks": [
+    {
+      "alignment": "left",
+      "segments": [
+        {
+          "foreground": "p:color4",
+          "style": "plain",
+          "template": " ",
+          "type": "text"
+        },
+        {
+          "background": "p:color0",
+          "foreground": "p:color1",
+          "powerline_symbol": "",
+          "style": "powerline",
+          "template": " {{ .UserName }}",
+          "type": "session"
+        },
+        {
+          "background": "p:color0",
+          "foreground": "p:color1",
+          "powerline_symbol": "",
+          "style": "powerline",
+          "template": "- root ",
+          "type": "root"
+        },
+        {
+          "background": "p:color0",
+          "foreground": "p:color3",
+          "powerline_symbol": "",
+          "options": {
+            "time_format": "2006-01-02 15:04:05"
+          },
+          "style": "powerline",
+          "template": "{{ .CurrentDate | date .Format }} ",
+          "type": "time"
+        },
+        {
+          "background": "p:color0",
+          "foreground": "p:color2",
+          "powerline_symbol": "",
+          "options": {
+            "folder_separator_icon": "/",
+            "style": "full"
+          },
+          "style": "powerline",
+          "template": " {{ .Path }} ",
+          "type": "path"
+        },
+        {
+          "background": "p:color0",
+          "foreground": "p:color4",
+          "powerline_symbol": "",
+          "options": {
+            "fetch_upstream_icon": true
+          },
+          "style": "powerline",
+          "template": "{{ .UpstreamIcon }}{{ .HEAD }}{{ if gt .StashCount 0 }}  {{ .StashCount }}{{ end }} ",
+          "type": "git"
+        },
+        {
+          "background": "p:color2",
+          "background_templates": [
+            "{{ if gt .Code 0 }}p:color1{{ end }}"
+          ],
+          "foreground": "p:color0",
+          "powerline_symbol": "",
+          "options": {
+            "always_enabled": true
+          },
+          "style": "powerline",
+          "template": "  ",
+          "type": "status"
+        }
+      ],
+      "type": "prompt"
+    },
+    {
+      "alignment": "left",
+      "newline": true,
+      "segments": [
+        {
+          "foreground": "p:color1",
+          "style": "plain",
+          "template": "➜ ",
+          "type": "text"
+        }
+      ],
+      "type": "prompt"
+    }
+  ],
+  "version": 4
 }
 ]==],
     ["fastfetch/pleamar"] = [==[
@@ -3587,6 +3694,101 @@ body.theme-light {
     --color-blue-rgb: {{colors.terminal_normal_blue.default.rgb_csv}};
     --color-purple-rgb: {{colors.terminal_normal_magenta.default.rgb_csv}};
     --color-pink-rgb: {{colors.terminal_bright_magenta.default.rgb_csv}};
+}
+]==],
+    ["telegram/pleamar"] = [==[
+// pleamar-theme-engine
+windowBg: {{colors.background.default.hex}}; // window background
+windowFg: {{colors.on_surface.default.hex}}; // text
+windowBgOver: {{colors.surface_container.default.hex}}; // background on hover
+windowSubTextFg: {{colors.on_surface_variant.default.hex}}; // dimmed text
+windowBoldFg: {{colors.on_surface.default.hex}}; // bold text
+windowBgActive: {{colors.primary.default.hex}}; // active areas (online, selections)
+windowFgActive: {{colors.on_primary.default.hex}}; // text on active areas
+windowActiveTextFg: {{colors.primary.default.hex}}; // active text
+activeButtonBg: {{colors.primary.default.hex}}; // primary button background
+activeButtonFg: {{colors.on_primary.default.hex}}; // primary button text
+activeLineFg: {{colors.primary.default.hex}}; // focused field underline
+lightButtonFg: {{colors.primary.default.hex}}; // light button text
+attentionButtonFg: {{colors.error.default.hex}}; // destructive actions
+outlineButtonBg: windowBg; // outlined button background
+outlineButtonOutlineFg: {{colors.outline.default.hex}}; // outlined button border
+menuBg: {{colors.background.default.hex}}; // popup menu background
+dialogsBg: windowBg; // chat list background
+dialogsNameFg: {{colors.on_surface.default.hex}}; // chat list names
+dialogsTextFg: {{colors.on_surface_variant.default.hex}}; // chat list previews
+topBarBg: {{colors.background.default.hex}}; // top bar background
+msgInBg: {{colors.surface_container.default.hex}}; // incoming message bubble
+msgOutBg: {{colors.primary.default.hex}}; // outgoing message bubble
+msgInDateFg: {{colors.on_surface_variant.default.hex}}; // message time
+historyComposeAreaBg: {{colors.background.default.hex}}; // message input area
+notificationBg: windowBg; // notification background
+]==],
+    ["spicetify/color"] = [==[
+; pleamar-theme-engine
+[base]
+text               = {{colors.on_surface.default.hex_stripped}}
+subtext            = {{colors.on_surface_variant.default.hex_stripped}}
+sidebar-text       = {{colors.on_surface.default.hex_stripped}}
+main               = {{colors.background.default.hex_stripped}}
+sidebar            = {{colors.surface_container.default.hex_stripped}}
+player             = {{colors.background.default.hex_stripped}}
+card               = {{colors.surface_container.default.hex_stripped}}
+shadow             = 000000
+selected-row       = {{colors.surface_container_highest.default.hex_stripped}}
+button             = {{colors.primary.default.hex_stripped}}
+button-active      = {{colors.primary.default.hex_stripped}}
+button-disabled    = {{colors.outline.default.hex_stripped}}
+tab-active         = {{colors.primary.default.hex_stripped}}
+notification       = {{colors.primary.default.hex_stripped}}
+notification-error = {{colors.error.default.hex_stripped}}
+misc               = {{colors.on_surface_variant.default.hex_stripped}}
+
+[dark]
+text               = {{colors.on_surface.default.hex_stripped}}
+subtext            = {{colors.on_surface_variant.default.hex_stripped}}
+sidebar-text       = {{colors.on_surface.default.hex_stripped}}
+main               = {{colors.background.default.hex_stripped}}
+sidebar            = {{colors.surface_container.default.hex_stripped}}
+player             = {{colors.background.default.hex_stripped}}
+card               = {{colors.surface_container.default.hex_stripped}}
+shadow             = 000000
+selected-row       = {{colors.surface_container_highest.default.hex_stripped}}
+button             = {{colors.primary.default.hex_stripped}}
+button-active      = {{colors.primary.default.hex_stripped}}
+button-disabled    = {{colors.outline.default.hex_stripped}}
+tab-active         = {{colors.primary.default.hex_stripped}}
+notification       = {{colors.primary.default.hex_stripped}}
+notification-error = {{colors.error.default.hex_stripped}}
+misc               = {{colors.on_surface_variant.default.hex_stripped}}
+]==],
+    ["nimbra/theme"] = [==[
+{
+  "name": "Pleamar",
+  "light": {
+    "background": "{{colors.background.light.hex}}",
+    "sidebar": "{{colors.surface_container.light.hex}}",
+    "text": "{{colors.on_surface.light.hex}}",
+    "sidebar_text": "{{colors.on_surface_variant.light.hex}}",
+    "accent": "{{colors.primary.light.hex}}",
+    "gradient_end": "{{colors.primary_container.light.hex}}",
+    "alert": "{{colors.error.light.hex}}",
+    "star": "{{colors.tertiary.light.hex}}",
+    "done": "{{colors.secondary.light.hex}}",
+    "sidebar_icons_plain": false
+  },
+  "dark": {
+    "background": "{{colors.background.dark.hex}}",
+    "sidebar": "{{colors.surface_container.dark.hex}}",
+    "text": "{{colors.on_surface.dark.hex}}",
+    "sidebar_text": "{{colors.on_surface_variant.dark.hex}}",
+    "accent": "{{colors.primary.dark.hex}}",
+    "gradient_end": "{{colors.primary_container.dark.hex}}",
+    "alert": "{{colors.error.dark.hex}}",
+    "star": "{{colors.tertiary.dark.hex}}",
+    "done": "{{colors.secondary.dark.hex}}",
+    "sidebar_icons_plain": false
+  }
 }
 ]==],
 }

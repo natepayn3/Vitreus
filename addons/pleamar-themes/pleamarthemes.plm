@@ -32,6 +32,9 @@ scene PleamarThemes {
         "Zed"                                      = "Zed"
         "Limusic"                                  = "Limusic"
         "Obsidian"                                 = "Obsidian"
+        "Telegram"                                 = "Telegram"
+        "Spotify"                                  = "Spotify"
+        "Nimbra"                                   = "Nimbra"
         //  The picker's four ways, and the two pills above the lists.
         "Theme"                                    = "Tema"
         "Auto"                                     = "Auto"                          // the same word in Spanish
@@ -39,6 +42,7 @@ scene PleamarThemes {
         "Dark"                                     = "Oscuro"
         "Restore"                                  = "Restaurar"
         "GIMP, Steam, Pywalfox, GTK, Ghostty and Obsidian start off." = "GIMP, Steam, Pywalfox, GTK, Ghostty y Obsidian empiezan apagados."
+        "GIMP, Steam, Pywalfox, GTK, Ghostty, Obsidian, Telegram and Spotify (Spicetify) start off." = "GIMP, Steam, Pywalfox, GTK, Ghostty, Obsidian, Telegram y Spotify (Spicetify) empiezan apagados."
         "Close"                                    = "Cerrar"
         "Restore originals"                        = "Restaurar originales"
         "Frame fill"                               = "Relleno del marco"
@@ -48,8 +52,8 @@ scene PleamarThemes {
 
     permissions {
         services: "files", "files.write", "env"
-        run: "mkdir", "cp", "mv", "cat", "rm", "ls", "date", "awww", "pywalfox", "kitty", "busctl", "pleamar", "bin/pleamar-themes-watch", "pkill"
-        //  bin/pleamar-themes-watch: the small watcher that starts the scene again when it is needed; pkill: stopping this scene's keeper when it leaves on its own.
+        run: "mkdir", "cp", "mv", "cat", "rm", "ls", "date", "awww", "pywalfox", "kitty", "busctl", "pleamar", "bin/pleamar-themes-watch", "bin/pleamar-prompt-nudge", "spicetify", "bin/pleamar-nimbra-merge", "pkill"
+        //  bin/pleamar-themes-watch: the small watcher that starts the scene again when it is needed; pkill: stopping this scene's keeper when it leaves on its own; bin/pleamar-prompt-nudge: bytes to the prompt FIFO so idle shells repaint.
     }
 
     fact pal_ink_r = 0.9608
@@ -106,7 +110,10 @@ scene PleamarThemes {
     fact slot_h = 0
     let mon_here = if(screen.index == 0, if(mon_c0, 1, 0), if(screen.index == 1, if(mon_c1, 1, 0), if(screen.index == 2, if(mon_c2, 1, 0), if(mon_c3, 1, 0))))
     let onmon = if(mon_known, mon_here > 0.5, slot_sw == 0 or screen.width == slot_sw)
-    let here = if(slot_open and onmon, 1, 0)
+    //  A first push can carry a real size with centre 0,0 (the shell's rules have not computed it yet):
+    //  drawing from it puts the content half a panel up and to the left. Wait for a real centre.
+    let placed = slot_w > 0 and slot_h > 0 and slot_x > 0 and slot_y > 0
+    let here = if(slot_open and onmon and placed, 1, 0)
     let shown = if(onmon and (slot_open or en1 > 0.004 or tail > 0.004), 1, 0)
 
     //  One switch per app: the logic (addon.luau) keeps the choices in the data
@@ -130,10 +137,21 @@ scene PleamarThemes {
     fact app_zed = 1
     fact app_limusic = 1
     fact app_obsidian = 0
+    fact app_telegram = 0
+    fact app_spicetify = 0
+    fact app_nimbra = 0
+    fact avail_gimp = 0
+    fact avail_steam = 0
+    fact avail_zen = 0
+    fact avail_discord = 0
+    fact avail_obsidian = 0
+    fact avail_telegram = 0
+    fact avail_spicetify = 0
+    fact avail_nimbra = 0
     fact frame_bg = 0                                     // "Frame fill" (logic keeps it in settings.json): Umbriel's frame fill = the window background
     fact mode_k = 0
     fact wk_on = false                                    // the walk is on: the surface asks for the keyboard only then
-    text notice = "GIMP, Steam, Pywalfox, GTK, Ghostty and Obsidian start off."
+    text notice = "GIMP, Steam, Pywalfox, GTK, Ghostty, Obsidian, Telegram and Spotify (Spicetify) start off."
     event restore_originals ->
     event close_me ->
 
@@ -156,9 +174,9 @@ scene PleamarThemes {
     //  are ONE property for all of them, and the copy that is not the panel's can see `here` go down a frame after the
     //  panel's sees it go up (the monitor is matched by the logic, a thread later) and cancel the entrance it had just
     //  started. `slot_open` is one fact, shared, and changes once per open and once per close, so nothing can undo it.
-    on change slot_open while slot_open { wk: 1; en1: 1 after 200ms; en2: 1 after 200ms; en3: 1 after 200ms }
+    on change slot_open while slot_open and placed { wk: 1; en1: 1 after 200ms; en2: 1 after 200ms; en3: 1 after 200ms }
     on change slot_open while not slot_open { wk: 0 ~68ms; en1: 0 ~68ms; en2: 0 ~68ms; en3: 0 ~68ms; en1: 0 ~68ms after 205ms; en2: 0 ~68ms after 205ms; en3: 0 ~68ms after 205ms }
-    every 250ms while slot_open and en1 < 0.002 { en1: 1 after 200ms; en2: 1 after 200ms; en3: 1 after 200ms }
+    every 250ms while slot_open and placed and en1 < 0.002 { en1: 1 after 200ms; en2: 1 after 200ms; en3: 1 after 200ms }
     every 250ms while not slot_open and en1 > 0.004 { wk: 0 ~68ms; en1: 0 ~68ms; en2: 0 ~68ms; en3: 0 ~68ms }
     prop tail = 0 ~340ms
     on change slot_open while slot_open { tail: 1 ~0ms }
@@ -177,7 +195,7 @@ scene PleamarThemes {
     let left = slx - slot_w / 2
     let top = sly - slot_h / 2
     let colw = (slot_w - 10 * u) / 2
-    let rh = clamp((slot_h - 72 * u) / 10, 26 * u, 48 * u)
+    let rh = clamp((slot_h - 72 * u) / 12, 26 * u, 48 * u)
     let rx = left + colw + 10 * u
 
     group {
@@ -209,6 +227,8 @@ scene PleamarThemes {
             let y7 = y6 + rh
             let y8 = y7 + rh
             let y9 = y8 + rh
+            let y10 = y9 + rh
+            let y11 = y10 + rh
 
 
             //  ── left column ──
@@ -292,6 +312,24 @@ scene PleamarThemes {
             zone box r17 { from: left, y9; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Limusic"; active: here > 0.5 and y9 < top + slot_h - 4 * u }
             on press r17 { app_limusic = 1 - app_limusic }
 
+            let h21 = if(app_spicetify > 0.5 or r21.hover > 0.5, 1, 0)
+            box { from: left, y10 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r21.hover * shown }
+            PRound(x: left + 2.4 * u, y: y10 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 32, wd: 1.5 * u, c: mix(p_faint, mint, app_spicetify * avail_spicetify), a: (0.45 + 0.4 * app_spicetify) * shown, f: h21 * fr)
+            PSwitch(sx: left + colw - 28 * u, sy: y10 + rh / 2, on: app_spicetify * avail_spicetify, av: shown, s: 6, f: h21 * fr)
+            text "Spotify" { at: left + 14 * u, y10 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_spicetify * avail_spicetify); opacity: shown; family: "Space Grotesk" }
+            zone box r21 { from: left, y10; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Spotify"; active: here > 0.5 and y10 < top + slot_h - 4 * u }
+            let tog_spicetify = if(avail_spicetify > 0.5, 1 - app_spicetify, app_spicetify)
+            on press r21 { app_spicetify = tog_spicetify }
+
+            let tog_nimbra = if(avail_nimbra > 0.5, 1 - app_nimbra, app_nimbra)
+            let h22 = if(app_nimbra > 0.5 or r22.hover > 0.5, 1, 0)
+            box { from: left, y11 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r22.hover * shown }
+            PRound(x: left + 2.4 * u, y: y11 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 33, wd: 1.5 * u, c: mix(p_faint, mint, app_nimbra * avail_nimbra), a: (0.45 + 0.4 * app_nimbra) * shown, f: h22 * fr)
+            PSwitch(sx: left + colw - 28 * u, sy: y11 + rh / 2, on: app_nimbra * avail_nimbra, av: shown, s: 6, f: h22 * fr)
+            text "Nimbra" { at: left + 14 * u, y11 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_nimbra * avail_nimbra); opacity: shown; family: "Space Grotesk" }
+            zone box r22 { from: left, y11; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Nimbra"; active: here > 0.5 and y11 < top + slot_h - 4 * u }
+            on press r22 { app_nimbra = tog_nimbra }
+
 
             //  ── right column ──
             let h7 = if(app_umbriel > 0.5 or r7.hover > 0.5, 1, 0)
@@ -312,27 +350,30 @@ scene PleamarThemes {
 
             let h9 = if(app_zen > 0.5 or r9.hover > 0.5, 1, 0)
             box { from: rx, y2 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r9.hover * shown }
-            PRound(x: rx + 2.4 * u, y: y2 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 21, wd: 1.5 * u, c: mix(p_faint, mint, app_zen), a: (0.45 + 0.4 * app_zen) * shown, f: h9 * fr)
-            PSwitch(sx: rx + colw - 28 * u, sy: y2 + rh / 2, on: app_zen, av: shown, s: 6, f: h9 * fr)
-            text "Zen" { at: rx + 14 * u, y2 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_zen); opacity: shown; family: "Space Grotesk" }
+            PRound(x: rx + 2.4 * u, y: y2 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 21, wd: 1.5 * u, c: mix(p_faint, mint, app_zen * avail_zen), a: (0.45 + 0.4 * app_zen) * shown, f: h9 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y2 + rh / 2, on: app_zen * avail_zen, av: shown, s: 6, f: h9 * fr)
+            text "Zen" { at: rx + 14 * u, y2 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_zen * avail_zen); opacity: shown; family: "Space Grotesk" }
             zone box r9 { from: rx, y2; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Zen"; active: here > 0.5 and y2 < top + slot_h - 4 * u }
-            on press r9 { app_zen = 1 - app_zen }
+            let tog_zen = if(avail_zen > 0.5, 1 - app_zen, app_zen)
+            on press r9 { app_zen = tog_zen }
 
             let h10 = if(app_gimp > 0.5 or r10.hover > 0.5, 1, 0)
             box { from: rx, y3 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r10.hover * shown }
-            PRound(x: rx + 2.4 * u, y: y3 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 22, wd: 1.5 * u, c: mix(p_faint, mint, app_gimp), a: (0.45 + 0.4 * app_gimp) * shown, f: h10 * fr)
-            PSwitch(sx: rx + colw - 28 * u, sy: y3 + rh / 2, on: app_gimp, av: shown, s: 6, f: h10 * fr)
-            text "GIMP" { at: rx + 14 * u, y3 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_gimp); opacity: shown; family: "Space Grotesk" }
+            PRound(x: rx + 2.4 * u, y: y3 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 22, wd: 1.5 * u, c: mix(p_faint, mint, app_gimp * avail_gimp), a: (0.45 + 0.4 * app_gimp) * shown, f: h10 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y3 + rh / 2, on: app_gimp * avail_gimp, av: shown, s: 6, f: h10 * fr)
+            text "GIMP" { at: rx + 14 * u, y3 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_gimp * avail_gimp); opacity: shown; family: "Space Grotesk" }
             zone box r10 { from: rx, y3; size: colw, rh; corner: 9 * u; cursor: pointer; label: "GIMP"; active: here > 0.5 and y3 < top + slot_h - 4 * u }
-            on press r10 { app_gimp = 1 - app_gimp }
+            let tog_gimp = if(avail_gimp > 0.5, 1 - app_gimp, app_gimp)
+            on press r10 { app_gimp = tog_gimp }
 
             let h11 = if(app_steam > 0.5 or r11.hover > 0.5, 1, 0)
             box { from: rx, y4 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r11.hover * shown }
-            PRound(x: rx + 2.4 * u, y: y4 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 23, wd: 1.5 * u, c: mix(p_faint, mint, app_steam), a: (0.45 + 0.4 * app_steam) * shown, f: h11 * fr)
-            PSwitch(sx: rx + colw - 28 * u, sy: y4 + rh / 2, on: app_steam, av: shown, s: 6, f: h11 * fr)
-            text "Steam" { at: rx + 14 * u, y4 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_steam); opacity: shown; family: "Space Grotesk" }
+            PRound(x: rx + 2.4 * u, y: y4 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 23, wd: 1.5 * u, c: mix(p_faint, mint, app_steam * avail_steam), a: (0.45 + 0.4 * app_steam) * shown, f: h11 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y4 + rh / 2, on: app_steam * avail_steam, av: shown, s: 6, f: h11 * fr)
+            text "Steam" { at: rx + 14 * u, y4 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_steam * avail_steam); opacity: shown; family: "Space Grotesk" }
             zone box r11 { from: rx, y4; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Steam"; active: here > 0.5 and y4 < top + slot_h - 4 * u }
-            on press r11 { app_steam = 1 - app_steam }
+            let tog_steam = if(avail_steam > 0.5, 1 - app_steam, app_steam)
+            on press r11 { app_steam = tog_steam }
 
             let h12 = if(app_pywalfox > 0.5 or r12.hover > 0.5, 1, 0)
             box { from: rx, y5 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r12.hover * shown }
@@ -352,19 +393,21 @@ scene PleamarThemes {
 
             let h15 = if(app_discord > 0.5 or r15.hover > 0.5, 1, 0)
             box { from: rx, y7 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r15.hover * shown }
-            PRound(x: rx + 2.4 * u, y: y7 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 26, wd: 1.5 * u, c: mix(p_faint, mint, app_discord), a: (0.45 + 0.4 * app_discord) * shown, f: h15 * fr)
-            PSwitch(sx: rx + colw - 28 * u, sy: y7 + rh / 2, on: app_discord, av: shown, s: 6, f: h15 * fr)
-            text "Discord" { at: rx + 14 * u, y7 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_discord); opacity: shown; family: "Space Grotesk" }
+            PRound(x: rx + 2.4 * u, y: y7 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 26, wd: 1.5 * u, c: mix(p_faint, mint, app_discord * avail_discord), a: (0.45 + 0.4 * app_discord) * shown, f: h15 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y7 + rh / 2, on: app_discord * avail_discord, av: shown, s: 6, f: h15 * fr)
+            text "Discord" { at: rx + 14 * u, y7 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_discord * avail_discord); opacity: shown; family: "Space Grotesk" }
             zone box r15 { from: rx, y7; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Discord"; active: here > 0.5 and y7 < top + slot_h - 4 * u }
-            on press r15 { app_discord = 1 - app_discord }
+            let tog_discord = if(avail_discord > 0.5, 1 - app_discord, app_discord)
+            on press r15 { app_discord = tog_discord }
 
             let h18 = if(app_obsidian > 0.5 or r18.hover > 0.5, 1, 0)
             box { from: rx, y8 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r18.hover * shown }
-            PRound(x: rx + 2.4 * u, y: y8 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 29, wd: 1.5 * u, c: mix(p_faint, mint, app_obsidian), a: (0.45 + 0.4 * app_obsidian) * shown, f: h18 * fr)
-            PSwitch(sx: rx + colw - 28 * u, sy: y8 + rh / 2, on: app_obsidian, av: shown, s: 6, f: h18 * fr)
-            text "Obsidian" { at: rx + 14 * u, y8 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_obsidian); opacity: shown; family: "Space Grotesk" }
+            PRound(x: rx + 2.4 * u, y: y8 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 29, wd: 1.5 * u, c: mix(p_faint, mint, app_obsidian * avail_obsidian), a: (0.45 + 0.4 * app_obsidian) * shown, f: h18 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y8 + rh / 2, on: app_obsidian * avail_obsidian, av: shown, s: 6, f: h18 * fr)
+            text "Obsidian" { at: rx + 14 * u, y8 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_obsidian * avail_obsidian); opacity: shown; family: "Space Grotesk" }
             zone box r18 { from: rx, y8; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Obsidian"; active: here > 0.5 and y8 < top + slot_h - 4 * u }
-            on press r18 { app_obsidian = 1 - app_obsidian }
+            let tog_obsidian = if(avail_obsidian > 0.5, 1 - app_obsidian, app_obsidian)
+            on press r18 { app_obsidian = tog_obsidian }
 
 
             let h19 = if(frame_bg > 0.5 or r19.hover > 0.5, 1, 0)
@@ -374,6 +417,15 @@ scene PleamarThemes {
             text "Frame fill" { at: rx + 14 * u, y9 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, frame_bg); opacity: shown; family: "Space Grotesk" }
             zone box r19 { from: rx, y9; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Frame fill"; active: here > 0.5 and y9 < top + slot_h - 4 * u }
             on press r19 { frame_bg = 1 - frame_bg }
+
+            let h20 = if(app_telegram > 0.5 or r20.hover > 0.5, 1, 0)
+            box { from: rx, y10 + 4 * u; size: colw, rh - 8 * u; corner: 9 * u; color: mint; opacity: 6% * r20.hover * shown }
+            PRound(x: rx + 2.4 * u, y: y10 + 4 * u, w: colw - 4.8 * u, h: rh - 8 * u, r: 6.6 * u, s: 31, wd: 1.5 * u, c: mix(p_faint, mint, app_telegram * avail_telegram), a: (0.45 + 0.4 * app_telegram) * shown, f: h20 * fr)
+            PSwitch(sx: rx + colw - 28 * u, sy: y10 + rh / 2, on: app_telegram * avail_telegram, av: shown, s: 6, f: h20 * fr)
+            text "Telegram" { at: rx + 14 * u, y10 + rh / 2; anchor: left center; size: 13 * u; weight: 600; width: colw - 58 * u; lines: 1; color: mix(p_faint, p_ink, app_telegram * avail_telegram); opacity: shown; family: "Space Grotesk" }
+            zone box r20 { from: rx, y10; size: colw, rh; corner: 9 * u; cursor: pointer; label: "Telegram"; active: here > 0.5 and y10 < top + slot_h - 4 * u }
+            let tog_telegram = if(avail_telegram > 0.5, 1 - app_telegram, app_telegram)
+            on press r20 { app_telegram = tog_telegram }
 
         }
 

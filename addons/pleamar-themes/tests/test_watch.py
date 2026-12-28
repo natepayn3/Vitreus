@@ -141,6 +141,101 @@ class WatchTest(unittest.TestCase):
             f.write('{"enabled": ')                        # mid-write: says nothing
         self.assertTrue(self.w.enabled_in_state())
 
+    def test_state_off_keeps_the_watcher_listening_for_the_stop_order(self):
+        # The shell saves addons-state.json right before it sends the stop fact
+        # (~25 ms later). A watcher that leaves on the state file alone loses that
+        # order: the fact reaches a closed socket and the shell waits its 4 s
+        # backstop. The watcher must keep listening through the gap.
+        t = threading.Thread(target=self.w.loop, args=(0,), daemon=True)
+        t.start()
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and self.w.listener is None:
+            time.sleep(0.02)
+        self.assertIsNotNone(self.w.listener, "the watcher never took the socket")
+        # the shell saves the state file: the add-on is now "off", the order is ~25 ms away
+        with open(self.state, "w") as f:
+            json.dump({"enabled": {"other": True}}, f)
+        # wait longer than one state-check interval: the watcher must still be up
+        time.sleep(0.5)
+        self.assertTrue(t.is_alive(),
+            "the watcher left on the state file alone and lost the stop order")
+        self.assertIsNotNone(self.w.listener,
+            "the watcher dropped the socket before the stop order arrived")
+        # cleanup: let it leave
+        with open(self.w.stop_file, "w") as f:
+            f.write("1\n")
+        t.join(3)
+
+    def test_stop_order_arriving_after_state_off_is_honoured(self):
+        # the exact race: the state file says off and the stop fact lands moments later.
+        # The watcher is still listening, so it takes the order instead of losing it.
+        t = threading.Thread(target=self.w.loop, args=(0,), daemon=True)
+        t.start()
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and self.w.listener is None:
+            time.sleep(0.02)
+        with open(self.state, "w") as f:
+            json.dump({"enabled": {"other": True}}, f)   # state says off; the fact is in flight
+        c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        c.settimeout(1)
+        c.connect(self.w.sock_path)
+        c.sendall(b"fact themes_off true\n")
+        c.shutdown(socket.SHUT_WR)
+        c.close()
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and not self.w.stopping:
+            time.sleep(0.02)
+        self.assertTrue(self.w.stopping,
+            "the watcher missed the stop fact that arrived after the state file said off")
+        with open(self.w.stop_file, "w") as f:
+            f.write("1\n")
+        t.join(3)
+
+    def test_state_off_without_order_leaves_after_the_grace(self):
+        # if the stop fact never arrives the watcher must not hang: after STATE_OFF_GRACE it
+        # leaves on its own (themes_off needs no scene cleanup, so there is nothing to wake for)
+        old_grace = ptwatch.STATE_OFF_GRACE
+        ptwatch.STATE_OFF_GRACE = 0.4
+        t = None
+        try:
+            with open(self.state, "w") as f:
+                json.dump({"enabled": {"other": True}}, f)
+            t = threading.Thread(target=self.w.loop, args=(0,), daemon=True)
+            t.start()
+            t.join(3)
+            self.assertFalse(t.is_alive(), "the watcher kept running after the grace with no stop order")
+            with open(self.w.log_file) as f:
+                self.assertIn("the stop order never arrived", f.read())
+        finally:
+            ptwatch.STATE_OFF_GRACE = old_grace
+            if t is not None:
+                self.w.drop_listener()
+
+    def test_state_off_with_a_scene_up_leaves_at_once(self):
+        # a scene that is up hears the shell's stop order itself: no grace wait needed
+        class UpScene(ptwatch.Watcher):
+            def scene_up(self):
+                return True
+
+        old_grace = ptwatch.STATE_OFF_GRACE
+        ptwatch.STATE_OFF_GRACE = 0.1
+        w = None
+        try:
+            with open(self.state, "w") as f:
+                json.dump({"enabled": {"other": True}}, f)
+            w = UpScene(scene=self.scene, data=self.data, palette=self.palette,
+                        state=self.state, addon_id="pleamar-themes", keeper="/bin/true", tick=0.05)
+            t = threading.Thread(target=w.loop, args=(0,), daemon=True)
+            t.start()
+            t.join(3)
+            self.assertFalse(t.is_alive(), "the watcher kept listening although a scene was up")
+            with open(w.log_file) as f:
+                self.assertIn("no longer enabled", f.read())
+        finally:
+            ptwatch.STATE_OFF_GRACE = old_grace
+            if w is not None:
+                w.drop_listener()
+
     def test_resolved_id_from_addons_json(self):
         # a symlinked folder of another name: the shell's addons.json names the id
         with open(os.path.join(self.tmp, "addons.json"), "w") as f:
@@ -295,7 +390,8 @@ class WatchTest(unittest.TestCase):
         self.assertEqual(second.returncode, 0)                # another one is alive: says 0 too
         with open(self.state, "w") as f:
             json.dump({"enabled": {"other": True}}, f)
-        deadline = time.monotonic() + 4
+        # the watcher keeps listening through STATE_OFF_GRACE before it leaves on an off state
+        deadline = time.monotonic() + ptwatch.STATE_OFF_GRACE + 3
         while time.monotonic() < deadline and os.path.exists(sock):
             time.sleep(0.05)
         self.assertFalse(os.path.exists(sock), "the daemon did not leave when the add-on was disabled")
@@ -309,10 +405,39 @@ class WatchTest(unittest.TestCase):
         # stop it for the tearDown (state disabled makes it leave)
         with open(self.state, "w") as f:
             json.dump({"enabled": {}}, f)
-        deadline = time.monotonic() + 4
+        deadline = time.monotonic() + ptwatch.STATE_OFF_GRACE + 3
         while time.monotonic() < deadline and os.path.exists(sock):
             time.sleep(0.05)
         self.assertFalse(os.path.exists(sock))
+
+    def test_drop_stale_slot_drops_zero_centre_with_a_real_size(self):
+        lines = ["text slot_mon DP-3", "fact slot_open true", "fact slot_x 0.0",
+                 "fact slot_y 0.0", "fact slot_w 600.0", "fact slot_h 500.0"]
+        self.assertEqual(ptwatch.drop_stale_slot(lines),
+                         ["text slot_mon DP-3", "fact slot_open true",
+                          "fact slot_w 600.0", "fact slot_h 500.0"])
+
+    def test_drop_stale_slot_keeps_a_real_centre_and_zero_size(self):
+        lines = ["fact slot_x 1200.0", "fact slot_y 400.0", "fact slot_w 600.0"]
+        self.assertEqual(ptwatch.drop_stale_slot(lines), lines)
+        lines = ["fact slot_x 0.0", "fact slot_y 0.0", "fact slot_w 0.0"]
+        self.assertEqual(ptwatch.drop_stale_slot(lines), lines)
+
+    def test_drop_stale_slot_edges(self):
+        self.assertEqual(ptwatch.drop_stale_slot(["fact slot_w abc", "fact slot_x 0.0"]),
+                         ["fact slot_w abc", "fact slot_x 0.0"])
+        self.assertEqual(ptwatch.drop_stale_slot(["fact slot_w -1", "fact slot_x 0.0"]),
+                         ["fact slot_w -1", "fact slot_x 0.0"])
+        self.assertEqual(ptwatch.drop_stale_slot(["fact slot_w nan", "fact slot_x 0.0"]),
+                         ["fact slot_w nan", "fact slot_x 0.0"])
+        self.assertEqual(ptwatch.drop_stale_slot(["fact slot_w inf", "fact slot_x 0.0"]),
+                         ["fact slot_w inf", "fact slot_x 0.0"])
+        self.assertEqual(ptwatch.drop_stale_slot(["fact slot_w 600", "fact slot_x 0", "fact slot_y 0"]),
+                         ["fact slot_w 600"])
+        self.assertEqual(ptwatch.drop_stale_slot(["fact slot_w 600", "fact slot_x 0.0", "fact slot_y 10.0"]),
+                         ["fact slot_w 600", "fact slot_y 10.0"])
+        self.assertEqual(ptwatch.drop_stale_slot(["fact slot_w 600", "fact slot_x abc", "fact slot_y 0.0"]),
+                         ["fact slot_w 600", "fact slot_x abc"])
 
     def test_deliver_times_out_without_a_scene(self):
         self.w.keeper = "/bin/true"
