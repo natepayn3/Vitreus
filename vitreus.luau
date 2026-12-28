@@ -4840,7 +4840,7 @@ do
         run("vitreus-themes", { folder }, function(_, code)
             local first = not vtheme.loaded
             if code ~= 0 or not vtheme.load() then return end
-            if iris_cfg.theme and not vtheme.by_id[iris_cfg.theme] then iris_cfg.theme, iris_cfg.look, iris_cfg.preset = nil, nil, nil; save(); follow_wallpaper() end
+            if iris_cfg.theme and not vtheme.by_id[iris_cfg.theme] then iris_cfg.theme, iris_cfg.look, iris_cfg.preset = nil, nil, nil; save() end
             local cur = vtheme.current()
             if iris_cfg.preset and not cur.palette then iris_cfg.preset = nil; save() end
             paint_source(true)       -- a palette chosen on the page outlives both the theme and its refresh
