@@ -3,6 +3,7 @@
 -- just switched says so until the page is opened again. The palette follows on its own afterwards (iris_fx.apply_palette runs `vitreus-zen sync`).
 -- The section is not there at all when no Zen profile is (`zen_prof.count` 0).
 return function(with_dirs)
+    local trf = require("logic/i18n")()
     local list, changed, busy = {}, {}, false
 
     local function show()
@@ -10,10 +11,10 @@ return function(with_dirs)
         local rows, one = {}, #list == 1
         for i, p in ipairs(list) do
             if i > 3 then break end
-            local hint = changed[p.path] and "Restart Zen to see the change"
-                or (one and "Its frame in the shell's colours, frosted over the wallpaper")
-                or (p.starts and "The profile Zen opens" or "")
-            rows[#rows + 1] = { name = one and "Shell colours" or (p.name or "Profile"), hint = hint, on = p.on == true }
+            local hint = changed[p.path] and trf("Restart Zen to see the change")
+                or (one and trf("Its frame in the shell's colours, frosted over the wallpaper"))
+                or (p.starts and trf("The profile Zen opens") or "")
+            rows[#rows + 1] = { name = one and trf("Shell colours") or (p.name or trf("Profile")), hint = hint, on = p.on == true }
         end
         model.zen_prof = rows
     end
