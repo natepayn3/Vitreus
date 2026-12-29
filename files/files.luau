@@ -1351,10 +1351,20 @@ function F.watch(path)
     end, function() end)
 end
 
+-- A program that goes on after this window has closed: `spawn` ends what it started along with Files, so closing Files took the terminal, the document or the
+-- second Files window opened from it too (setsid -f: a session of its own, no child of ours).
+function F.on_its_own(name, args)
+    local a = { "-c", 'exec setsid -f "$@" > /dev/null 2>&1', "sh", name }
+    for _, v in ipairs(args) do a[#a + 1] = v end
+    run("sh", a, function(_, code)
+        if code ~= 0 then say(name .. " did not start") end
+    end)
+end
+
 function F.open_item(e)
     if e.dir then F.go(e.path)
     elseif s.ch then F.ch_file(e)          -- choosing for another program: a file opened is the answer
-    else spawn("xdg-open", { e.path }, function() end, function() end) end
+    else F.on_its_own("xdg-open", { e.path }) end
 end
 
 -- ── choosing for another program ──
@@ -3987,6 +3997,7 @@ end
 -- a terminal in a folder
 local TERMINALS = {
     { "kitty", { "--directory" } },
+    { "ghostty", { "--working-directory=" } },       -- (one that ends in "=" takes the folder in the same word)
     { "alacritty", { "--working-directory" } },
     { "foot", { "--working-directory" } },
     { "wezterm", { "start", "--cwd" } },
@@ -4003,8 +4014,8 @@ function F.open_terminal(dir)
             if code ~= 0 then try(i + 1) return end
             local args = {}
             for _, a in ipairs(t[2]) do args[#args + 1] = a end
-            args[#args + 1] = dir
-            spawn(t[1], args, function() end, function() end)
+            if #args > 0 and args[#args]:sub(-1) == "=" then args[#args] = args[#args] .. dir else args[#args + 1] = dir end
+            F.on_its_own(t[1], args)
         end)
     end
     run("printenv", { "TERMINAL" }, function(o, code)
@@ -4019,7 +4030,7 @@ function F.open_terminal(dir)
 end
 function F.new_window(path)
     path = path or s.path
-    spawn("vitreus-files", path:sub(1, 1) == "/" and { path } or {}, function() end, function() end)       -- (This Computer, Recent and Starred are not paths: Home)
+    F.on_its_own("vitreus-files", path:sub(1, 1) == "/" and { path } or {})       -- (This Computer, Recent and Starred are not paths: Home)
 end
 
 -- a folder pinned to the places
