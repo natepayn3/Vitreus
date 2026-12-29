@@ -3946,7 +3946,7 @@ scene Session {
             box { from: dlg.px, dlg.py; size: dw, dh; corner: rad; stroke: if(wst == 1, 1.5, max(bw, 1)); color: if(wst == 1, mint, wm_border); opacity: if(wst == 2, 0%, 70%) * win.$i.focused }
         }
         let dlg.all = keys.super > 0.5 or win.$i.held > 0.5
-        zone box dlgz.$i { from: dx, dy; size: dw, if(dlg.all, dh, dlg.bar); cursor: move; active: dlg.$i > 0.5 and not win.$i.fullscreen and win.$i.screen == screen.index and not overview and (dlg.bar > 0 or dlg.all); label: "Move {win.$i.title}"; role: region; handle: i }
+        group { z: 2000000 + stamp.$i; zone box dlgz.$i { from: dx, dy; size: dw, if(dlg.all, dh, dlg.bar); cursor: move; active: dlg.$i > 0.5 and not win.$i.fullscreen and win.$i.screen == screen.index and not overview and (dlg.bar > 0 or dlg.all); label: "Move {win.$i.title}"; role: region; handle: i } }
         on press dlgz.$i { dlg.gx.$i = dlg.ox.$i; dlg.gy.$i = dlg.oy.$i; dlg.hx.$i = pointer.x - (dx + dw / 2); dlg.hy.$i = pointer.y - (dy + dh / 2); dlg.car.$i = 1; dlg.to.$i = -1; focus win.$i }
         on drag dlgz.$i while mon == win.$i.screen { dlg.ox.$i = clamp(dlg.gx.$i + drag.dx, -max(W - dw, 0) / 2, max(W - dw, 0) / 2); dlg.oy.$i = clamp(dlg.gy.$i + drag.dy, -max(H - dh, 0) / 2, max(H - dh, 0) / 2) }
         //  Let go over another monitor, it goes there, where it was seen: the place it was held by under the mouse,
@@ -3961,13 +3961,13 @@ scene Session {
         //  (After the strip's zone, so its ends are the edges'. A grow of d moves the middle d / 2. Not while Super is
         //  held: then all of it carries it, and a press that began a few pixels from an edge stretched it instead.)
         let dlg.rs = dlg.$i > 0.5 and not win.$i.fullscreen and win.$i.screen == screen.index and not overview and keys.super < 0.5
-        zone box dlgl.$i { from: dx - 5, dy + dlg.bar; size: 10, dh - dlg.bar - 12; cursor: ew_resize; active: dlg.rs; label: "Resize {win.$i.title}"; role: region; handle: i, left }
-        zone box dlgr.$i { from: dx + dw - 5, dy + dlg.bar; size: 10, dh - dlg.bar - 12; cursor: ew_resize; active: dlg.rs; label: "Resize {win.$i.title}"; role: region; handle: i, right }
-        zone box dlgb.$i { from: dx + 12, dy + dh - 5; size: dw - 24, 10; cursor: ns_resize; active: dlg.rs; label: "Resize {win.$i.title}"; role: region; handle: i, bottom }
-        zone box dlgc.$i { from: dx + dw - 14, dy + dh - 14; size: 20, 20; cursor: nwse_resize; active: dlg.rs; label: "Resize {win.$i.title}"; role: region; handle: i, bottom_right }
-        zone box dlgbl.$i { from: dx - 6, dy + dh - 14; size: 20, 20; cursor: nesw_resize; active: dlg.rs; label: "Resize {win.$i.title}"; role: region; handle: i, bottom_left }
-        zone box dlgtl.$i { from: dx - 7, dy - 7; size: 14, 14; cursor: nwse_resize; active: dlg.rs; label: "Resize {win.$i.title}"; role: region; handle: i, top_left }
-        zone box dlgtr.$i { from: dx + dw - 7, dy - 7; size: 14, 14; cursor: nesw_resize; active: dlg.rs; label: "Resize {win.$i.title}"; role: region; handle: i, top_right }
+        group { z: 2000000 + stamp.$i; zone box dlgl.$i { from: dx - 5, dy + dlg.bar; size: 10, dh - dlg.bar - 12; cursor: ew_resize; active: dlg.rs; label: "Resize {win.$i.title}"; role: region; handle: i, left } }
+        group { z: 2000000 + stamp.$i; zone box dlgr.$i { from: dx + dw - 5, dy + dlg.bar; size: 10, dh - dlg.bar - 12; cursor: ew_resize; active: dlg.rs; label: "Resize {win.$i.title}"; role: region; handle: i, right } }
+        group { z: 2000000 + stamp.$i; zone box dlgb.$i { from: dx + 12, dy + dh - 5; size: dw - 24, 10; cursor: ns_resize; active: dlg.rs; label: "Resize {win.$i.title}"; role: region; handle: i, bottom } }
+        group { z: 2000000 + stamp.$i; zone box dlgc.$i { from: dx + dw - 14, dy + dh - 14; size: 20, 20; cursor: nwse_resize; active: dlg.rs; label: "Resize {win.$i.title}"; role: region; handle: i, bottom_right } }
+        group { z: 2000000 + stamp.$i; zone box dlgbl.$i { from: dx - 6, dy + dh - 14; size: 20, 20; cursor: nesw_resize; active: dlg.rs; label: "Resize {win.$i.title}"; role: region; handle: i, bottom_left } }
+        group { z: 2000000 + stamp.$i; zone box dlgtl.$i { from: dx - 7, dy - 7; size: 14, 14; cursor: nwse_resize; active: dlg.rs; label: "Resize {win.$i.title}"; role: region; handle: i, top_left } }
+        group { z: 2000000 + stamp.$i; zone box dlgtr.$i { from: dx + dw - 7, dy - 7; size: 14, 14; cursor: nesw_resize; active: dlg.rs; label: "Resize {win.$i.title}"; role: region; handle: i, top_right } }
         on press dlgl.$i { dlg.gx.$i = dlg.ox.$i; dlg.gy.$i = dlg.oy.$i; dlg.gw.$i = dlg.iw; dlg.gh.$i = dlg.ih; focus win.$i }
         on press dlgr.$i { dlg.gx.$i = dlg.ox.$i; dlg.gy.$i = dlg.oy.$i; dlg.gw.$i = dlg.iw; dlg.gh.$i = dlg.ih; focus win.$i }
         on press dlgb.$i { dlg.gx.$i = dlg.ox.$i; dlg.gy.$i = dlg.oy.$i; dlg.gw.$i = dlg.iw; dlg.gh.$i = dlg.ih; focus win.$i }

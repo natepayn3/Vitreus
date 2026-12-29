@@ -306,18 +306,34 @@ recolour(r'("Stop" \{[^}]*?color: )#ffb3a6', r"\1coral", 1)
 # A fullscreen window (a game, a video) over every other window. Windows stack by `z: stamp` (+50000 floating, ~100500 on the phone),
 # and a group with `z:` is drawn after any group without one, so the stock fullscreen group (no `z:`) came out *under* the tiled
 # windows. Above them all goes the fullscreen one, and above that the dialogs, so a «Save» asked by a fullscreen program still shows.
-once("""        group {
+# (pleamar-wm does it itself since 0.6.44: then there is nothing to add.)
+if "let dlg.k = stamp.$i" not in s:
+    once("""        group {
             show: fs.$i > 0.01 and win.$i.screen == screen.index
 """, """        group {
             z: 1000000 + stamp.$i
             show: fs.$i > 0.01 and win.$i.screen == screen.index
 """)
-once("""        group {
+    once("""        group {
             show: dlg.$i > 0.01 and not win.$i.fullscreen and dlg.home == screen.index
 """, """        group {
             z: 2000000 + stamp.$i
             show: dlg.$i > 0.01 and not win.$i.fullscreen and dlg.home == screen.index
 """)
+
+# A dialog's handles go as high as it does. They are written without a `z:`, and once the dialogs had one the press went to the window, drawn over
+# them: `on press dlgz` never kept where it was taken, and every drag began again from the middle. (The same `z:`, written after: over it.)
+def over_dialogs(t):
+    z = re.search(r"\n            (z: [^\n]*stamp\.\$i|z: [^\n]*dlg\.k\)?)\n            show: dlg\.\$i > 0\.01", s)
+    if not z:
+        sys.exit("build-session: the dialogs have no `z:` to give their handles")
+    t, found = re.subn(r"(?m)^        (zone box dlg\w*\.\$i \{.*\})$", lambda m: "        group { %s; %s }" % (z.group(1), m.group(1)), t)
+    if found != 8:
+        sys.exit("build-session: expected 8 handles of a dialog, found %d" % found)
+    return t
+
+
+between("        let dlg.all = keys.super", "        on press dlgl.$i", over_dialogs)
 
 os.makedirs(os.path.join(out, "shaders"), exist_ok=True)
 for f in os.listdir(os.path.join(tmp, "shaders")):
