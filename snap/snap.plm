@@ -87,6 +87,7 @@ scene Snap {
 
     fact tool = 1          // 0 select, 1 move the area, 2 pen, 3 arrow, 4 rectangle, 5 ellipse, 6 text, 7 marker, 8 redact, 9 highlighter, 10 eraser, 11 colour picker
     fact col = 0           // which of the nine colours (red, orange, yellow, green, blue, indigo, violet, white, black)
+    fact rcol = 8          // the same for Redact, which keeps its own: black until another is picked, whatever the other tools draw in
     fact sz = 1            // the stroke size: 0 thin, 1 medium, 2 thick (each tool turns it into its own width, see snap.luau)
 
     //  What is drawn on the picture. The logic keeps the marks (and their history, for undo); the scene draws them. Coordinates are the scene's.
@@ -195,7 +196,7 @@ scene Snap {
     let cyc = if(sy > 40, sy - 34, sy + 8)
     follow pv = if(phase == 2, 1, 0)
     follow ti = tool
-    follow ci = col
+    follow ci = if(tool == 8, rcol, col)
     let hx = tl + ti * 40
     let cx_ = tbx + 514 + ci * 26
 
@@ -258,8 +259,8 @@ scene Snap {
             group {
                 show: r.k == 8
                 clip inset 0 box { from: r.x0 + if(r.index == selm, mvx, 0), r.y0 + if(r.index == selm, mvy, 0); size: max(1, r.x1 - r.x0), max(1, r.y1 - r.y0) }
-                //  a redaction: a solid black bar, as it is saved
-                box { from: r.x0 + if(r.index == selm, mvx, 0), r.y0 + if(r.index == selm, mvy, 0); size: max(1, r.x1 - r.x0), max(1, r.y1 - r.y0); color: #000000 }
+                //  a redaction: a solid bar of its colour, as it is saved
+                box { from: r.x0 + if(r.index == selm, mvx, 0), r.y0 + if(r.index == selm, mvy, 0); size: max(1, r.x1 - r.x0), max(1, r.y1 - r.y0); color: pick(r.c, #ff5c5c, #ff9f45, #ffd93d, #5fd068, #3fa9ff, #5b5bf0, #b66cff, #ffffff, #000000) }
             }
         }
         group {
@@ -297,7 +298,7 @@ scene Snap {
             show: dragging == 1 and tool >= 3 and tool <= 5
             Shape(tool, ax, ay, qx, qy, pick(col, #ff5c5c, #ff9f45, #ffd93d, #5fd068, #3fa9ff, #5b5bf0, #b66cff, #ffffff, #000000), pick(sz, 3, 5, 9))
         }
-        box { from: min(ax, qx), min(ay, qy); size: max(1, abs(qx - ax)), max(1, abs(qy - ay)); corner: 0; color: #000000; opacity: 85%; show: dragging == 1 and tool == 8 }
+        box { from: min(ax, qx), min(ay, qy); size: max(1, abs(qx - ax)), max(1, abs(qy - ay)); corner: 0; color: pick(rcol, #ff5c5c, #ff9f45, #ffd93d, #5fd068, #3fa9ff, #5b5bf0, #b66cff, #ffffff, #000000); opacity: 85%; show: dragging == 1 and tool == 8 }
         box { from: min(ax, qx), min(ay, qy); size: max(1, abs(qx - ax)), max(1, abs(qy - ay)); corner: 3; stroke: 1.5; color: ink; opacity: 80%; show: dragging == 1 and tool == 8 }
     }
     //  where the eraser is, while it is held
@@ -370,7 +371,8 @@ scene Snap {
     let iy1 = iy0 + fo_h * H * vs
     //  The whole screen: the picture shrinks to leave room under it for the bar (the margin above, and 130 below its edge), centred, and is the selection
     //  already. Only the picture itself can be cropped then: the drag and the handles stay inside it (vx, vy, vs).
-    on change full while full == 1 { vs = (H - 166) / H; vx = (W - W * (H - 166) / H) / 2; vy = 36; sx = vx + fo_x * W * vs; sy = 36 + fo_y * H * vs; sw = fo_w * W * vs; sh = fo_h * H * vs; scrw = W; phase = 2 }
+    //  (Once the surface has its size as well: a small picture opened again is ready before it, and with a height of 0 all of this was not a number.)
+    on change full == 1 and H > 0 while full == 1 and H > 0 { vs = (H - 166) / H; vx = (W - W * (H - 166) / H) / 2; vy = 36; sx = vx + fo_x * W * vs; sy = 36 + fo_y * H * vs; sw = fo_w * W * vs; sh = fo_h * H * vs; scrw = W; phase = 2 }
 
     //  ── Windows ─────────────────────────────────────────────────────────────────────────────────────────────────
     //  Over the bare screen, under the selection and its handles: a press here begins a selection as on the bare screen (the drag then goes to
@@ -696,15 +698,24 @@ scene Snap {
         zone box cz6 { at: tbx + 514 + 6 * 26, ty; size: 24, 24; corner: 12; cursor: pointer; label: "Violet" }
         zone box cz7 { at: tbx + 514 + 7 * 26, ty; size: 24, 24; corner: 12; cursor: pointer; label: "White" }
         zone box cz8 { at: tbx + 514 + 8 * 26, ty; size: 24, 24; corner: 12; cursor: pointer; label: "Black" }
-        on press cz0 { col = 0 }
-        on press cz1 { col = 1 }
-        on press cz2 { col = 2 }
-        on press cz3 { col = 3 }
-        on press cz4 { col = 4 }
-        on press cz5 { col = 5 }
-        on press cz6 { col = 6 }
-        on press cz7 { col = 7 }
-        on press cz8 { col = 8 }
+        on press cz0 while tool != 8 { col = 0 }
+        on press cz0 while tool == 8 { rcol = 0 }
+        on press cz1 while tool != 8 { col = 1 }
+        on press cz1 while tool == 8 { rcol = 1 }
+        on press cz2 while tool != 8 { col = 2 }
+        on press cz2 while tool == 8 { rcol = 2 }
+        on press cz3 while tool != 8 { col = 3 }
+        on press cz3 while tool == 8 { rcol = 3 }
+        on press cz4 while tool != 8 { col = 4 }
+        on press cz4 while tool == 8 { rcol = 4 }
+        on press cz5 while tool != 8 { col = 5 }
+        on press cz5 while tool == 8 { rcol = 5 }
+        on press cz6 while tool != 8 { col = 6 }
+        on press cz6 while tool == 8 { rcol = 6 }
+        on press cz7 while tool != 8 { col = 7 }
+        on press cz7 while tool == 8 { rcol = 7 }
+        on press cz8 while tool != 8 { col = 8 }
+        on press cz8 while tool == 8 { rcol = 8 }
 
         box { at: tbx + 746, ty; size: 1, 24; color: ink; opacity: 22% }
 

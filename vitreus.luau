@@ -9851,6 +9851,7 @@ end
         { "Controls", "panel", function() set_panel("controls"); return true end, "quick settings wifi bluetooth volume brightness power profile capture screenshot record" },
         { "Player", "panel", function() fact.dash_tab = "dtab_med"; set_panel("calendar"); return true end, "music media playback spotify song pause play next" },
         { "Wallpaper picker", "action", function() spawn('pleamar --say vitreus "emit wp_picker_toggle"') end, "backgrounds wallpapers hexagons colour choose change" },
+        { "Screenshot: all monitors", "action", function() spawn('pleamar --say vitreus "emit shot 2"') end, "screenshot capture picture every screen both displays desktop" },
         { "Workspace overview", "action", function() spawn('pleamar --say vitreus "emit ov_toggle"') end, "workspaces windows switch expose desktops" },
         { "Random wallpaper", "action", function() local f = wp_random_pick(); if f then wp_apply(f) end end, "shuffle background change surprise" },
         { "Lyrics: ask before looking them up again", "action", function() spawn('pleamar --say vitreus "emit lyr_forget"') end, "lyrics words song lrclib cassette side b privacy off stop" },

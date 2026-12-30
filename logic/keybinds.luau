@@ -36,6 +36,7 @@ return function()
         ["vitreus emit ov_toggle"] = "Workspace overview",
         ["vitreus emit shot 0"] = "Screenshot: region",
         ["vitreus emit shot 1"] = "Screenshot: whole screen",
+        ["vitreus emit shot 2"] = "Screenshot: all monitors",       -- (no key of its own: listed without one, to be given one)
         ["vitreus emit rec_toggle"] = "Record the screen",
         ["launch vitreus-files"] = "Files",
         ["vitreus-files"] = "Files",
@@ -48,20 +49,20 @@ return function()
             ["vitreus emit launch_toggle"] = { { 1, "space" } }, ["vitreus emit settings_toggle"] = { { 3, "space" } }, ["vitreus emit controls_toggle"] = { { 1, "c" } },
             ["lockscreen fact locked true"] = { { 1, "l" } }, ["vitreus emit wp_picker_toggle"] = { { 1, "b" } },
             ["vitreus emit desk_toggle"] = { { 1, "d" } }, ["vitreus emit dash_toggle"] = { { 3, "d" } }, ["vitreus emit ov_toggle"] = { { 1, "Tab" } }, ["vitreus emit hints_toggle"] = { { 1, "f" } },
-            ["vitreus emit shot 0"] = { { 1, "a" } }, ["vitreus emit shot 1"] = { { 5, "a" } }, ["vitreus emit rec_toggle"] = { { 3, "a" } },
+            ["vitreus emit shot 0"] = { { 1, "a" } }, ["vitreus emit shot 1"] = { { 5, "a" } }, ["vitreus emit shot 2"] = {}, ["vitreus emit rec_toggle"] = { { 3, "a" } },
         },
         niri = {
             ["vitreus-files"] = { { 1, "e" } },
             ["vitreus emit launch_toggle"] = { { 1, "space" } }, ["vitreus emit settings_toggle"] = { { 3, "space" } }, ["vitreus emit controls_toggle"] = { { 1, "c" } },
             ["lockscreen fact locked true"] = { { 1, "l" } }, ["vitreus emit wp_picker_toggle"] = { { 1, "b" } },
             ["vitreus emit desk_toggle"] = { { 1, "d" } }, ["vitreus emit dash_toggle"] = { { 3, "d" } }, ["vitreus emit ov_toggle"] = { { 1, "Tab" } }, ["vitreus emit hints_toggle"] = { { 1, "f" } },
-            ["vitreus emit shot 0"] = { { 1, "a" } }, ["vitreus emit shot 1"] = { { 5, "a" } }, ["vitreus emit rec_toggle"] = { { 3, "a" } },
+            ["vitreus emit shot 0"] = { { 1, "a" } }, ["vitreus emit shot 1"] = { { 5, "a" } }, ["vitreus emit shot 2"] = {}, ["vitreus emit rec_toggle"] = { { 3, "a" } },
         },
         pwm = {
             ["vitreus emit launch_toggle"] = { { 1, "space" } }, ["vitreus emit settings_toggle"] = { { 3, "space" } }, ["vitreus emit controls_toggle"] = { { 1, "c" } },
             ["lockscreen fact locked true"] = { { 1, "l" } }, ["vitreus emit wp_picker_toggle"] = { { 1, "b" } },
             ["vitreus emit desk_toggle"] = { { 1, "d" } }, ["vitreus emit dash_toggle"] = { { 3, "d" } }, ["vitreus emit hints_toggle"] = { { 1, "f" } }, ["vitreus emit shot 0"] = { { 1, "a" } },
-            ["vitreus emit shot 1"] = { { 5, "a" } }, ["vitreus emit rec_toggle"] = { { 3, "a" } },
+            ["vitreus emit shot 1"] = { { 5, "a" } }, ["vitreus emit shot 2"] = {}, ["vitreus emit rec_toggle"] = { { 3, "a" } },
             ["launch vitreus-files"] = { { 1, "e" } },
         },
     }

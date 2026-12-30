@@ -726,10 +726,10 @@ part Desk {
                     gap: 4
                     for r in clip_rows { ClipRow(r, copy: clip_copy, pin: clip_pin, ask: clip_ask, del: clip_del, menu: clip_menu_open) }
                 }
-                //  An entry's menu (`clip_menu`, logic/clipboard.luau): a text changed and copied back, or kept as a note; a picture's text read out.
+                //  An entry's menu (`clip_menu`, logic/clipboard.luau): a text changed and copied back, or kept as a note; a picture opened in Snap to draw on, or its text read out.
                 group {
                     show: clip_menu >= 0
-                    let cm.n = if(clip_menu_img, 1, 7)
+                    let cm.n = if(clip_menu_img, 2, 7)
                     let cm.h = (cm.n * 30 + 24) * du
                     let cm.y = dsk_y0 + 250 * du - cm.h / 2
                     zone box clip_mn_out { from: dsk_x0, dsk_y0; size: dsk_w, dsk_h; label: "Close the menu" }
@@ -742,9 +742,9 @@ part Desk {
                             show: q < cm.n
                             box { from: dsk_xc - 98 * du, cmy; size: 196 * du, 26 * du; corner: 11 * du; color: mint; opacity: 10% + 14% * clip_do.$q.hover }
                             DTC(pick(q, "UPPER CASE", "lower case", "Trim the spaces", "Tidy the JSON", "Decode a URL", "Decode Base64", "Keep as a note"), dsk_xc, cmy + 13 * du, 12, 600, ink, if(clip_menu_img, 0, 1), 190 * du)
-                            DTC("Read the text in it", dsk_xc, cmy + 13 * du, 12, 600, ink, if(clip_menu_img, 1, 0), 190 * du)
+                            DTC(if(q == 0, "Edit in Snap", "Read the text in it"), dsk_xc, cmy + 13 * du, 12, 600, ink, if(clip_menu_img, 1, 0), 190 * du)
                             zone box clip_do.$q { from: dsk_xc - 98 * du, cmy; size: 196 * du, 26 * du; corner: 11 * du; cursor: pointer; label: "Do this with it" }
-                            on press clip_do.$q { emit clip_act(clip_menu * 10 + if(clip_menu_img, 6, if(q == 6, 7, q))) }
+                            on press clip_do.$q { emit clip_act(clip_menu * 10 + if(clip_menu_img, if(q == 0, 8, 6), if(q == 6, 7, q))) }
                         }
                     }
                 }

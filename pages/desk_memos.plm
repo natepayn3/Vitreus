@@ -1,8 +1,8 @@
 part DeskMemos {
     //  ── Memos (logic/memos.luau) ──
     //  A big record button at the top (red while it records, with the time), and your recordings under it, newest first: each a row with a play
-    //  button (a pause while it plays, and a bar along its foot that fills as it goes), when it was made, how long it is, and a cross that puts
-    //  it in the Trash.
+    //  button (a pause while it plays, and a bar along its foot that fills as it goes), when it was made (or its name), how long it is, a pencil that
+    //  names it, and a cross that puts it in the Trash. While one plays, under the record button: five seconds back or on, the time (a press on it asks for one to go to) and the speed.
     let mm.l = dsk_x0 + 24 * du
     let mm.w = dsk_w - 48 * du
     group {
@@ -33,7 +33,14 @@ part DeskMemos {
         zone ellipse mm_rec { at: dsk_xc, mm.ry; radius: 40 * du; cursor: pointer; role: toggle; checked: memo_rec; label: if(memo_rec, "Stop recording", "Record a memo") }
         on press mm_rec { emit memo_toggle }
         group { show: memo_rec; group { scale: rs; pivot: floor(dsk_xc + 0.5), floor(mm.ry + 56 * du + 0.5); text "Recording  {memo_t}" { at: floor(dsk_xc + 0.5), floor(mm.ry + 56 * du + 0.5); anchor: center; align: center; size: 12.5; weight: 600; color: #ff6b7a; opacity: 1; width: (mm.w) / rs; lines: 1; family: "Space Grotesk" } } }
-        DTC("Press to record", dsk_xc, mm.ry + 56 * du, 12.5, 600, faint, if(memo_rec, 0, 1), mm.w)
+        DTC("Press to record", dsk_xc, mm.ry + 56 * du, 12.5, 600, faint, if(memo_rec or wv_mode == 2, 0, 1), mm.w)
+        group {
+            show: wv_mode == 2
+            MemoBtn("−5 s", dsk_xc - 105 * du, mm.ry + 56 * du, 44 * du, "Back five seconds", memo_skip, -5)
+            MemoBtn(memo_pos, dsk_xc - 29 * du, mm.ry + 56 * du, 96 * du, "Go to a time", memo_goto, 0)
+            MemoBtn("+5 s", dsk_xc + 47 * du, mm.ry + 56 * du, 44 * du, "On five seconds", memo_skip, 5)
+            MemoBtn(memo_spd, dsk_xc + 101 * du, mm.ry + 56 * du, 52 * du, "Playing speed", memo_speed, 0)
+        }
         //  the microphone is muted: a memo would be silence, so it says so, with the way to unmute it
         group {
             show: audio.input_muted
@@ -51,7 +58,31 @@ part DeskMemos {
             at: mm.l, dsk_y0 + 226 * du
             view: mm.w, 256 * du
             gap: 0
-            for m in memos { MemoRow(m, play: memo_play, del: memo_del) }
+            for m in memos { MemoRow(m, play: memo_play, del: memo_del, ren: memo_rename) }
+        }
+        //  the card with one field: a memo's name, or the time to go to
+        group {
+            show: memo_dlg > 0
+            let mmd.y = dsk_y0 + 236 * du
+            zone box md_out { from: dsk_x0, dsk_y0; size: dsk_w, dsk_h; label: "Close" }
+            on press md_out { memo_dlg = 0; desk_kb = false; blur }
+            body { color: deep; opacity: 95%; shadow: 0, 8 * du, 24 * du, 45%; box { from: dsk_xc - 126 * du, mmd.y; size: 252 * du, 122 * du; corner: 18 * du } }
+            box { from: dsk_xc - 126 * du, mmd.y; size: 252 * du, 122 * du; corner: 18 * du; stroke: 1; color: ink; opacity: 14% }
+            zone box md_card { from: dsk_xc - 126 * du, mmd.y; size: 252 * du, 122 * du }
+            DTC(if(memo_dlg == 2, "Go to a time, like 1:05", "Name this memo"), dsk_xc, mmd.y + 20 * du, 12.5, 600, ink, 1, 220 * du)
+            box { at: dsk_xc, mmd.y + 53 * du; size: 224 * du, 32 * du; corner: 12 * du; color: ink; opacity: 8% + 4% * md_in.hover }
+            input memo_in { at: floor(dsk_xc - 100 * du + 0.5), floor(mmd.y + 53 * du - 6.5 * du + 0.5); width: 200 * du; size: 13; color: ink; family: "Space Grotesk"; placeholder: "Type here"; label: "Name or time" }
+            zone box md_in { at: dsk_xc, mmd.y + 53 * du; size: 224 * du, 32 * du; cursor: text }
+            on press md_in { focus memo_in; desk_kb = true }
+            on submit memo_in while memo_dlg > 0 { emit memo_dlg_ok }
+            box { at: dsk_xc - 57 * du, mmd.y + 95 * du; size: 110 * du, 28 * du; corner: 12 * du; color: ink; opacity: 8% + 8% * md_no.hover }
+            DTC("Cancel", dsk_xc - 57 * du, mmd.y + 95 * du, 12, 600, ink, 1, 100 * du)
+            zone box md_no { at: dsk_xc - 57 * du, mmd.y + 95 * du; size: 110 * du, 28 * du; corner: 12 * du; cursor: pointer; label: "Cancel" }
+            on press md_no { memo_dlg = 0; desk_kb = false; blur }
+            box { at: dsk_xc + 57 * du, mmd.y + 95 * du; size: 110 * du, 28 * du; corner: 12 * du; color: mint; opacity: 85% + 15% * md_ok.hover }
+            DTC(if(memo_dlg == 2, "Go", "Save"), dsk_xc + 57 * du, mmd.y + 95 * du, 12, 700, onmint, 1, 100 * du)
+            zone box md_ok { at: dsk_xc + 57 * du, mmd.y + 95 * du; size: 110 * du, 28 * du; corner: 12 * du; cursor: pointer; label: "Done" }
+            on press md_ok { emit memo_dlg_ok }
         }
     }
 }

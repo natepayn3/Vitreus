@@ -71,6 +71,20 @@ part DeskDecl {
         follow wv.$i.s = wv.$i
     }
     event memo_del ->
+    //  While one plays: where it is and its length (`memo_pos`, "0:12 / 1:36"), five seconds back or on, and how fast (`memo_spd`; each press the next).
+    text memo_pos = ""
+    text memo_spd = "1×"
+    event memo_skip ->                                     // seconds, back when under 0
+    event memo_speed ->
+    //  The small card over the list with one field: `memo_dlg` 0 none, 1 a memo's name, 2 the time to go to. The logic fills the field and opens it.
+    fact memo_dlg = 0
+    text memo_in = ""
+    event memo_rename ->                                   // (row)
+    event memo_goto ->
+    event memo_dlg_ok ->
+    on memo_rename { focus memo_in; desk_kb = true }
+    on memo_goto { focus memo_in; desk_kb = true }
+    on key Escape while memo_dlg > 0 { memo_dlg = 0; desk_kb = false; blur }
     fact note_n = 0
     fact note_sel = -1                                     // the note open, -1 the list
     fact nt_mode = 0                                       // what Notes shows: 0 the notes, 1 Reminders (the to-do list)
@@ -87,7 +101,7 @@ part DeskDecl {
 
 
     //  Shelf and Clip actions: (row * 10 + what) — on the Shelf 0 PNG, 1 JPG, 2 half the size, 3 the text in a picture, 4 a GIF, 5 the sound;
-    //  on Clip 0 UPPER, 1 lower, 2 trimmed, 3 tidy JSON, 4 decode URL, 5 decode Base64, 6 the text in a picture.
+    //  on Clip 0 UPPER, 1 lower, 2 trimmed, 3 tidy JSON, 4 decode URL, 5 decode Base64, 6 the text in a picture, 8 a picture opened in Snap.
     event shelf_act ->
     event clip_act ->
     fact shelf_menu = -1                                   // the tile whose actions are open
@@ -189,7 +203,7 @@ part DeskDecl {
     prop ap = 1 ~255ms
     on change desk_tab { ap: 0 ~0ms; ap: 1 ~255ms after 30ms }
     on change desk_edit { ap: 0 ~0ms; ap: 1 ~255ms after 30ms }          // Settings (Customize) opens and closes like an app
-    on change desk_tab { dk_flash: 1 ~0ms; dk_flash: 0 after 40ms; desk_edit = false; shelf_menu = -1; clip_menu = -1 }
+    on change desk_tab { dk_flash: 1 ~0ms; dk_flash: 0 after 40ms; desk_edit = false; shelf_menu = -1; clip_menu = -1; memo_dlg = 0 }
     //  The logic hears this when the Desk comes out or changes tool (a fact the logic sets itself does not reach its own handlers): Notes and the
     //  Pad read their files again then, so what another tool added to them (an answer kept as a note, a captured task) is there.
     event desk_shown ->
@@ -349,8 +363,8 @@ part DeskDecl {
             }
         }
     }
-    //  One memo in Memos: play (pause while it plays, and a bar filling along its foot), when, how long, and a cross that puts it in the Trash.
-    component MemoRow(m: record, play: event, del: event) {
+    //  One memo in Memos: play (pause while it plays, and a bar filling along its foot), when or its name, how long, a pencil to name it, and a cross that puts it in the Trash.
+    component MemoRow(m: record, play: event, del: event, ren: event) {
         size: 308 * du, 44 * du
         DPlate(0, 0, 308 * du, 40 * du, 13 * du, 1, max(pl_z.hover, 0))
         ellipse { at: 22 * du, 20 * du; radius: 13 * du; color: mint; opacity: 85% + 15% * pl_z.hover }
@@ -360,7 +374,10 @@ part DeskDecl {
         zone ellipse pl_z { at: 22 * du, 20 * du; radius: 15 * du; cursor: pointer; label: if(m.playing, "Stop", "Play") }
         on press pl_z { emit play(m.index) }
         DTL(m.name, 46 * du, 15 * du, 12.5, 600, ink, 1, 180 * du)
-        DTL(m.len, 46 * du, 29 * du, 10.5, 400, faint, 0.9, 80 * du)
+        DTL(m.len, 46 * du, 29 * du, 10.5, 400, faint, 0.9, 190 * du)
+        path { at: 258 * du, 20 * du; stroke: 1.4 * du; color: mix(ink, mint, ren_z.hover); opacity: 45% + 55% * ren_z.hover; move -4.5 * du, 4.5 * du; line -3.6 * du, 1.4 * du; line 2.6 * du, -4.8 * du; line 4.8 * du, -2.6 * du; line -1.4 * du, 3.6 * du; close }
+        zone box ren_z { at: 258 * du, 20 * du; size: 26 * du, 30 * du; cursor: pointer; label: "Name this memo" }
+        on press ren_z { emit ren(m.index) }
         //  how far it has played
         box { from: 46 * du, 35 * du; size: 216 * du, 2 * du; corner: 1 * du; color: ink; opacity: if(m.playing, 14%, 0%) }
         box { from: 46 * du, 35 * du; size: 216 * du * memo_pp, 2 * du; corner: 1 * du; color: mint; opacity: if(m.playing, 100%, 0%) }
@@ -368,6 +385,14 @@ part DeskDecl {
         line { from: 290 * du, 16 * du; to: 282 * du, 24 * du; width: 1.5 * du; color: mix(ink, alert, del_z.hover); opacity: 45% + 55% * del_z.hover }
         zone box del_z { at: 286 * du, 20 * du; size: 26 * du, 30 * du; cursor: pointer; label: "Put it in the Trash" }
         on press del_z { emit del(m.index) }
+    }
+    //  One of the small buttons under the record button while a memo plays: `w` wide, its word in the middle.
+    component MemoBtn(s: text, x: number, y: number, w: number, what: text, go: event, arg: number) {
+        box { at: x, y; size: w, 24 * du; corner: 12 * du; color: ink; opacity: 8% + 8% * mb_z.hover }
+        box { at: x, y; size: w, 24 * du; corner: 12 * du; stroke: 1; color: ink; opacity: 12% + 14% * mb_z.hover }
+        DTC(s, x, y, 11.5, 600, mix(ink, mint, mb_z.hover), 1, w - 8 * du)
+        zone box mb_z { at: x, y; size: w, 26 * du; corner: 12 * du; cursor: pointer; label: what }
+        on press mb_z { emit go(arg) }
     }
     //  A hardware button on the tablet's edge: matte, like rubber, one solid colour from the theme (its body colour, lifted towards the text
     //  colour), a soft shadow under it and a darker edge, no shine. `v` is kept for which way it stands (it does not change the look). `lit`

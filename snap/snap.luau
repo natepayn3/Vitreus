@@ -231,7 +231,7 @@ on("shape_add", function()
     local x0, y0, x1, y1 = fact.ax, fact.ay, fact.qx, fact.qy
     if math.abs(x1 - x0) >= 4 or math.abs(y1 - y0) >= 4 then
         if k == BLUR then x0, x1, y0, y1 = math.min(x0, x1), math.max(x0, x1), math.min(y0, y1), math.max(y0, y1) end
-        add({ k = k, c = fact.col, w = width_for(k), x0 = x0, y0 = y0, x1 = x1, y1 = y1 })
+        add({ k = k, c = k == BLUR and fact.rcol or fact.col, w = width_for(k), x0 = x0, y0 = y0, x1 = x1, y1 = y1 })
     end
     fact.dragging = 0
 end)
@@ -370,11 +370,11 @@ local function export(mint, out, then_fn, keep_typing)
              "-draw", "stroke-linecap round stroke-linejoin round polyline " .. table.concat(pts, " "))
     end
 
-    -- "Blur" is a redaction: a solid black bar over the area, which keeps nothing of what is under it (blur and pixelation left small text, and
-    -- short strings, guessable). It is the scene's own black box, so what is on screen is what is saved.
+    -- "Blur" is a redaction: a solid bar over the area, black unless another colour was picked, which keeps nothing of what is under it (blur and
+    -- pixelation left small text, and short strings, guessable). It is the scene's own box, so what is on screen is what is saved.
     for _, m in ipairs(marks) do
         if m.k == BLUR then
-            push("-fill", "#000000", "-stroke", "none",
+            push("-fill", colour(m.c), "-stroke", "none",
                  "-draw", string.format("rectangle %s,%s %s,%s", f(X(m.x0)), f(Y(m.y0)), f(X(m.x1)), f(Y(m.y1))))
         end
     end
@@ -624,7 +624,7 @@ on("do_hide", function()
         change(function()
             for _, b in ipairs(boxes) do
                 if #marks >= MAX_MARKS then break end
-                marks[#marks + 1] = { k = BLUR, c = 0, w = 0, x0 = fact.sx + b.x0 * s - 4, y0 = fact.sy + b.y0 * s - 4,
+                marks[#marks + 1] = { k = BLUR, c = fact.rcol, w = 0, x0 = fact.sx + b.x0 * s - 4, y0 = fact.sy + b.y0 * s - 4,
                                       x1 = fact.sx + b.x1 * s + 4, y1 = fact.sy + b.y1 * s + 4 }
             end
         end)

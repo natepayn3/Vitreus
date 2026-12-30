@@ -970,12 +970,13 @@ part ControlsDrawer {
             clip inset 0 box { at: pcx, (ck + tg.py) + ((ck + tg.cy) - tg.my - tg.ry - (ck + tg.py)) / tg.s; size: tg.w / tg.s, tg.h / tg.s; corner: tg.r / tg.s }
             let qx_top = ck + tiles_top * cu
             let qx_cy = qx_top + 22 * cu
+            let qx_all = if(screens.count > 1, 60, 0)          // with more than one monitor, a row more: all of them in one picture
             path { at: pcx - 124 * cu, qx_cy; color: ink; stroke: 1.6 * cu; opacity: 55% + 45% * qx_back.hover; move 4 * cu, -6 * cu; line -4 * cu, 0; line 4 * cu, 6 * cu }
             zone box qx_back { at: pcx - 124 * cu, qx_cy; size: 30 * cu, 30 * cu; cursor: pointer }
             on press qx_back { panel_sub = none }
             box { at: pcx, qx_top + 44 * cu; size: 276 * cu, 1 * cu; color: ink; opacity: 8% }
             //  the hairline between the picture options and the video ones
-            box { at: pcx, qx_top + 126 * cu; size: 276 * cu, 1 * cu; color: ink; opacity: 8% }
+            box { at: pcx, qx_top + (126 + qx_all) * cu; size: 276 * cu, 1 * cu; color: ink; opacity: 8% }
             text "SCREENSHOT" { at: floor(pcx - 138 * cu + 0.5), floor(qx_top + 62 * cu + 0.5); anchor: left center; size: 11; weight: 700; color: faint; family: "Space Grotesk" }
             row cap_shots {
                 at: floor(pcx - 138 * cu + 0.5), floor(qx_top + 66 * cu + 0.5)
@@ -983,12 +984,19 @@ part ControlsDrawer {
                 CapBtn("Region", "Draw, then save", 0, 0, shot, 0)
                 CapBtn("Full screen", "Saved and copied", 1, 0, shot, 1)
             }
-            text "SCREEN RECORDING" { at: floor(pcx - 138 * cu + 0.5), floor(qx_top + 134 * cu + 0.5); anchor: left center; size: 11; weight: 700; color: faint; family: "Space Grotesk" }
-            text rec_time { at: floor(pcx + 138 * cu + 0.5), floor(qx_top + 134 * cu + 0.5); anchor: right center; size: 12; weight: 600; color: mint; family: "Space Grotesk"; show: rec_on }
+            group {
+                show: qx_all > 0
+                row cap_all {
+                    at: floor(pcx - 138 * cu + 0.5), floor(qx_top + 126 * cu + 0.5)
+                    CapBtn("All monitors", "One picture, saved and copied", 1, 0, shot, 2, 276)
+                }
+            }
+            text "SCREEN RECORDING" { at: floor(pcx - 138 * cu + 0.5), floor(qx_top + (134 + qx_all) * cu + 0.5); anchor: left center; size: 11; weight: 700; color: faint; family: "Space Grotesk" }
+            text rec_time { at: floor(pcx + 138 * cu + 0.5), floor(qx_top + (134 + qx_all) * cu + 0.5); anchor: right center; size: 12; weight: 600; color: mint; family: "Space Grotesk"; show: rec_on }
             group {
                 show: not rec_on
                 row cap_recs {
-                    at: floor(pcx - 138 * cu + 0.5), floor(qx_top + 138 * cu + 0.5)
+                    at: floor(pcx - 138 * cu + 0.5), floor(qx_top + (138 + qx_all) * cu + 0.5)
                     gap: 8 * cu
                     CapBtn("Region", "Saved to Videos", 0, 1, rec_start, 0)
                     CapBtn("Full screen", "Saved to Videos", 1, 1, rec_start, 1)
@@ -996,18 +1004,18 @@ part ControlsDrawer {
             }
             group {
                 show: rec_on
-                box { at: pcx, qx_top + 164 * cu; size: 276 * cu, 52 * cu; corner: pr; color: mint; opacity: 14% + 8% * cap_stop.hover }
-                ellipse { at: pcx - 104 * cu, qx_top + 164 * cu; radius: (9 + 2 * sin(time * 300)) * cu; color: mint; opacity: 30% }
-                box { at: pcx - 104 * cu, qx_top + 164 * cu; size: 11 * cu, 11 * cu; corner: 2.5 * cu; color: mint }
-                text "Stop recording" { at: floor(pcx - 80 * cu + 0.5), floor(qx_top + 164 * cu + 0.5); anchor: left center; size: 14.5; weight: 700; width: 150 * cu; lines: 1; color: mint; family: "Space Grotesk" }
-                text rec_time { at: floor(pcx + 128 * cu + 0.5), floor(qx_top + 164 * cu + 0.5); anchor: right center; size: 14; weight: 600; color: mint; family: "Space Grotesk" }
-                zone box cap_stop { at: pcx, qx_top + 164 * cu; size: 278 * cu, 54 * cu; corner: 15 * cu; cursor: pointer }
+                box { at: pcx, qx_top + (164 + qx_all) * cu; size: 276 * cu, 52 * cu; corner: pr; color: mint; opacity: 14% + 8% * cap_stop.hover }
+                ellipse { at: pcx - 104 * cu, qx_top + (164 + qx_all) * cu; radius: (9 + 2 * sin(time * 300)) * cu; color: mint; opacity: 30% }
+                box { at: pcx - 104 * cu, qx_top + (164 + qx_all) * cu; size: 11 * cu, 11 * cu; corner: 2.5 * cu; color: mint }
+                text "Stop recording" { at: floor(pcx - 80 * cu + 0.5), floor(qx_top + (164 + qx_all) * cu + 0.5); anchor: left center; size: 14.5; weight: 700; width: 150 * cu; lines: 1; color: mint; family: "Space Grotesk" }
+                text rec_time { at: floor(pcx + 128 * cu + 0.5), floor(qx_top + (164 + qx_all) * cu + 0.5); anchor: right center; size: 14; weight: 600; color: mint; family: "Space Grotesk" }
+                zone box cap_stop { at: pcx, qx_top + (164 + qx_all) * cu; size: 278 * cu, 54 * cu; corner: 15 * cu; cursor: pointer }
                 on press cap_stop { emit rec_stop }
             }
             //  The newest screenshots, four small pictures: a press opens one, and one can be dragged out onto another program.
             group {
                 show: capr_n > 0
-                let rb = qx_top + if(rec_on, 200, 244) * cu
+                let rb = qx_top + (if(rec_on, 200, 244) + qx_all) * cu
                 box { at: pcx, rb; size: 276 * cu, 1 * cu; color: ink; opacity: 8% }
                 text "RECENT" { at: floor(pcx - 138 * cu + 0.5), floor(rb + 14 * cu + 0.5); anchor: left center; size: 11; weight: 700; color: faint; family: "Space Grotesk" }
                 //  An X at the end of the row empties the strip (the pictures stay in their folder): it fills again with the next shot.
@@ -1028,7 +1036,7 @@ part ControlsDrawer {
                     }
                 }
             }
-            let qx_ay = qx_top + 220 * cu
+            let qx_ay = qx_top + (220 + qx_all) * cu
             //  Whether a recording takes the microphone or the system sound (one of the two), under the two recordings, which are what they act on: the Settings' switch, with its word beside it. Out while one runs.
             group {
                 show: not rec_on

@@ -204,7 +204,7 @@ return function(with_dirs)
     local confirm = 0
     -- ── What can be done with an entry (its ••• in the Desk's Clip tab), `clip_act(row * 10 + what)` ──
     -- A text is changed and copied back (it is the newest entry then): 0 UPPER, 1 lower, 2 trimmed, 3 tidy JSON, 4 a URL decoded, 5 Base64
-    -- decoded; 7 kept as a note. A picture: 6 the text in it (tesseract), copied.
+    -- decoded; 7 kept as a note. A picture: 6 the text in it (tesseract), copied; 8 opened in Snap, to draw on it (what Snap copies is a new entry).
     local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
     local function unb64(t)
         t = t:gsub("[^%w%+/=_%-]", ""):gsub("%-", "+"):gsub("_", "/")
@@ -269,6 +269,18 @@ return function(with_dirs)
         fact.clip_menu = -1
         if not r then return end
         if r.image then
+            if what == 8 then
+                local function edit(file)
+                    if not (CAPTURE_SNAP_FILE and CAPTURE_SNAP_FILE(file)) then msg("It could not be opened") end
+                end
+                if r.file then edit(r.file); return end
+                with_dirs(function(d)
+                    local ext = ((r.mime or "image/png"):match("/(%w+)") or "png"):gsub("^jpeg$", "jpg")
+                    local f = (d.cache:gsub("/wp$", "")) .. "/clip-edit." .. ext
+                    run("vitreus-clipimg", { "save", r.id, f }, function(_, c) if c == 0 then edit(f) else msg("It could not be read") end end)
+                end)
+                return
+            end
             if what ~= 6 then return end
             local function ocr(file)
                 run("vitreus-ocr", { "read", file }, function(out, c)

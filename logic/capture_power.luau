@@ -51,7 +51,10 @@ return function(set_panel)
             start_snap(false, 300, "")
             return
         end
-        after_closed(function()
+        --  2: every monitor in one picture, as they stand on the desk (grim without a name takes them all). Saved and copied at once: Snap covers one
+        --  monitor, and the Capture window's recent pictures open it there to draw on. It waits as the whole screen does, for the ripple.
+        set_panel("none")
+        after(800, function()
             spawn(sh('d="$HOME/Pictures/Screenshots"; mkdir -p "$d"; f="$d/screenshot_$(date +%F_%H-%M-%S).png"; '
                 .. 'grim "$f" && wl-copy < "$f" && pleamar --say vitreus "text shot_path $f" && pleamar --say vitreus "emit shot_done"'))
         end)

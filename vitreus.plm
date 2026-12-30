@@ -1461,7 +1461,7 @@ scene Vitreus {
     fact rec_sys = false           // a recording takes the system sound instead (the default output's monitor); one audio source only, so it excludes the mic
     event rec_sys_toggle ->
     fact pow_prof = -1             // 0 power saver, 1 balanced, 2 performance, -1 no power-profiles-daemon
-    event shot ->                  // 0 a region, 1 the whole screen
+    event shot ->                  // 0 a region, 1 the whole screen, 2 every monitor in one picture, 3 a region with the panels left open
     event rec_start ->             // the same
     event rec_stop ->
     event rec_toggle ->            // the tile's button
@@ -3746,17 +3746,17 @@ scene Vitreus {
     //  A button of the Capture window: a glass plate that lifts and warms to the accent under the pointer and sinks a little when pressed,
     //  an icon in a round badge that lights up, the name and, under it, what happens to the result. `kind` 0 is a region, 1 the whole screen;
     //  `rec` 1 puts the recording dot on the icon. Pressing it says `go(arg)`.
-    component CapBtn(label: text, note: text, kind: number, rec: number, go: event, arg: number) {
-        size: 134 * cu, floor(52 * cu + 0.5)
+    component CapBtn(label: text, note: text, kind: number, rec: number, go: event, arg: number, wd: number = 134) {
+        size: wd * cu, floor(52 * cu + 0.5)
         group {
             scale: 1 - 0.035 * touch.pressed
-            pivot: 67 * cu, 26 * cu
+            pivot: wd / 2 * cu, 26 * cu
             body {
                 color: mix(ink, mint, touch.hover)
                 opacity: 8% + 14% * touch.hover
                 rim: 14% + 26% * touch.hover
                 shadow: 0, 2 * cu * touch.hover, 9 * cu * touch.hover, 30% * touch.hover, #000000
-                box { from: 0, 0; size: 134 * cu, 52 * cu; corner: pr }
+                box { from: 0, 0; size: wd * cu, 52 * cu; corner: pr }
             }
             ellipse { at: 28 * cu, 26 * cu; radius: (15 * cu) * 1.3; color: mint; opacity: (40% * touch.hover) * 0.28 }
             ellipse { at: 28 * cu, 26 * cu; radius: (15 * cu) * 0.95; color: mint; opacity: (40% * touch.hover) * 0.34 }
@@ -3766,10 +3766,10 @@ scene Vitreus {
             group { show: kind == 0; PRegion(28 * cu, 26 * cu, touch.hover, 1) }
             group { show: kind == 1; PScreen(28 * cu, 26 * cu, touch.hover, 1) }
             group { show: rec == 1; PRecDot(40 * cu, 13.5 * cu, touch.hover, 1) }
-            text label { at: floor(54 * cu + 0.5), floor(21 * cu + 0.5); anchor: left center; size: 14; weight: 600; width: 76 * cu; lines: 1; color: ink; family: "Space Grotesk" }
-            text note { at: floor(54 * cu + 0.5), floor(36 * cu + 0.5); anchor: left center; size: 10.5; width: 76 * cu; lines: 1; color: mix(faint, mint, touch.hover); family: "Space Grotesk" }
+            text label { at: floor(54 * cu + 0.5), floor(21 * cu + 0.5); anchor: left center; size: 14; weight: 600; width: (wd - 58) * cu; lines: 1; color: ink; family: "Space Grotesk" }
+            text note { at: floor(54 * cu + 0.5), floor(36 * cu + 0.5); anchor: left center; size: 10.5; width: (wd - 58) * cu; lines: 1; color: mix(faint, mint, touch.hover); family: "Space Grotesk" }
         }
-        zone box touch { from: 0, 0; size: 134 * cu, 52 * cu; corner: pr; cursor: pointer }
+        zone box touch { from: 0, 0; size: wd * cu, 52 * cu; corner: pr; cursor: pointer }
         on press touch { emit go(arg) }
     }
 
@@ -6937,7 +6937,7 @@ scene Vitreus {
     repeat i in 0..12 {
         ms.clh += if(i < clip_rows.count, if(clip_rows[i].image, 52 * du, 34 * du) + 4, 0)
     }
-    let ms.bt = pick(desk_tab, 451, 435, max(98 + min(330, ms.clh / du), 208), 438, 439, 438, 498, 438, 482, max(226 + min(256, memos.count * 44), 290))
+    let ms.bt = pick(desk_tab, 451, 435, max(98 + min(330, ms.clh / du), if(clip_menu >= 0, if(clip_menu_img, 300, 384), 208)), 438, 439, 438, 498, 438, 482, max(226 + min(256, memos.count * 44), if(memo_dlg > 0, 376, 290)))      // (Clip and Memos: no shorter than their menu or card while it is open)
     let ms.sm = pick(desk_tab, 22, 16, 28, 24, 22, 22, 26, 24, 22, 24)      // 0 Pad, 1 Shelf, 2 Clip, 3 Focus, 4 Term, 5 Ask, 6 Home, 7 Notes, 8 Camera, 9 Memos
     let ms.ph = (ms.bt + ms.sm + 6.5) * du
     prop ms_ph = 524 ~calm
@@ -7350,7 +7350,7 @@ scene Vitreus {
     //  The Power window lists the battery levels (this computer, then each connected device that says) between the session tiles and the profile.
     let bat_rows = bat_n                 // (this computer's own battery is in the battery panel, from the bar's icon: pages/battery_card.plm)
     let bat_h = if(bat_rows > 0, 20 + 56 * bat_rows, 0)
-    let sub_content = if(showing_sub == capview, if(rec_on, 142, 186) + if(capr_n > 0, 69, 0), if(showing_sub == powview, 151 + bat_h, max(sub_min, if(showing_sub == cafview, 38, if(showing_sub == notifview, 60, if(showing_sub == btview, 40, 0)) + list_view_h))))
+    let sub_content = if(showing_sub == capview, if(rec_on, 142, 186) + if(capr_n > 0, 69, 0) + if(screens.count > 1, 60, 0), if(showing_sub == powview, 151 + bat_h, max(sub_min, if(showing_sub == cafview, 38, if(showing_sub == notifview, 60, if(showing_sub == btview, 40, 0)) + list_view_h))))
     let sub_fit = 0.955                  // a tile's window is drawn this much smaller, about the middle of its card's top: 276 of content in a 288 card would touch its edge
     let sub_bot = tiles_top + 54 + sub_content + 7
     //  A tile GROWS into its window: the window's card starts as the pressed tile's own rectangle (`tg.x0`, `tg.t0`, `tg.h0`: its middle from the drawer's, its top and its
