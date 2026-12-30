@@ -109,9 +109,9 @@ SKWD_STATE=disabled "$BUNDLED/bin/enable"
 check_eq "enable exits 0" "$?" 0
 
 check_contains "bridge unit points at the add-on's real folder" \
-    "$UNITS/vitreus-skwd-wall-bridge.service" "ExecStart=$BUNDLED/bin/vitreus-skwd-wall-bridge watch"
+    "$UNITS/vitreus-skwd-wall-bridge.service" "ExecStart=\"$BUNDLED/bin/vitreus-skwd-wall-bridge\" watch"
 check_contains "palette unit points at the add-on's real folder" \
-    "$UNITS/vitreus-skwd-palette-watch.service" "ExecStart=$BUNDLED/bin/vitreus-skwd-palette-watch"
+    "$UNITS/vitreus-skwd-palette-watch.service" "ExecStart=\"$BUNDLED/bin/vitreus-skwd-palette-watch\""
 check_contains "autostart: wptrans line tagged off" "$AUTOSTART" "# vitreus-skwd-wall-off: vitreus-keep .*wptrans/wptrans.plm"
 check_contains "autostart: awww-daemon line tagged off" "$AUTOSTART" "# vitreus-skwd-wall-off: sleep 2; pgrep -x awww-daemon"
 check_missing "autostart: no active wptrans line left" "$AUTOSTART" "^vitreus-keep .*wptrans/wptrans.plm"
@@ -160,6 +160,25 @@ cp "$AWWW" "$work/awww.after"
 "$BUNDLED/bin/disable-cleanup"
 check_eq "second cleanup leaves awww alone" "$(cat "$AWWW")" "$(cat "$work/awww.after")"
 check_eq "second cleanup leaves autostart alone" "$(cat "$AUTOSTART")" "$(cat "$work/autostart.orig")"$'\n'"vitreus-keep /home/someone/.config/pleamar/shells/vitreus/desktopnotes/desktopnotes.plm"
+
+# --- enable refuses when its unit templates are missing ------------------------
+BROKEN="$work/broken-addon"
+mkdir -p "$BROKEN"
+cp -a "$BUNDLED/bin" "$BUNDLED/addon.toml" "$BROKEN/"
+if "$BROKEN/bin/enable" > /dev/null 2>&1; then
+    fail "enable must fail without its unit templates"
+else
+    ok "enable fails without its unit templates"
+fi
+
+# --- the package carries no odd/ task log --------------------------------------
+if git -C "$addon_src" rev-parse --git-dir > /dev/null 2>&1; then
+    if git -C "$addon_src" ls-files odd | grep -q .; then
+        fail "odd/ is tracked in the add-on repository"
+    else
+        ok "odd/ is not tracked in the add-on repository"
+    fi
+fi
 
 # --- a person's own awww with no backup is never deleted -----------------------
 printf '#!/bin/sh\necho "not ours"\n' > "$AWWW"

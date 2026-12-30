@@ -29,9 +29,22 @@ state="$data/state"
 
 mkdir -p "$data" "$units" "$HOME/.local/bin"
 
-# 1. units: ExecStart with the real folder (templates carry @ADDON_DIR@)
+# 1. units: ExecStart with the real folder (templates carry @ADDON_DIR@,
+#    quoted so a path with spaces is one word to systemd; & and | escaped
+#    so they mean themselves to sed). A missing template is an error: the
+#    scene must not report success while no service can start.
+escaped="$(printf '%s' "$addon" | sed 's/[&|]/\\&/g')"
 for svc in vitreus-skwd-wall-bridge vitreus-skwd-palette-watch; do
-    sed "s|@ADDON_DIR@|$addon|g" "$addon/systemd/$svc.service" > "$units/$svc.service.tmp"
+    tpl="$addon/systemd/$svc.service"
+    if [ ! -f "$tpl" ]; then
+        echo "enable: missing unit template $tpl" >&2
+        exit 1
+    fi
+    if ! sed "s|@ADDON_DIR@|$escaped|g" "$tpl" > "$units/$svc.service.tmp"; then
+        rm -f "$units/$svc.service.tmp"
+        echo "enable: could not write $units/$svc.service" >&2
+        exit 1
+    fi
     mv "$units/$svc.service.tmp" "$units/$svc.service"
 done
 systemctl --user daemon-reload 2>/dev/null || true

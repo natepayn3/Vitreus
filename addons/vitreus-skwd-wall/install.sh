@@ -19,6 +19,12 @@ if [ "${1:-}" = "--stop" ]; then
     elif [ -x "$src/bin/disable-cleanup" ]; then
         "$src/bin/disable-cleanup" || true
     fi
+    # Whatever cleanup ran (ours, or an older version's when the copy was
+    # stale), the bridge units must not be left behind pointing nowhere.
+    units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+    rm -f "$units/vitreus-skwd-wall-bridge.service" \
+          "$units/vitreus-skwd-palette-watch.service"
+    systemctl --user daemon-reload 2>/dev/null || true
     rm -rf "$dest"
     echo "Vitreus Skwd-wall removed from $dest."
     echo "If a copy bundled with Vitreus is still on, turn its switch off in Settings > Add-ons too."
