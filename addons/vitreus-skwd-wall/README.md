@@ -31,6 +31,12 @@ configuration, and every change it makes is reversible.
 - **Gate**: `bin/skwd-wall-check` requires `skwd-walld`, `skwd-helm` and
   `skwd-wall-v2` to be installed. Without them, the switch sets up
   nothing and the scene starts nothing.
+- **What is off while the add-on is on**: while it is on, Vitreus's own
+  wallpaper layer (`wptrans`) is not started, so its parallax (the wallpaper
+  leaning away from the mouse) and the right press on the wallpaper on
+  Umbriel are off too; Skwd-wall's picker takes over the wallpaper.
+  Switching the add-on off starts `wptrans` and `awww-daemon` again right
+  away, without waiting for the next login.
 
 ## Enable
 
@@ -42,8 +48,9 @@ wherever the add-on lives (bundled with Vitreus or in
   pointing at this add-on's own folder;
 - comments out the `wptrans` and `pgrep -x awww-daemon` lines in
   `~/.config/pleamar/autostart` and points `Super+W` at `skwd-wall-v2` in
-  `~/.config/umbriel/configs/keybinds.toml`, each original line kept with a
-  `# vitreus-skwd-wall-off:` tag;
+  `~/.config/umbriel/configs/keybinds.toml` (inside its `[keybinds]` table,
+  added there when there is no `Mod+W` line yet), each original line kept
+  with a `# vitreus-skwd-wall-off:` tag;
 - installs the query-only `awww` facade in `~/.local/bin` (a person's own
   `awww`, if present, is saved once as `awww.bak-vitreus-skwd-wall`);
 - records `skwd-walld`'s state once and unmasks it;
@@ -59,8 +66,11 @@ only the lines it tagged off (edits made in those files while it was on
 stay), removes the `awww` facade (restoring the saved `awww` if there was
 one; it never removes a file without its marker), marks the state file
 disabled, removes the generated palette, hands the colours back to Iris,
-refreshes the palette list and puts a `skwd-walld` mask back if it was
-masked before. Running it twice is safe.
+refreshes the palette list, starts `awww-daemon` and `wptrans` again (its
+restored autostart lines are run, since they were commented out when the
+session started), puts a `skwd-walld` mask back if it was masked before and
+stops `skwd-walld` if it was not running before the add-on was enabled.
+Running it twice is safe.
 
 ## Install by hand (optional)
 

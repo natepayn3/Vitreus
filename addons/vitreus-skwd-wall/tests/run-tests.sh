@@ -63,6 +63,9 @@ case "$*" in
     *"is-enabled skwd-walld.service"*)
         if [ "${SKWD_STATE:-disabled}" = enabled ]; then echo enabled; exit 0; fi
         echo "${SKWD_STATE:-disabled}"; exit 1;;
+    *"is-active skwd-walld.service"*)
+        if [ "${SKWD_RUNNING:-inactive}" = active ]; then echo active; exit 0; fi
+        echo inactive; exit 3;;
 esac
 exit 0
 EOF
@@ -71,7 +74,22 @@ cat > "$stub/pleamar" <<'EOF'
 echo "pleamar $*" >> "$CALLS"
 exit 0
 EOF
-chmod +x "$stub/systemctl" "$stub/pleamar"
+cat > "$stub/vitreus-keep" <<'EOF'
+#!/bin/sh
+echo "vitreus-keep $*" >> "$CALLS"
+exit 0
+EOF
+cat > "$stub/awww-daemon" <<'EOF'
+#!/bin/sh
+echo "awww-daemon $*" >> "$CALLS"
+exit 0
+EOF
+cat > "$stub/pgrep" <<'EOF'
+#!/bin/sh
+case "$*" in *awww-daemon*) exit 1;; esac
+exec /usr/bin/pgrep "$@"
+EOF
+chmod +x "$stub/systemctl" "$stub/pleamar" "$stub/vitreus-keep" "$stub/awww-daemon" "$stub/pgrep"
 export PATH="$stub:$PATH"
 
 # The bundled copy: this is where a user normally gets it from, not
@@ -120,7 +138,8 @@ check_contains "keybinds: skwd-wall picker active" "$KEYBINDS" '"Mod+W" = "spawn
 check_contains "awww: facade installed" "$AWWW" "vitreus-skwd-wall-facade"
 check_eq "awww: person's own saved as backup" "$(cat "$AWWW.bak-vitreus-skwd-wall")" "#!/bin/sh
 echo \"my own awww\""
-check_eq "state records skwd-walld was disabled" "$(cat "$ADDON_DATA/state")" "skwd-walld=disabled"
+check_eq "state records skwd-walld was disabled and not running" "$(cat "$ADDON_DATA/state")" "skwd-walld=disabled
+skwd-walld-running=inactive"
 check_contains "enable: unmask skwd-walld" "$calls" "systemctl --user unmask skwd-walld.service"
 
 cp "$AUTOSTART" "$work/autostart.on"
@@ -154,6 +173,12 @@ check_contains "wallpaper state: enabled false" "$WALLSTATE" '"enabled": false'
 check_missing "palette: generated palette removed" "$PALETTE" "skwd-wall (M3)"
 check_contains "iris: told to toggle back" "$calls" "pleamar --say vitreus emit iris_toggle"
 check_missing "state file removed" "$ADDON_DATA/state" "skwd-walld="
+check_contains "cleanup stops skwd-walld (was not running before enabling)" "$calls" "systemctl --user stop skwd-walld.service"
+# the restored autostart lines run right away (the awww line sleeps 2 s first)
+i=0
+while [ "$i" -lt 100 ] && ! grep -q "awww-daemon" "$calls"; do sleep 0.1; i=$((i + 1)); done
+check_contains "cleanup starts wptrans" "$calls" "vitreus-keep /home/someone/.config/pleamar/shells/vitreus/wptrans/wptrans.plm"
+check_contains "cleanup starts awww-daemon" "$calls" "^awww-daemon"
 
 # disabling again is safe and touches nothing
 cp "$AWWW" "$work/awww.after"
@@ -211,6 +236,49 @@ cp "$AWWW" "$work/awww.before-stop"
 bash "$addon_src/install.sh" --stop > /dev/null
 if [ ! -d "$USER_COPY" ]; then ok "install.sh --stop removes the user folder"; else fail "install.sh --stop left the user folder"; fi
 check_eq "install.sh --stop keeps a foreign awww" "$(cat "$AWWW")" "$(cat "$work/awww.before-stop")"
+
+# --- keybinds with no Mod+W: ours goes inside [keybinds], not another table ---
+# and skwd-walld that WAS running before enabling is left running after cleanup
+KBHOME="$work/kb/home"
+KBCFG="$KBHOME/.config"
+mkdir -p "$KBCFG/umbriel/configs" "$KBCFG/pleamar" "$KBHOME/.local/bin"
+cat > "$KBCFG/umbriel/configs/keybinds.toml" <<'EOF'
+[keybinds]
+"Mod+T" = "spawn kitty"
+
+[other]
+"Mod+O" = "spawn something-else"
+EOF
+KBCALLS="$work/calls.kb"
+: > "$KBCALLS"
+HOME="$KBHOME" XDG_CONFIG_HOME="$KBCFG" XDG_DATA_HOME="$KBHOME/.local/share" \
+    CALLS="$KBCALLS" SKWD_RUNNING=active "$BUNDLED/bin/enable"
+check_contains "state records skwd-walld was running" \
+    "$KBHOME/.local/share/pleamar/vitreus-skwd-wall/state" "skwd-walld-running=active"
+python3 - "$KBCFG/umbriel/configs/keybinds.toml" <<'EOF'
+import sys
+text = open(sys.argv[1]).read()
+kb, other = text.split("[other]", 1)
+sys.exit(0 if '"Mod+W" = "spawn /usr/bin/skwd-wall-v2"' in kb else 1)
+EOF
+if [ $? -eq 0 ]; then ok "no Mod+W: picker added inside [keybinds]"; else fail "no Mod+W: picker left [keybinds] table"; fi
+HOME="$KBHOME" XDG_CONFIG_HOME="$KBCFG" XDG_DATA_HOME="$KBHOME/.local/share" \
+    CALLS="$KBCALLS" "$BUNDLED/bin/disable-cleanup"
+check_missing "cleanup leaves a running skwd-walld alone" "$KBCALLS" "systemctl --user stop skwd-walld.service"
+check_missing "keybinds: added picker removed on disable" "$KBCFG/umbriel/configs/keybinds.toml" "skwd-wall-v2"
+check_contains "keybinds: restored file keeps [other] table" "$KBCFG/umbriel/configs/keybinds.toml" '^"Mod+O" = "spawn something-else"$'
+
+# --- legacy state file (0.2.1, no running line) --------------------------------
+printf 'skwd-walld=disabled\n' > "$KBHOME/.local/share/pleamar/vitreus-skwd-wall/state"
+: > "$KBCALLS"
+HOME="$KBHOME" XDG_CONFIG_HOME="$KBCFG" XDG_DATA_HOME="$KBHOME/.local/share" \
+    CALLS="$KBCALLS" "$BUNDLED/bin/disable-cleanup"
+check_contains "legacy disabled state stops skwd-walld" "$KBCALLS" "systemctl --user stop skwd-walld.service"
+printf 'skwd-walld=enabled\n' > "$KBHOME/.local/share/pleamar/vitreus-skwd-wall/state"
+: > "$KBCALLS"
+HOME="$KBHOME" XDG_CONFIG_HOME="$KBCFG" XDG_DATA_HOME="$KBHOME/.local/share" \
+    CALLS="$KBCALLS" "$BUNDLED/bin/disable-cleanup"
+check_missing "legacy enabled state leaves skwd-walld running" "$KBCALLS" "systemctl --user stop skwd-walld.service"
 
 if [ "$fails" -gt 0 ]; then
     printf '\n%d check(s) failed\n' "$fails"

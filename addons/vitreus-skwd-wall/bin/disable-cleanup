@@ -3,14 +3,17 @@
 # add-on is switched off, in one synchronous pass:
 #   1. stop and remove the bridge systemd user units;
 #   2. put back the autostart lines and the Mod+W keybind the add-on tagged
-#      off (only its own tags: edits made while it was on stay);
+#      off (only its own tags: edits made while it was on stay), and run the
+#      autostart lines it brought back so awww-daemon and wptrans start right
+#      away instead of waiting for the next login;
 #   3. remove the awww facade — restoring the person's own awww from
 #      awww.bak-vitreus-skwd-wall, or just deleting ours, marker-checked;
 #   4. mark the bridge state file disabled, so awww query is answered by
 #      the real awww again;
 #   5. remove the generated "Skwd-wall" palette (marker-checked) and, if it
 #      was selected, hand the colours back to Iris;
-#   6. put skwd-walld's mask back if it was masked before enabling.
+#   6. put skwd-walld's mask back if it was masked before enabling, and stop
+#      it if it was not running before enabling.
 # Idempotent: safe when the add-on was never enabled, or run twice.
 set -u
 
@@ -36,18 +39,22 @@ rm -f "$UNITS/vitreus-skwd-wall-bridge.service" \
 systemctl --user daemon-reload 2>/dev/null || true
 
 # 2. autostart and keybinds: restore only what carries our tags
+restored=""
 if [ -f "$AUTOSTART" ]; then
-    python3 - "$AUTOSTART" <<'EOF'
+    restored="$(python3 - "$AUTOSTART" <<'EOF'
 import os, sys
 p = sys.argv[1]
 MARK = "# vitreus-skwd-wall-off: "
 before = open(p).read()
 out = []
+restored = []
 for line in before.splitlines(keepends=True):
     body = line.rstrip("\n")
     if body.startswith(MARK):
         nl = "\n" if line.endswith("\n") else ""
-        out.append(body[len(MARK):] + nl)
+        orig = body[len(MARK):]
+        out.append(orig + nl)
+        restored.append(orig)
     else:
         out.append(line)
 after = "".join(out)
@@ -55,7 +62,22 @@ if after != before:
     tmp = p + ".vitreus-skwd-wall.tmp"
     open(tmp, "w").write(after)
     os.replace(tmp, p)
+for r in restored:
+    print(r)
 EOF
+)"
+fi
+# The lines brought back (the wptrans one and the awww-daemon one) were
+# commented out since before this login and so never ran: start them now.
+# Both are safe to run twice (vitreus-keep skips a scene already running, and
+# the awww line checks pgrep first).
+if [ -n "$restored" ]; then
+    printf '%s\n' "$restored" | while IFS= read -r line; do
+        case "$line" in
+            wm:*) line="${line#wm:}" ;;
+        esac
+        ( setsid sh -c "$line" </dev/null >/dev/null 2>&1 & ) || true
+    done
 fi
 if [ -f "$KEYBINDS" ]; then
     python3 - "$KEYBINDS" <<'EOF'
@@ -124,10 +146,20 @@ except Exception:
 fi
 "$PLEAMAR" --say vitreus "emit themes_refresh" || true
 
-# 6. skwd-walld: put a mask back only if it was masked before enabling
+# 6. skwd-walld: put a mask back only if it was masked before enabling, and
+#    stop it if it was not running before enabling (the units' Wants= started
+#    it, nothing else stops it, so it would keep drawing over the wallpaper)
 if [ -f "$STATE_FILE" ]; then
     if grep -q '^skwd-walld=masked$' "$STATE_FILE"; then
         systemctl --user mask skwd-walld.service 2>/dev/null || true
+    fi
+    if grep -q '^skwd-walld-running=inactive$' "$STATE_FILE"; then
+        systemctl --user stop skwd-walld.service 2>/dev/null || true
+    elif ! grep -q '^skwd-walld-running=' "$STATE_FILE" &&
+        grep -q -E '^skwd-walld=(disabled|masked)$' "$STATE_FILE"; then
+        # state written before 0.2.2 never recorded whether skwd-walld was
+        # running; disabled or masked means the add-on is what started it
+        systemctl --user stop skwd-walld.service 2>/dev/null || true
     fi
     rm -f "$STATE_FILE"
 fi

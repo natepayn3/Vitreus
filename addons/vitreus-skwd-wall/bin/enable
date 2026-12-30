@@ -12,8 +12,8 @@
 #      its place;
 #   4. awww facade in ~/.local/bin (a person's own awww, if there is one,
 #      saved once as awww.bak-vitreus-skwd-wall);
-#   5. skwd-walld's state recorded once (disable puts a mask back) and
-#      unmasked so the bridge can start.
+#   5. skwd-walld's state recorded once (disable puts a mask back and stops
+#      it again if it was not running) and unmasked so the bridge can start.
 # Idempotent: running it again while enabled changes nothing.
 set -u
 
@@ -103,9 +103,27 @@ for line in before.splitlines(keepends=True):
     else:
         out.append(line)
 if not placed:
-    if out and not out[-1].endswith("\n"):
-        out.append("\n")
-    out.append(OURS)
+    # No Mod+W line: put ours inside the [keybinds] table, not at the end of
+    # the file (which may be another table).
+    header = None
+    for i, line in enumerate(out):
+        if line.strip().startswith("[keybinds]") and line.strip().split("#")[0].strip() == "[keybinds]":
+            header = i
+            break
+    if header is None:
+        if out and not out[-1].endswith("\n"):
+            out.append("\n")
+        out.append("[keybinds]\n")
+        out.append(OURS)
+    else:
+        end = len(out)
+        for i in range(header + 1, len(out)):
+            if out[i].lstrip().startswith("["):
+                end = i
+                break
+        if end > 0 and not out[end - 1].endswith("\n"):
+            out[end - 1] += "\n"
+        out.insert(end, OURS)
 after = "".join(out)
 if after != before:
     tmp = p + ".vitreus-skwd-wall.tmp"
@@ -121,11 +139,15 @@ if [ -f "$awww" ] && ! grep -q "vitreus-skwd-wall-facade" "$awww"; then
 fi
 install -m 755 "$here/awww-facade" "$awww"
 
-# 5. skwd-walld: remember how it was once, then make sure it is not masked
+# 5. skwd-walld: remember how it was once (enabled state and whether it was
+#    actually running, so disable stops it if the add-on started it), then
+#    make sure it is not masked
 if [ ! -f "$state" ]; then
     s="$(systemctl --user is-enabled skwd-walld.service 2>/dev/null || true)"
     [ -n "$s" ] || s=disabled
-    printf 'skwd-walld=%s\n' "$s" > "$state"
+    a="$(systemctl --user is-active skwd-walld.service 2>/dev/null || true)"
+    [ "$a" = active ] || a=inactive
+    printf 'skwd-walld=%s\nskwd-walld-running=%s\n' "$s" "$a" > "$state"
 fi
 systemctl --user unmask skwd-walld.service 2>/dev/null || true
 exit 0
