@@ -1105,6 +1105,82 @@ game_fx.niri = function(on)
     end
     iris_fx.apply_niri()
 end
+-- And on Umbriel: all shader/effect presets (border, window, screen, screen_cast, cursor) go off, animations, shadows, blur and corner radius go off,
+-- overview background blur is off and fullscreen windows are opaque, as runtime overrides only (`umbriel config set` until the compositor exits;
+-- nothing is written to a config file). Per output, tearing is allowed and variable refresh is fullscreen-only. On saves each key's current value
+-- (as a TOML literal, in memory and in game-mode-umbriel.json) and Off restores it with `config set`; only keys that had no value are unset, because
+-- keys like effects.border and effects.cursor may already be runtime overrides from the theme add-on, which a plain `config unset` would lose.
+game_fx.umbriel = function(on)
+    local SET = {
+        { "animation.enabled", "false" },
+        { "appearance.shadow.enabled", "false" },
+        { "appearance.blur.enabled", "false" },
+        { "appearance.corner_radius", "0" },
+        { "appearance.opaque_fullscreen", "true" },
+        { "overview.background_blur", "false" },
+        { "effects.border", '""' },
+        { "effects.window", '""' },
+        { "effects.screen", '""' },
+        { "effects.screen_cast", '""' },
+        { "effects.cursor", '""' },
+    }
+    if on then
+        if game_fx.umbriel_prior or game_fx.umbriel_asking then return end      -- already on (or reading): keep the first saved values
+        game_fx.umbriel_asking = true
+        game_fx.umbriel_prior = {}
+        game_fx.umbriel_gen = (game_fx.umbriel_gen or 0) + 1
+        local gen, n = game_fx.umbriel_gen, 0
+        for _, kv in ipairs(SET) do
+            run("umbriel", { "config", "get", kv[1] }, function(out, c)
+                if gen ~= game_fx.umbriel_gen then return end                     -- switched off while reading: do not apply or save
+                if c == 0 then
+                    local v = (out or ""):gsub("^%s+", ""):gsub("%s+$", "")
+                    if v == "" then game_fx.umbriel_prior[kv[1]] = '""'
+                    elseif v == "true" or v == "false" or v:match("^%-?%d+%.?%d*$") then game_fx.umbriel_prior[kv[1]] = v
+                    else game_fx.umbriel_prior[kv[1]] = '"' .. v:gsub("\\", "\\\\"):gsub('"', '\\"') .. '"' end
+                end
+                n = n + 1
+                if n == #SET then
+                    game_fx.umbriel_asking = nil
+                    pcall(sys.call, "files.write", "game-mode-umbriel.json", { prior = game_fx.umbriel_prior })
+                    for _, kv2 in ipairs(SET) do run("umbriel", { "config", "set", kv2[1], kv2[2] }, function() end) end
+                end
+            end)
+        end
+    else
+        game_fx.umbriel_gen = (game_fx.umbriel_gen or 0) + 1                     -- invalidate any reads still pending
+        game_fx.umbriel_asking = nil
+        local prior = game_fx.umbriel_prior
+        game_fx.umbriel_prior = nil
+        if not (type(prior) == "table" and next(prior)) then
+            local ok, saved = pcall(sys.ask, "files.read", "game-mode-umbriel.json", "json")
+            if ok and type(saved) == "table" and type(saved.prior) == "table" then prior = saved.prior end
+        end
+        for _, kv in ipairs(SET) do
+            if type(prior) == "table" and prior[kv[1]] then run("umbriel", { "config", "set", kv[1], prior[kv[1]] }, function() end)
+            else run("umbriel", { "config", "unset", kv[1] }, function() end) end
+        end
+        pcall(sys.call, "files.write", "game-mode-umbriel.json", { prior = {} })
+    end
+    -- Per output: tearing and fullscreen-only variable refresh, asked from the connected outputs (a bad or empty answer changes nothing).
+    run("umbriel", { "outputs", "--json" }, function(out)
+        local ok, list = pcall(json.decode, out or "")
+        if not ok or type(list) ~= "table" then return end
+        for _, o in ipairs(list) do
+            if type(o) == "table" and type(o.name) == "string" and o.name ~= "" then
+                local tearing = 'output."' .. o.name .. '".tearing'
+                local vrr = 'output."' .. o.name .. '".vrr'
+                if on then
+                    run("umbriel", { "config", "set", tearing, "true" }, function() end)
+                    run("umbriel", { "config", "set", vrr, '"fullscreen"' }, function() end)
+                else
+                    run("umbriel", { "config", "unset", tearing }, function() end)
+                    run("umbriel", { "config", "unset", vrr }, function() end)
+                end
+            end
+        end
+    end)
+end
 -- And on pleamar-wm: its windows go square, shadowless and fully opaque (the scene's own facts, as Settings > Pleamar-WM sets them).
 -- The values it had are asked first and sent back after.
 game_fx.wm = function(on)
