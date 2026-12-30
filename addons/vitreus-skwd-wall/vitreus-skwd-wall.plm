@@ -1,0 +1,24 @@
+language 0.1
+
+//  Vitreus Skwd-wall: the Skwd-wall <-> Vitreus bridge as a headless add-on.
+//  No surface and no icon: while it is enabled, the logic (vitreus-skwd-wall.luau)
+//  checks that Skwd-wall is installed and enables the two systemd user units
+//  that keep the wallpaper and the colours in sync (the bridge and the
+//  palette watcher). If Skwd-wall is not installed it does nothing and says
+//  so in its data folder's log. The shell sets skwd_wall_off true before
+//  stopping this scene on switch-off; the logic disables the units, cleans
+//  up the generated palette and answers skwd_wall_off_done.
+
+scene VitreusSkwdWall {
+    permissions {
+        services: "files", "files.write", "env"
+        //  systemctl: enable/disable the bridge units; bin/skwd-wall-check:
+        //  the prerequisite gate; bin/install-units: place the unit files;
+        //  bin/disable-cleanup: remove the generated palette and hand the
+        //  colours back to Iris on switch-off; cat: append to the log.
+        run: "systemctl", "bin/skwd-wall-check", "bin/install-units", "bin/disable-cleanup", "cat"
+    }
+
+    fact skwd_wall_off = false
+    fact skwd_wall_off_done = false
+}

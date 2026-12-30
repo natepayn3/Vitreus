@@ -1,0 +1,35 @@
+#!/bin/sh
+# disable-cleanup — undo what the bridge generated when the add-on is
+# switched off, in one synchronous pass:
+#   1. remove the generated "Skwd-wall" palette (only if it carries our
+#      marker, never a person's palette);
+#   2. if it was the selected palette, hand the colours back to Iris
+#      (iris_toggle clears the selection and re-enables Iris);
+#   3. refresh the palette list so the entry disappears from the picker.
+# Idempotent: safe to run when there is nothing to clean.
+set -u
+
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+PALETTE="$CONFIG_HOME/pleamar/vitreus-palettes/skwd-wall.toml"
+IRIS_JSON="$DATA_HOME/pleamar/vitreus/iris.json"
+PLEAMAR="$(command -v pleamar 2>/dev/null || echo "$HOME/.local/bin/pleamar")"
+
+if [ -f "$PALETTE" ] && grep -q 'from    = "skwd-wall (M3)"' "$PALETTE"; then
+    rm -f "$PALETTE"
+fi
+
+# Parse the JSON instead of matching its formatting: compact or pretty,
+# the selection is the same.
+if [ -f "$IRIS_JSON" ] && python3 -c '
+import json, sys
+try:
+    sys.exit(0 if json.load(open(sys.argv[1])).get("palette") == "skwd-wall" else 1)
+except Exception:
+    sys.exit(1)
+' "$IRIS_JSON"; then
+    "$PLEAMAR" --say vitreus "emit iris_toggle" || true
+fi
+
+"$PLEAMAR" --say vitreus "emit themes_refresh" || true
+exit 0

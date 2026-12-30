@@ -15,6 +15,7 @@ An add-on is a small pleamar scene of your own (a widget or a panel) that Vitreu
 | **Pleamar Themes** (`pleamar-themes/`) | Colours other apps (kitty, Ghostty, KDE, Qt, Discord, Zed and more) from Vitreus's palette, with a switch for each. From XimoCP's repository; see its README for what each app needs. |
 | **Vitreus Palettes** (`vitreus-palettes/`) | The 22 colour palettes adapted from Noctalia, for every compositor. No pill icon: it works from its card. |
 | **Vitreus Prism** (`vitreus-prism/`) | The Vitreus themes' five window border/overlay shader pairs and the UwU cursor trail for Umbriel. No pill icon: it works from its card. |
+| **Vitreus Skwd-wall** (`vitreus-skwd-wall/`) | Skwd-wall as the wallpaper and colour source for Vitreus. No pill icon: it works from its card. From XimoCP's repository; see its README for the requirements. |
 
 Each one is listed in Settings > Add-ons. Turn it on; an add-on that names an `icon` shows it on the add-on pill.
 

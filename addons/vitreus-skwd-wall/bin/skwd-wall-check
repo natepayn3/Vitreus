@@ -1,0 +1,26 @@
+#!/bin/sh
+# skwd-wall-check — prerequisite gate for the vitreus-skwd-wall add-on.
+#
+# The bridge only works when Skwd-wall is installed: the daemon, the control
+# client and the picker. If any is missing, nothing must be set up (no
+# autostart/keybinds edits, no awww facade, no services), so this script
+# fails and says what is missing. Used by install.sh and by the scene
+# before starting anything.
+#
+# Exit 0: all present. Exit 1: missing (names printed to stderr).
+set -u
+
+missing=""
+
+for bin in skwd-walld skwd-helm skwd-wall-v2; do
+    if ! command -v "$bin" >/dev/null 2>&1; then
+        missing="$missing $bin"
+    fi
+done
+
+if [ -n "$missing" ]; then
+    echo "skwd-wall is not installed (missing:$missing). Install it first; nothing was set up." >&2
+    exit 1
+fi
+
+exit 0

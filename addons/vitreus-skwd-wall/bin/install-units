@@ -1,0 +1,19 @@
+#!/bin/sh
+# install-units — make the bridge systemd user units available, copying
+# them from this add-on's systemd/ folder only if they are missing (an
+# install.sh run has already placed them). Then reload the daemon.
+set -u
+
+units_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+src_dir="$(dirname "$0")/../systemd"
+
+mkdir -p "$units_dir"
+for f in "$src_dir"/*.service; do
+    [ -f "$f" ] || continue
+    dest="$units_dir/$(basename "$f")"
+    if [ ! -f "$dest" ]; then
+        cp "$f" "$dest"
+    fi
+done
+systemctl --user daemon-reload 2>/dev/null || true
+exit 0
