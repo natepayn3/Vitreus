@@ -1108,21 +1108,22 @@ end
 -- And on Umbriel: all shader/effect presets (border, window, screen, screen_cast, cursor) go off, animations, shadows, blur and corner radius go off,
 -- overview background blur is off and fullscreen windows are opaque, as runtime overrides only (`umbriel config set` until the compositor exits;
 -- nothing is written to a config file). Per output, tearing is allowed and variable refresh is fullscreen-only. On saves each key's current value
--- (as a TOML literal, in memory and in game-mode-umbriel.json) and Off restores it with `config set`; only keys that had no value are unset, because
--- keys like effects.border and effects.cursor may already be runtime overrides from the theme add-on, which a plain `config unset` would lose.
+-- (as a TOML literal, in memory and in game-mode-umbriel.json). Off unsets the keys that live in the configuration (Settings > Umbriel keeps its own
+-- there), so it applies again and later edits to it still do. The corner radius and the effects (`live` below) are runtime overrides of the theme and
+-- its add-on, which an unset would lose: those get their saved value back with `config set`, or are unset if they had none.
 game_fx.umbriel = function(on)
     local SET = {
         { "animation.enabled", "false" },
         { "appearance.shadow.enabled", "false" },
         { "appearance.blur.enabled", "false" },
-        { "appearance.corner_radius", "0" },
+        { "appearance.corner_radius", "0", live = true },
         { "appearance.opaque_fullscreen", "true" },
         { "overview.background_blur", "false" },
-        { "effects.border", '""' },
-        { "effects.window", '""' },
-        { "effects.screen", '""' },
-        { "effects.screen_cast", '""' },
-        { "effects.cursor", '""' },
+        { "effects.border", '""', live = true },
+        { "effects.window", '""', live = true },
+        { "effects.screen", '""', live = true },
+        { "effects.screen_cast", '""', live = true },
+        { "effects.cursor", '""', live = true },
     }
     if on then
         if game_fx.umbriel_prior or game_fx.umbriel_asking then return end      -- already on (or reading): keep the first saved values
@@ -1133,8 +1134,8 @@ game_fx.umbriel = function(on)
         for _, kv in ipairs(SET) do
             run("umbriel", { "config", "get", kv[1] }, function(out, c)
                 if gen ~= game_fx.umbriel_gen then return end                     -- switched off while reading: do not apply or save
-                if c == 0 then
-                    local v = (out or ""):gsub("^%s+", ""):gsub("%s+$", "")
+                local v = (out or ""):gsub("^%s+", ""):gsub("%s+$", "")
+                if c == 0 and v ~= "null" then                                   -- (`null`: a key with no value, unset again on Off)
                     if v == "" then game_fx.umbriel_prior[kv[1]] = '""'
                     elseif v == "true" or v == "false" or v:match("^%-?%d+%.?%d*$") then game_fx.umbriel_prior[kv[1]] = v
                     else game_fx.umbriel_prior[kv[1]] = '"' .. v:gsub("\\", "\\\\"):gsub('"', '\\"') .. '"' end
@@ -1149,16 +1150,20 @@ game_fx.umbriel = function(on)
         end
     else
         game_fx.umbriel_gen = (game_fx.umbriel_gen or 0) + 1                     -- invalidate any reads still pending
+        local asking = game_fx.umbriel_asking
         game_fx.umbriel_asking = nil
         local prior = game_fx.umbriel_prior
         game_fx.umbriel_prior = nil
-        if not (type(prior) == "table" and next(prior)) then
+        if asking then prior = nil                                               -- switched off before the values were read: none of the keys was changed
+        elseif not (type(prior) == "table" and next(prior)) then
             local ok, saved = pcall(sys.ask, "files.read", "game-mode-umbriel.json", "json")
             if ok and type(saved) == "table" and type(saved.prior) == "table" then prior = saved.prior end
         end
-        for _, kv in ipairs(SET) do
-            if type(prior) == "table" and prior[kv[1]] then run("umbriel", { "config", "set", kv[1], prior[kv[1]] }, function() end)
-            else run("umbriel", { "config", "unset", kv[1] }, function() end) end
+        if type(prior) == "table" and next(prior) then                           -- (nothing saved: nothing was changed, the values are saved first)
+            for _, kv in ipairs(SET) do
+                if kv.live and prior[kv[1]] then run("umbriel", { "config", "set", kv[1], prior[kv[1]] }, function() end)
+                else run("umbriel", { "config", "unset", kv[1] }, function() end) end
+            end
         end
         pcall(sys.call, "files.write", "game-mode-umbriel.json", { prior = {} })
     end
