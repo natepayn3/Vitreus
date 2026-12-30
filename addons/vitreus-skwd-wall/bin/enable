@@ -1,0 +1,118 @@
+#!/bin/sh
+# enable — wire Skwd-wall into the session for this add-on, whether it runs
+# from ~/.config/pleamar/vitreus-addons/<id> or from Vitreus's own addons/
+# folder (a bundled copy). Run by the scene when its switch is turned on;
+# bin/disable-cleanup is its exact inverse.
+#
+#   1. systemd user units, with ExecStart pointing at this add-on's real
+#      folder (wherever it lives now), into ~/.config/systemd/user;
+#   2. autostart: the wptrans line and the awww-daemon line commented out,
+#      each carrying a tag, so disable restores that exact line;
+#   3. keybinds: Mod+W commented out the same way, skwd-wall's picker in
+#      its place;
+#   4. awww facade in ~/.local/bin (a person's own awww, if there is one,
+#      saved once as awww.bak-vitreus-skwd-wall);
+#   5. skwd-walld's state recorded once (disable puts a mask back) and
+#      unmasked so the bridge can start.
+# Idempotent: running it again while enabled changes nothing.
+set -u
+
+here="$(cd "$(dirname "$0")" && pwd)"        # .../bin
+addon="$(dirname "$here")"                   # the add-on folder, wherever it is
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+data="${XDG_DATA_HOME:-$HOME/.local/share}/pleamar/vitreus-skwd-wall"
+units="$config/systemd/user"
+autostart="$config/pleamar/autostart"
+keybinds="$config/umbriel/configs/keybinds.toml"
+awww="$HOME/.local/bin/awww"
+state="$data/state"
+
+mkdir -p "$data" "$units" "$HOME/.local/bin"
+
+# 1. units: ExecStart with the real folder (templates carry @ADDON_DIR@)
+for svc in vitreus-skwd-wall-bridge vitreus-skwd-palette-watch; do
+    sed "s|@ADDON_DIR@|$addon|g" "$addon/systemd/$svc.service" > "$units/$svc.service.tmp"
+    mv "$units/$svc.service.tmp" "$units/$svc.service"
+done
+systemctl --user daemon-reload 2>/dev/null || true
+
+# 2. autostart: the two lines Skwd-wall replaces, tagged off (surgical, no
+#    whole-file backup: a later edit to the file is never overwritten)
+if [ -f "$autostart" ]; then
+    python3 - "$autostart" <<'EOF'
+import os, sys
+p = sys.argv[1]
+MARK = "# vitreus-skwd-wall-off: "
+before = open(p).read()
+out = []
+for line in before.splitlines(keepends=True):
+    body = line.rstrip("\n")
+    active = not body.lstrip().startswith("#")
+    wptrans = "vitreus-keep" in body and body.rstrip().endswith("wptrans/wptrans.plm")
+    awww = "pgrep -x awww-daemon" in body
+    if active and (wptrans or awww):
+        out.append(MARK + line)
+    else:
+        out.append(line)
+after = "".join(out)
+if after != before:
+    tmp = p + ".vitreus-skwd-wall.tmp"
+    open(tmp, "w").write(after)
+    os.replace(tmp, p)
+EOF
+fi
+
+# 3. keybinds: Mod+W -> skwd-wall's picker, the original line tagged off
+if [ -f "$keybinds" ]; then
+    python3 - "$keybinds" <<'EOF'
+import os, sys
+p = sys.argv[1]
+MARK = "# vitreus-skwd-wall-off: "
+OURS = '"Mod+W" = "spawn /usr/bin/skwd-wall-v2" # vitreus-skwd-wall\n'
+before = open(p).read()
+out = []
+placed = False
+for line in before.splitlines(keepends=True):
+    body = line.rstrip("\n")
+    if body.endswith("# vitreus-skwd-wall"):
+        continue                      # our own line: re-added in its place below
+    if body.startswith(MARK):
+        out.append(line)
+        original = body[len(MARK):]
+        if original.lstrip().startswith('"Mod+W"'):
+            out.append(OURS)
+            placed = True
+        continue
+    if body.lstrip().startswith('"Mod+W"'):
+        out.append(MARK + line)
+        out.append(OURS)
+        placed = True
+    else:
+        out.append(line)
+if not placed:
+    if out and not out[-1].endswith("\n"):
+        out.append("\n")
+    out.append(OURS)
+after = "".join(out)
+if after != before:
+    tmp = p + ".vitreus-skwd-wall.tmp"
+    open(tmp, "w").write(after)
+    os.replace(tmp, p)
+EOF
+fi
+
+# 4. awww facade: ours carries the vitreus-skwd-wall-facade marker; a
+#    person's own awww (anything without it) is saved once before replacing
+if [ -f "$awww" ] && ! grep -q "vitreus-skwd-wall-facade" "$awww"; then
+    [ -f "$awww.bak-vitreus-skwd-wall" ] || cp -p "$awww" "$awww.bak-vitreus-skwd-wall"
+fi
+install -m 755 "$here/awww-facade" "$awww"
+
+# 5. skwd-walld: remember how it was once, then make sure it is not masked
+if [ ! -f "$state" ]; then
+    s="$(systemctl --user is-enabled skwd-walld.service 2>/dev/null || true)"
+    [ -n "$s" ] || s=disabled
+    printf 'skwd-walld=%s\n' "$s" > "$state"
+fi
+systemctl --user unmask skwd-walld.service 2>/dev/null || true
+exit 0

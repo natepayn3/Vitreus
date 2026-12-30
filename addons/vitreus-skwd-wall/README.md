@@ -1,11 +1,13 @@
 # Vitreus Skwd-wall
 
 Headless Vitreus add-on that makes **Skwd-wall** the wallpaper and colour
-source for Vitreus. No icon on the add-on pill, no panel, no drawer: while
-its switch is on in Settings > Add-ons, the logic enables the two systemd
-user units that keep the wallpaper and the colours in sync (durable across
-reboots), and disables them when the switch goes off — removing the
-generated palette and handing the colours back to Iris.
+source for Vitreus. No icon on the add-on pill, no panel, no drawer. Turning
+its switch on in Settings > Add-ons wires everything and starts the two
+systemd user units that keep the wallpaper and the colours in sync (durable
+across reboots); turning it off gives the session back exactly as it was.
+This add-on changes no Vitreus code: it uses the public add-on interface
+(`addon.toml`, its own scene and logic, `stop_fact`) and the user's own
+configuration, and every change it makes is reversible.
 
 ## What it does
 
@@ -27,32 +29,60 @@ generated palette and handing the colours back to Iris.
   Tus paletas; from then on the shell follows the wallpaper's colours
   (Iris switches off, and apps follow through Pleamar Themes).
 - **Gate**: `bin/skwd-wall-check` requires `skwd-walld`, `skwd-helm` and
-  `skwd-wall-v2` to be installed. Without them, `install.sh` sets up
+  `skwd-wall-v2` to be installed. Without them, the switch sets up
   nothing and the scene starts nothing.
 
-## Install
+## Enable
+
+Turn the add-on on in **Settings > Add-ons**. The switch alone is enough,
+wherever the add-on lives (bundled with Vitreus or in
+`~/.config/pleamar/vitreus-addons/`): `bin/enable` runs and
+
+- writes the two unit files into `~/.config/systemd/user`, with `ExecStart`
+  pointing at this add-on's own folder;
+- comments out the `wptrans` and `pgrep -x awww-daemon` lines in
+  `~/.config/pleamar/autostart` and points `Super+W` at `skwd-wall-v2` in
+  `~/.config/umbriel/configs/keybinds.toml`, each original line kept with a
+  `# vitreus-skwd-wall-off:` tag;
+- installs the query-only `awww` facade in `~/.local/bin` (a person's own
+  `awww`, if present, is saved once as `awww.bak-vitreus-skwd-wall`);
+- records `skwd-walld`'s state once and unmasks it;
+- enables and starts the units.
+
+Pick the **Skwd-wall** palette once in Settings > Theme > Tus paletas.
+
+## Disable
+
+Turn the switch off, or run `./install.sh --stop` to also remove a user copy
+of the add-on. `bin/disable-cleanup` stops and removes the units, restores
+only the lines it tagged off (edits made in those files while it was on
+stay), removes the `awww` facade (restoring the saved `awww` if there was
+one; it never removes a file without its marker), marks the state file
+disabled, removes the generated palette, hands the colours back to Iris,
+refreshes the palette list and puts a `skwd-walld` mask back if it was
+masked before. Running it twice is safe.
+
+## Install by hand (optional)
 
 ```sh
 ./install.sh
 ```
 
-It copies the add-on folder to
-`~/.config/pleamar/vitreus-addons/vitreus-skwd-wall`, then wires Skwd-wall
-in as the wallpaper owner (commenting the `wptrans` and `awww-daemon` lines
-in `~/.config/pleamar/autostart`, pointing `Super+W` at `skwd-wall-v2`,
-installing the `awww` facade) and installs the bridge units. Every edit is
-backed up first (`*.bak-vitreus-skwd-wall`). Then enable the add-on in
-Settings > Add-ons (its switch enables the units) and pick the
-**Skwd-wall** palette once.
+This only copies the add-on folder to
+`~/.config/pleamar/vitreus-addons/vitreus-skwd-wall`; the switch does the
+rest, as with a bundled copy.
 
-## Uninstall
+## Tests
 
 ```sh
-./install.sh --stop
+bash tests/run-tests.sh
 ```
 
-Stops and removes the units, restores the backups (autostart, keybinds,
-`awww`) and removes the add-on folder.
+Runs enable, disable and `install.sh --stop` in a throwaway HOME with stub
+`systemctl`, `pleamar` and Skwd-wall binaries: units pointing at the add-on's
+real folder, autostart and keybinds restored (later edits kept), awww facade
+and backup, palette and Iris, masks, idempotency, and a foreign `awww` never
+deleted.
 
 ## Requirements
 

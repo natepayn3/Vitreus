@@ -8,10 +8,13 @@
 --       vitreus-skwd-palette-watch.service (colours -> "Skwd-wall" palette)
 --   * if Skwd-wall is not installed it starts nothing and records why in
 --     skwd-wall.log, so enabling the add-on never mounts an unusable bridge.
--- When the shell switches it off it sets `skwd_wall_off`; the logic disables
--- both units and runs bin/disable-cleanup (removes the generated palette,
--- hands the colours back to Iris, refreshes the palette list), then answers
--- `skwd_wall_off_done`.
+-- The wiring is bin/enable's job (units pointing at this add-on's own folder,
+-- autostart, keybinds, awww facade), whoever installed it: the switch alone
+-- is enough on a bundled copy. When the shell switches it off it sets
+-- `skwd_wall_off`; the logic runs bin/disable-cleanup (stops and removes both
+-- units, restores autostart and keybinds, removes the awww facade, removes
+-- the generated palette, hands the colours back to Iris, refreshes the
+-- palette list), then answers `skwd_wall_off_done`.
 
 local ENV = { HOME = sys.ask("env", "HOME") or "" }
 for _, name in ipairs({ "XDG_CONFIG_HOME", "XDG_DATA_HOME" }) do
@@ -33,9 +36,9 @@ local function log(msg)
 end
 
 local function start_bridge()
-    run("bin/install-units", {}, function(_, code)
+    run("bin/enable", {}, function(_, code)
         if code ~= 0 then
-            log("install-units failed (code " .. tostring(code) .. ")")
+            log("enable failed (code " .. tostring(code) .. ")")
             return
         end
         run("systemctl", { "--user", "enable", "--now", UNITS[1], UNITS[2] }, function(_, code2)
@@ -47,10 +50,9 @@ local function start_bridge()
 end
 
 local function stop_bridge(done)
-    run("systemctl", { "--user", "disable", "--now", UNITS[1], UNITS[2] }, function()
-        run("bin/disable-cleanup", {}, function()
-            if done then done() end
-        end)
+    -- disable-cleanup stops and removes both units itself; nothing to do here.
+    run("bin/disable-cleanup", {}, function()
+        if done then done() end
     end)
 end
 
