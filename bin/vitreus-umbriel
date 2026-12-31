@@ -14,8 +14,15 @@
 # the file it changes, and it is taken back out if the edited configuration does not
 # validate; nothing is ever left half written.
 #
+# A fresh install has no config.toml of its own: Umbriel then reads the system one (a
+# directory in XDG_CONFIG_DIRS, then the package's share/umbriel/config.toml, found from
+# the binary). The first time something is kept, the person's config.toml is started from
+# a copy of that system file, as Umbriel's own starting file says to, so the include is
+# added without shadowing what the system tree sets; with none found, from an empty one.
+#
 # A compositor started with `-c <another file>` reads that other file: the page still
-# applies at once through `umbriel config set`, but nothing is kept. There is no way to ask
+# applies at once through `umbriel config set`, and the value is kept in the usual file
+# for the next regular start, which that session does not read. There is no way to ask
 # it which file it read, so this works from the usual place only.
 set -eu
 
@@ -126,13 +133,57 @@ wired() {
     ' "$(cfg_main)"
 }
 
+# The system file the compositor reads when the person has none, in its own order (`docs/user/configuration.md`):
+# the first existing in XDG_CONFIG_DIRS, the desktop's default when the session names one
+# (UMBRIEL_DESKTOP_ID with an absolute UMBRIEL_DESKTOP_CONFIG, newer Umbriel), then the packaged
+# share/umbriel/config.toml beside the binary (`umbriel` in bin/ or its resolved target).
+system_config() {
+    rest="${XDG_CONFIG_DIRS:-/etc/xdg}:"
+    while [ -n "$rest" ]; do
+        d=${rest%%:*}
+        rest=${rest#*:}
+        if [ -n "$d" ] && [ -f "$d/umbriel/config.toml" ]; then printf '%s\n' "$d/umbriel/config.toml"; return 0; fi
+    done
+    if [ -n "${UMBRIEL_DESKTOP_ID:-}" ] && [ -n "${UMBRIEL_DESKTOP_CONFIG:-}" ]; then
+        case "$UMBRIEL_DESKTOP_CONFIG" in
+            /*) [ -f "$UMBRIEL_DESKTOP_CONFIG" ] && { printf '%s\n' "$UMBRIEL_DESKTOP_CONFIG"; return 0; } ;;
+        esac
+    fi
+    bin=$(command -v umbriel 2>/dev/null || true)
+    [ -n "$bin" ] || return 1
+    real=$(readlink -f "$bin" 2>/dev/null || printf '%s' "$bin")
+    f="$(dirname "$(dirname "$real")")/share/umbriel/config.toml"
+    [ -f "$f" ] && { printf '%s\n' "$f"; return 0; }
+    return 1
+}
+
+# Start the person's config.toml from the system one, so the include can be added without shadowing it.
+# A system file whose includes are relative to itself would no longer resolve once copied: that one is
+# pointed at by its absolute path instead.
+seed() {
+    src=$(system_config || true)
+    if [ -n "$src" ]; then
+        cp "$src" "$main.tmp.$$" || return 1
+        mv "$main.tmp.$$" "$main" || { rm -f "$main.tmp.$$"; return 1; }
+        config_ok "$main" && return 0
+        esc=$(printf '%s' "$src" | sed 's/[\\"]/\\&/g')
+        printf '%s\n' '[include]' 'files = [' "  \"$esc\"," ']' > "$main.tmp.$$" || return 1
+    else
+        : > "$main.tmp.$$" || return 1
+    fi
+    mv "$main.tmp.$$" "$main" || { rm -f "$main.tmp.$$"; return 1; }
+}
+
 # Wire the include in, once and safely: a copy first, then the edited file, then the check; an edited file that
-# does not validate is put back. A compositor with no config.toml at that path reads one from XDG_CONFIG_DIRS or
-# the package, and writing a fresh one here would shadow it and leave the person with none of their settings:
-# that case is refused, and the page still applies at once (an override), it is only not kept.
+# does not validate is put back. With no config.toml of its own yet, one is started from the system file
+# (`seed`): refusing instead would leave a fresh install with nothing kept.
 wire() {
     dir=$(cfg_dir); main=$(cfg_main); ours=$(cfg_ours)
-    [ -f "$main" ] || die "there is no $main: nothing is kept (started with -c, or a config elsewhere?)"
+    if [ ! -f "$main" ]; then
+        mkdir -p "${main%/*}" || die "cannot make ${main%/*}"
+        seed || die "cannot make $main: nothing is kept"
+        config_ok "$main" || { rm -f "$main"; die "$main does not validate; nothing was kept"; }
+    fi
     mkdir -p "$dir/configs" || die "cannot make $dir/configs"
     [ -f "$ours" ] || header > "$ours" || die "cannot write $ours"
     wired && return 0

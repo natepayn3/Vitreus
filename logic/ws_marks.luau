@@ -3,7 +3,8 @@
 -- How many windows each workspace has (`ws.N.n`, for the pips and the rings) is set where the workspaces are read, in vitreus.luau.
 --
 -- `shared`: `icon_for(class)` (the icon of a program from its class, the apps' own table in vitreus.luau), `clients(done)` (Hyprland's and niri's windows,
--- parsed `hyprctl clients`), `where()` ("hypr", "niri" or "wm", once it is known).
+-- parsed `hyprctl clients`), `where()` ("hypr", "niri" or "wm", once it is known), `umbriel()` (whether this is an Umbriel session),
+-- `hooks` (the table vitreus.luau keeps, which gets `umb_sync` so the Umbriel configuration can be read again once the session is known).
 return function(shared)
     local O = { style = 0, all = false, count = 5, nums = false, plus = true, motion = 0, pulse = false, size = 1, gap = 9, accent = 0, numerals = 0 }
 
@@ -41,6 +42,99 @@ return function(shared)
     end
     show()
 
+    -- Under Umbriel the switches mean what its own configuration says about workspaces: a dynamic monitor
+    -- holds at least `min_workspaces` positions (the one empty at the end, and more as they are filled), a
+    -- fixed one (`workspaces` = N) exactly N. "Show every workspace" is on when every enabled monitor with a
+    -- plain count keeps at least five (Ten: ten); turning it on or off applies that floor at once with
+    -- `umbriel config set` and keeps it through `vitreus-umbriel set`, in Vitreus's own file (included last,
+    -- so the person's files are left as they are), and the picker moves it. What the files say is read back,
+    -- so a line written by hand shows too. A monitor whose section is named by its identity (`config_name`)
+    -- is read and written there: Umbriel prefers that section over the connector's.
+    local umb_gen = 0
+    local function umb_on() return shared.umbriel and shared.umbriel() end
+    local function umb_read(done)
+        run("umbriel", { "outputs", "--json" }, function(out, code)
+            local ok, list = pcall(json.decode, out or "")
+            if code ~= 0 or not ok or type(list) ~= "table" then return done(nil) end
+            run("umbriel", { "config", "get", "output" }, function(o2, c2)
+                local ok2, cfg = pcall(json.decode, o2 or "")
+                if c2 ~= 0 or not ok2 or type(cfg) ~= "table" then cfg = {} end
+                local entries, lo = {}, nil
+                for _, o in ipairs(list) do
+                    local name = o.name
+                    if name and o.enabled ~= false then
+                        local cn = o.config_name
+                        local sec = (type(cn) == "string" and cn ~= "" and type(cfg[cn]) == "table") and cn or name
+                        local e = type(cfg[sec]) == "table" and cfg[sec] or nil
+                        local w = e and e.workspaces or nil
+                        local kind, n = "dyn", 1
+                        if type(w) == "number" then
+                            kind = "fixed"; n = math.floor(w)
+                        elseif w == nil or w == "dynamic" then
+                            n = math.floor(tonumber(e and e.min_workspaces or nil) or 1)
+                            if n < 1 then n = 1 end
+                        else
+                            kind = "other"          -- named or listed: no plain count of positions to raise
+                        end
+                        entries[#entries + 1] = { name = sec, kind = kind }
+                        if kind ~= "other" and (lo == nil or n < lo) then lo = n end
+                    end
+                end
+                done(entries, lo or 1)
+            end)
+        end)
+    end
+    local function umb_write(level, done)
+        umb_read(function(entries)
+            if not entries then return done(false) end
+            local writes, any = {}, false
+            for _, e in ipairs(entries) do
+                local base = 'output."' .. tostring(e.name):gsub('\\', '\\\\'):gsub('"', '\\"') .. '".'
+                if e.kind == "dyn" then
+                    writes[#writes + 1] = { base .. "min_workspaces", tostring(level) }
+                    any = true
+                elseif e.kind == "fixed" then
+                    if level >= 5 then
+                        writes[#writes + 1] = { base .. "workspaces", tostring(level) }
+                    else
+                        -- `min_workspaces` is refused while `workspaces` is fixed: the dynamic comes first
+                        writes[#writes + 1] = { base .. "workspaces", '"dynamic"' }
+                        writes[#writes + 1] = { base .. "min_workspaces", "1" }
+                    end
+                    any = true
+                end
+            end
+            if not any then return done(false) end       -- only named or listed monitors: nothing this switch can set
+            local i = 0
+            local function step()
+                i = i + 1
+                if i > #writes then return done(true) end
+                local key, val = writes[i][1], writes[i][2]
+                -- At once in the running compositor (the same as every row of Settings > Umbriel; also when it
+                -- was started with `-c other` and does not read the kept file), then kept for the next sessions.
+                run("umbriel", { "config", "set", key, val }, function(_, c1)
+                    if c1 ~= 0 then return done(false) end
+                    run("vitreus-umbriel", { "set", key, val }, function(_, c2)
+                        if c2 ~= 0 then return done(false) end
+                        step()
+                    end)
+                end)
+            end
+            step()
+        end)
+    end
+    local function umb_sync()
+        if not umb_on() then return end
+        umb_gen = umb_gen + 1
+        local mine = umb_gen
+        umb_read(function(entries, lo)
+            if mine ~= umb_gen or not entries then return end
+            if lo >= 5 then O.all = true; O.count = lo >= 10 and 10 or 5 else O.all = false end
+            show()
+        end)
+    end
+    if type(shared.hooks) == "table" then shared.hooks.umb_sync = umb_sync end
+
     local function pick(key, n, hi)
         n = math.floor(tonumber(n) or -1)
         if n < 0 or n > hi then return end
@@ -56,6 +150,11 @@ return function(shared)
         if n ~= 0 and n ~= 1 then return end
         O.count = n == 1 and 10 or 5
         show(); save()
+        if umb_on() and O.all then
+            umb_gen = umb_gen + 1
+            local mine = umb_gen
+            umb_write(O.count, function(ok) if not ok and mine == umb_gen then after(400, umb_sync) end end)
+        end
     end)
     on("ws_pick_urgent", function(n)
         n = math.floor(tonumber(n) or -1)
@@ -63,7 +162,23 @@ return function(shared)
         O.pulse = n == 1
         show(); save()
     end)
-    on("ws_toggle_all", function() O.all = not O.all; show(); save() end)
+    on("ws_toggle_all", function()
+        if umb_on() then
+            local on = not O.all
+            O.all = on
+            show(); save()
+            local level = on and (O.count == 10 and 10 or 5) or 1
+            umb_gen = umb_gen + 1
+            local mine = umb_gen
+            umb_write(level, function(ok) if not ok and mine == umb_gen then after(400, umb_sync) end end)
+            return
+        end
+        O.all = not O.all; show(); save()
+    end)
+    -- Opening the page reads Umbriel's configuration again: a line edited by hand shows without restarting the shell.
+    on("fact:ui_gen", function()
+        if fact.panel == "settings" and fact.set_page == "pg_ws" then umb_sync() end
+    end)
     on("ws_toggle_nums", function() O.nums = not O.nums; show(); save() end)
     on("ws_toggle_plus", function() O.plus = not O.plus; show(); save() end)
     -- The sliders: the level along them, 0..1. Size in steps of 5 %, spacing in whole steps. Written a little after the last move of a drag, not at every step.
