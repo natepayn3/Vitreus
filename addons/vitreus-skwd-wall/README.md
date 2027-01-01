@@ -64,13 +64,16 @@ Turn the switch off, or run `./install.sh --stop` to also remove a user copy
 of the add-on. `bin/disable-cleanup` stops and removes the units, restores
 only the lines it tagged off (edits made in those files while it was on
 stay), removes the `awww` facade (restoring the saved `awww` if there was
-one; it never removes a file without its marker), marks the state file
-disabled, removes the generated palette, hands the colours back to Iris,
-refreshes the palette list, starts `awww-daemon` and `wptrans` again (its
+one; it never removes a file without its marker) and marks the state file
+disabled, and only then starts `awww-daemon` and `wptrans` again (its
 restored autostart lines are run, since they were commented out when the
-session started), puts a `skwd-walld` mask back if it was masked before and
-stops `skwd-walld` if it was not running before the add-on was enabled.
-Running it twice is safe.
+session started), so the daemon's own `awww img` reaches the real `awww`. It
+then touches `~/.cache/awww/.vitreus-external`, as the bridge does, once the
+real `awww query` answers, so Vitreus reads the wallpaper it has back; the
+generated palette is removed, Iris takes the wallpaper's colours again
+(after that trigger) and the palette list is refreshed; finally it puts a
+`skwd-walld` mask back if it was masked before and stops `skwd-walld` if it
+was not running before the add-on was enabled. Running it twice is safe.
 
 ## Install by hand (optional)
 

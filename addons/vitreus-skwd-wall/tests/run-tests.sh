@@ -71,7 +71,9 @@ exit 0
 EOF
 cat > "$stub/pleamar" <<'EOF'
 #!/bin/sh
-echo "pleamar $*" >> "$CALLS"
+# whether the file Vitreus's watcher looks at is already there when the line is sent
+if [ -f "$XDG_CACHE_HOME/awww/.vitreus-external" ]; then t=yes; else t=no; fi
+echo "pleamar $* trigger=$t" >> "$CALLS"
 exit 0
 EOF
 cat > "$stub/vitreus-keep" <<'EOF'
@@ -81,7 +83,14 @@ exit 0
 EOF
 cat > "$stub/awww-daemon" <<'EOF'
 #!/bin/sh
-echo "awww-daemon $*" >> "$CALLS"
+# whether the facade is still in the way when the daemon starts
+if grep -q vitreus-skwd-wall-facade "$HOME/.local/bin/awww" 2>/dev/null; then f=yes; else f=no; fi
+echo "awww-daemon $* facade=$f" >> "$CALLS"
+exit 0
+EOF
+cat > "$stub/awww" <<'EOF'
+#!/bin/sh
+echo "awww $*" >> "$CALLS"
 exit 0
 EOF
 cat > "$stub/pgrep" <<'EOF'
@@ -89,7 +98,7 @@ cat > "$stub/pgrep" <<'EOF'
 case "$*" in *awww-daemon*) exit 1;; esac
 exec /usr/bin/pgrep "$@"
 EOF
-chmod +x "$stub/systemctl" "$stub/pleamar" "$stub/vitreus-keep" "$stub/awww-daemon" "$stub/pgrep"
+chmod +x "$stub/systemctl" "$stub/pleamar" "$stub/vitreus-keep" "$stub/awww-daemon" "$stub/awww" "$stub/pgrep"
 export PATH="$stub:$PATH"
 
 # The bundled copy: this is where a user normally gets it from, not
@@ -179,6 +188,13 @@ i=0
 while [ "$i" -lt 100 ] && ! grep -q "awww-daemon" "$calls"; do sleep 0.1; i=$((i + 1)); done
 check_contains "cleanup starts wptrans" "$calls" "vitreus-keep /home/someone/.config/pleamar/shells/vitreus/wptrans/wptrans.plm"
 check_contains "cleanup starts awww-daemon" "$calls" "^awww-daemon"
+check_contains "cleanup starts awww-daemon only after the facade is gone" "$calls" "facade=no"
+if [ -f "$XDG_CACHE_HOME/awww/.vitreus-external" ]; then
+    ok "cleanup tells Vitreus the wallpaper changed back"
+else
+    fail "cleanup did not write $XDG_CACHE_HOME/awww/.vitreus-external"
+fi
+check_contains "iris is toggled after Vitreus is told" "$calls" "emit iris_toggle trigger=yes"
 
 # disabling again is safe and touches nothing
 cp "$AWWW" "$work/awww.after"
@@ -279,6 +295,21 @@ printf 'skwd-walld=enabled\n' > "$KBHOME/.local/share/pleamar/vitreus-skwd-wall/
 HOME="$KBHOME" XDG_CONFIG_HOME="$KBCFG" XDG_DATA_HOME="$KBHOME/.local/share" \
     CALLS="$KBCALLS" "$BUNDLED/bin/disable-cleanup"
 check_missing "legacy enabled state leaves skwd-walld running" "$KBCALLS" "systemctl --user stop skwd-walld.service"
+
+# --- awww that never answers: the pass does not hang, and writes no trigger ---
+HANG="$work/hang"
+mkdir -p "$HANG/.cache" "$HANG/.local/bin"
+printf '#!/bin/sh\nsleep 5\n' > "$HANG/.local/bin/awww"
+chmod +x "$HANG/.local/bin/awww"
+start=$(date +%s)
+HOME="$HANG" XDG_CONFIG_HOME="$HANG/.config" XDG_DATA_HOME="$HANG/.local/share" \
+    XDG_CACHE_HOME="$HANG/.cache" "$BUNDLED/bin/disable-cleanup"
+elapsed=$(( $(date +%s) - start ))
+if [ "$elapsed" -lt 4 ] && [ ! -e "$HANG/.cache/awww/.vitreus-external" ]; then
+    ok "a hanging awww query neither holds the pass nor writes the trigger"
+else
+    fail "a hanging awww query: ${elapsed}s elapsed or the trigger was written"
+fi
 
 if [ "$fails" -gt 0 ]; then
     printf '\n%d check(s) failed\n' "$fails"
