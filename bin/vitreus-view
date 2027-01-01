@@ -59,11 +59,16 @@ place() {
     return 0
 }
 
+# A song's window is an X11 one where there is X11 (Xwayland): told its monitor before its picture (the wave) is ready, mpv 0.42 asks Wayland for a
+# window of 0 x 0, and the window manager throws it out. Wayland still, should X11 fail.
+song=""
+song_window() { [ -n "${DISPLAY:-}" ] && song="--gpu-context=x11egl,x11vk,auto --x11-name=vitreus.view"; return 0; }
+
 # player ARGS...: View's player (mpv, view/player as its config folder) with these, put where View was.
 player() {
     so=$(player_opts)
     (
-        mpv --config-dir="$shell/view/player" --script-opts="$so" "$@" > /dev/null 2>&1 < /dev/null &
+        mpv --config-dir="$shell/view/player" --script-opts="$so" $song "$@" > /dev/null 2>&1 < /dev/null &
         mp=$!
         place "$mp" &
         pl=$!
@@ -132,6 +137,7 @@ play_folder() {
 # it goes to whatever else plays music.
 if [ -z "$stay" ] && [ -f "$p" ] && is_audio "$p"; then
     if command -v mpv > /dev/null 2>&1; then
+        song_window
         play_folder "$AUDIOS" "$p"
         exit 0
     fi
