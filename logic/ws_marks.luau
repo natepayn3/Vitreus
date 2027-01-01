@@ -131,20 +131,35 @@ return function(shared)
                 local key, val = writes[i][1], writes[i][2]
                 if val == nil then
                     -- Off: forget our floor and the runtime one behind it, then see what the files leave. A
-                    -- floor of their own above 1 is the one case that still needs a 1 written over it.
-                    run("vitreus-umbriel", { "reset", key }, function(_, c)
-                        if mine ~= umb_gen or failed(c) then return end
-                        run("umbriel", { "config", "get", key }, function(out)
-                            if mine ~= umb_gen then return end
-                            local n = tonumber(((out or ""):gsub("^%s+", ""):gsub("%s+$", "")))
-                            if not n or n <= 1 then return step() end
-                            run("umbriel", { "config", "set", key, "1" }, function(_, c1)
-                                if mine ~= umb_gen or failed(c1) then return end
-                                run("vitreus-umbriel", { "set", key, "1" }, function(_, c2)
-                                    if mine ~= umb_gen or failed(c2) then return end
-                                    step()
+                    -- floor of their own above 1 is the one case that still needs a 1 written over it. The
+                    -- compositor reloads the file a moment after it is written, so read until the value just
+                    -- removed no longer answers (or a short wait passes): reading at once saw the old floor
+                    -- and kept it at 1.
+                    run("umbriel", { "config", "get", key }, function(before)
+                        if mine ~= umb_gen then return end
+                        local old = ((before or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+                        run("vitreus-umbriel", { "reset", key }, function(_, c)
+                            if mine ~= umb_gen or failed(c) then return end
+                            local tries = 0
+                            local function leaving()
+                                if mine ~= umb_gen then return end
+                                run("umbriel", { "config", "get", key }, function(out)
+                                    if mine ~= umb_gen then return end
+                                    local v = ((out or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+                                    tries = tries + 1
+                                    if v == old and tries < 10 then after(100, leaving); return end
+                                    local n = tonumber(v)
+                                    if not n or n <= 1 then return step() end
+                                    run("umbriel", { "config", "set", key, "1" }, function(_, c1)
+                                        if mine ~= umb_gen or failed(c1) then return end
+                                        run("vitreus-umbriel", { "set", key, "1" }, function(_, c2)
+                                            if mine ~= umb_gen or failed(c2) then return end
+                                            step()
+                                        end)
+                                    end)
                                 end)
-                            end)
+                            end
+                            leaving()
                         end)
                     end)
                     return
