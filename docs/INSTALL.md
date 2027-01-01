@@ -129,7 +129,8 @@ changes. Settings > niri takes the place of the Hyprland page there.
 
 The script adds nothing to Umbriel's own config (Settings > Umbriel does, the first time you change something there: one include in
 `~/.config/umbriel/config.toml`, for the `configs/vitreus.toml` it writes; on a fresh install with no `config.toml` yet, that file is first
-made from the system configuration Umbriel was reading, as Umbriel's own starting file says to; `vitreus-umbriel drop` takes both out). Start `pleamar --autostart` with it, and bind the keys you want to the
+made to include the system configuration Umbriel was reading by its absolute path, as Umbriel's own starting file says to, so the kept
+values come after it and win; `vitreus-umbriel drop` takes both out, and the file too when nothing else is in it). Start `pleamar --autostart` with it, and bind the keys you want to the
 `pleamar --say` commands in `niri_vitreus.kdl` (`pleamar --say vitreus "emit launch_toggle"` is the launcher). Settings > Umbriel
 takes the place of the Hyprland page there.
 

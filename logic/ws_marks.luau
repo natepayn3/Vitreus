@@ -46,12 +46,22 @@ return function(shared)
     -- holds at least `min_workspaces` positions (the one empty at the end, and more as they are filled), a
     -- fixed one (`workspaces` = N) exactly N. "Show every workspace" is on when every enabled monitor with a
     -- plain count keeps at least five (Ten: ten); turning it on or off applies that floor at once with
-    -- `umbriel config set` and keeps it through `vitreus-umbriel set`, in Vitreus's own file (included last,
-    -- so the person's files are left as they are), and the picker moves it. What the files say is read back,
-    -- so a line written by hand shows too. A monitor whose section is named by its identity (`config_name`)
-    -- is read and written there: Umbriel prefers that section over the connector's.
+    -- `umbriel config set` and keeps it through `vitreus-umbriel set`, in Vitreus's own file (included last
+    -- among its includes, so the person's files are left as they are), and the picker moves it. What the files
+    -- say is read back, so a line written by hand shows too. A monitor whose section is named by its identity
+    -- (`config_name`) is read and written there: Umbriel prefers that section over the connector's.
+    --
+    -- Switching off forgets the floor (`vitreus-umbriel reset`): kept at 1 it would clash with a `workspaces`
+    -- = N the person writes later, which Umbriel refuses while a minimum is set. Only a higher minimum their
+    -- own files keep is written over, with a 1. A value the person writes in config.toml itself beats the
+    -- kept file at the next login (`vitreus-umbriel set` exits 3): the page says so under the switch instead
+    -- of making it look kept (`ws_note_on`).
     local umb_gen = 0
     local function umb_on() return shared.umbriel and shared.umbriel() end
+    local function umb_note(s)
+        text.ws_note = s or ""
+        fact.ws_note_on = s ~= nil and s ~= ""
+    end
     local function umb_read(done)
         run("umbriel", { "outputs", "--json" }, function(out, code)
             local ok, list = pcall(json.decode, out or "")
@@ -85,13 +95,16 @@ return function(shared)
         end)
     end
     local function umb_write(level, done)
+        local mine = umb_gen
         umb_read(function(entries)
+            if mine ~= umb_gen then return end
             if not entries then return done(false) end
             local writes, any = {}, false
             for _, e in ipairs(entries) do
                 local base = 'output."' .. tostring(e.name):gsub('\\', '\\\\'):gsub('"', '\\"') .. '".'
                 if e.kind == "dyn" then
-                    writes[#writes + 1] = { base .. "min_workspaces", tostring(level) }
+                    -- The level, or nothing (a reset: `step` reads what the files then say)
+                    writes[#writes + 1] = { base .. "min_workspaces", level >= 5 and tostring(level) or nil }
                     any = true
                 elseif e.kind == "fixed" then
                     if level >= 5 then
@@ -99,23 +112,49 @@ return function(shared)
                     else
                         -- `min_workspaces` is refused while `workspaces` is fixed: the dynamic comes first
                         writes[#writes + 1] = { base .. "workspaces", '"dynamic"' }
-                        writes[#writes + 1] = { base .. "min_workspaces", "1" }
+                        writes[#writes + 1] = { base .. "min_workspaces", nil }
                     end
                     any = true
                 end
             end
             if not any then return done(false) end       -- only named or listed monitors: nothing this switch can set
-            local i = 0
+            local blocked, i = false, 0
+            local function failed(c)
+                if c ~= 0 and c ~= 3 then done(false); return true end
+                if c == 3 then blocked = true end
+                return false
+            end
             local function step()
+                if mine ~= umb_gen then return end       -- a newer ask took over: this one stops writing
                 i = i + 1
-                if i > #writes then return done(true) end
+                if i > #writes then return done(true, blocked) end
                 local key, val = writes[i][1], writes[i][2]
+                if val == nil then
+                    -- Off: forget our floor and the runtime one behind it, then see what the files leave. A
+                    -- floor of their own above 1 is the one case that still needs a 1 written over it.
+                    run("vitreus-umbriel", { "reset", key }, function(_, c)
+                        if mine ~= umb_gen or failed(c) then return end
+                        run("umbriel", { "config", "get", key }, function(out)
+                            if mine ~= umb_gen then return end
+                            local n = tonumber(((out or ""):gsub("^%s+", ""):gsub("%s+$", "")))
+                            if not n or n <= 1 then return step() end
+                            run("umbriel", { "config", "set", key, "1" }, function(_, c1)
+                                if mine ~= umb_gen or failed(c1) then return end
+                                run("vitreus-umbriel", { "set", key, "1" }, function(_, c2)
+                                    if mine ~= umb_gen or failed(c2) then return end
+                                    step()
+                                end)
+                            end)
+                        end)
+                    end)
+                    return
+                end
                 -- At once in the running compositor (the same as every row of Settings > Umbriel; also when it
                 -- was started with `-c other` and does not read the kept file), then kept for the next sessions.
                 run("umbriel", { "config", "set", key, val }, function(_, c1)
-                    if c1 ~= 0 then return done(false) end
+                    if mine ~= umb_gen or failed(c1) then return end
                     run("vitreus-umbriel", { "set", key, val }, function(_, c2)
-                        if c2 ~= 0 then return done(false) end
+                        if mine ~= umb_gen or failed(c2) then return end
                         step()
                     end)
                 end)
@@ -125,6 +164,7 @@ return function(shared)
     end
     local function umb_sync()
         if not umb_on() then return end
+        umb_note(nil)
         umb_gen = umb_gen + 1
         local mine = umb_gen
         umb_read(function(entries, lo)
@@ -134,6 +174,17 @@ return function(shared)
         end)
     end
     if type(shared.hooks) == "table" then shared.hooks.umb_sync = umb_sync end
+    -- What to do with an answer to a write asked with `mine`: one the person's own config.toml beats says so
+    -- under the switch, a clean one clears that note, any other reads the configuration again (the switch
+    -- goes back to what it really has).
+    local function umb_result(mine)
+        return function(ok, blocked)
+            if mine ~= umb_gen then return end
+            if blocked then umb_note(tr("Set in config.toml: it holds only until you log out"))
+            elseif ok then umb_note(nil)
+            else after(400, umb_sync) end
+        end
+    end
 
     local function pick(key, n, hi)
         n = math.floor(tonumber(n) or -1)
@@ -152,8 +203,7 @@ return function(shared)
         show(); save()
         if umb_on() and O.all then
             umb_gen = umb_gen + 1
-            local mine = umb_gen
-            umb_write(O.count, function(ok) if not ok and mine == umb_gen then after(400, umb_sync) end end)
+            umb_write(O.count, umb_result(umb_gen))
         end
     end)
     on("ws_pick_urgent", function(n)
@@ -169,8 +219,8 @@ return function(shared)
             show(); save()
             local level = on and (O.count == 10 and 10 or 5) or 1
             umb_gen = umb_gen + 1
-            local mine = umb_gen
-            umb_write(level, function(ok) if not ok and mine == umb_gen then after(400, umb_sync) end end)
+            umb_note(nil)
+            umb_write(level, umb_result(umb_gen))
             return
         end
         O.all = not O.all; show(); save()
