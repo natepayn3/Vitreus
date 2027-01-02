@@ -98,6 +98,70 @@ with tempfile.TemporaryDirectory() as T:
             got = str(e)
         ok(got == (want or []), "umbriel: %s, taken out again" % name, got)
 
+    # ── a fresh install, no config.toml: the system file is included by path (before ours) and never copied ──
+    def umb(h, *args, xdg=None):
+        e = dict(env, HOME=h)
+        if xdg is not None:
+            e["XDG_CONFIG_DIRS"] = xdg
+        return subprocess.run(["sh", ROOT + "/bin/vitreus-umbriel", *args], env=e, capture_output=True, text=True)
+
+    def toml_at(p):
+        try:
+            return tomllib.loads(open(p, encoding="utf-8").read())
+        except (OSError, tomllib.TOMLDecodeError) as e:
+            return {"_bad": str(e)}
+
+    sysd = T + "/sysdir"
+    os.makedirs(sysd + "/umbriel")
+    with open(sysd + "/umbriel/config.toml", "w") as f:
+        f.write('[appearance.blur]\nradius = 3\n')
+    fresh = T + "/fresh"
+    os.makedirs(fresh)
+    r = umb(fresh, "set", "appearance.blur.radius", "8", xdg=sysd)
+    main = fresh + "/.config/umbriel/config.toml"
+    got = toml_at(main)
+    ok(r.returncode == 0 and got.get("include", {}).get("files") == [sysd + "/umbriel/config.toml", "configs/vitreus.toml"]
+       and got.get("appearance", {}).get("blur", {}).get("radius") is None,
+       "umbriel: no config.toml starts with the system file included by path, ours after it", (r.returncode, r.stderr, got))
+    r = umb(fresh, "drop", xdg=sysd)
+    ok(r.returncode == 0 and not os.path.exists(main), "umbriel: drop takes a started config.toml away again", (r.returncode, r.stderr))
+
+    # a system file (or one it includes) with [drm]: the main file must declare [drm] too
+    sysd2 = T + "/sysdrm"
+    os.makedirs(sysd2 + "/umbriel")
+    os.makedirs(sysd2 + "/extra")
+    with open(sysd2 + "/extra/gpu.toml", "w") as f:
+        f.write("[drm]\nignored_devices = []\n")
+    with open(sysd2 + "/umbriel/config.toml", "w") as f:
+        f.write('[include]\nfiles = ["../extra/gpu.toml"]\n')
+    fresh2 = T + "/fresh2"
+    os.makedirs(fresh2)
+    r = umb(fresh2, "set", "blur.passes", "3", xdg=sysd2)
+    got = toml_at(fresh2 + "/.config/umbriel/config.toml")
+    ok(r.returncode == 0 and "drm" in got, "umbriel: [drm] declared in the main file when an include has it", (r.returncode, r.stderr, got))
+
+    # ── a value config.toml itself writes beats the kept file: set says so with exit 3 and writes nothing ──
+    c3 = T + "/c3"
+    os.makedirs(c3 + "/.config/umbriel")
+    with open(c3 + "/.config/umbriel/config.toml", "w") as f:
+        f.write('[output."DP-1"]\nworkspaces = 7\n\n[output.HDMI-A-1]\nmin_workspaces = 3\n')
+    ours3 = c3 + "/.config/umbriel/configs/vitreus.toml"
+    for key, val, want, why in (
+        ('output."DP-1".workspaces', '"dynamic"', 3, "another value"),
+        ('output."DP-1".workspaces', "7", 0, "the same value"),
+        ('output.HDMI-A-1.min_workspaces', "5", 3, "a key under a bare section"),
+        ('output."DP-1".min_workspaces', "5", 3, "a fixed count for that monitor"),
+        ('output."DP-2".min_workspaces', "5", 0, "a key it does not write"),
+    ):
+        r = umb(c3, "set", key, val)
+        kept = open(ours3, encoding="utf-8").read() if os.path.exists(ours3) else ""
+        ok(r.returncode == want and (want != 3 or (key + " = ") not in kept),
+           "umbriel: set %s = %s when config.toml has %s" % (key, val, why), (r.returncode, r.stderr, kept[-120:]))
+
+    r = umb(c3, "own", 'output."DP-1".workspaces', 'output."HDMI-A-1".min_workspaces', 'output."DP-2".min_workspaces')
+    ok(r.returncode == 0 and r.stdout == 'output."DP-1".workspaces=7\noutput."HDMI-A-1".min_workspaces=3\noutput."DP-2".min_workspaces=\n',
+       "umbriel: own says what config.toml itself writes", (r.returncode, r.stdout, r.stderr))
+
     # ── the clipboard's Tidy JSON, and the launcher's units ──
     if LUA:
         s = read("logic/clipboard.luau")

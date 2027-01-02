@@ -4,22 +4,39 @@
 #   vitreus-umbriel get KEY...      the compositor's value of each key: `KEY=value`, one per line
 #   vitreus-umbriel presets         the effect presets it knows: `kind<TAB>name<TAB>its inner fill`, one per line
 #   vitreus-umbriel set KEY VALUE   keep a value (TOML, as it should be written) for the next sessions
+#   vitreus-umbriel own KEY...      what the person's own config.toml writes for each key: `KEY=value`, empty when it does not
 #   vitreus-umbriel reset KEY...    forget a value: the person's own configuration applies again
 #   vitreus-umbriel drop            forget everything and take the include out
 #
+# `set` exits 3 when the person's own config.toml writes that key itself: Umbriel applies the including
+# file after its includes, so that value wins at the next login and the caller must say so. The same for a
+# monitor's `min_workspaces` while that file gives it a fixed `workspaces = N`: Umbriel refuses the two together.
+#
 # What it keeps lives in ${XDG_CONFIG_HOME:-$HOME/.config}/umbriel/configs/vitreus.toml,
 # included last from that folder's config.toml the first time something is kept: last, so a
-# value kept here wins over the ones above it. The file holds only the keys this page
-# touched; everything else is the person's own. The include is added once, after a copy of
-# the file it changes, and it is taken back out if the edited configuration does not
-# validate; nothing is ever left half written.
+# value kept here wins over the ones above it (the files before it in the list). The file holds
+# only the keys this page touched; everything else is the person's own. The include is added
+# once, with a copy of the file kept beside it first; an edited file that does not validate is
+# put back, so nothing is ever left half written.
+#
+# A fresh install has no config.toml of its own: Umbriel then reads the system one (a
+# directory in XDG_CONFIG_DIRS, then the package's share/umbriel/config.toml, found from
+# the binary). The first time something is kept, the person's config.toml is started with an
+# absolute-path include of that system file (as Umbriel's own starting file says to), and the
+# kept file after it: which files are in that list are applied in order, so the kept values win
+# over the system ones without copying anything. With none found, an empty config.toml. A
+# system file that declares [drm] (or includes one that does) gets [drm] in the main file too,
+# as Umbriel requires when an include goes missing.
 #
 # A compositor started with `-c <another file>` reads that other file: the page still
-# applies at once through `umbriel config set`, but nothing is kept. There is no way to ask
+# applies at once through `umbriel config set`, and the value is kept in the usual file
+# for the next regular start, which that session does not read. There is no way to ask
 # it which file it read, so this works from the usual place only.
 set -eu
 
 die() { printf '%s\n' "vitreus-umbriel: $*" >&2; exit 2; }
+# Exit 3: the person's own config.toml writes the key, so what is kept here would lose at the next login.
+die_unkept() { printf '%s\n' "vitreus-umbriel: $*" >&2; exit 3; }
 
 cfg_dir() { printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/umbriel"; }
 # One helper at a time writes the kept file: two rows touched within the rest's 250 ms would otherwise each
@@ -102,7 +119,7 @@ add_include() {
         }
         function die_missing() {
             print "vitreus-umbriel: the [include] table has no files array to add to" > "/dev/stderr"
-            exit 3
+            exit 4
         }
     ' "$1"
 }
@@ -126,13 +143,194 @@ wired() {
     ' "$(cfg_main)"
 }
 
+# The system file the compositor reads when the person has none, in its own order (`docs/user/configuration.md`):
+# the first existing in XDG_CONFIG_DIRS, the desktop's default when the session names one
+# (UMBRIEL_DESKTOP_ID with an absolute UMBRIEL_DESKTOP_CONFIG, newer Umbriel), then the packaged
+# share/umbriel/config.toml beside the binary (`umbriel` in bin/ or its resolved target).
+system_config() {
+    rest="${XDG_CONFIG_DIRS:-/etc/xdg}:"
+    while [ -n "$rest" ]; do
+        d=${rest%%:*}
+        rest=${rest#*:}
+        if [ -n "$d" ] && [ -f "$d/umbriel/config.toml" ]; then printf '%s\n' "$d/umbriel/config.toml"; return 0; fi
+    done
+    if [ -n "${UMBRIEL_DESKTOP_ID:-}" ] && [ -n "${UMBRIEL_DESKTOP_CONFIG:-}" ]; then
+        case "$UMBRIEL_DESKTOP_CONFIG" in
+            /*) [ -f "$UMBRIEL_DESKTOP_CONFIG" ] && { printf '%s\n' "$UMBRIEL_DESKTOP_CONFIG"; return 0; } ;;
+        esac
+    fi
+    bin=$(command -v umbriel 2>/dev/null || true)
+    [ -n "$bin" ] || return 1
+    real=$(readlink -f "$bin" 2>/dev/null || printf '%s' "$bin")
+    f="$(dirname "$(dirname "$real")")/share/umbriel/config.toml"
+    [ -f "$f" ] && { printf '%s\n' "$f"; return 0; }
+    return 1
+}
+
+# Whether a configuration declares a [drm] table itself (a header `[drm]` or a key under `[drm.*]`).
+declares_drm() {
+    [ -f "$1" ] || return 1
+    awk '
+        { l = $0; sub(/#.*/, "", l); gsub(/^[ \t]+|[ \t]+$/, "", l)
+          if (l ~ /^\[[ \t]*drm[ \t]*(\]|\.)/) found = 1 }
+        END { exit !found }
+    ' "$1"
+}
+
+# The files a configuration includes (`[include]` and `[include.optional]` arrays), one a line, made
+# absolute from that file's own folder.
+include_paths() {
+    awk -v dir="$(dirname "$1")" '
+        function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+        { l = $0; sub(/#.*/, "", l); lines[NR] = l }
+        END {
+            sec = 0; inarr = 0
+            for (i = 1; i <= NR; i++) {
+                t = trim(lines[i])
+                if (t ~ /^\[/) { gsub(/[ \t]+/, "", t); sec = (t == "[include]" || t == "[include.optional]"); inarr = 0; continue }
+                if (!sec) continue
+                if (!inarr) {
+                    if (t !~ /^files[ \t]*=/) continue
+                    sub(/^files[ \t]*=[ \t]*/, "", t)
+                    inarr = 1
+                }
+                s = t
+                while (match(s, /"[^"]*"/)) {
+                    p = substr(s, RSTART + 1, RLENGTH - 2)
+                    s = substr(s, RSTART + RLENGTH)
+                    if (p ~ /^\// || p ~ /^[~$]/) print p
+                    else print dir "/" p
+                }
+                if (index(t, "]") > 0) inarr = 0
+            }
+        }
+    ' "$1"
+}
+
+# Whether a configuration, or a file it includes (three levels in all), declares [drm]: a main file that
+# includes one must declare [drm] itself too, or Umbriel refuses the whole thing when an include is missing.
+has_drm() {
+    f=$1; d=${2:-0}
+    [ -f "$f" ] || return 1
+    declares_drm "$f" && return 0
+    [ "$d" -lt 2 ] || return 1
+    list=$(include_paths "$f" 2> /dev/null || true)
+    [ -n "$list" ] || return 1
+    while IFS= read -r p; do
+        case "$p" in /*) ;; *) continue ;; esac
+        if has_drm "$p" "$((d + 1))"; then return 0; fi
+    done <<EOF
+$list
+EOF
+    return 1
+}
+
+# What a fresh config.toml holds: the system file included by its absolute path, not copied. A copy would be
+# applied after this file's includes (Umbriel applies the including file last), so its values would beat the
+# ones kept here, and its relative includes would no longer resolve.
+seed_body() {
+    src=$(system_config || true)
+    printf '%s\n' "# Made by vitreus-umbriel for Settings > Umbriel of Vitreus: the system configuration is included" \
+                  "# by its path rather than copied, so what is kept in configs/vitreus.toml wins over it."
+    if [ -n "$src" ]; then
+        esc=$(printf '%s' "$src" | sed 's/[\\"]/\\&/g')
+        printf '%s\n' '[include]' 'files = [' "  \"$esc\"," ']'
+        if has_drm "$src"; then printf '%s\n' '' '[drm]'; fi
+    fi
+}
+
+# Start the person's config.toml from the system one, so the include can be added without shadowing it.
+seed() {
+    seed_body > "$main.tmp.$$" || { rm -f "$main.tmp.$$"; return 1; }
+    mv "$main.tmp.$$" "$main" || { rm -f "$main.tmp.$$"; return 1; }
+}
+
+# The value the main file itself writes for a key (`output."DP-1".min_workspaces`), as written there, or
+# nothing when it does not write it. Its own keys are applied after its includes, so one written there beats
+# the kept file: `set` says so instead of looking as if it had been kept.
+main_value() {
+    [ -f "$1" ] || return 0
+    awk -v key="$2" '
+        function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+        function splitpath(s, out,   n, i, c, q, cur) {
+            n = 0; cur = ""; q = ""
+            for (i = 1; i <= length(s); i++) {
+                c = substr(s, i, 1)
+                if (q != "") { if (c == q) q = ""; else cur = cur c; continue }
+                if (c == "\"" || c == sq) { q = c; continue }
+                if (c == ".") { out[++n] = trim(cur); cur = ""; continue }
+                cur = cur c
+            }
+            out[++n] = trim(cur)
+            return n
+        }
+        function nocomment(s,   i, c, q) {
+            q = ""
+            for (i = 1; i <= length(s); i++) {
+                c = substr(s, i, 1)
+                if (q != "") { if (c == "\\" && q == "\"") { i++; continue } if (c == q) q = ""; continue }
+                if (c == "\"" || c == sq) { q = c; continue }
+                if (c == "#") return substr(s, 1, i - 1)
+            }
+            return s
+        }
+        function firsteq(s,   i, c, q) {
+            q = ""
+            for (i = 1; i <= length(s); i++) {
+                c = substr(s, i, 1)
+                if (q != "") { if (c == "\\" && q == "\"") { i++; continue } if (c == q) q = ""; continue }
+                if (c == "\"" || c == sq) { q = c; continue }
+                if (c == "=") return i
+            }
+            return 0
+        }
+        BEGIN { sq = sprintf("%c", 39); wantn = splitpath(key, want) }
+        {
+            t = trim(nocomment($0))
+            if (t == "") next
+            if (substr(t, 1, 1) == "[") {
+                h = substr(t, 2)
+                if (substr(h, 1, 1) == "[") h = substr(h, 2)
+                sub(/\].*$/, "", h)
+                curn = splitpath(h, cur)
+                next
+            }
+            e = firsteq(t)
+            if (e == 0) next
+            n = splitpath(substr(t, 1, e - 1), ks)
+            if (curn + n != wantn) next
+            same = 1
+            for (i = 1; i <= curn && same; i++) if (cur[i] != want[i]) same = 0
+            for (i = 1; i <= n && same; i++) if (ks[i] != want[curn + i]) same = 0
+            if (same) got = trim(substr(t, e + 1))
+        }
+        END { if (got != "") print got }
+    ' "$1"
+}
+
+# A value as TOML writes it, without its quotes or the blanks around it, to compare two ways of saying it.
+bare() {
+    awk -v s="$1" 'BEGIN { sq = sprintf("%c", 39); sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s)
+        if (length(s) >= 2) { f = substr(s, 1, 1); l = substr(s, length(s), 1)
+            if ((f == "\"" && l == "\"") || (f == sq && l == sq)) s = substr(s, 2, length(s) - 2) }
+        print s }'
+}
+# Whether two such values are the same: the same text, or the same number written two ways (`5` and `5.0`).
+same_value() {
+    [ "$1" = "$2" ] && return 0
+    awk -v a="$1" -v b="$2" 'BEGIN { exit !(a ~ /^-?[0-9]+(\.[0-9]+)?$/ && b ~ /^-?[0-9]+(\.[0-9]+)?$/ && a + 0 == b + 0) }'
+}
+
 # Wire the include in, once and safely: a copy first, then the edited file, then the check; an edited file that
-# does not validate is put back. A compositor with no config.toml at that path reads one from XDG_CONFIG_DIRS or
-# the package, and writing a fresh one here would shadow it and leave the person with none of their settings:
-# that case is refused, and the page still applies at once (an override), it is only not kept.
+# does not validate is put back. With no config.toml of its own yet, one is started from the system file
+# (`seed`): refusing instead would leave a fresh install with nothing kept.
 wire() {
     dir=$(cfg_dir); main=$(cfg_main); ours=$(cfg_ours)
-    [ -f "$main" ] || die "there is no $main: nothing is kept (started with -c, or a config elsewhere?)"
+    if [ ! -f "$main" ]; then
+        mkdir -p "${main%/*}" || die "cannot make ${main%/*}"
+        seed || die "cannot make $main: nothing is kept"
+        config_ok "$main" || { rm -f "$main"; die "$main does not validate; nothing was kept"; }
+    fi
     mkdir -p "$dir/configs" || die "cannot make $dir/configs"
     [ -f "$ours" ] || header > "$ours" || die "cannot write $ours"
     wired && return 0
@@ -146,11 +344,27 @@ wire() {
     fi
 }
 
-# A value kept here: its line replaced (or added), the file written whole, the result checked.
+# A value kept here: its line replaced (or added), the file written whole, the result checked. One the
+# person's own config.toml writes too is left alone and told as exit 3: that file beats the includes, so
+# keeping it here would promise a value the next login takes away.
 kept() {
     key=$1; val=$2
     lock
     wire
+    there=$(main_value "$(cfg_main)" "$key")
+    if [ -n "$there" ] && ! same_value "$(bare "$there")" "$(bare "$val")"; then
+        unlock
+        die_unkept "$key is written in $(cfg_main) as $there, which is applied after the kept file: it would come back at the next login"
+    fi
+    case "$key" in
+        output.*.min_workspaces)
+            fixed=$(main_value "$(cfg_main)" "${key%.min_workspaces}.workspaces")
+            case "$fixed" in
+                [0-9]*)
+                    unlock
+                    die_unkept "$(cfg_main) gives that monitor a fixed workspaces = $fixed, which leaves no minimum to keep: it would come back at the next login" ;;
+            esac ;;
+    esac
     ours=$(cfg_ours); tmp="$ours.tmp.$$"; bak="$ours.bak.$$"
     cp -p "$ours" "$bak" || { rm -f "$bak"; die "cannot copy $ours"; }
     awk -v k="$key" 'index($0, k " = ") == 1 { next } { print }' "$ours" > "$tmp" || { rm -f "$tmp" "$bak"; die "cannot write $ours"; }
@@ -209,6 +423,9 @@ drop_all() {
             mv "$bak" "$main"
             die "$main does not validate without the include; it was left as it was"
         fi
+        # One that holds only what `seed` wrote (the system include it was started with) goes too: the person
+        # had no config.toml before the first value was kept.
+        if [ "$(seed_body)" = "$(cat "$main")" ]; then rm -f "$main"; fi
     fi
     rm -f "$ours"
     unlock
@@ -234,6 +451,10 @@ case "$cmd" in
         [ $# -eq 2 ] || die "set: KEY VALUE"
         kept "$1" "$2"
         ;;
+    own)
+        [ $# -gt 0 ] || die "own: name at least one key"
+        for k in "$@"; do printf '%s=%s\n' "$k" "$(main_value "$(cfg_main)" "$k")"; done
+        ;;
     reset)
         [ $# -gt 0 ] || die "reset: name at least one key"
         lock
@@ -244,6 +465,6 @@ case "$cmd" in
         drop_all
         ;;
     *)
-        die "usage: vitreus-umbriel get KEY... | presets | set KEY VALUE | reset KEY... | drop"
+        die "usage: vitreus-umbriel get KEY... | presets | set KEY VALUE | own KEY... | reset KEY... | drop"
         ;;
 esac

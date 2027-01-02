@@ -15,6 +15,7 @@ lang_hooks = {}                            -- what must be written again when th
 -- for the whole session: there, all of them.
 ws_last = nil                              -- the last `workspaces` report, told again when the monitor the bar follows changes
 ws_follow = ""                             -- that monitor's name, from the `window` service (the one with the focus)
+ws_marks_hooks = {}                        -- logic/ws_marks.luau leaves `umb_sync` here, to read Umbriel's workspace floor once the session is known
 function ws_apply()
     local w = ws_last
     if not w then return end
@@ -78,6 +79,7 @@ run("printenv", { "HYPRLAND_INSTANCE_SIGNATURE" }, function(out, code)
             on_umb = c == 0 and (o or "") ~= ""
             if on_umb then
                 fact.wm_pwm = false; fact.wm_umb = true
+                after(800, function() if ws_marks_hooks.umb_sync then ws_marks_hooks.umb_sync() end end)
                 run("umbriel", { "config", "get", "layout.gap" }, function(g)
                     local n = tonumber((g or ""):match("%-?[%d.]+"))
                     if n then umb_gap = n end
@@ -10708,6 +10710,8 @@ require("logic/ws_marks")({
         if on_hyprland then return "hypr" elseif on_niri then return "niri" elseif fact.wm_pwm then return "wm" end
         return nil
     end,
+    umbriel = function() return on_umb end,
+    hooks = ws_marks_hooks,
     refresh_icons = function() end,
 })
 
