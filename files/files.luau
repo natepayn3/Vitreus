@@ -26,6 +26,220 @@ local s = {
 }
 local F = {}
 
+-- ── words ──
+-- What the logic writes goes to the scene through here, so it comes out in the session's language. A sentence that is whole is a row of
+-- the scene's translations; one made of pieces is told by its shape and its row has the slots (x, y are themselves words; a, b are names
+-- or numbers, kept as they are). Without a row the English stays. Names of files are never looked up: only the fields listed below are.
+text, model = (function(rtext, rmodel)
+    local SHAPES = {
+        { "^(.+)  %((%a+/[%w.+-]+)%)$", "{x}  ({b})" },
+        { "^(.+) pixels$", "{a} pixels" },
+        { "^(%d+) Jan (%d%d%d%d.*)$", "{a} Jan {b}" },
+        { "^(%d+) Feb (%d%d%d%d.*)$", "{a} Feb {b}" },
+        { "^(%d+) Mar (%d%d%d%d.*)$", "{a} Mar {b}" },
+        { "^(%d+) Apr (%d%d%d%d.*)$", "{a} Apr {b}" },
+        { "^(%d+) May (%d%d%d%d.*)$", "{a} May {b}" },
+        { "^(%d+) Jun (%d%d%d%d.*)$", "{a} Jun {b}" },
+        { "^(%d+) Jul (%d%d%d%d.*)$", "{a} Jul {b}" },
+        { "^(%d+) Aug (%d%d%d%d.*)$", "{a} Aug {b}" },
+        { "^(%d+) Sep (%d%d%d%d.*)$", "{a} Sep {b}" },
+        { "^(%d+) Oct (%d%d%d%d.*)$", "{a} Oct {b}" },
+        { "^(%d+) Nov (%d%d%d%d.*)$", "{a} Nov {b}" },
+        { "^(%d+) Dec (%d%d%d%d.*)$", "{a} Dec {b}" },
+        { "^(.-) used of (.+)$", "{a} used of {b}" },
+        { "^(%S+ [KMGT]?B) free$", "{a} free" },
+        { "^(.+) drive$", "{a} drive" },
+        { "^(%S+ [KMGT]?B) disk$", "{a} disk" },
+        { "^1 drive$", "1 drive" },
+        { "^(%d+) drives$", "{a} drives" },
+        { "^1 item$", "1 item" },
+        { "^([%d.,]+) items$", "{a} items" },
+        { "^(%d+) selected$", "{a} selected" },
+        { "^(%d+) of (%d+)$", "{a} of {b}" },
+        { "^(%d+) results? for \"(.*)\"( ?%(?.*)$", "{a} results for \"{b}\"{x}" },
+        { "^ %(the first 500%)$", " (the first 500)" },
+        { "^Sort: (.-)( ?[↑↓]*)$", "Sort: {x}{b}" },
+        { "^Today, (.+)$", "Today, {a}" },
+        { "^Yesterday, (.+)$", "Yesterday, {a}" },
+        { "^(%S+) picture$", "{a} picture" },
+        { "^(%S+) sound$", "{a} sound" },
+        { "^(%S+) video$", "{a} video" },
+        { "^(%S+) archive$", "{a} archive" },
+        { "^(%S+) document$", "{a} document" },
+        { "^(%S+) text$", "{a} text" },
+        { "^(%S+) file$", "{a} file" },
+        { "^(%d+) files?, (%d+) folders?$", "{a} files, {b} folders" },
+        { "^(.+)  and the folders…$", "{a}  and the folders…" },
+        { "^(.+) %(([%d.,]+) bytes%)$", "{a} ({b} bytes)" },
+        { "^1 thing in it$", "1 thing in it" },
+        { "^(more than )([%d.,]+) things? in it$", "more than {b} things in it" },
+        { "^([%d.,]+) things in it$", "{a} things in it" },
+        { "^No look at this one: (.+)$", "No look at this one: {a}" },
+        { "^(%d+) s left$", "{a} s left" },
+        { "^about (%d+) min left$", "about {a} min left" },
+        { "^about (%d+) h (%d+) min left$", "about {a} h {b} min left" },
+        { "^writing to (.+)$", "writing to {a}" },
+        { "^Can't open (.+)$", "Can't open {a}" },
+        { "^(.+) did not start$", "{a} did not start" },
+        { "^Could not start (.+)$", "Could not start {a}" },
+        { "^Open (.+) with$", "Open {a} with" },
+        { "^(.+) opens those now$", "{a} opens those now" },
+        { "^Could not change that: (.+)$", "Could not change that: {x}" },
+        { "^\"(.+)\" is already there$", "\"{a}\" is already there" },
+        { "^\"(.+)\" is taken$", "\"{a}\" is taken" },
+        { "^\"(.+)\" is hidden now %(Ctrl%+H shows hidden files%)$", "\"{a}\" is hidden now (Ctrl+H shows hidden files)" },
+        { "^Replace \"(.+)\"%?$", "Replace \"{a}\"?" },
+        { "^There is already a file with that name in (.+)%. Saving replaces what is in it%.$", "There is already a file with that name in {a}. Saving replaces what is in it." },
+        { "^There is already a folder called \"(.+)\" in (.+)%. What should happen to the one that is coming%?$", "There is already a folder called \"{a}\" in {b}. What should happen to the one that is coming?" },
+        { "^There is already a file called \"(.+)\" in (.+)%. What should happen to the one that is coming%?$", "There is already a file called \"{a}\" in {b}. What should happen to the one that is coming?" },
+        { "^This folder: (.+)$", "This folder: {a}" },
+        { "^Disconnected from (.+)$", "Disconnected from {a}" },
+        { "^Could not disconnect (.+)$", "Could not disconnect {a}" },
+        { "^Putting (.+) away…$", "Putting {a} away…" },
+        { "^Could not put (.+) away: (.+)$", "Could not put {a} away: {x}" },
+        { "^(.+) can be taken out now$", "{a} can be taken out now" },
+        { "^(.+) is put away$", "{a} is put away" },
+        { "^Mounting (.+)…$", "Mounting {a}…" },
+        { "^Could not mount (.+): (.+)$", "Could not mount {a}: {x}" },
+        { "^Could not copy \"(.+)\": (.+)$", "Could not copy \"{a}\": {x}" },
+        { "^Could not move \"(.+)\": (.+)$", "Could not move \"{a}\": {x}" },
+        { "^Could not rename \"(.+)\": (.+)$", "Could not rename \"{a}\": {x}" },
+        { "^Could not make \"(.+)\": (.+)$", "Could not make \"{a}\": {x}" },
+        { "^Could not link \"(.+)\": (.+)$", "Could not link \"{a}\": {x}" },
+        { "^Could not put \"(.+)\" back: (.+)$", "Could not put \"{a}\" back: {x}" },
+        { "^Could not move (.+) to the Trash: (.+)$", "Could not move {y} to the Trash: {x}" },
+        { "^Could not replace \"(.+)\", the old one could not go to the Trash: (.+)$", "Could not replace \"{a}\", the old one could not go to the Trash: {x}" },
+        { "^Could not delete: (.+)$", "Could not delete: {x}" },
+        { "^Stopped while moving \"(.+)\": look in both folders, part of it may be in each$", "Stopped while moving \"{a}\": look in both folders, part of it may be in each" },
+        { "^(.+)  %(and (%d+) more%)$", "{x}  (and {b} more)" },
+        { "^(.+) cannot be put in the Trash here %(this disk has none%)%. Delete .+ for good%?$", "{y} cannot be put in the Trash here (this disk has none). Delete for good?" },
+        { "^(.+) will be deleted permanently%. This cannot be undone%.$", "{y} will be deleted permanently. This cannot be undone." },
+        { "^Undoing: (.+)$", "Undoing: {x}" },
+        { "^Made folder (.+)$", "Made folder {a}" },
+        { "^Made file (.+)$", "Made file {a}" },
+        { "^Made (.+) of links$", "Made {y} of links" },
+        { "^Made (.+)$", "Made {a}" },
+        { "^Renamed (.+)$", "Renamed {y}" },
+        { "^Moved (.+) to the Trash$", "Moved {y} to the Trash" },
+        { "^Moved (.+)$", "Moved {y}" },
+        { "^Copied (.+)$", "Copied {y}" },
+        { "^Duplicated (.+)$", "Duplicated {y}" },
+        { "^Put back (.+)$", "Put back {y}" },
+        { "^Opened (.+)$", "Opened {a}" },
+        { "^(%d+) cut$", "{a} cut" },
+        { "^(%d+) copied$", "{a} copied" },
+        { "^(%d+) paths copied$", "{a} paths copied" },
+        { "^(.+) starred$", "{y} starred" },
+        { "^Already in (.+)$", "Already in {a}" },
+        { "^Make an archive of (%d+) things$", "Make an archive of {a} things" },
+        { "^Make an archive of (.+)$", "Make an archive of {a}" },
+        { "^Pinned (.+)$", "Pinned {a}" },
+        { "^Searching… (%d+) found$", "Searching… {a} found" },
+        { "^Rename (%d+) items: a name, and they are numbered$", "Rename {a} items: a name, and they are numbered" },
+        { "^Can't list its shares: try (.+)$", "Can't list its shares: try {a}" },
+        { "^No shares to show: try (.+)$", "No shares to show: try {a}" },
+        { "^Shares on (.+)$", "Shares on {a}" },
+        { "^Connecting to (.+)…$", "Connecting to {a}…" },
+        { "^Can't find \"(.+)\": try its IP address$", "Can't find \"{a}\": try its IP address" },
+        { "^The server has no share called \"(.+)\"$", "The server has no share called \"{a}\"" },
+        { "^Could not connect: (.+)$", "Could not connect: {x}" },
+        { "^There is no folder (.+)$", "There is no folder {a}" },
+        { "^(%d+) folders start like that$", "{a} folders start like that" },
+        { "^Log in to (.+)$", "Log in to {a}" },
+    }
+    local W
+    local function whole(t)
+        local r = tr(t)
+        if type(r) == "string" and r ~= t then return r end
+        for _, p in ipairs(SHAPES) do
+            local a, b = t:match(p[1])
+            if a then
+                local row = tr(p[2])
+                if type(row) ~= "string" then row = p[2] end
+                if row == p[2] and not row:find("{[xy]}") then return t end
+                -- the pieces in the order of the shape: the slots of its English say which is which
+                local order, n, v = {}, 0, {}
+                for k in p[2]:gmatch("{(%w)}") do n = n + 1; order[n] = k end
+                local got = { a, b }
+                for j, k in ipairs(order) do
+                    local piece = got[j]
+                    if order[1] == "b" and n == 1 then piece = b end
+                    v[k] = (k == "x" or k == "y") and W(piece or "") or (piece or "")
+                end
+                if p[2]:find('"{b}"{x}', 1, true) then
+                    local _, _, rest = t:match(p[1])
+                    v.x = W(rest or "")
+                end
+                return (row:gsub("{(%w)}", function(k) return v[k] end))
+            end
+        end
+        return t
+    end
+    W = function(t)
+        if type(t) ~= "string" or t == "" then return t end
+        local r = whole(t)
+        if r ~= t or not t:find("·", 1, true) then return r end
+        -- "name · size · date": the first piece may be a file's name, so only the others are words
+        local out, first = {}, true
+        for part, gap in (t .. " · "):gmatch("(.-)( +· +)") do
+            out[#out + 1] = first and (part:match("^[%d.,]+ ") or part:match("^Sort") or part:match("^%u+ %l+$") or part:match("^/")) and whole(part) or (first and part or whole(part))
+            out[#out + 1] = gap
+            first = false
+        end
+        out[#out] = nil
+        return table.concat(out)
+    end
+    local TEXTS = { status = true, empty = true, free = true, sortname = true, ["ask.msg"] = true, ["ask.ok"] = true, ["ask.title"] = true, ["b.count"] = true, ["cf.msg"] = true,
+        ["ch.hint"] = true, ["ch.ok"] = true, ["ch.filter"] = true, ["job.text"] = true, ["job.detail"] = true, ["lg.err"] = true, ["lg.title"] = true, ["pick.title"] = true, ["pv.sub"] = true, ["pv.text"] = true }
+    local PLACE = { Home = true, Recent = true, Starred = true, ["This Computer"] = true, Computer = true }
+    local NAMES = { ["here.name"] = true, ["a.name"] = true, ["b.name"] = true }
+    local SEEN = {}
+    local FIELDS = {
+        places = function(r) if not r.pinned then r.name = W(r.name) end end,
+        disks = function(r)
+            if r.name == "System" or r.name == "Home" or r.name:find(" d[ri][is][vk]e?$") then r.name = W(r.name) end
+            r.sub = r.sub:gsub("^Not mounted", tr("Not mounted")); r.used = W(r.used); r.free = W(r.free)
+        end,
+        crumbs = function(r) if PLACE[r.name] then r.name = W(r.name) end end,
+        tabs = function(r) if PLACE[r.name] then r.name = W(r.name) end end,
+        srows = function(r) r.sub = W(r.sub) end,
+        rows = function(r)
+            local cells = {}
+            for i, c in ipairs(r.cells or {}) do
+                local n = {} for k, v in pairs(c) do n[k] = v end
+                if not SEEN[n.kind] then SEEN[n.kind] = W(n.kind) end          -- (a kind repeats in every row: looked up once)
+                n.kind, n.size, n.date = SEEN[n.kind], W(n.size), W(n.date)
+                cells[i] = n
+            end
+            r.cells = cells
+        end,
+        picks = function(r) r.label = W(r.label); r.sub = W(r.sub) end,
+        menuitems = function(r) for _, k in ipairs({ "label", "name", "t" }) do if type(r[k]) == "string" then r[k] = W(r[k]) end end end,
+        prows = function(r) r.label = W(r.label); if r.label ~= tr("Location") and r.label ~= tr("Link to") and r.label ~= tr("Came from") then r.value = W(r.value) end; r.btn = W(r.btn) end,
+        pinfo = function(r) r.sub = W(r.sub) end,
+    }
+    local function copy(r) local n = {} for k, v in pairs(r) do n[k] = v end return n end
+    return setmetatable({}, {
+        __index = function(_, k) return rtext[k] end,
+        __newindex = function(_, k, v) rtext[k] = (TEXTS[k] and W(v)) or (NAMES[k] and PLACE[v] and W(v)) or v end,
+    }), setmetatable({}, {
+        __index = function(_, k) return rmodel[k] end,
+        __newindex = function(_, k, v)
+            local f = FIELDS[k]
+            if f and type(v) == "table" then
+                local n = {}
+                for i, r in ipairs(v) do
+                    local c = copy(r)          -- (a copy: the logic keeps its own in English and reads it back)
+                    pcall(f, c)
+                    n[i] = c
+                end
+                v = n
+            end
+            rmodel[k] = v
+        end,
+    })
+end)(text, model)
+
 -- ── small things ──
 local function trim(t) return ((t or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 local function basename(p) return p:match("([^/]+)/*$") or "/" end
