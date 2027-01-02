@@ -1,0 +1,201 @@
+#!/bin/sh
+# disable-cleanup — undo everything bin/enable and the bridge did when the
+# add-on is switched off, in one synchronous pass:
+#   1. stop and remove the bridge systemd user units;
+#   2. put back the autostart lines and the Mod+W keybind the add-on tagged
+#      off (only its own tags: edits made while it was on stay);
+#   3. remove the awww facade — restoring the person's own awww from
+#      awww.bak-vitreus-skwd-wall, or just deleting ours, marker-checked;
+#   4. mark the bridge state file disabled, so awww query is answered by
+#      the real awww again; only then run the autostart lines brought back
+#      (awww-daemon restores its wallpaper with `awww img`, which the facade
+#      would otherwise swallow) and, once the real awww answers, touch
+#      ~/.cache/awww/.vitreus-external as the bridge does so Vitreus reads
+#      the wallpaper it has back;
+#   5. remove the generated "Skwd-wall" palette (marker-checked) and, if it
+#      was selected, hand the colours back to Iris;
+#   6. put skwd-walld's mask back if it was masked before enabling, and stop
+#      it if it was not running before enabling.
+# Idempotent: safe when the add-on was never enabled, or run twice.
+set -u
+
+CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
+ADDON_DATA="$DATA_HOME/pleamar/vitreus-skwd-wall"
+UNITS="$CONFIG_HOME/systemd/user"
+AUTOSTART="$CONFIG_HOME/pleamar/autostart"
+KEYBINDS="$CONFIG_HOME/umbriel/configs/keybinds.toml"
+AWWW="$HOME/.local/bin/awww"
+STATE_FILE="$ADDON_DATA/state"
+PALETTE="$CONFIG_HOME/pleamar/vitreus-palettes/skwd-wall.toml"
+IRIS_JSON="$DATA_HOME/pleamar/vitreus/iris.json"
+WALLPAPER_STATE="$CACHE_HOME/pleamar/vitreus/external-wallpaper.json"
+PLEAMAR="$(command -v pleamar 2>/dev/null || echo "$HOME/.local/bin/pleamar")"
+
+# 1. units: stop, disable, remove
+systemctl --user disable --now vitreus-skwd-wall-bridge.service \
+    vitreus-skwd-palette-watch.service 2>/dev/null || true
+rm -f "$UNITS/vitreus-skwd-wall-bridge.service" \
+      "$UNITS/vitreus-skwd-palette-watch.service"
+systemctl --user daemon-reload 2>/dev/null || true
+
+# 2. autostart and keybinds: restore only what carries our tags
+restored=""
+if [ -f "$AUTOSTART" ]; then
+    restored="$(python3 - "$AUTOSTART" <<'EOF'
+import os, sys
+p = sys.argv[1]
+MARK = "# vitreus-skwd-wall-off: "
+before = open(p).read()
+out = []
+restored = []
+for line in before.splitlines(keepends=True):
+    body = line.rstrip("\n")
+    if body.startswith(MARK):
+        nl = "\n" if line.endswith("\n") else ""
+        orig = body[len(MARK):]
+        out.append(orig + nl)
+        restored.append(orig)
+    else:
+        out.append(line)
+after = "".join(out)
+if after != before:
+    tmp = p + ".vitreus-skwd-wall.tmp"
+    open(tmp, "w").write(after)
+    os.replace(tmp, p)
+for r in restored:
+    print(r)
+EOF
+)"
+fi
+if [ -f "$KEYBINDS" ]; then
+    python3 - "$KEYBINDS" <<'EOF'
+import os, sys
+p = sys.argv[1]
+MARK = "# vitreus-skwd-wall-off: "
+before = open(p).read()
+out = []
+for line in before.splitlines(keepends=True):
+    body = line.rstrip("\n")
+    if body.endswith("# vitreus-skwd-wall"):
+        continue
+    if body.startswith(MARK):
+        nl = "\n" if line.endswith("\n") else ""
+        out.append(body[len(MARK):] + nl)
+    else:
+        out.append(line)
+after = "".join(out)
+if after != before:
+    tmp = p + ".vitreus-skwd-wall.tmp"
+    open(tmp, "w").write(after)
+    os.replace(tmp, p)
+EOF
+fi
+
+# 3. awww facade: only ever touch a file that carries our marker
+if [ -f "$AWWW" ] && grep -q "vitreus-skwd-wall-facade" "$AWWW"; then
+    if [ -f "$AWWW.bak-vitreus-skwd-wall" ]; then
+        mv "$AWWW.bak-vitreus-skwd-wall" "$AWWW"
+    else
+        rm -f "$AWWW"
+    fi
+fi
+
+# 4. bridge state: the real awww answers again
+if [ -f "$WALLPAPER_STATE" ]; then
+    python3 - "$WALLPAPER_STATE" <<'EOF'
+import json, os, sys
+p = sys.argv[1]
+try:
+    d = json.load(open(p))
+except Exception:
+    sys.exit(0)
+if not isinstance(d, dict) or d.get("enabled") is not True:
+    sys.exit(0)
+d["enabled"] = False
+tmp = p + ".vitreus-skwd-wall.tmp"
+open(tmp, "w").write(json.dumps(d, indent=2) + "\n")
+os.replace(tmp, p)
+EOF
+fi
+
+# 4b. The lines brought back (the wptrans one and the awww-daemon one) were
+# commented out since before this login and so never ran: start them now, with
+# the facade already gone, so the daemon's `awww img` reaches the real awww.
+# Both are safe to run twice (vitreus-keep skips a scene already running, and
+# the awww line checks pgrep first).
+if [ -n "$restored" ]; then
+    printf '%s\n' "$restored" | while IFS= read -r line; do
+        case "$line" in
+            wm:*) line="${line#wm:}" ;;
+        esac
+        ( setsid sh -c "$line" </dev/null >/dev/null 2>&1 & ) || true
+    done
+fi
+
+# 4c. Vitreus reads the wallpaper through `awww query` and only looks again
+# when ~/.cache/awww changes. Switched on and off in the same login the daemon
+# never stopped and nothing there is written, so Vitreus would keep drawing the
+# Skwd-wall picture: touch the file the bridge touches, as soon as the real
+# awww answers (the facade is gone by now). The shell stops the scene four
+# seconds after switch-off, so the wait is short and every query is capped (a
+# hung daemon counts as one that does not answer); with awww not answering the
+# daemon is still coming up and its own cache writes will make Vitreus look.
+awww_bin="$AWWW"
+[ -x "$awww_bin" ] || awww_bin="$(command -v awww 2>/dev/null || true)"
+TMO=""
+command -v timeout >/dev/null 2>&1 && TMO=timeout
+answers() {
+    if [ -n "$TMO" ]; then "$TMO" 0.4 "$awww_bin" query >/dev/null 2>&1
+    else "$awww_bin" query >/dev/null 2>&1; fi
+}
+i=0
+while [ "$i" -lt 4 ]; do
+    if [ -n "$awww_bin" ] && answers; then
+        mkdir -p "$CACHE_HOME/awww" 2>/dev/null || true
+        printf '%s\n' "$(date +%s)" > "$CACHE_HOME/awww/.vitreus-external" 2>/dev/null || true
+        # One poll of Vitreus's watcher is a second: let it read the wallpaper
+        # back before Iris is told to take its colours (it reuses the last one
+        # Vitreus saw).
+        sleep 1.3
+        break
+    fi
+    sleep 0.1
+    i=$((i + 1))
+done
+
+# 5. the generated palette goes with the bridge (only if it is ours), and
+# the colours go back to Iris when it was the selected one
+if [ -f "$PALETTE" ] && grep -q 'from    = "skwd-wall (M3)"' "$PALETTE"; then
+    rm -f "$PALETTE"
+fi
+if [ -f "$IRIS_JSON" ] && python3 -c '
+import json, sys
+try:
+    sys.exit(0 if json.load(open(sys.argv[1])).get("palette") == "skwd-wall" else 1)
+except Exception:
+    sys.exit(1)
+' "$IRIS_JSON"; then
+    "$PLEAMAR" --say vitreus "emit iris_toggle" || true
+fi
+"$PLEAMAR" --say vitreus "emit themes_refresh" || true
+
+# 6. skwd-walld: put a mask back only if it was masked before enabling, and
+#    stop it if it was not running before enabling (the units' Wants= started
+#    it, nothing else stops it, so it would keep drawing over the wallpaper)
+if [ -f "$STATE_FILE" ]; then
+    if grep -q '^skwd-walld=masked$' "$STATE_FILE"; then
+        systemctl --user mask skwd-walld.service 2>/dev/null || true
+    fi
+    if grep -q '^skwd-walld-running=inactive$' "$STATE_FILE"; then
+        systemctl --user stop skwd-walld.service 2>/dev/null || true
+    elif ! grep -q '^skwd-walld-running=' "$STATE_FILE" &&
+        grep -q -E '^skwd-walld=(disabled|masked)$' "$STATE_FILE"; then
+        # state written before 0.2.2 never recorded whether skwd-walld was
+        # running; disabled or masked means the add-on is what started it
+        systemctl --user stop skwd-walld.service 2>/dev/null || true
+    fi
+    rm -f "$STATE_FILE"
+fi
+exit 0

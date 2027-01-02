@@ -1,0 +1,83 @@
+#!/bin/sh
+# vitreus-skwd-palette-watch — listens to skwd-wall daemon events and, when the
+# colour scheme is ready (skwd.wall.theme_done), converts skwd-wall's M3 colours
+# (~/.cache/skwd-wall-v2/colors.json) into a Vitreus palette
+# (~/.config/pleamar/vitreus-palettes/skwd-wall.toml) and refreshes palettes.json.
+#
+# Fail-safe: never exits the watch loop on converter errors.
+# Start:    systemctl --user start vitreus-skwd-palette-watch.service
+# Stop:     systemctl --user stop vitreus-skwd-palette-watch.service
+# Revert:   vitreus-skwd-palette --revert   (removes the generated palette)
+# Log:      ~/.cache/pleamar/vitreus/skwd-palette-watch.log
+#
+# The converter is this script's sibling, so the add-on works from its own
+# folder without a copy in ~/.local/bin.
+
+CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+LOG="$CACHE_HOME/pleamar/vitreus/skwd-palette-watch.log"
+CONVERTER="$(dirname "$0")/vitreus-skwd-palette"
+PLEAMAR="$(command -v pleamar 2>/dev/null || echo "$HOME/.local/bin/pleamar")"
+
+convert() {
+    {
+        echo "--- $(date '+%Y-%m-%d %H:%M:%S') ---"
+        if "$CONVERTER"; then
+            # Tell Vitreus to re-read palettes.json and re-apply the selected
+            # palette, so a new wallpaper's colours show without opening
+            # Settings > Theme. Harmless if the shell is not running.
+            #
+            # Twice: refresh_themes races vitreus-palettes against
+            # vitreus-themes, and paint_source runs from the themes callback
+            # before vpal.load() has refreshed the palette list, so the first
+            # pass paints the stale palette and apply_palette's signature
+            # dedupe drops it silently (no palette.json write, no push_pal).
+            # The second emit paints with the fresh list. Wait for the first
+            # emit's palettes.json rewrite (%y has nanosecond precision, so
+            # a rewrite in the same second is still seen) instead of a blind
+            # pause, so the colours land as soon as the list is fresh
+            # (max 2 s, then emit anyway).
+            pj="$DATA_HOME/pleamar/vitreus/palettes.json"
+            before=$(stat -c %y "$pj" 2>/dev/null || echo "")
+            "$PLEAMAR" --say vitreus "emit themes_refresh" || true
+            i=0
+            while [ "$i" -lt 20 ]; do
+                sleep 0.1
+                i=$((i + 1))
+                now=$(stat -c %y "$pj" 2>/dev/null || echo "")
+                [ -n "$now" ] && [ "$now" != "$before" ] && break
+            done
+            "$PLEAMAR" --say vitreus "emit themes_refresh" || true
+        else
+            echo "convert failed"
+        fi
+    } >> "$LOG" 2>&1
+}
+
+# Initial resync: colours may have changed while we were not listening.
+convert
+
+# Watch, reconnecting with backoff (2, 4, 8, 16, 30 s) and logging failures
+# instead of hammering a down daemon. A connection that delivered at least
+# one line counts as healthy; one that exits with no output grows the delay.
+delay=2
+seen="$CACHE_HOME/pleamar/vitreus/.watch-seen"
+while :; do
+    rm -f "$seen"
+    skwd-helm watch 2>> "$LOG" | while read -r line; do
+        touch "$seen"
+        case "$line" in
+            *'"skwd.wall.theme_done"'*)
+                convert
+                ;;
+        esac
+    done
+    if [ -f "$seen" ]; then
+        delay=2
+    else
+        echo "$(date '+%Y-%m-%d %H:%M:%S') skwd-helm watch failed; retrying in ${delay}s" >> "$LOG"
+    fi
+    sleep "$delay"
+    delay=$((delay * 2))
+    [ "$delay" -gt 30 ] && delay=30
+done

@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+# vitreus-skwd-wall-facade: marker read by bin/enable and bin/disable-cleanup to tell this facade from a person's own awww.
+"""User-level `awww` facade for Vitreus when Skwd-wall v2 owns the wallpaper.
+
+Vitreus reads the current wallpaper through `awww query` (Iris, glass lens, lock screen, watcher).
+This facade answers from ~/.cache/pleamar/vitreus/external-wallpaper.json (written by
+vitreus-skwd-wall-bridge) and never paints a surface, so it does not fight Skwd-wall's layer.
+It lives in ~/.local/bin (before /usr/bin in PATH) and survives Vitreus updates.
+"""
+import json
+import os
+import subprocess
+import sys
+
+def xdg(env, fallback):
+    return os.environ.get(env) or os.path.join(os.path.expanduser("~"), fallback)
+
+STATE = os.path.join(xdg("XDG_CACHE_HOME", ".cache"), "pleamar/vitreus/external-wallpaper.json")
+REAL = "/usr/bin/awww"
+SKWD_HELM = "/usr/bin/skwd-helm"
+
+
+def load_state():
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            st = json.load(f)
+    except Exception:
+        return None
+    if not isinstance(st, dict) or not st.get("enabled"):
+        return None
+    image = st.get("image")
+    if not isinstance(image, str) or not image or not os.path.exists(image):
+        return None
+    return st
+
+
+def args_cmd(args):
+    for a in args:
+        if not a.startswith("-"):
+            return a
+    return None
+
+
+def main():
+    args = sys.argv[1:]
+    cmd = args_cmd(args)
+
+    if cmd == "query":
+        st = load_state()
+        if st:
+            geo = st.get("geometry") or "1920x1080"
+            prefix = f": {st['output']}: " if st.get("output") else ""
+            print(f"{prefix}{geo} currently displaying: image: {st['image']}")
+            return 0
+        return subprocess.call([REAL] + args)
+
+    if cmd == "img":
+        # QUERY-ONLY facade (storm fix, 2026-12-27): Vitreus's wallpaper cards send
+        # "awww img <pic>" as a quiet TRY (preview) that is indistinguishable from a real
+        # apply by arguments. Forwarding every one of them to skwd-helm apply turned
+        # browsing into a storm of real applies (each spawning a transition renderer that
+        # dies under GPU/VRAM pressure -> renderer_spawn_failed). Skwd-wall owns the
+        # screen: its own picker applies wallpapers; Vitreus only needs to KNOW the
+        # current one, which `query` above answers. Previous behaviour kept in
+        # ~/.local/bin/awww.bak-storm-fix-20261227.
+        return 0
+
+    if cmd in ("restore", "kill", "clear"):
+        return 0
+
+    return subprocess.call([REAL] + args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

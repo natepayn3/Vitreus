@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Bridge Skwd-wall v2 -> Vitreus (user-level, survives Vitreus updates).
+
+Usage:
+  vitreus-skwd-wall-bridge watch    keep the state file up to date from Skwd-wall events
+  vitreus-skwd-wall-bridge sync     one refresh now
+
+Writes ~/.cache/pleamar/vitreus/external-wallpaper.json with the current wallpaper's
+still/poster image and geometry, then touches ~/.cache/awww so Vitreus's watcher re-queries
+`awww` immediately (our user-level awww facade answers from that file).
+"""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+def xdg(env, fallback):
+    return os.environ.get(env) or os.path.join(os.path.expanduser("~"), fallback)
+
+CACHE_DIR = os.path.join(xdg("XDG_CACHE_HOME", ".cache"), "pleamar/vitreus")
+STATE = os.path.join(CACHE_DIR, "external-wallpaper.json")
+POSTER_DIR = os.path.join(CACHE_DIR, "external-posters")
+TRIGGER_DIR = os.path.join(xdg("XDG_CACHE_HOME", ".cache"), "awww")
+SKWD_HELM = shutil.which("skwd-helm") or "/usr/bin/skwd-helm"
+FFMPEG = shutil.which("ffmpeg") or "/usr/bin/ffmpeg"
+MAGICK = shutil.which("magick") or "/usr/bin/magick"
+VIDEO_EXTS = (".mp4", ".webm", ".mov", ".mkv", ".avi", ".m4v")
+
+
+def run(cmd, timeout=8):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
+
+def current_entry():
+    try:
+        r = run([SKWD_HELM, "current", "--json"], timeout=5)
+    except Exception:
+        return None
+    if r.returncode != 0:
+        return None
+    try:
+        data = json.loads(r.stdout)
+    except Exception:
+        return None
+    outputs = data.get("outputs") or []
+    connected = [o for o in outputs if o.get("connected", True)]
+    for group in (connected, outputs):
+        for o in group:
+            if isinstance(o, dict) and o.get("path"):
+                return o
+    return None
+
+
+def geometry(image, entry=None):
+    if isinstance(entry, dict):
+        w, h = entry.get("width"), entry.get("height")
+        if isinstance(w, int) and isinstance(h, int) and w > 0 and h > 0:
+            return f"{w}x{h}"
+    try:
+        r = run([MAGICK, "identify", "-format", "%wx%h", image + "[0]"], timeout=6)
+        if r.returncode == 0 and "x" in r.stdout:
+            return r.stdout.strip()
+    except Exception:
+        pass
+    return "1920x1080"
+
+
+def poster_for(path, kind):
+    if kind == "static":
+        return path
+    try:
+        st = os.stat(path)
+        key = hashlib.sha1(f"{path}|{st.st_mtime_ns}|{st.st_size}".encode()).hexdigest()[:16]
+    except OSError:
+        return None
+    out = os.path.join(POSTER_DIR, key + ".jpg")
+    if os.path.exists(out) and os.path.getsize(out) > 0:
+        return out
+    os.makedirs(POSTER_DIR, exist_ok=True)
+    for extra in (["-ss", "1"], []):
+        try:
+            r = run([FFMPEG, "-y", "-loglevel", "error", *extra, "-i", path,
+                     "-frames:v", "1", "-vf", "scale=960:-1", "-q:v", "2", out], timeout=25)
+            if r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 0:
+                return out
+        except Exception:
+            continue
+    return None
+
+
+def write_state(st):
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    tmp = os.path.join(CACHE_DIR, f".external-wallpaper.{os.getpid()}.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(st, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, STATE)
+
+
+def trigger_vitreus():
+    try:
+        os.makedirs(TRIGGER_DIR, exist_ok=True)
+        with open(os.path.join(TRIGGER_DIR, ".vitreus-external"), "w", encoding="utf-8") as f:
+            f.write(str(time.time()))
+    except Exception:
+        pass
+
+
+def sync(force=False):
+    o = current_entry()
+    if not o:
+        return False
+    src = o.get("path") or ""
+    if not isinstance(src, str) or not src or not os.path.exists(src):
+        return False
+    kind = o.get("type") or ("video" if src.lower().endswith(VIDEO_EXTS) else "static")
+    if kind == "we" or not os.path.isfile(src):
+        return False
+    image = poster_for(src, kind)
+    if not image or not os.path.exists(image):
+        return False
+    st = {
+        "enabled": True,
+        "output": o.get("output") or o.get("name") or "",
+        "kind": kind,
+        "source": src,
+        "image": image,
+        "geometry": geometry(image, o),
+        "updated": int(time.time()),
+    }
+    old = None
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            old = json.load(f)
+    except Exception:
+        pass
+    if not force and isinstance(old, dict) and all(
+        old.get(k) == st[k] for k in ("source", "image", "geometry", "output", "kind")
+    ):
+        return True
+    st["updated"] = int(time.time())
+    write_state(st)
+    trigger_vitreus()
+    return True
+
+
+def log(msg):
+    print(f"[vitreus-skwd-wall-bridge] {msg}", file=sys.stderr, flush=True)
+
+
+def watch():
+    while not sync(force=True):
+        time.sleep(2)
+    log("state primed")
+    delay = 2
+    while True:
+        seen = False
+        try:
+            p = subprocess.Popen([SKWD_HELM, "watch"], stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            for line in p.stdout:
+                seen = True
+                if '"skwd.wall.applied"' in line or '"skwd.wall.outputs_changed"' in line \
+                        or '"skwd.wall.cached"' in line:
+                    try:
+                        sync()
+                    except Exception as e:
+                        log(f"sync error: {e}")
+            p.wait()
+            if p.returncode and not seen:
+                log(f"watch exited ({p.returncode}); retrying in {delay}s")
+        except Exception as e:
+            log(f"watch error: {e}; retrying in {delay}s")
+        if seen:
+            delay = 2
+            time.sleep(2)
+        else:
+            time.sleep(delay)
+            delay = min(delay * 2, 30)
+
+
+def main():
+    mode = sys.argv[1] if len(sys.argv) > 1 else "sync"
+    if mode == "sync":
+        return 0 if sync(force=False) else 1
+    if mode == "watch":
+        watch()
+        return 0
+    print("usage: vitreus-skwd-wall-bridge [watch|sync]", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

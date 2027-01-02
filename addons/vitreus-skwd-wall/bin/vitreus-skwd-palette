@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Trial converter: skwd-wall M3 colors -> Vitreus palette TOML.
+
+Reads ~/.cache/skwd-wall-v2/colors.json (rendered by skwd-wall on every apply)
+and writes ~/.config/pleamar/vitreus-palettes/skwd-wall.toml, then refreshes
+palettes.json via the shell's bin/vitreus-palettes.
+
+Mapping derived by comparing JokerTheme.json (Noctalia M3) with jokertheme.toml:
+  ink <- surfaceText, faint <- surfaceVariantText, mint <- primary,
+  onmint <- onPrimary, tint <- surface, panel <- surfaceVariant,
+  off <- outline, alert <- error, deep <- shadow, on_hover <- onPrimary.
+mintlo/minthi are computed shades of primary (darken/lighten in HSL).
+
+Revert: delete the TOML and re-run vitreus-palettes (or just run this script
+with --revert).
+"""
+import colorsys
+import json
+import os
+import re
+import subprocess
+import sys
+
+def xdg(env, fallback):
+    return os.environ.get(env) or os.path.join(os.path.expanduser("~"), fallback)
+
+COLORS = os.path.join(xdg("XDG_CACHE_HOME", ".cache"), "skwd-wall-v2/colors.json")
+PALETTES_DIR = os.path.join(xdg("XDG_CONFIG_HOME", ".config"), "pleamar/vitreus-palettes")
+OUT = os.path.join(PALETTES_DIR, "skwd-wall.toml")
+REFRESH = os.path.join(xdg("XDG_CONFIG_HOME", ".config"), "pleamar/shells/vitreus/bin/vitreus-palettes")
+DATADIR = os.path.join(xdg("XDG_DATA_HOME", ".local/share"), "pleamar/vitreus")
+
+HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def pick(c, *keys):
+    """First present, well-formed hex among keys, else None."""
+    for k in keys:
+        v = c.get(k)
+        if isinstance(v, str) and HEX.match(v):
+            return v
+    return None
+
+
+def hex_to_hsl(hx):
+    r, g, b = (int(hx[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return colorsys.rgb_to_hls(r, g, b)
+
+
+def hsl_to_hex(h, l, s):
+    l = max(0.0, min(1.0, l))
+    r, g, b = colorsys.hls_to_rgb(h, l, s)
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+
+
+def shades(primary_hex):
+    h, l, s = hex_to_hsl(primary_hex)
+    mintlo = hsl_to_hex(h, l * 0.80, s)          # darker primary (JokerTheme ratio ~0.79)
+    minthi = hsl_to_hex(h, min(1.0, l + 0.17), s)  # lighter primary (JokerTheme l+17pts)
+    return mintlo, minthi
+
+
+def main():
+    if "--revert" in sys.argv:
+        # Only remove a file we generated (marked), never a person's palette.
+        ours = False
+        try:
+            ours = 'from    = "skwd-wall (M3)"' in open(OUT).read()
+        except OSError:
+            pass
+        if ours:
+            os.remove(OUT)
+            print("revertido: borrado", OUT)
+        else:
+            print("nada que revertir")
+        subprocess.run([REFRESH, DATADIR], check=False)
+        return
+
+    with open(COLORS) as f:
+        c = json.load(f)
+
+    # Fail loudly on a partial/changed colors.json instead of writing a half palette.
+    missing = [k for k in ("primary", "surface", "surfaceVariant") if k not in c]
+    if missing:
+        print("ERROR: colors.json lacks required keys:", ", ".join(missing))
+        sys.exit(1)
+    bad = [k for k in ("primary", "surface", "surfaceVariant") if not HEX.match(c[k])]
+    if bad:
+        print("ERROR: colors.json has non-hex colours:", ", ".join(bad))
+        sys.exit(1)
+
+    mintlo, minthi = shades(c["primary"])
+    pal = {
+        "ink": pick(c, "surfaceText") or "#e2e2e2",
+        "faint": pick(c, "surfaceVariantText", "surfaceVariant", "surface") or "#c6c6c6",
+        "mint": c["primary"],
+        "mintlo": mintlo,
+        "minthi": minthi,
+        "onmint": pick(c, "onPrimary", "primaryText") or "#000000",
+        "tint": c["surface"],
+        "panel": c["surfaceVariant"],
+        "deep": pick(c, "shadow", "background", "surface") or "#000000",
+        "off": pick(c, "outline") or "#919191",
+        "alert": pick(c, "error", "primary") or "#ffb4ab",
+    }
+    wide = {
+        "primary": c["primary"],
+        "on_primary": c.get("onPrimary", ""),
+        "secondary": c.get("secondary", ""),
+        "secondary_container": c.get("secondaryContainer", ""),
+        "tertiary": c.get("tertiary", ""),
+        "tertiary_container": c.get("tertiaryContainer", ""),
+        "background": c.get("background", ""),
+        "on_background": c.get("backgroundText", ""),
+        "surface": c["surface"],
+        "surface_variant": c["surfaceVariant"],
+        "outline": c.get("outline", ""),
+        "error": c.get("error", ""),
+        "hover": c.get("inversePrimary", ""),
+        "on_hover": c.get("onPrimary", ""),
+    }
+    wide = {k: v for k, v in wide.items() if v}
+
+    lines = ['name    = "Skwd-wall"', 'from    = "skwd-wall (M3)"', "", "[palette]"]
+    for k in ("ink", "faint", "mint", "mintlo", "minthi", "onmint",
+              "tint", "panel", "deep", "off", "alert"):
+        lines.append('%-7s= "%s"' % (k, pal[k]))
+    lines.append("")
+    for k, v in wide.items():
+        lines.append('%-22s= "%s"' % (k, v))
+    lines.append("")
+    os.makedirs(PALETTES_DIR, exist_ok=True)
+    tmp = "%s.%d.tmp" % (OUT, os.getpid())
+    with open(tmp, "w") as f:
+        f.write("\n".join(lines))
+    os.replace(tmp, OUT)   # atomic: readers never see a half-written TOML
+    print("escrito", OUT)
+    r = subprocess.run([REFRESH, DATADIR], capture_output=True, text=True)
+    print("refresh:", r.returncode, r.stderr.strip()[:200])
+    # quick validation
+    pj = json.load(open(os.path.join(DATADIR, "palettes.json")))
+    errs = pj.get("errors", [])
+    found = [p for p in pj.get("palettes", []) if p.get("id") == "skwd-wall"]
+    print("palettes.json errors:", errs if errs else "ninguna")
+    print("skwd-wall presente:", bool(found))
+    if found:
+        print("roles:", sorted(found[0].get("palette", {}).keys())[:14])
+
+
+if __name__ == "__main__":
+    main()
