@@ -55,8 +55,12 @@ return function(shared)
     -- = N the person writes later, which Umbriel refuses while a minimum is set. Only a higher minimum their
     -- own files keep is written over, with a 1. A value the person writes in config.toml itself beats the
     -- kept file at the next login (`vitreus-umbriel set` exits 3): the page says so under the switch instead
-    -- of making it look kept (`ws_note_on`).
-    local umb_gen = 0
+    -- of making it look kept (`ws_note_on`), for as long as what runs now is not what that file says.
+    --
+    -- `umb_gen` is the last ask, and an older one stops; `umb_busy` is true while one is writing, and the
+    -- configuration is not read then: a read is an ask too, and the page opened again in the middle of a write
+    -- would leave it half done (one monitor changed, the next not).
+    local umb_gen, umb_busy = 0, false
     local function umb_on() return shared.umbriel and shared.umbriel() end
     local function umb_note(s)
         text.ws_note = s or ""
@@ -86,7 +90,7 @@ return function(shared)
                         else
                             kind = "other"          -- named or listed: no plain count of positions to raise
                         end
-                        entries[#entries + 1] = { name = sec, kind = kind }
+                        entries[#entries + 1] = { name = sec, kind = kind, n = n }
                         if kind ~= "other" and (lo == nil or n < lo) then lo = n end
                     end
                 end
@@ -94,40 +98,75 @@ return function(shared)
             end)
         end)
     end
+    local function umb_key(name, what)
+        return 'output."' .. tostring(name):gsub('\\', '\\\\'):gsub('"', '\\"') .. '".' .. what
+    end
+    -- The line under the switch: shown while a monitor runs with something else than what the person's own
+    -- config.toml writes for it, since that is what the next login has.
+    local function umb_say_kept(mine, entries)
+        local keys, of = {}, {}
+        for _, e in ipairs(entries) do
+            if e.kind ~= "other" then
+                for _, what in ipairs({ "workspaces", "min_workspaces" }) do
+                    keys[#keys + 1] = umb_key(e.name, what)
+                    of[#of + 1] = { e = e, what = what }
+                end
+            end
+        end
+        if #keys == 0 then return umb_note(nil) end
+        local args = { "own" }
+        for _, k in ipairs(keys) do args[#args + 1] = k end
+        run("vitreus-umbriel", args, function(out, code)
+            if mine ~= umb_gen or code ~= 0 then return end
+            local i, loses = 0, false
+            for line in (out or ""):gmatch("[^\n]+") do
+                i = i + 1
+                local o = of[i]
+                if o and line:sub(1, #keys[i] + 1) == keys[i] .. "=" then
+                    local v = line:sub(#keys[i] + 2)
+                    local n = tonumber(v)
+                    if o.what == "workspaces" then
+                        if n then loses = loses or o.e.kind ~= "fixed" or o.e.n ~= n
+                        elseif v ~= "" then loses = loses or o.e.kind == "fixed" end
+                    elseif n then loses = loses or o.e.kind ~= "dyn" or o.e.n ~= math.max(1, n) end
+                end
+            end
+            umb_note(loses and tr("Set in config.toml: it holds only until you log out") or nil)
+        end)
+    end
     local function umb_write(level, done)
         local mine = umb_gen
+        umb_busy = true
         umb_read(function(entries)
             if mine ~= umb_gen then return end
             if not entries then return done(false) end
             local writes, any = {}, false
             for _, e in ipairs(entries) do
-                local base = 'output."' .. tostring(e.name):gsub('\\', '\\\\'):gsub('"', '\\"') .. '".'
                 if e.kind == "dyn" then
                     -- The level, or nothing (a reset: `step` reads what the files then say)
-                    writes[#writes + 1] = { base .. "min_workspaces", level >= 5 and tostring(level) or nil }
+                    writes[#writes + 1] = { umb_key(e.name, "min_workspaces"), level >= 5 and tostring(level) or nil }
                     any = true
                 elseif e.kind == "fixed" then
                     if level >= 5 then
-                        writes[#writes + 1] = { base .. "workspaces", tostring(level) }
+                        writes[#writes + 1] = { umb_key(e.name, "workspaces"), tostring(level) }
                     else
                         -- `min_workspaces` is refused while `workspaces` is fixed: the dynamic comes first
-                        writes[#writes + 1] = { base .. "workspaces", '"dynamic"' }
-                        writes[#writes + 1] = { base .. "min_workspaces", nil }
+                        writes[#writes + 1] = { umb_key(e.name, "workspaces"), '"dynamic"' }
+                        writes[#writes + 1] = { umb_key(e.name, "min_workspaces"), nil }
                     end
                     any = true
                 end
             end
             if not any then return done(false) end       -- only named or listed monitors: nothing this switch can set
-            local blocked, i = false, 0
+            local i = 0
             local function failed(c)
-                if c ~= 0 and c ~= 3 then done(false); return true end
-                if c == 3 then blocked = true end
+                if c ~= 0 and c ~= 3 then done(false); return true end      -- (3: set, but config.toml beats it: `umb_say_kept`)
                 return false
             end
             local function step()
                 if mine ~= umb_gen then return end       -- a newer ask took over: this one stops writing
                 i = i + 1
-                if i > #writes then return done(true, blocked) end
+                if i > #writes then return done(true) end
                 local key, val = writes[i][1], writes[i][2]
                 if val == nil then
                     -- Off: forget our floor and the runtime one behind it, then see what the files leave. A
@@ -178,26 +217,28 @@ return function(shared)
         end)
     end
     local function umb_sync()
-        if not umb_on() then return end
-        umb_note(nil)
+        if not umb_on() or umb_busy then return end
         umb_gen = umb_gen + 1
         local mine = umb_gen
         umb_read(function(entries, lo)
             if mine ~= umb_gen or not entries then return end
             if lo >= 5 then O.all = true; O.count = lo >= 10 and 10 or 5 else O.all = false end
             show()
+            umb_say_kept(mine, entries)
         end)
     end
     if type(shared.hooks) == "table" then shared.hooks.umb_sync = umb_sync end
-    -- What to do with an answer to a write asked with `mine`: one the person's own config.toml beats says so
-    -- under the switch, a clean one clears that note, any other reads the configuration again (the switch
-    -- goes back to what it really has).
+    -- What to do with the answer to a write asked with `mine`: one that went through says under the switch
+    -- whether config.toml beats it, any other reads the configuration again (the switch goes back to what it
+    -- really has).
     local function umb_result(mine)
-        return function(ok, blocked)
+        return function(ok)
             if mine ~= umb_gen then return end
-            if blocked then umb_note(tr("Set in config.toml: it holds only until you log out"))
-            elseif ok then umb_note(nil)
-            else after(400, umb_sync) end
+            umb_busy = false
+            if not ok then after(400, umb_sync) return end
+            umb_read(function(entries)
+                if mine == umb_gen and entries then umb_say_kept(mine, entries) end
+            end)
         end
     end
 

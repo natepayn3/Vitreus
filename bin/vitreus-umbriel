@@ -4,11 +4,13 @@
 #   vitreus-umbriel get KEY...      the compositor's value of each key: `KEY=value`, one per line
 #   vitreus-umbriel presets         the effect presets it knows: `kind<TAB>name<TAB>its inner fill`, one per line
 #   vitreus-umbriel set KEY VALUE   keep a value (TOML, as it should be written) for the next sessions
+#   vitreus-umbriel own KEY...      what the person's own config.toml writes for each key: `KEY=value`, empty when it does not
 #   vitreus-umbriel reset KEY...    forget a value: the person's own configuration applies again
 #   vitreus-umbriel drop            forget everything and take the include out
 #
 # `set` exits 3 when the person's own config.toml writes that key itself: Umbriel applies the including
-# file after its includes, so that value wins at the next login and the caller must say so.
+# file after its includes, so that value wins at the next login and the caller must say so. The same for a
+# monitor's `min_workspaces` while that file gives it a fixed `workspaces = N`: Umbriel refuses the two together.
 #
 # What it keeps lives in ${XDG_CONFIG_HOME:-$HOME/.config}/umbriel/configs/vitreus.toml,
 # included last from that folder's config.toml the first time something is kept: last, so a
@@ -354,6 +356,15 @@ kept() {
         unlock
         die_unkept "$key is written in $(cfg_main) as $there, which is applied after the kept file: it would come back at the next login"
     fi
+    case "$key" in
+        output.*.min_workspaces)
+            fixed=$(main_value "$(cfg_main)" "${key%.min_workspaces}.workspaces")
+            case "$fixed" in
+                [0-9]*)
+                    unlock
+                    die_unkept "$(cfg_main) gives that monitor a fixed workspaces = $fixed, which leaves no minimum to keep: it would come back at the next login" ;;
+            esac ;;
+    esac
     ours=$(cfg_ours); tmp="$ours.tmp.$$"; bak="$ours.bak.$$"
     cp -p "$ours" "$bak" || { rm -f "$bak"; die "cannot copy $ours"; }
     awk -v k="$key" 'index($0, k " = ") == 1 { next } { print }' "$ours" > "$tmp" || { rm -f "$tmp" "$bak"; die "cannot write $ours"; }
@@ -440,6 +451,10 @@ case "$cmd" in
         [ $# -eq 2 ] || die "set: KEY VALUE"
         kept "$1" "$2"
         ;;
+    own)
+        [ $# -gt 0 ] || die "own: name at least one key"
+        for k in "$@"; do printf '%s=%s\n' "$k" "$(main_value "$(cfg_main)" "$k")"; done
+        ;;
     reset)
         [ $# -gt 0 ] || die "reset: name at least one key"
         lock
@@ -450,6 +465,6 @@ case "$cmd" in
         drop_all
         ;;
     *)
-        die "usage: vitreus-umbriel get KEY... | presets | set KEY VALUE | reset KEY... | drop"
+        die "usage: vitreus-umbriel get KEY... | presets | set KEY VALUE | own KEY... | reset KEY... | drop"
         ;;
 esac

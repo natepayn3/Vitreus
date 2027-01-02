@@ -150,12 +150,17 @@ with tempfile.TemporaryDirectory() as T:
         ('output."DP-1".workspaces', '"dynamic"', 3, "another value"),
         ('output."DP-1".workspaces', "7", 0, "the same value"),
         ('output.HDMI-A-1.min_workspaces', "5", 3, "a key under a bare section"),
-        ('output."DP-1".min_workspaces', "5", 0, "a key it does not write"),
+        ('output."DP-1".min_workspaces', "5", 3, "a fixed count for that monitor"),
+        ('output."DP-2".min_workspaces', "5", 0, "a key it does not write"),
     ):
         r = umb(c3, "set", key, val)
         kept = open(ours3, encoding="utf-8").read() if os.path.exists(ours3) else ""
         ok(r.returncode == want and (want != 3 or (key + " = ") not in kept),
            "umbriel: set %s = %s when config.toml has %s" % (key, val, why), (r.returncode, r.stderr, kept[-120:]))
+
+    r = umb(c3, "own", 'output."DP-1".workspaces', 'output."HDMI-A-1".min_workspaces', 'output."DP-2".min_workspaces')
+    ok(r.returncode == 0 and r.stdout == 'output."DP-1".workspaces=7\noutput."HDMI-A-1".min_workspaces=3\noutput."DP-2".min_workspaces=\n',
+       "umbriel: own says what config.toml itself writes", (r.returncode, r.stdout, r.stderr))
 
     # ── the clipboard's Tidy JSON, and the launcher's units ──
     if LUA:
